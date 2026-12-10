@@ -289,6 +289,7 @@ export class MissionService {
   readonly #listeners = new Set<() => void>();
   readonly #logListeners = new Set<(missionId: string, entry: MissionLogEntry) => void>();
   readonly #memoryLogs = new Map<string, MissionLogEntry[]>();
+  readonly #logQueue = new Map<string, Promise<void>>();
   #records: MissionRecord[] = [];
 
   /** missions.json is there but could not be read yet, so it must not be saved over. */
@@ -366,6 +367,9 @@ export class MissionService {
     await this.#save();
     for (const id of gone) {
       this.#memoryLogs.delete(id);
+      const pending = this.#logQueue.get(id);
+      this.#logQueue.delete(id);
+      await pending;
       if (!this.#logDir || !MissionRecord.shape.id.safeParse(id).success) continue;
       await rm(this.#logFile(id), { force: true }).catch((err: unknown) =>
         console.error(`daemon: could not delete mission log ${id}:`, err),
@@ -393,9 +397,15 @@ export class MissionService {
     if (!this.#logDir) {
       this.#memoryLogs.set(id, [...(this.#memoryLogs.get(id) ?? []), line]);
     } else {
-      await mkdir(this.#logDir, { recursive: true })
+      const logDir = this.#logDir;
+      const previous = this.#logQueue.get(id) ?? Promise.resolve();
+      const next = previous
+        .then(() => mkdir(logDir, { recursive: true }))
         .then(() => appendFile(this.#logFile(id), `${JSON.stringify(line)}\n`, 'utf8'))
         .catch((err: unknown) => console.error(`daemon: could not write mission log ${id}:`, err));
+      this.#logQueue.set(id, next);
+      await next;
+      if (this.#logQueue.get(id) === next) this.#logQueue.delete(id);
     }
     for (const listener of this.#logListeners) listener(id, line);
     return line;
@@ -413,9 +423,9 @@ export class MissionService {
     return tail ? parseLogTail(tail.text, tail.cut) : [];
   }
 
-  /** Resolves once every queued save has finished (daemon shutdown). */
-  settled(): Promise<void> {
-    return this.#store.settled();
+  /** Resolves once every queued save and log write has finished (daemon shutdown). */
+  async settled(): Promise<void> {
+    await Promise.all([this.#store.settled(), ...this.#logQueue.values()]);
   }
 
   #logFile(id: string): string {

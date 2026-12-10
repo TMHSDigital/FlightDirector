@@ -328,6 +328,33 @@ describe('MissionService', () => {
     expect(missionRules(record())).toEqual([]);
   });
 
+  it('keeps concurrent log lines in submission order in both file and onLog (#386)', async () => {
+    const file = path.join(dir, 'order.json');
+    const logs = path.join(dir, 'order-logs');
+    const m = new MissionService(file, logs, () => 42);
+    const seen: string[] = [];
+    m.onLog((_id, entry) => seen.push(entry.text));
+    const expected = Array.from({ length: 20 }, (_, i) => `line ${i}`);
+    for (const text of expected) {
+      void m.log(ID, { kind: 'plan', text });
+    }
+    await m.settled();
+    expect(seen).toEqual(expected);
+    expect((await m.readLog(ID)).map((e) => e.text)).toEqual(expected);
+  });
+
+  it('does not stall subsequent log lines after a failed write (#386)', async () => {
+    const file = path.join(dir, 'fail-log.json');
+    const logs = path.join(dir, 'fail-logs');
+    const blocker = path.join(logs, `${ID}.jsonl`);
+    mkdirSync(blocker, { recursive: true });
+    const m = new MissionService(file, logs, () => 42);
+    await m.log(ID, { kind: 'plan', text: 'blocked' });
+    rmSync(blocker, { recursive: true, force: true });
+    await m.log(ID, { kind: 'plan', text: 'recovered' });
+    expect(await m.readLog(ID)).toEqual([{ at: 42, kind: 'plan', text: 'recovered' }]);
+  });
+
   it('reads back only the saved rules that pass, and keeps the mission', async () => {
     const file = path.join(dir, 'damaged-rules.json');
     const other = '7c9e6679-7425-40de-944b-e07fc1f90ae7';

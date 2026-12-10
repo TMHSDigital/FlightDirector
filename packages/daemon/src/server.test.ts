@@ -7,8 +7,11 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   type CloneStatus,
+  CreateMissionResponse,
   Diagnostics,
   FlightInfo,
+  FlightList,
+  landingBranch,
   type ServerMessage,
   SIGN_IN_UNKNOWN,
   type SignInState,
@@ -73,11 +76,17 @@ const previous = {
   },
 };
 
+// The one folder the fake git below finds in no repo.
+const NOT_A_REPO = path.join(os.tmpdir(), 'Jane Doe', 'not a repo');
+
 // The git routes only need to reach GitService; its git output is faked here (git.test.ts runs
 // the real thing). Every flight's folder is "a repo" at that folder, on main, with no changes.
 // Worktrees run real git, against a temporary repo, since removing one can delete work.
 const fakeGit: RunGit = async (cwd, args) => {
-  if (args[0] === 'rev-parse' && args[1] === '--show-toplevel') return `${cwd}\n`;
+  if (args[0] === 'rev-parse' && args[1] === '--show-toplevel') {
+    if (cwd === NOT_A_REPO) throw new Error('fatal: not a git repository');
+    return `${cwd}\n`;
+  }
   if (args[0] === 'status') return ['# branch.oid abc', '# branch.head main', ''].join('\0');
   if (args[0] === 'rev-parse') throw new Error('no such ref');
   if (args[0] === 'cat-file' && args[1] === '-s') return '3\n';
@@ -2261,6 +2270,144 @@ describe('worktree launch and removal', () => {
     expect(await (await call('GET', '/worktrees')).json()).toEqual([
       { repo, path: web.cwd, branch: 'flight/web', changes: 0, inUse: false },
     ]);
+  });
+});
+
+describe('missions API (#341)', () => {
+  let repo: string;
+  const git = (cwd: string, ...args: string[]) =>
+    execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', ...args], {
+      cwd,
+      encoding: 'utf8',
+    });
+  const start = (body: object) =>
+    call('POST', '/missions', { repo, goal: 'Add refunds.', ...body });
+  const directors = async () =>
+    FlightList.parse(await (await call('GET', '/flights')).json()).filter(
+      (f) => f.role === 'director',
+    );
+
+  beforeEach(() => {
+    repo = path.join(dataDir, 'My Repo');
+    mkdirSync(repo);
+    git(repo, 'init', '-q', '-b', 'main');
+    writeFileSync(path.join(repo, 'README.md'), 'hi\n');
+    git(repo, 'add', '.');
+    git(repo, 'commit', '-q', '-m', 'first');
+  });
+
+  it('starts a Director in a worktree, and offers what it used to the next mission in the repo', async () => {
+    const res = await start({
+      name: 'Refunds',
+      args: ['--model', 'opus'],
+      cap: 3,
+      testCommand: 'pnpm test',
+    });
+    expect(res.status).toBe(201);
+    const { mission, director } = CreateMissionResponse.parse(await res.json());
+    expect(mission).toMatchObject({ name: 'Refunds', repo, base: 'main', directorId: director.id });
+    expect((await directors()).map((f) => f.id)).toEqual([director.id]);
+    expect(git(director.cwd, 'branch', '--show-current').trim()).toBe(landingBranch('Refunds'));
+
+    const defaults = await call('GET', `/missions/repo-defaults?repo=${encodeURIComponent(repo)}`);
+    expect(defaults.status).toBe(200);
+    expect(await defaults.json()).toEqual({ model: 'opus', cap: 3, testCommand: 'pnpm test' });
+    expect(await (await call('GET', '/missions/repo-defaults')).json()).toEqual({});
+  });
+
+  it('refuses a start outside a repo, with a bad body or plan, or when claude cannot start', async () => {
+    const outside = await call('POST', '/missions', { repo: NOT_A_REPO, goal: 'Add refunds.' });
+    expect(outside.status).toBe(400);
+    expect((await outside.json()).error).toMatch(/not in a git repo/);
+    expect((await call('POST', '/missions', { repo })).status).toBe(400);
+    const crew = { summary: '', members: [{ name: 'director', task: 'Lead.', owns: [] }] };
+    const planned = await start({ crew });
+    expect(planned.status).toBe(400);
+    expect((await planned.json()).error).toMatch(/cannot be a member's name/);
+    spawnError = new Error('claude was not found on PATH');
+    const failed = await start({ name: 'Refunds' });
+    expect(failed.status).toBe(400);
+    expect((await failed.json()).error).toMatch(/not found on PATH/);
+    expect(missions.list()).toEqual([]);
+    expect(await directors()).toEqual([]);
+  });
+
+  it('answers 409 to a second mission of the same name while the first runs (#327)', async () => {
+    expect((await start({ name: 'Refunds' })).status).toBe(201);
+    const again = await start({ name: 'Refunds' });
+    expect(again.status).toBe(409);
+    expect((await again.json()).error).toMatch(/already running/);
+    expect(await directors()).toHaveLength(1);
+  });
+
+  it('answers 404 for an unknown mission, and 409 for an approval before any plan', async () => {
+    const plan = { summary: '', members: [{ name: 'api', task: 'Endpoint.', owns: [] }] };
+    const unknown = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
+    expect((await call('POST', `/missions/${unknown}/approve`, { plan })).status).toBe(404);
+    expect((await call('POST', `/missions/${unknown}/change`, { text: 'smaller' })).status).toBe(
+      404,
+    );
+    const id = '5f0c2a8e-3b1d-4e6f-9a7b-1c2d3e4f5a6b';
+    await missions.add({
+      id,
+      name: 'Refunds',
+      goal: 'Add refunds.',
+      repo: previous.cwd,
+      base: 'main',
+      args: [],
+      cap: 6,
+      plan: null,
+      approved: false,
+      owners: [],
+      createdAt: 1,
+      landedAt: null,
+    });
+    const early = await call('POST', `/missions/${id}/approve`, { plan });
+    expect(early.status).toBe(409);
+    expect((await early.json()).error).toMatch(/has not proposed a plan yet/);
+    expect(missions.get(id)?.approved).toBe(false);
+  });
+
+  it('passes an ask for changes to the Director and logs it, approving nothing', async () => {
+    const id = '5f0c2a8e-3b1d-4e6f-9a7b-1c2d3e4f5a6b';
+    await missions.add({
+      id,
+      name: 'Refunds',
+      goal: 'Add refunds.',
+      repo: previous.cwd,
+      base: 'main',
+      args: [],
+      cap: 6,
+      plan: { summary: '', members: [{ name: 'api', task: 'Endpoint.', owns: [] }] },
+      approved: false,
+      owners: [],
+      createdAt: 1,
+      landedAt: null,
+    });
+    const director = registry.create(previous.cwd, {
+      constellation: { id, name: 'Refunds' },
+      role: 'director',
+      name: 'Flight Director',
+    });
+    const typed = () => ptys.at(-1)?.writes.join('') ?? '';
+    await call(
+      'POST',
+      `/hooks/${director.id}`,
+      { hook_event_name: 'Stop' },
+      hookTokens.get(director.id),
+    );
+    expect((await call('POST', `/missions/${id}/change`, {})).status).toBe(400);
+    expect(typed()).toBe('');
+
+    const res = await call('POST', `/missions/${id}/change`, { text: 'smaller' });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ id, approved: false });
+    expect(missions.get(id)?.approved).toBe(false);
+    expect(typed()).toContain('The user wants changes to the plan: smaller');
+    const log = await (await call('GET', `/missions/${id}/log`)).json();
+    expect(log).toContainEqual(
+      expect.objectContaining({ kind: 'plan', text: 'You asked for changes: smaller' }),
+    );
   });
 });
 

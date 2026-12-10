@@ -373,7 +373,7 @@ export class GitService {
     }
   }
 
-  /** Files changed by a commit. */
+  /** Files changed by a commit; for a merge, what it brought in against its first parent. */
   async commitFiles(root: string, sha: string): Promise<FileChange[]> {
     checkSha(sha);
     return parseNameStatus(
@@ -385,6 +385,8 @@ export class GitService {
         '--no-commit-id',
         '--root',
         '-M',
+        // A merge commit lists nothing without a merge diff; diff-tree ignores `--first-parent`.
+        '--diff-merges=first-parent',
         sha,
       ]),
     );

@@ -10,6 +10,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ### Fixed
 
+- **The Git panel lists the files of a merge commit.** Clicking a merge commit listed nothing; it now lists what the merge brought into the branch, compared with its first parent, as its file diffs already were (#372).
 - **The Assistant's asks and permission cards show once in the list view.** They were under its row in the flight list and again in the list view's Assistant panel; while the list view is open, only the panel has them, and the row still says it asks you.
 - **FlightDirector.cmd starts again.** A parenthesis in its message for a missing pnpm stopped the launcher on every run with "then was unexpected at this time." The message now also says that Node 25 and later need `npm install -g corepack` before `corepack enable` (#368, thanks @Dani-Google).
 - A flight closed while the app was still finding its repo no longer leaves that repo watched for the rest of the session (#385).

@@ -912,6 +912,55 @@ body,
   }
 }
 
+/* Windows Contrast themes (forced colors) drop backgrounds and box-shadows, which is all a dot is
+   drawn with, so every status would vanish (#348). There each is a shape in the theme's own
+   colors instead, and needs you is the one in the highlight color. */
+@media (forced-colors: active) {
+  .status-dot {
+    forced-color-adjust: none;
+    box-sizing: border-box;
+    box-shadow: none;
+    animation: none;
+    background: CanvasText;
+  }
+  .status-starting {
+    background: GrayText;
+  }
+  /* A square, in the highlight color, with a ring of it around. */
+  .status-needs-you {
+    border-radius: 0;
+    background: Highlight;
+    outline: 2px solid Highlight;
+    outline-offset: 1px;
+  }
+  /* A ring with a dot in it. */
+  .status-done {
+    background: radial-gradient(circle, CanvasText 0 1.5px, Canvas 2px);
+    border: 1px solid CanvasText;
+  }
+  .status-idle {
+    background: Canvas;
+    border: 1px solid CanvasText;
+  }
+  .status-exited {
+    background: linear-gradient(
+      135deg,
+      Canvas calc(50% - 0.75px),
+      CanvasText calc(50% - 0.75px) calc(50% + 0.75px),
+      Canvas calc(50% + 0.75px)
+    );
+    border: 1px solid CanvasText;
+  }
+  /* A triangle. */
+  .status-error {
+    border-radius: 0;
+    clip-path: polygon(50% 0, 100% 100%, 0 100%);
+  }
+  .status-chip.chip-needs-you {
+    border-color: Highlight;
+  }
+}
+
 .flight-row.row-needs-you {
   background: rgba(255, 59, 48, 0.12);
 }

@@ -15,6 +15,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - **An old member no longer resumes into a new mission's worktree.** A resume offer left from a mission that landed could start its old session inside the member worktree of a new mission with the same name. Resume now refuses a member of a mission that is over, and a flight whose worktree another running flight is in (#371).
 - **Landing and cleanup see every member, not only those with a row.** A member the Director left out with stop_member blocked the landing once its row was closed or the app restarted, and a member of a replaced plan whose row was closed was neither waited for nor cleaned up. Both now go by the mission's branches in git (#370).
 - **Abandon waits while the Flight Director is landing.** An abandon that came in during a land call was accepted, and the base branch still moved forward moments later, leaving a mission both landed and abandoned. Abandon now says the Director is landing and to try again in a moment (#369).
+- **Status dots show in Windows Contrast themes.** They were drawn with color alone and vanished there; each status is now its own shape in the theme's colors, with needs you as a square in the highlight color (#348).
 
 ## 1.15.1 (2026-12-10)
 

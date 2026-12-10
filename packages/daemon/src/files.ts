@@ -151,10 +151,13 @@ export async function walkFiles(root: string, limit: number): Promise<string[]> 
   return out;
 }
 
+export type WriteBytes = (file: string, data: Buffer) => Promise<void>;
+
 export class FileService {
   readonly #git: GitService;
   readonly #run: RunGit;
   readonly #now: () => number;
+  readonly #write: WriteBytes;
   /** Each repo root's latest status run, shared for STATUS_REUSE_MS after it started. */
   readonly #statuses = new Map<
     string,
@@ -165,10 +168,16 @@ export class FileService {
   /** The hash of each file read lately, by real path, with the size and time it had then. */
   readonly #hashes = new Map<string, { size: number; mtimeMs: number; hash: string }>();
 
-  constructor(git: GitService, run: RunGit = runGit, now: () => number = Date.now) {
+  constructor(
+    git: GitService,
+    run: RunGit = runGit,
+    now: () => number = Date.now,
+    write: WriteBytes = writeFile,
+  ) {
     this.#git = git;
     this.#run = run;
     this.#now = now;
+    this.#write = write;
   }
 
   /** The repo's porcelain status, shared by listings that ask for it at about the same time. */
@@ -392,7 +401,23 @@ export class FileService {
     if (sha256(current) !== baseHash) return { conflict: true };
     // Saving is UTF-8 text, so it would replace every byte of another encoding.
     if (!isUtf8(current)) throw new RequestError(`cannot save a file that is not UTF-8: ${rel}`);
-    await refused(writeFile(real, bytes));
+    this.#hashes.delete(real);
+    try {
+      await this.#write(real, bytes);
+    } catch (err) {
+      // fs.writeFile opens with 'w' (truncate) before writing. If the failure happened after
+      // open, restore the previous bytes best-effort so a failed save does not leave the file
+      // empty or partial.
+      const syscall = err && typeof err === 'object' && 'syscall' in err ? err.syscall : undefined;
+      if (syscall !== 'open') {
+        try {
+          await this.#write(real, current);
+        } catch (restoreErr) {
+          console.error(`daemon: could not restore ${real} after failed write:`, restoreErr);
+        }
+      }
+      throw new RequestError(errorText(err));
+    }
     this.#statuses.delete(root);
     return { hash: sha256(bytes) };
   }

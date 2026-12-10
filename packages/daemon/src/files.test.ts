@@ -424,4 +424,33 @@ describe('FileService.write', () => {
     await expect(files.write(repo, 'README.md', tooBig, read.hash)).rejects.toThrow(/too large/);
     await expect(files.write(repo, 'src', 'x', read.hash)).rejects.toThrow(/not a file/);
   });
+
+  it('restores the previous bytes when a write fails after truncating (#377)', async () => {
+    const target = path.join(repo, 'restore-test.txt');
+    const original = 'original content\n';
+    writeFileSync(target, original);
+    try {
+      let calls = 0;
+      const flaky = new FileService(new GitService(), undefined, Date.now, async (file, data) => {
+        calls++;
+        if (calls === 1) {
+          writeFileSync(file, '');
+          throw Object.assign(new Error('ENOSPC: no space left on device'), {
+            code: 'ENOSPC',
+            syscall: 'write',
+          });
+        }
+        writeFileSync(file, data);
+      });
+      const read = await flaky.read(repo, 'restore-test.txt');
+      if (!('text' in read) || !read.hash) throw new Error('expected text with a hash');
+      await expect(
+        flaky.write(repo, 'restore-test.txt', 'new content\n', read.hash),
+      ).rejects.toThrow(/ENOSPC/);
+      expect(calls).toBe(2);
+      expect(readFileSync(target, 'utf8')).toBe(original);
+    } finally {
+      rmSync(target, { force: true });
+    }
+  });
 });

@@ -4,6 +4,10 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+### Fixed
+
+- **FlightDirector.cmd starts again.** A parenthesis in its message for a missing pnpm stopped the launcher on every run with "then was unexpected at this time." The message now also says that Node 25 and later need `npm install -g corepack` before `corepack enable` (#368, thanks @Dani-Google).
+
 ## 1.15.0 (2026-12-10)
 
 ### Added

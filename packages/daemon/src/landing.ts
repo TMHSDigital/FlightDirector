@@ -10,7 +10,7 @@ import { type ListedWorktree, parseWorktreeList } from './worktrees.js';
 
 /** What landing did, or why it did not. */
 export type LandResult =
-  | { landed: true; commits: number; base: string; how: 'checkout' | 'ref' }
+  | { landed: true; commits: number; base: string; how: 'checkout' | 'ref' | 'already' }
   | { landed: false; reason: string };
 
 const live = (f: FlightInfo) => f.exit === null;
@@ -145,9 +145,15 @@ export class LandingService {
       }
     }
     const unmerged: string[] = [];
+    // Whether any member's work is in the Director's branch: a mission that never started one has
+    // landed nothing, even when its branch is still the base's commit.
+    let merged = false;
     for (const [branch, name] of branches) {
       if (!(await this.#has(repo, `refs/heads/${branch}`))) continue;
-      if (await this.#ancestor(repo, `refs/heads/${branch}`, tip)) continue;
+      if (await this.#ancestor(repo, `refs/heads/${branch}`, tip)) {
+        merged = true;
+        continue;
+      }
       const flight = members
         .filter((f) => f.name && memberBranch(mission.name, f.name) === branch)
         .at(-1);
@@ -171,7 +177,14 @@ export class LandingService {
     }
     const commits =
       Number((await this.#ok(repo, ['rev-list', '--count', `${baseTip}..${tip}`])).trim()) || 0;
-    if (commits === 0) return refuse(`Your branch has nothing that is not in ${mission.base} yet.`);
+    if (commits === 0) {
+      // The base already has all of it, the crew's work included: a landing that moved the base
+      // but stopped before the record said so (a Quit or crash in between, #374) is done.
+      if (merged && tip === baseTip) {
+        return { landed: true, commits: 0, base: mission.base, how: 'already' };
+      }
+      return refuse(`Your branch has nothing that is not in ${mission.base} yet.`);
+    }
 
     const listed = await this.#worktrees(repo);
     const checkout = listed.find((w) => w.branch === mission.base)?.path ?? null;

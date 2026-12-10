@@ -228,6 +228,27 @@ describe('LandingService', () => {
     ).toMatchObject({ landed: true });
   });
 
+  it('counts a landing cut short after the base moved as landed, not as nothing to land (#374)', async () => {
+    const svc = new LandingService();
+    expect(await svc.land(m(), crew())).toMatchObject({ landed: true, commits: 2 });
+    // The record was never saved as landed: the Director calls land again after a restart.
+    expect(await svc.land(m(), crew())).toEqual({
+      landed: true,
+      commits: 0,
+      base: 'main',
+      how: 'already',
+    });
+  });
+
+  it('still refuses a mission whose branch has no member work on it yet', async () => {
+    git(director, 'reset', '-q', '--hard', 'main');
+    git(repo, 'branch', '-D', 'constellation/refunds/api');
+    expect(await new LandingService().land(m(), crew())).toMatchObject({
+      landed: false,
+      reason: expect.stringMatching(/nothing that is not in main/),
+    });
+  });
+
   it('moves the base ref when it is checked out nowhere', async () => {
     git(repo, 'checkout', '-q', '-b', 'elsewhere');
     const out = await new LandingService().land(m(), crew());

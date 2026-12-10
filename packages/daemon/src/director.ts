@@ -797,13 +797,17 @@ export async function callDirectorTool(
       } finally {
         s.crew.landing.delete(mission.id);
       }
-      const commits = `${landed.commits} commit${landed.commits === 1 ? '' : 's'}`;
+      const commits =
+        landed.how === 'already'
+          ? `everything (it was already on ${landed.base}, from a landing that was cut short)`
+          : `${landed.commits} commit${landed.commits === 1 ? '' : 's'}`;
+      const where = landed.how === 'already' ? '' : ` on ${landed.base}`;
       await s.missions.log(mission.id, {
         kind: 'landing',
-        text: `Landed ${commits} on ${landed.base}${summary ? `: ${summary}` : '.'}`,
+        text: `Landed ${commits}${where}${summary ? `: ${summary}` : '.'}`,
       });
       return ok(
-        `Landed ${commits} on ${landed.base}. Tell the user it is done, in a few lines, and what is left for them (step 7 of your brief). FlightDirector now stops the members and removes their worktrees and branches. You stay here for the user: the planned work is over, so start nothing on your own, and no members. ${AFTER_LANDING} Make such changes on ${landed.base} in the folder where it is checked out, not in this worktree: your branch has landed, and your worktree and branch are removed when your session ends.`,
+        `Landed ${commits}${where}. Tell the user it is done, in a few lines, and what is left for them (step 7 of your brief). FlightDirector now stops the members and removes their worktrees and branches. You stay here for the user: the planned work is over, so start nothing on your own, and no members. ${AFTER_LANDING} Make such changes on ${landed.base} in the folder where it is checked out, not in this worktree: your branch has landed, and your worktree and branch are removed when your session ends.`,
       );
     }
 

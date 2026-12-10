@@ -16,6 +16,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - **Landing and cleanup see every member, not only those with a row.** A member the Director left out with stop_member blocked the landing once its row was closed or the app restarted, and a member of a replaced plan whose row was closed was neither waited for nor cleaned up. Both now go by the mission's branches in git (#370).
 - **Abandon waits while the Flight Director is landing.** An abandon that came in during a land call was accepted, and the base branch still moved forward moments later, leaving a mission both landed and abandoned. Abandon now says the Director is landing and to try again in a moment (#369).
 - **Status dots show in Windows Contrast themes.** They were drawn with color alone and vanished there; each status is now its own shape in the theme's colors, with needs you as a square in the highlight color (#348).
+- **A landing cut short can finish.** When the app stopped after the base had moved but before the mission was saved as landed, every later land was refused with "nothing that is not in main yet", and the mission could only be abandoned. A land with the crew's work already on the base now counts as landed, and cleanup runs (#374).
 
 ## 1.15.1 (2026-12-10)
 

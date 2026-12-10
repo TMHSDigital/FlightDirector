@@ -74,6 +74,8 @@ describe('phone access', () => {
       await second.load();
       expect(second.enabled()).toBe(true);
       expect(second.authenticate(paired.token, LOGIN)).toMatchObject({ name: 'Pixel' });
+      // That saved when the phone was last seen: the folder goes only once the write is done.
+      await second.dispose();
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

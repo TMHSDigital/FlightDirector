@@ -10,6 +10,7 @@ import {
   installRefusal,
   installSteps,
   installUpdate,
+  oneAtATime,
   parseManifest,
   type Release,
   removeOldInstallerCopies,
@@ -307,5 +308,30 @@ describe('updateChecker and installSteps (#298)', () => {
     expect(await steps.check()).toBe('No update is available.');
     expect(await steps.download()).toEqual({ error: 'No update is available.' });
     expect(download).not.toHaveBeenCalled();
+  });
+});
+
+describe('oneAtATime (#383)', () => {
+  it('refuses a second install while the first is under way, and allows one after', async () => {
+    let finish: (v: string | null) => void = () => {};
+    const run = vi.fn(() => new Promise<string | null>((r) => (finish = r)));
+    const install = oneAtATime(run, 'An update is already being installed.');
+    const first = install();
+    expect(await install()).toBe('An update is already being installed.');
+    expect(run).toHaveBeenCalledTimes(1);
+    finish('cancelled');
+    expect(await first).toBe('cancelled');
+    const again = install();
+    expect(run).toHaveBeenCalledTimes(2);
+    finish(null);
+    expect(await again).toBeNull();
+  });
+
+  it('allows another once the first has failed', async () => {
+    const install = oneAtATime(async () => {
+      throw new Error('no');
+    }, 'busy');
+    await expect(install()).rejects.toThrow('no');
+    await expect(install()).rejects.toThrow('no');
   });
 });

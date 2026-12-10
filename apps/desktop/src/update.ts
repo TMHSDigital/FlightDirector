@@ -133,6 +133,24 @@ export function installRefusal(canInstall: boolean): string | null {
  * download, or an installer that cannot start leaves the app running as before. Returns the error
  * to show, 'cancelled', or null once it quits.
  */
+/**
+ * `run`, but never twice at once: a call while one is under way gets `busy` at once. Main keeps
+ * this, not the Settings dialog, so closing and reopening the dialog during a download cannot start
+ * a second install (#383).
+ */
+export function oneAtATime<T>(run: () => Promise<T>, busy: T): () => Promise<T> {
+  let running = false;
+  return async () => {
+    if (running) return busy;
+    running = true;
+    try {
+      return await run();
+    } finally {
+      running = false;
+    }
+  };
+}
+
 export async function installUpdate(steps: {
   /** Null when there is an update to install, else why not. */
   check: () => Promise<string | null>;

@@ -6,6 +6,7 @@ import {
   installRefusal,
   installSteps,
   installUpdate,
+  oneAtATime,
   removeOldInstallerCopies,
   updateChecker,
 } from './update.js';
@@ -57,8 +58,8 @@ export function startUpdates(
 
   ipcMain.handle('fd:get-update-status', (event) => (fromBoard(event) ? check() : null));
 
-  ipcMain.handle('fd:install-update', async (event) => {
-    if (!fromBoard(event)) return 'not allowed';
+  // One install at a time, whatever the dialog shows (#383).
+  const install = oneAtATime(async () => {
     // Before anything is read: only the installed app installs updates.
     const refused = installRefusal(checker.status().canInstall);
     if (refused) return refused;
@@ -88,6 +89,10 @@ export function startUpdates(
         }),
       quit,
     });
+  }, 'An update is already being installed.');
+  ipcMain.handle('fd:install-update', async (event) => {
+    if (!fromBoard(event)) return 'not allowed';
+    return install();
   });
   return { status: () => last };
 }

@@ -31,10 +31,11 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node }}
-      # Node 25 and later do not ship Corepack.
+      # Node 25 and later do not ship Corepack: install it, as the README says. --force replaces the
+      # yarn shim the runner image already has, which Corepack also provides.
       - name: Install Corepack
         if: matrix.node >= 25
-        run: npm install -g corepack
+        run: npm install -g corepack --force
       - name: Enable pnpm (the version pinned in package.json)
         run: corepack enable
       - name: Install

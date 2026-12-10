@@ -127,7 +127,7 @@ FlightDirector is free to use as a tool, commercial work included; see [Licence]
 
 To run from source you also need:
 
-- Node.js 22.12 or later, on an even release (22, 24, or 26 and up). The toolchain (Vite, Vitest, Electron) needs it.
+- Node.js 22.22.2 or later on 22, 24.15 or later on 24, or 26 and up (CI runs `pnpm verify` on 22, 24, and 26). The toolchain (Vite, Vitest, Electron) needs it.
 - pnpm 10 (`corepack enable` picks up the pinned version, 10.34.9; on Node 25 and later, which do not ship Corepack, run `npm install -g corepack` first)
 - The repo on an **NTFS or ReFS** drive. pnpm workspaces need symlinks and junctions, which exFAT does not support.
 

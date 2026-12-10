@@ -4,8 +4,13 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+### Changed
+
+- **Building from source needs Node 22.22.2, 24.15, or 26 and later**, and CI now runs `pnpm verify` on all three. The installed app is not affected: it runs on Electron's own Node (#388).
+
 ### Fixed
 
+- **The Assistant's asks and permission cards show once in the list view.** They were under its row in the flight list and again in the list view's Assistant panel; while the list view is open, only the panel has them, and the row still says it asks you.
 - **FlightDirector.cmd starts again.** A parenthesis in its message for a missing pnpm stopped the launcher on every run with "then was unexpected at this time." The message now also says that Node 25 and later need `npm install -g corepack` before `corepack enable` (#368, thanks @Dani-Google).
 
 ## 1.15.0 (2026-12-10)

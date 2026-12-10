@@ -1070,6 +1070,7 @@ export function Board({
                           onPopOut={popOutAssistant}
                           onSignIn={() => useBoard.getState().openSignIn()}
                           onAnswer={actions.answerFlightPermission}
+                          cardsInList={listView}
                         />
                       )}
                       <SidebarPermissions

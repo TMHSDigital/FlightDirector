@@ -61,7 +61,8 @@ function StopIcon() {
  * of the app's frame, not a flight's row. While it runs, it shows its tile on a click and offers
  * Stop; once it has exited, or before it has
  * started, it offers Start Assistant; and when it has not started because Claude Code is signed
- * out, the sign-in. Its own permission cards sit under it. Nothing while the Assistant is off.
+ * out, the sign-in. Its own permission cards sit under it, unless the list view shows them.
+ * Nothing while the Assistant is off.
  */
 export function AssistantRow({
   state,
@@ -78,6 +79,7 @@ export function AssistantRow({
   onPopOut,
   onSignIn,
   onAnswer,
+  cardsInList = false,
 }: {
   state: AssistantRowState;
   flight: FlightInfo | null;
@@ -98,6 +100,8 @@ export function AssistantRow({
   /** Open its tile in its own window; absent when it is in one already. */
   onPopOut?: (() => void) | undefined;
   onSignIn: () => void;
+  /** The list view is open and its Assistant panel shows the asks and cards, so this row does not. */
+  cardsInList?: boolean;
   onAnswer: (cardId: string, answer: PermissionAnswer) => Promise<void>;
 }) {
   const now = useNow(30_000);
@@ -198,8 +202,17 @@ export function AssistantRow({
         )}
       </div>
       <RepeatLine />
-      <AssistantAsks asks={asks} onAnswer={onAnswerAsk} />
-      <PermissionCards name={ASSISTANT_NAME} cards={cards} onAnswer={onAnswer} onShow={onShow} />
+      {!cardsInList && (
+        <>
+          <AssistantAsks asks={asks} onAnswer={onAnswerAsk} />
+          <PermissionCards
+            name={ASSISTANT_NAME}
+            cards={cards}
+            onAnswer={onAnswer}
+            onShow={onShow}
+          />
+        </>
+      )}
     </section>
   );
 }

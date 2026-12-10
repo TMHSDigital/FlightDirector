@@ -3,8 +3,8 @@
 // worktrees and branches are cleaned up. Fixed argument arrays, never a push, never a force.
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { type FlightInfo, landingBranch, memberBranch } from '@fd/shared';
-import { execGit, type GitExec } from './git.js';
+import { errorText, type FlightInfo, landingBranch, memberBranch } from '@fd/shared';
+import { execGit, execGitWrite, type GitExec } from './git.js';
 import { type MissionRecord, missionFlights } from './missions.js';
 import { type ListedWorktree, parseWorktreeList } from './worktrees.js';
 
@@ -28,9 +28,12 @@ function someFiles(porcelain: string): string {
 
 export class LandingService {
   readonly #git: GitExec;
+  readonly #write: GitExec;
 
-  constructor(git: GitExec = execGit) {
+  /** `write` runs the two commands that move the base, with the longer write timeout (#375). */
+  constructor(git: GitExec = execGit, write: GitExec = git === execGit ? execGitWrite : git) {
     this.#git = git;
+    this.#write = write;
   }
 
   async #ok(cwd: string, args: string[]): Promise<string> {
@@ -197,7 +200,15 @@ export class LandingService {
           `The user's checkout of ${mission.base} (${checkout}) has uncommitted changes (${someFiles(dirty)}). FlightDirector only moves it when it is clean: tell the user, and land again once they have committed or stashed them.`,
         );
       }
-      const r = await this.#git(checkout, ['merge', '--ff-only', '--no-edit', tip]);
+      let r: Awaited<ReturnType<GitExec>>;
+      try {
+        r = await this.#write(checkout, ['merge', '--ff-only', '--no-edit', tip]);
+      } catch (err) {
+        // Stopped part way (it ran out of time, or was killed): git may have left a lock behind.
+        return refuse(
+          `git was stopped part way through moving ${mission.base} in the user's checkout (${checkout}): ${errorText(err)}. Tell the user: if git there says index.lock exists, and no other git is running, they can delete .git\\index.lock and check git status before you land again.`,
+        );
+      }
       if (r.code !== 0)
         return refuse(
           `${mission.base} could not be moved: ${r.stderr.trim() || 'git merge failed'}`,
@@ -213,7 +224,8 @@ export class LandingService {
       );
     }
     // Checked out nowhere: move the ref, only if it is still where it was.
-    await this.#ok(repo, ['update-ref', baseRef, tip, baseTip]);
+    const moved = await this.#write(repo, ['update-ref', baseRef, tip, baseTip]);
+    if (moved.code !== 0) throw new Error(moved.stderr.trim() || 'git update-ref failed');
     return { landed: true, commits, base: mission.base, how: 'ref' };
   }
 

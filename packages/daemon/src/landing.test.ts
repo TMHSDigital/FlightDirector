@@ -11,7 +11,7 @@ import {
   type DirectorServices,
   wireMissionCleanup,
 } from './director.js';
-import { GitService } from './git.js';
+import { execGit, type GitExec, GitService } from './git.js';
 import { LandingService } from './landing.js';
 import { type MissionRecord, MissionService } from './missions.js';
 import { WorktreeService } from './worktrees.js';
@@ -247,6 +247,32 @@ describe('LandingService', () => {
       landed: false,
       reason: expect.stringMatching(/nothing that is not in main/),
     });
+  });
+
+  it('moves the base with the write runner, and says so plainly when git is stopped mid-way (#375)', async () => {
+    const before = git(repo, 'rev-parse', 'main');
+    const killed: GitExec = async () => {
+      throw new Error('spawn git ETIMEDOUT');
+    };
+    const out = await new LandingService(execGit, killed).land(m(), crew());
+    expect(out).toMatchObject({
+      landed: false,
+      reason: expect.stringMatching(/^git was stopped part way through moving main .*index\.lock/),
+    });
+    expect(git(repo, 'rev-parse', 'main')).toBe(before);
+
+    // Checked out nowhere, the ref is moved by the write runner too.
+    git(repo, 'checkout', '-q', '-b', 'elsewhere');
+    const writes: string[] = [];
+    const write: GitExec = (cwd, args) => {
+      writes.push(args[0] as string);
+      return execGit(cwd, args);
+    };
+    expect(await new LandingService(execGit, write).land(m(), crew())).toMatchObject({
+      landed: true,
+      how: 'ref',
+    });
+    expect(writes).toEqual(['update-ref']);
   });
 
   it('moves the base ref when it is checked out nowhere', async () => {

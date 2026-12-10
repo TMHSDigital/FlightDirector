@@ -519,29 +519,42 @@ export type GitExec = (
   args: string[],
 ) => Promise<{ code: number; stdout: string; stderr: string }>;
 
-/** Git with its exit code (for commands where a non-zero exit is an answer), repo hooks off. */
-export const execGit: GitExec = async (cwd, args) => {
-  const overrides = await repoGitEnv(cwd);
-  return new Promise((resolve, reject) => {
-    execFile(
-      'git',
-      args,
-      {
-        cwd,
-        env: { ...process.env, ...overrides, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C' },
-        encoding: 'utf8',
-        maxBuffer: 8 * 1024 * 1024,
-        timeout: 30_000,
-        windowsHide: true,
-      },
-      (err, stdout, stderr) => {
-        if (!err) resolve({ code: 0, stdout, stderr });
-        else if (typeof err.code === 'number') resolve({ code: err.code, stdout, stderr });
-        else reject(new GitError(String(stderr).trim() || err.message));
-      },
-    );
-  });
-};
+/**
+ * Git with its exit code (for commands where a non-zero exit is an answer), repo hooks off, stopped
+ * after `timeout` ms.
+ */
+export function gitExec(timeout: number): GitExec {
+  return async (cwd, args) => {
+    const overrides = await repoGitEnv(cwd);
+    return new Promise((resolve, reject) => {
+      execFile(
+        'git',
+        args,
+        {
+          cwd,
+          env: { ...process.env, ...overrides, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C' },
+          encoding: 'utf8',
+          maxBuffer: 8 * 1024 * 1024,
+          timeout,
+          windowsHide: true,
+        },
+        (err, stdout, stderr) => {
+          if (!err) resolve({ code: 0, stdout, stderr });
+          else if (typeof err.code === 'number') resolve({ code: err.code, stdout, stderr });
+          else reject(new GitError(String(stderr).trim() || err.message));
+        },
+      );
+    });
+  };
+}
+
+/** For queries: a read that takes longer than 30 seconds is stopped. */
+export const execGit: GitExec = gitExec(30_000);
+/**
+ * For the writes landing makes in the user's checkout, which can take minutes on a slow disk:
+ * stopped mid-way, git leaves index.lock and a half-updated folder (#375).
+ */
+export const execGitWrite: GitExec = gitExec(300_000);
 
 /** Full ref names from for-each-ref, as branch names: local ones first, then remote ones. */
 export function branchNames(refs: string): string[] {

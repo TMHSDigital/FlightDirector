@@ -155,6 +155,14 @@ afterAll(() => {
 describe('WorktreeService', () => {
   const trees = new WorktreeService(new GitService());
 
+  it('makes no folder of its own when git cannot add the worktree (#389)', async () => {
+    const root = path.join(base, 'chosen root');
+    await expect(
+      trees.ensure(repo, 'bad base', { branch: 'flight/bad-base', base: 'no-such-commit' }, root),
+    ).rejects.toThrow(GitError);
+    expect(existsSync(root)).toBe(false);
+  });
+
   it('creates a worktree and branch beside the repo, starting in the same subfolder', async () => {
     const { cwd, worktree } = await trees.ensure(path.join(repo, 'packages', 'api'), 'api one', {
       branch: 'flight/api',

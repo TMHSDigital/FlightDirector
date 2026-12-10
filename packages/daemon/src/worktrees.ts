@@ -2,7 +2,7 @@
 // `git worktree add` and `git worktree remove` argument arrays, never a shell string. Branch and
 // base names are checked by the shared BranchName schema (never starting with -) and by git's own
 // check-ref-format before use.
-import { mkdir, realpath, rm, stat } from 'node:fs/promises';
+import { realpath, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { BranchName, type FlightWorktree, type WorktreeSpec } from '@fd/shared';
 import { z } from 'zod';
@@ -164,7 +164,7 @@ export class WorktreeService {
       }
     } else {
       if (await exists(target)) throw new RequestError(`folder already exists: ${target}`);
-      await mkdir(path.dirname(target), { recursive: true });
+      // git worktree add makes the folders above it: the daemon writes none itself (#389).
       const hasBranch = await this.#run(repo, [
         'rev-parse',
         '--verify',

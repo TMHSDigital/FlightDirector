@@ -245,6 +245,12 @@ export function LaunchDialog({
   const switchKind = (next: 'flights' | 'mission') => {
     setError(null);
     setNote(null);
+    // A saved launch of the other kind stays as it is: saving or deleting from this side must not
+    // replace it (#381).
+    const loaded = saved.launches.find((l) => l.name === current);
+    if (loaded && Boolean(loaded.mission || loaded.constellation) !== (next === 'mission')) {
+      setCurrent('');
+    }
     if (next === 'mission' && kind !== 'mission') {
       // The first folder, if any, is the obvious repo for the mission.
       openMission(newMission(rows[0]?.repoPath ?? null));

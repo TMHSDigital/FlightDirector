@@ -245,7 +245,7 @@ export function servePhone(
     await readPage(page);
     phone.setPage(page.index !== null);
     const next = http.createServer((req, res) => {
-      handle(req, res, phone, services, page).catch((err: unknown) => answerFailure(res, err));
+      handle(req, res, phone, services, page).catch((err: unknown) => answerFailure(res, err, req));
     });
     attachWebSocket(
       next,

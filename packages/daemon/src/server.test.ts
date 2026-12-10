@@ -36,7 +36,7 @@ import { listenLocal } from './port.js';
 import { PrCache } from './pr.js';
 import { RecentStore } from './recent.js';
 import { ResumeLog, resumableRecords } from './resume.js';
-import { createDaemonServer, FIXED_ROUTE_METHODS } from './server.js';
+import { answerFailure, createDaemonServer, FIXED_ROUTE_METHODS } from './server.js';
 import { SignInWatch } from './sign-in.js';
 import { trace } from './trace.js';
 import { WorktreeRepoStore, WorktreeService } from './worktrees.js';
@@ -2998,6 +2998,28 @@ describe('HTTP limits', () => {
         const res = await call('POST', target, {}, token);
         expect([target, res.status]).toEqual([target, 400]);
       }
+    }
+  });
+
+  it('logs a failure of its own with the route, never the query, and answers 500 (#356)', () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const answer = () => {
+        const res = { headersSent: false, writeHead: vi.fn(), end: vi.fn() };
+        return res;
+      };
+      const res = answer();
+      const req = { method: 'GET', url: '/flights/a/files?path=C%3A%5Csecret' };
+      const bug = new TypeError('x is not a function');
+      answerFailure(res as never, bug, req as never);
+      expect(res.writeHead).toHaveBeenCalledWith(500, expect.anything());
+      expect(logged).toHaveBeenCalledWith('daemon: GET /flights/a/files failed:', bug);
+      // The request's own mistake is not the daemon's: answered 400, not logged.
+      logged.mockClear();
+      answerFailure(answer() as never, new URIError('URI malformed'), req as never);
+      expect(logged).not.toHaveBeenCalled();
+    } finally {
+      logged.mockRestore();
     }
   });
 

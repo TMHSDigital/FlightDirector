@@ -89,7 +89,7 @@ export function createDaemonServer(token: string, given: DaemonServices): http.S
   const full: Services = { ...services, report };
   wirePushes(full);
   const server = http.createServer((req, res) => {
-    handleHttp(req, res, token, full).catch((err: unknown) => answerFailure(res, err));
+    handleHttp(req, res, token, full).catch((err: unknown) => answerFailure(res, err, req));
   });
   // Anyone on this PC can send an upgrade: only one that carries the app's token is taken.
   attachWebSocket(
@@ -308,7 +308,11 @@ export function traceRequest(
 }
 
 /** Answer a request that failed in a handler: a refusal with its own status, or a 500. */
-export function answerFailure(res: http.ServerResponse, err: unknown): void {
+export function answerFailure(
+  res: http.ServerResponse,
+  err: unknown,
+  req?: http.IncomingMessage,
+): void {
   // A request the daemon refuses says why, with its own status, from any route (#327).
   if (err instanceof RequestError) {
     sendJson(res, err.status, { error: err.message });
@@ -318,6 +322,12 @@ export function answerFailure(res: http.ServerResponse, err: unknown): void {
   // request's mistake, not the daemon's.
   const badPath =
     err instanceof URIError || (err as NodeJS.ErrnoException)?.code === 'ERR_INVALID_URL';
+  // A failure of the daemon's own is logged, as the WebSocket's are, so daemon.log and Copy
+  // diagnostics have its stack (#356). The path only: a query can carry a folder or a token.
+  if (!badPath) {
+    const where = req ? `${req.method} ${(req.url ?? '').split('?')[0]}` : 'a request';
+    console.error(`daemon: ${where} failed:`, err);
+  }
   sendJson(res, badPath ? 400 : 500, { error: errorText(err) });
 }
 

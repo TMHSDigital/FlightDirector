@@ -125,21 +125,34 @@ export class LandingService {
 
     // Every member's work must be in the Director's branch, unless the Director stopped it with
     // stop_member (a member the user stopped still holds the landing back): the plan's members,
-    // and any that started under an earlier plan the Director has replaced since.
-    const names = new Map<string, string>();
+    // any that started under an earlier plan the Director has replaced since, and, from git, any
+    // whose row was closed or that ran before a restart (#370).
+    const branches = new Map<string, string>();
     for (const name of [
       ...(mission.plan?.members.map((m) => m.name) ?? []),
       ...members.flatMap((f) => (f.name ? [f.name] : [])),
     ]) {
-      if (!names.has(name.toLowerCase())) names.set(name.toLowerCase(), name);
+      const branch = memberBranch(mission.name, name);
+      if (!branches.has(branch)) branches.set(branch, name);
+    }
+    const prefix = landing.replace(/landing$/, '');
+    for (const ref of (
+      await this.#ok(repo, ['for-each-ref', '--format=%(refname)', `refs/heads/${prefix}`])
+    ).split(/\r?\n/)) {
+      const branch = ref.replace(/^refs\/heads\//, '');
+      if (branch && branch !== landing && !branches.has(branch)) {
+        branches.set(branch, branch.slice(prefix.length));
+      }
     }
     const unmerged: string[] = [];
-    for (const [key, name] of names) {
-      const branch = memberBranch(mission.name, name);
+    for (const [branch, name] of branches) {
       if (!(await this.#has(repo, `refs/heads/${branch}`))) continue;
       if (await this.#ancestor(repo, `refs/heads/${branch}`, tip)) continue;
-      const flight = members.filter((f) => (f.name ?? '').toLowerCase() === key).at(-1);
+      const flight = members
+        .filter((f) => f.name && memberBranch(mission.name, f.name) === branch)
+        .at(-1);
       if (flight?.stopped && mission.directorStopped?.includes(flight.id)) continue;
+      if ((!flight || flight.exit) && mission.leftOut?.includes(branch)) continue;
       unmerged.push(name);
     }
     if (unmerged.length) {

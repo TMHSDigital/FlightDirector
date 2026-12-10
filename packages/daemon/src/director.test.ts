@@ -440,6 +440,8 @@ describe('Director tools', () => {
     expect(api.stopped).toBe(true);
     // Only stop_member marks a flight as left out on purpose, which landing goes by.
     expect(t.missions.get(t.mission.id)?.directorStopped).toEqual([api.id]);
+    // And by branch, which outlives its row and a restart (#370).
+    expect(t.missions.get(t.mission.id)?.leftOut).toEqual(['constellation/steer/api']);
     await t.call('log', { text: 'Merged api.' });
     const status = JSON.parse((await t.call('crew_status')).text);
     expect(status.members.map((m: { name: string; status: string }) => [m.name, m.status])).toEqual(
@@ -450,6 +452,9 @@ describe('Director tools', () => {
       ],
     );
     expect(status.members[0]).toMatchObject({ commitsNotInYourBranch: 0, owns: ['web'] });
+    // Started again, it is no longer left out.
+    expect((await t.call('start_member', { name: 'api' })).isError).toBeFalsy();
+    expect(t.missions.get(t.mission.id)?.leftOut).toEqual([]);
   });
 
   it('tells the Director a member with no edit and no commit is setting up', async () => {

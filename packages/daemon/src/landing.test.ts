@@ -210,6 +210,23 @@ describe('LandingService', () => {
     ).toMatchObject({ landed: true });
   });
 
+  it('sees a member the plan no longer names once its row is closed, from git (#370)', async () => {
+    git(repo, 'branch', 'constellation/refunds/docs');
+    const docs = path.join(base, 'docs');
+    git(repo, 'worktree', 'add', '-q', docs, 'constellation/refunds/docs');
+    commit(docs, 'docs.txt', 'docs work');
+    const svc = new LandingService();
+    // No docs flight in the list: its row was closed, or the app restarted.
+    expect(await svc.land(m(), crew())).toMatchObject({
+      landed: false,
+      reason: expect.stringMatching(/^Not merged into your branch yet: docs/),
+    });
+    // Left out on purpose by the Director, it does not hold the landing back.
+    expect(
+      await svc.land({ ...m(), leftOut: ['constellation/refunds/docs'] }, crew()),
+    ).toMatchObject({ landed: true });
+  });
+
   it('moves the base ref when it is checked out nowhere', async () => {
     git(repo, 'checkout', '-q', '-b', 'elsewhere');
     const out = await new LandingService().land(m(), crew());
@@ -352,6 +369,17 @@ describe('cleanupMission', () => {
     expect(git(repo, 'branch', '--list', 'constellation/*')).toBe('');
     expect(missions.get(ID)?.cleanedAt).toEqual(expect.any(Number));
     expect(await lastLog(missions)).toBe('Cleaned up: removed 1 worktree and deleted 2 branches.');
+  });
+
+  it("removes a replaced plan's member it knows only from git (#370)", async () => {
+    git(repo, 'branch', 'constellation/refunds/docs', 'main');
+    const docs = path.join(base, 'docs');
+    git(repo, 'worktree', 'add', '-q', docs, 'constellation/refunds/docs');
+    const missions = await landed();
+    const { s } = services(missions);
+    expect(await cleanupMission(s, ID)).toBe(true);
+    expect(existsSync(docs)).toBe(false);
+    expect(git(repo, 'branch', '--list', 'constellation/*')).toBe('');
   });
 
   it('keeps a worktree with uncommitted changes, and says so', async () => {

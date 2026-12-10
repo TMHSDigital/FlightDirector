@@ -53,6 +53,11 @@ export const MissionRecord = z.object({
   /** The member flights (ids) the Director stopped with stop_member: landing may leave them out. */
   directorStopped: z.array(z.string().max(80)).max(200).optional(),
   /**
+   * The branches of members the Director stopped with stop_member and has not started again: by
+   * branch, so landing still leaves them out once their rows are closed or after a restart (#370).
+   */
+  leftOut: z.array(z.string().max(300)).max(200).optional(),
+  /**
    * The user's "Allow like this" answers (step 4), so a daemon restart does not ask again. Only
    * the permission answer route adds one; they go when the mission ends.
    */

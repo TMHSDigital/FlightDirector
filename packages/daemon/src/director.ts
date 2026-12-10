@@ -617,7 +617,16 @@ export async function callDirectorTool(
       }
       s.crew.starting.set(mission.id, pending.add(key));
       try {
-        return await startMember(s, mission, member);
+        const result = await startMember(s, mission, member);
+        // Started again: no longer left out of the landing.
+        const branch = memberBranch(mission.name, member.name);
+        if (!result.isError && mission.leftOut?.includes(branch)) {
+          await s.missions.update(mission.id, (r) => ({
+            ...r,
+            leftOut: (r.leftOut ?? []).filter((b) => b !== branch),
+          }));
+        }
+        return result;
       } finally {
         pending.delete(key);
         if (pending.size === 0) s.crew.starting.delete(mission.id);
@@ -724,6 +733,12 @@ export async function callDirectorTool(
       await s.missions.update(mission.id, (r) => ({
         ...r,
         directorStopped: [...(r.directorStopped ?? []), f.id].slice(-200),
+        leftOut: [
+          ...new Set([
+            ...(r.leftOut ?? []),
+            f.worktree?.branch ?? memberBranch(r.name, flightName(f)),
+          ]),
+        ].slice(-200),
       }));
       s.registry.stop(f.id);
       await s.missions.log(mission.id, {
@@ -898,13 +913,18 @@ export async function cleanupMission(s: DirectorServices, missionId: string): Pr
   const directorRuns = directorStays(s, mission);
   // Every member the plan names or that ever started. Git says which worktrees are theirs: a
   // member's row may have been closed, and after a restart no flight is on the board at all.
+  const landing = landingBranch(mission.name);
+  // And every member branch git has for it: a member of a replaced plan whose row was closed is in
+  // neither list (#370). Its branch name ends in the member's slug, which names the same branch.
+  const prefix = landing.replace(/landing$/, '');
+  const fromGit = await s.worktrees.branches(mission.repo, prefix).catch(() => [] as string[]);
   const members = [
     ...new Set([
       ...(mission.plan?.members.map((m) => m.name) ?? []),
       ...missionFlights(missionId, mine()).members.map(flightName),
+      ...fromGit.filter((b) => b !== landing).map((b) => b.slice(prefix.length)),
     ]),
   ];
-  const landing = landingBranch(mission.name);
   const branches = new Set([landing, ...members.map((n) => memberBranch(mission.name, n))]);
   const removed: string[] = [];
   const kept: string[] = [];

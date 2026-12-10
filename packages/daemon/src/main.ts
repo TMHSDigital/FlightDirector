@@ -114,7 +114,8 @@ await missions.load();
 // Each new commit on a Director's branch goes into its mission's log.
 const landingWatch = new LandingWatch(missions, runGit);
 wireLandingWatch(registry, landingWatch);
-await landingWatch
+// Not waited for: the daemon listens at once, and a look at a branch waits for it (#400).
+void landingWatch
   .prime()
   .catch((err: unknown) => console.error('daemon: could not read the mission branches:', err));
 // Permission cards for mission flights; released on shutdown so Quit never waits on one.

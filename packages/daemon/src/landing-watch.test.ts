@@ -77,6 +77,48 @@ describe('LandingWatch', () => {
   });
 });
 
+describe('LandingWatch priming (#400)', () => {
+  it('lets the daemon go on while it primes, and a look waits for it', async () => {
+    const missions = new MissionService(null, null);
+    const record = {
+      name: 'Refunds',
+      goal: 'g',
+      repo: 'C:\\Work Repos\\shop',
+      base: 'main',
+      args: [],
+      cap: 6,
+      plan: null,
+      approved: true,
+      owners: [],
+      createdAt: 0,
+      landedAt: null,
+    };
+    await missions.add({ ...record, id: ID });
+    let answer: () => void = () => {};
+    const asked: string[] = [];
+    const run = async (_cwd: string, args: string[]) => {
+      asked.push(args[0] as string);
+      if (args[0] === 'rev-parse' && asked.length === 1) {
+        await new Promise<void>((r) => (answer = r));
+      }
+      return args[0] === 'rev-parse' ? 'abc1234\n' : 'abc1234 Merge api\n';
+    };
+    const watch = new LandingWatch(missions, run, 0);
+    const priming = watch.prime();
+    const looked = watch.check(ID);
+    await Promise.resolve();
+    // The look has not gone ahead of the priming.
+    expect(asked).toEqual(['rev-parse']);
+    answer();
+    await priming;
+    await looked;
+    // Primed at abc1234, the look finds nothing new: no commit is logged twice.
+    expect(asked).toEqual(['rev-parse', 'rev-parse']);
+    expect(await missions.readLog(ID)).toEqual([]);
+    watch.dispose();
+  });
+});
+
 describe('wireLandingWatch', () => {
   it("looks at the Director's branch after either shell tool, and at the end of a turn", () => {
     let listener: (flightId: string, payload: HookPayload) => void = () => {};

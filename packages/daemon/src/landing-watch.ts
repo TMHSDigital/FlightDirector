@@ -5,6 +5,7 @@ import { type FlightInfo, type HookPayload, landingBranch } from '@fd/shared';
 import type { RunGit } from './git.js';
 import { type MissionService, missionEnded } from './missions.js';
 import { SHELL_TOOLS } from './permissions.js';
+import { GIT_CONCURRENCY, mapLimit } from './worktrees.js';
 
 /** New commits logged at once, so a big merge does not flood the log. */
 const MAX_LINES = 10;
@@ -24,6 +25,8 @@ export class LandingWatch {
   readonly #delay: number;
   readonly #seen = new Map<string, string>();
   readonly #timers = new Map<string, ReturnType<typeof setTimeout>>();
+  // Priming, which a look waits for so it never logs a commit twice.
+  #primed: Promise<void> = Promise.resolve();
 
   constructor(missions: MissionService, run: RunGit, delayMs = 1500) {
     this.#missions = missions;
@@ -33,14 +36,16 @@ export class LandingWatch {
 
   /**
    * At daemon start: note where each unlanded mission's branch is, without logging, so commits
-   * logged before the restart are not logged again.
+   * logged before the restart are not logged again. A few at a time, and the daemon does not
+   * wait for it before it listens (#400): a look waits for it instead.
    */
-  async prime(): Promise<void> {
-    for (const mission of this.#missions.list()) {
-      if (missionEnded(mission)) continue;
+  prime(): Promise<void> {
+    const open = this.#missions.list().filter((m) => !missionEnded(m));
+    this.#primed = mapLimit(open, GIT_CONCURRENCY, async (mission) => {
       const tip = await this.#tip(mission.repo, mission.name);
       if (tip) this.#seen.set(mission.id, tip);
-    }
+    }).then(() => undefined);
+    return this.#primed;
   }
 
   /** The commit a mission's branch is at, or '' when there is no branch (yet, or any more). */
@@ -72,6 +77,7 @@ export class LandingWatch {
 
   /** Log the commits on the mission's branch since the last look (since the base, the first time). */
   async check(missionId: string): Promise<void> {
+    await this.#primed.catch(() => {});
     const mission = this.#missions.get(missionId);
     if (!mission || missionEnded(mission)) return;
     const tip = await this.#tip(mission.repo, mission.name);

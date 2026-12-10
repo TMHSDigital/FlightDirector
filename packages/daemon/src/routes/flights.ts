@@ -128,6 +128,9 @@ export async function resumeOffer(
   });
 }
 
+/** Start again on an exited sign-in while another sign-in runs. */
+const SIGN_IN_RUNNING = "Claude Code's sign-in is already running: finish it in its tile.";
+
 /** Why a flight whose worktree was removed cannot resume or start again. */
 export function worktreeGone(flight: FlightInfo): string {
   return `this flight's worktree was removed: ${flight.cwd}`;
@@ -235,10 +238,20 @@ export async function handleFlightAction(
         sendJson(res, 409, { error: worktreeGone(old) });
         return;
       }
+      // One sign-in at a time, as POST /sign-in keeps it (#384): checked again after the folder.
+      const signingIn = () =>
+        old.signIn === true && registry.list().some((f) => f.signIn && !f.exit);
+      if (signingIn()) {
+        sendJson(res, 409, { error: SIGN_IN_RUNNING });
+        return;
+      }
       const next = await startFlight(services, old.cwd, restartOptions(old), {
         // Throws (a 404) when another request has already started it again, and (a 409) when
         // its worktree was removed while its folder was checked.
-        still: () => stillStartable(registry, id),
+        still: () => {
+          stillStartable(registry, id);
+          if (signingIn()) throw new FlightError(SIGN_IN_RUNNING);
+        },
         take: () => registry.remove(id),
       });
       sendJson(res, 201, next);

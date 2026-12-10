@@ -21,6 +21,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - **A window that stops responding no longer grows the app's memory without limit.** The daemon queued the whole flight list for it on every change, which with many flights could run the background process out of memory and stop every flight. While a window is not reading, only the newest flight list, missions, and cards are kept for it, and sent when it catches up (#376).
 - **Restart to update works on a slow connection, and says when it cannot save.** The installer download was cut at ten minutes, which a link under about 1.3 Mbit/s could never beat, and said GitHub could not be reached; it now stops only when nothing has arrived for a minute, and says the download stalled. A full drive made the download wait forever with no message; it now says the installer could not be saved (#378).
 - **A flight named like `aux.js` or `nul.x` gets a worktree.** Windows treats those as device names whatever comes after the dot, so making the folder failed; it is now named `aux-flight.js` (#401).
+- **Start again on an old sign-in no longer opens a second one.** While another sign-in to Claude Code runs, it says so instead, as the Sign in button does (#384).
 
 ## 1.15.1 (2026-12-10)
 

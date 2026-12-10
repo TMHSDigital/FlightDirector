@@ -655,6 +655,22 @@ describe('sign-in API (#335)', () => {
     expect(await (await call('GET', '/recent')).json()).toEqual([]);
   });
 
+  it('does not start an exited sign-in again beside a running one (#384)', async () => {
+    const a = FlightInfo.parse(await (await call('POST', '/sign-in')).json());
+    registry.stop(a.id);
+    await vi.waitFor(() => expect(registry.info(a.id).exit).not.toBeNull());
+    const b = FlightInfo.parse(await (await call('POST', '/sign-in')).json());
+    expect(b.id).not.toBe(a.id);
+    const again = await call('POST', `/flights/${a.id}/restart`);
+    expect(again.status).toBe(409);
+    expect((await again.json()).error).toMatch(/sign-in is already running/);
+    expect(registry.list().filter((f) => f.signIn && !f.exit)).toHaveLength(1);
+    // With none running, it starts again as a sign-in.
+    registry.stop(b.id);
+    await vi.waitFor(() => expect(registry.info(b.id).exit).not.toBeNull());
+    expect((await call('POST', `/flights/${a.id}/restart`)).status).toBe(201);
+  });
+
   it('reads the sign-in again when the sign-in flight ends', async () => {
     const flight = FlightInfo.parse(await (await call('POST', '/sign-in')).json());
     const reads = signInReads;

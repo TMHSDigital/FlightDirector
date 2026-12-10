@@ -35,6 +35,7 @@ function show(
     cards?: PermissionCard[];
     asks?: AssistantAsk[];
     full?: boolean;
+    cardsInList?: boolean;
   } = {},
 ) {
   const on = {
@@ -59,6 +60,7 @@ function show(
       onStop={on.stop}
       onSignIn={on.signIn}
       onAnswer={async () => {}}
+      cardsInList={at.cardsInList ?? false}
     />,
   );
   const button = (text: string) =>
@@ -123,6 +125,22 @@ describe('AssistantRow', () => {
     expect(text).toContain('It finished.');
     click(button('Deny') as HTMLElement);
     expect(on.answerAsk).toHaveBeenCalledWith('a1', false);
+  });
+
+  it('leaves its asks and cards to the list view while that shows them, still needing you', () => {
+    const ask = { id: 'a1', what: 'Start 1 flight', why: 'y', askedAt: 0 };
+    const card: PermissionCard = {
+      id: 'c1',
+      flightId: 'helper',
+      member: 'Assistant',
+      tool: 'Bash',
+      summary: 'dir',
+      askedAt: 0,
+    };
+    const { host } = show('running', { asks: [ask], cards: [card], cardsInList: true });
+    expect(host.querySelector('.assistant-asks')).toBeNull();
+    expect(host.querySelector('.permission-card')).toBeNull();
+    expect(host.querySelector('.assistant-open')?.textContent).toContain('asks you');
   });
 
   it('is all protected from window control: its row, its buttons, its cards', () => {

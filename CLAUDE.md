@@ -20,7 +20,7 @@ Windows-first desktop app for running many Claude Code sessions ("flights") at o
 
 ## Conventions
 
-- TypeScript strict, ESM, pnpm workspaces. Node 22.12+ (even releases).
+- TypeScript strict, ESM, pnpm workspaces. Node 22.22.2+, 24.15+, or 26+ (`engines`).
 - Windows is the primary target. Use `node:path` for paths, never hardcode `/`. Test path handling with drive letters and spaces.
 - Shell examples and scripts in docs use PowerShell.
 - Biome for lint and format. Vitest for tests.
@@ -80,7 +80,7 @@ pnpm logs            # read the detailed trace (logs\trace-*.jsonl) as a timelin
 - `pnpm verify` runs lint, the privacy check (no real email address or home folder in a tracked file, `scripts/privacy-check.mjs`), typecheck, tests, and build in that order and fails on the first error.
 - A `pre-push` git hook runs `pnpm verify` so broken code never reaches origin. Install it with `pnpm hooks:install` (sets `core.hooksPath` to `.githooks`).
 - GitHub Actions runs these workflows in `.github/workflows`, all read-only unless noted, with actions pinned to commit SHAs:
-  - `ci.yml`: the same `pnpm verify` on `windows-latest`, for every push to `main` and every pull request.
+  - `ci.yml`: the same `pnpm verify` on `windows-latest` with Node 22, 24, and 26, for every push to `main` and every pull request.
   - `e2e.yml`: `pnpm build` then `pnpm e2e` on `windows-latest`, for every push to `main`, nightly, and by hand.
   - `dependency-review.yml`: `node scripts/audit-gate.mjs` (the `pnpm audit` gate `pnpm update-app` runs) on every pull request; it fails on an advisory not accepted in `scripts/audit-check.mjs`.
   - `pages.yml`: deploys the website (`site/`, with `docs/images` and `docs/brand`) when they change on `main`, or by hand; its deploy job can write Pages.

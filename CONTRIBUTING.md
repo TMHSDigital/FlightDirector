@@ -12,7 +12,7 @@ Read [`docs/SPEC.md`](docs/SPEC.md) before any change that is more than a typo. 
 
 ## Set up
 
-You need Windows 10 or 11, Node 22.12 or later on an even release (22, 24, or 26 and up, as `engines` in `package.json` says; CI runs Node 24), pnpm (the version in `packageManager` in `package.json`, through Corepack), and Git for Windows. The repo must live on NTFS or ReFS: pnpm workspaces need symlinks and junctions.
+You need Windows 10 or 11, Node 22.22.2 or later on 22, 24.15 or later on 24, or 26 and up (as `engines` in `package.json` says; CI runs `pnpm verify` on all three), pnpm (the version in `packageManager` in `package.json`, through Corepack), and Git for Windows. The repo must live on NTFS or ReFS: pnpm workspaces need symlinks and junctions.
 
 Node 22 and 24 ship Corepack; Node 25 and later do not, so install it first there:
 

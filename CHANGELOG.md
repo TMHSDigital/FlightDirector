@@ -10,6 +10,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - **Mission after loading a saved launch of flights opens a new mission.** It took that launch's name, so Save mission replaced the flights with a mission without asking, and Delete on either side removed a launch of the other kind (#381).
 - **Approving a plan leaves a popped-out Director in its own window.** It was also put in a board tile, and the two windows fought over the terminal's size (#382).
 - **A question left unanswered no longer comes back by itself with focus on Yes.** "Stop and close?" on a row that went working, Clear finished under an Undo line, and Stop in the selection bar could reappear minutes later and take the next Enter typed for Claude. A question that goes away unanswered now counts as No (#380).
+- **Two flights no longer share one worktree.** Two launch rows whose names make the same folder (such as `api` and `api.`) started in the same worktree and branch and edited each other's files; the second is now refused and says why (#379).
 
 ## 1.15.1 (2026-12-10)
 

@@ -2168,6 +2168,22 @@ describe('worktree launch and removal', () => {
     expect(existsSync(flight.cwd)).toBe(true);
   });
 
+  it('refuses a second flight in a worktree a running flight is in (#379)', async () => {
+    const first = await launch('api');
+    // "api." makes the same folder and the same branch as "api".
+    const second = await call('POST', '/flights', {
+      cwd: repo,
+      name: 'api.',
+      worktree: { branch: 'flight/api' },
+    });
+    expect(second.status).toBe(400);
+    expect((await second.json()).error).toMatch(/api is already running in the worktree/);
+    expect(registry.list().filter((f) => f.cwd === first.cwd)).toHaveLength(1);
+    // Once it has stopped, starting in its worktree again is fine (#305).
+    await stop(first.id);
+    expect((await launch('api')).cwd).toBe(first.cwd);
+  });
+
   it('removes a clean worktree without force', async () => {
     const flight = await launch('api');
     await stop(flight.id);

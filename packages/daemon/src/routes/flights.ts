@@ -19,7 +19,7 @@ import {
 import { readJson, sendJson } from '../http-body.js';
 import { recentFolder } from '../recent.js';
 import { restartOptions, resumeOptions } from '../resume.js';
-import { startInWorktree } from '../worktrees.js';
+import { insidePath, startInWorktree } from '../worktrees.js';
 import { cleanupEnded } from './missions.js';
 import type { Call, FixedRoute, Route, Services } from './types.js';
 
@@ -259,6 +259,18 @@ export async function createFlight(
     services.worktrees,
     { repo: cwd, flight: options.name ?? spec.branch, spec, root: worktreeRoot },
     async (made) => {
+      // A worktree that was already there is reused only for a flight starting again in it, never
+      // beside one still running there: two rows whose names make the same folder (api and api.)
+      // would edit each other's files (#379).
+      const there = (p: string | undefined) => p !== undefined && insidePath(p, made.cwd);
+      const running = services.registry
+        .list()
+        .find((f) => f.exit === null && (there(f.cwd) || there(f.worktree?.path)));
+      if (!made.created && running) {
+        throw new FlightError(
+          `${running.name ?? 'another flight'} is already running in the worktree ${made.cwd}. Give this flight another name or branch.`,
+        );
+      }
       // So Settings still lists it once nothing else points at the repo.
       await services.worktreeRepos
         .add(made.worktree.repo)

@@ -215,6 +215,8 @@ export class CrewState {
   readonly starting = new Map<string, Set<string>>();
   /** The newest note each mission's crew_status has listed, so the next lists only newer ones. */
   readonly notesSeen = new Map<string, number>();
+  /** Missions whose Director's land call is running: abandoning waits until it is over (#369). */
+  readonly landing = new Set<string>();
 
   /** Drop what is kept for missions `known` no longer has (forgotten ones). */
   forgetGone(known: (missionId: string) => boolean): void {
@@ -761,12 +763,20 @@ export async function callDirectorTool(
         await s.missions.log(mission.id, { kind: 'landing', text: `Not landed yet: ${reason}` });
         return error(reason);
       }
+      // Landing and abandoning exclude each other: the base must never move for a mission the
+      // user gave up while git was being asked (#369). Read again, with nothing awaited since.
+      if (s.crew.landing.has(mission.id)) return error('A land call for this mission is running.');
+      const now = s.missions.get(mission.id);
+      if (!now || missionEnded(now)) return error('This mission is over.');
       let landed: Awaited<ReturnType<LandingService['land']>>;
+      s.crew.landing.add(mission.id);
       try {
-        landed = await s.landing.land(mission, flights);
+        landed = await s.landing.land(now, flights);
       } catch (err) {
+        s.crew.landing.delete(mission.id);
         return error(`Could not land: ${errorText(err)}`);
       }
+      if (!landed.landed) s.crew.landing.delete(mission.id);
       if (!landed.landed) {
         // The board says so too: the reason is often something only the user can clear.
         await s.missions.update(mission.id, (r) => ({
@@ -779,10 +789,14 @@ export async function callDirectorTool(
         });
         return error(landed.reason);
       }
-      await s.missions.update(mission.id, ({ landRefused: _cleared, ...r }) => ({
-        ...r,
-        landedAt: Date.now(),
-      }));
+      try {
+        await s.missions.update(mission.id, ({ landRefused: _cleared, ...r }) => ({
+          ...r,
+          landedAt: Date.now(),
+        }));
+      } finally {
+        s.crew.landing.delete(mission.id);
+      }
       const commits = `${landed.commits} commit${landed.commits === 1 ? '' : 's'}`;
       await s.missions.log(mission.id, {
         kind: 'landing',
@@ -1063,6 +1077,11 @@ export async function abandonMission(
   const mission = s.missions.get(missionId);
   if (!mission) throw new MissionConflict(`unknown mission ${missionId}`);
   if (mission.landedAt !== null) throw new MissionConflict('This mission has already landed.');
+  if (s.crew.landing.has(missionId)) {
+    throw new MissionConflict(
+      'The Flight Director is landing this mission right now. Try again in a moment.',
+    );
+  }
   if (mission.abandonedAt === undefined) {
     await s.missions.update(missionId, (r) => ({ ...r, abandonedAt: Date.now() }));
     await s.missions.log(missionId, {

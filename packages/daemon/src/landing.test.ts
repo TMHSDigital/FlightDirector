@@ -6,6 +6,7 @@ import type { FlightInfo, FlightRecord } from '@fd/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   abandonMission,
+  CrewState,
   cleanupMission,
   type DirectorServices,
   wireMissionCleanup,
@@ -347,6 +348,7 @@ describe('cleanupMission', () => {
       worktrees: new WorktreeService(new GitService()),
       landing: new LandingService(),
       resumable: () => pending,
+      crew: new CrewState(),
     } as unknown as DirectorServices;
     const changed = () => {
       for (const l of changes) l();

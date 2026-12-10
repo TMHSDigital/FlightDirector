@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { NoteBoard } from './board.js';
 import {
+  abandonMission,
   CrewState,
   callDirectorTool,
   DIRECTOR_INPUTS,
@@ -23,7 +24,7 @@ import {
 } from './director.js';
 import type { CreateOptions, FlightRegistry } from './flights.js';
 import { GitService, runGit } from './git.js';
-import { LandingService } from './landing.js';
+import { LandingService, type LandResult } from './landing.js';
 import { SettingsStore } from './layouts.js';
 import { startMission } from './mission-start.js';
 import { MissionService } from './missions.js';
@@ -565,6 +566,27 @@ describe('Director tools', () => {
     expect((await t.call('start_member', { name: 'api' })).text).toMatch(/already landed/);
     expect((await t.call('land', { summary: 'Again.' })).text).toMatch(/already landed/);
     expect(t.created.filter((c) => c.name === 'api')).toEqual([]);
+  });
+
+  it('does not let the user abandon a mission while its land call is running (#369)', async () => {
+    const t = await setup('Land Race', 3);
+    await t.call('propose_plan', plan);
+    await t.missions.update(t.mission.id, (r) => ({ ...r, approved: true }));
+    let finish: (v: LandResult) => void = () => {};
+    t.s.landing.land = () => new Promise((resolve) => (finish = resolve));
+    const landing = t.call('land', { summary: 'Done.' });
+    await vi.waitFor(() => expect(t.s.crew.landing.has(t.mission.id)).toBe(true));
+    const cleanup = vi.fn(async () => {});
+    await expect(abandonMission(t.s, t.mission.id, cleanup)).rejects.toThrow(
+      /landing this mission/,
+    );
+    expect(cleanup).not.toHaveBeenCalled();
+    finish({ landed: true, base: 'main', commits: 1, how: 'ref' });
+    expect((await landing).text).toMatch(/^Landed 1 commit on main/);
+    const record = t.missions.get(t.mission.id);
+    expect(record?.landedAt).toEqual(expect.any(Number));
+    expect(record?.abandonedAt).toBeUndefined();
+    expect(t.s.crew.landing.has(t.mission.id)).toBe(false);
   });
 
   it('refuses a member using a Director tool', async () => {

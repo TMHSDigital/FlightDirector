@@ -4,6 +4,10 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+### Fixed
+
+- **A mission can take the name of one you abandoned.** Starting it in the same repo was refused as "already running" (#365).
+
 ## 1.15.1 (2026-12-10)
 
 ### Changed

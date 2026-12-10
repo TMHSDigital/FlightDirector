@@ -88,7 +88,7 @@ export async function startMission(
         (r) =>
           samePath(r.repo, repo) &&
           branchSlug(r.name, 'group') === branchSlug(candidate, 'group') &&
-          !['landed', 'stopped'].includes(missionPhase(r, flights)),
+          !['landed', 'stopped', 'abandoned'].includes(missionPhase(r, flights)),
       );
   const startKey = (candidate: string) => `${pathKey(repo)}|${branchSlug(candidate, 'group')}`;
   const being = (candidate: string) => starting.has(startKey(candidate));

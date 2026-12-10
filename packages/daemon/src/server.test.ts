@@ -2340,6 +2340,17 @@ describe('missions API (#341)', () => {
     expect(await directors()).toHaveLength(1);
   });
 
+  it('starts a mission with the name of one the user abandoned (#365)', async () => {
+    const first = CreateMissionResponse.parse(await (await start({ name: 'Refunds' })).json());
+    expect((await call('POST', `/missions/${first.mission.id}/abandon`)).status).toBe(200);
+    const again = await start({ name: 'Refunds' });
+    expect(again.status).toBe(201);
+    // Abandoning deleted its branches, which held no work, so the name is free again.
+    const second = CreateMissionResponse.parse(await again.json());
+    expect(second.mission.name).toBe('Refunds');
+    expect((await directors()).map((f) => f.id)).toContain(second.director.id);
+  });
+
   it('answers 404 for an unknown mission, and 409 for an approval before any plan', async () => {
     const plan = { summary: '', members: [{ name: 'api', task: 'Endpoint.', owns: [] }] };
     const unknown = '7c9e6679-7425-40de-944b-e07fc1f90ae7';

@@ -4,6 +4,10 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+### Fixed
+
+- **The Git panel lists the files of a merge commit.** Clicking a merge commit listed nothing; it now lists what the merge brought into the branch, compared with its first parent, as its file diffs already were (#372).
+
 ## 1.15.0 (2026-12-10)
 
 ### Added

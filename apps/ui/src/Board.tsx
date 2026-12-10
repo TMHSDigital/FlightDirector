@@ -119,7 +119,7 @@ import { onPhone } from './phone';
 import { RecentFolders } from './RecentFolders';
 import { ResumeBanner } from './ResumeBanner';
 import { restoreBoard, saveLayout } from './restore';
-import { onBoardOnly, popOut, revealFlight, showPhoneTerminal } from './reveal';
+import { layOutApprovedPlan, onBoardOnly, popOut, revealFlight, showPhoneTerminal } from './reveal';
 import { type FlightActionId, finished, flightActionGroups } from './rowActions';
 import { SavedLaunches } from './SavedLaunches';
 import { SaveSectionSizeContext, SectionResize, useSectionSize } from './SectionResize';
@@ -514,9 +514,11 @@ export function Board({
     const state = useBoard.getState();
     const mission = state.missions.find((m) => m.id === missionId);
     const director = state.flights.find((f) => f.id === mission?.directorId);
-    if (!api || !mission?.plan || !director || !confirmUnsaved('Change the layout')) return;
-    applyPreset(api, initialPreset(1 + mission.plan.members.length), [director]);
-    built.current = true;
+    if (!api || !mission?.plan || !director) return;
+    const members = mission.plan.members.length;
+    if (layOutApprovedPlan(api, director, members, () => confirmUnsaved('Change the layout'))) {
+      built.current = true;
+    }
   };
 
   // The mission view's actions (step 5). One stable object, reading the latest handlers, so a

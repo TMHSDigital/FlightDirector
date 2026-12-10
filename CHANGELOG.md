@@ -8,6 +8,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 - **A mission can take the name of one you abandoned.** Starting it in the same repo was refused as "already running" (#365).
 - **Mission after loading a saved launch of flights opens a new mission.** It took that launch's name, so Save mission replaced the flights with a mission without asking, and Delete on either side removed a launch of the other kind (#381).
+- **Approving a plan leaves a popped-out Director in its own window.** It was also put in a board tile, and the two windows fought over the terminal's size (#382).
 
 ## 1.15.1 (2026-12-10)
 

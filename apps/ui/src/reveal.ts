@@ -1,7 +1,7 @@
 import type { FlightInfo } from '@fd/shared';
 import type { DockviewApi } from 'dockview-react';
-import { showFlight, vacateFlightTile } from './dock';
-import { flightLabel } from './layout';
+import { applyPreset, showFlight, vacateFlightTile } from './dock';
+import { flightLabel, initialPreset } from './layout';
 import { onPhone } from './phone';
 import { useBoard } from './store';
 import { traceUi } from './uiTrace';
@@ -10,6 +10,24 @@ import { traceUi } from './uiTrace';
 export function onBoardOnly(list: readonly FlightInfo[]): FlightInfo[] {
   const popped = new Set(useBoard.getState().poppedOut);
   return list.filter((f) => !popped.has(f.id));
+}
+
+/**
+ * Once a plan is approved, lay the board out for its Director and members, the Director in the
+ * first tile. A Director in its own pop-out window gets no tile as well, and the board is left as
+ * it is (#382); members fill empty tiles as they start. `confirm` asks before a layout with unsaved
+ * changes is replaced. True when the board was laid out.
+ */
+export function layOutApprovedPlan(
+  api: DockviewApi,
+  director: FlightInfo,
+  members: number,
+  confirm: () => boolean,
+): boolean {
+  const shown = onBoardOnly([director]);
+  if (shown.length === 0 || !confirm()) return false;
+  applyPreset(api, initialPreset(1 + members), shown);
+  return true;
 }
 
 /** Show a flight: focus its pop-out window if it has one, otherwise show it on the board. */

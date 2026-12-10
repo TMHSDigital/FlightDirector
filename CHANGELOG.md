@@ -12,6 +12,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - **A question left unanswered no longer comes back by itself with focus on Yes.** "Stop and close?" on a row that went working, Clear finished under an Undo line, and Stop in the selection bar could reappear minutes later and take the next Enter typed for Claude. A question that goes away unanswered now counts as No (#380).
 - **Two flights no longer share one worktree.** Two launch rows whose names make the same folder (such as `api` and `api.`) started in the same worktree and branch and edited each other's files; the second is now refused and says why (#379).
 - **A member re-planned while its worktree was made starts with its new task.** When the Director replaced the plan during the checkout and you approved it, the member started with the old plan's task and "You own" files (#373).
+- **An old member no longer resumes into a new mission's worktree.** A resume offer left from a mission that landed could start its old session inside the member worktree of a new mission with the same name. Resume now refuses a member of a mission that is over, and a flight whose worktree another running flight is in (#371).
 
 ## 1.15.1 (2026-12-10)
 

@@ -17,6 +17,7 @@ import {
   UnknownFlightError,
 } from '../flights.js';
 import { readJson, sendJson } from '../http-body.js';
+import { missionEnded } from '../missions.js';
 import { recentFolder } from '../recent.js';
 import { restartOptions, resumeOptions } from '../resume.js';
 import { insidePath, startInWorktree } from '../worktrees.js';
@@ -80,19 +81,43 @@ export async function startExitedAgain(
 }
 
 /**
+ * Why a resume offer cannot start, or null when it can: its folder is gone, its mission is over, or
+ * a running flight is in its folder. A member's worktree folder comes from the mission and member
+ * names, so a new mission of the same name puts its own member in the old one's folder (#371).
+ */
+export async function resumeRefusal(
+  services: Pick<Services, 'registry' | 'missions'>,
+  record: FlightRecord,
+): Promise<string | null> {
+  const { registry, missions } = services;
+  if (!(await registry.isDirectory(record.cwd)))
+    return `this flight's folder is gone: ${record.cwd}`;
+  const mission = record.constellation && missions?.get(record.constellation.id);
+  if (mission && missionEnded(mission)) {
+    return `its mission ${mission.name} is over, so this flight cannot resume`;
+  }
+  // Plain flights may share a folder; a worktree is one flight's own.
+  const running =
+    record.worktree &&
+    registry.list().find((f) => f.exit === null && insidePath(f.cwd, record.cwd));
+  if (running)
+    return `${running.name ?? 'another flight'} is running in this flight's worktree now`;
+  return null;
+}
+
+/**
  * Resume one of the previous run's flights (an offer of the resume banner), for the Assistant's
  * resume_previous. Throws a FlightError when the offer is gone or its folder is.
  */
 export async function resumeOffer(
-  services: Pick<Services, 'registry' | 'recent' | 'resume'>,
+  services: Pick<Services, 'registry' | 'recent' | 'resume' | 'missions'>,
   id: string,
 ): Promise<FlightInfo> {
-  const { resume, registry } = services;
+  const { resume } = services;
   const record = resume.pending().find((r) => r.id === id);
   if (!record) throw new UnknownFlightError(`nothing to resume with id ${id}`);
-  if (!(await registry.isDirectory(record.cwd))) {
-    throw new FlightError(`this flight's folder is gone: ${record.cwd}`);
-  }
+  const refusal = await resumeRefusal(services, record);
+  if (refusal) throw new FlightError(refusal);
   return startFlight(services, record.cwd, resumeOptions(record, record.sessionId), {
     still: () => {
       if (!resume.pending().some((r) => r.id === id)) {
@@ -145,8 +170,9 @@ export async function handleResumable(
       sendJson(res, 404, { error: `nothing to resume with id ${id}` });
       return;
     }
-    if (!(await services.registry.isDirectory(record.cwd))) {
-      sendJson(res, 409, { error: `this flight's folder is gone: ${record.cwd}` });
+    const refusal = await resumeRefusal(services, record);
+    if (refusal) {
+      sendJson(res, 409, { error: refusal });
       return;
     }
     // Take the record only once the flight has started, so a failed start can be retried.

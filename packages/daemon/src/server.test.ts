@@ -1801,6 +1801,14 @@ describe('resume API', () => {
     expect(await (await call('GET', '/resumable')).json()).toEqual([previous]);
   });
 
+  it('does not resume a flight into a worktree another flight is running in now (#371)', async () => {
+    registry.create(previous.cwd, { name: 'new api' });
+    const res = await call('POST', '/resumable/old-1/resume');
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toMatch(/new api is running in this flight's worktree/);
+    expect(spawnedArgs.some((a) => a.includes('--resume'))).toBe(false);
+  });
+
   it('keeps the record when the flight fails to start, so resume can be retried', async () => {
     spawnError = new Error('claude was not found on PATH');
     expect((await call('POST', '/resumable/old-1/resume')).status).toBe(400);

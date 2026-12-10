@@ -16,6 +16,7 @@ import {
   MAX_GITHUB_REPOS,
 } from '@fd/shared';
 import { RequestError } from './errors.js';
+import { flightEnv } from './flight-env.js';
 import { NO_REPO_HOOKS } from './git.js';
 
 /** The last progress step git printed ("Receiving objects:  45% (12/27)"), or nulls. */
@@ -238,7 +239,7 @@ export function readGitHubRepos(): Promise<GitHubRepoList> {
         timeout: 20_000,
         maxBuffer: 8 * 1024 * 1024,
         windowsHide: true,
-        env: { ...process.env, GH_PROMPT_DISABLED: '1' },
+        env: { ...flightEnv(process.env), GH_PROMPT_DISABLED: '1' },
       },
       (err, stdout, stderr) => {
         if (err) {

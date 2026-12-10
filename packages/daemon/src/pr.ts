@@ -3,6 +3,7 @@
 import { execFile } from 'node:child_process';
 import { type CheckState, PrInfo } from '@fd/shared';
 import { z } from 'zod';
+import { flightEnv } from './flight-env.js';
 
 const FIELDS = 'number,title,url,state,isDraft,reviewDecision,statusCheckRollup';
 const TTL_MS = 30_000;
@@ -70,7 +71,7 @@ export function readPr(root: string): Promise<PrInfo | null> {
         encoding: 'utf8',
         timeout: 15_000,
         windowsHide: true,
-        env: { ...process.env, GH_PROMPT_DISABLED: '1' },
+        env: { ...flightEnv(process.env), GH_PROMPT_DISABLED: '1' },
       },
       (err, stdout) => {
         if (err) return resolve(null);

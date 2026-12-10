@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { flightEnv } from './flight-env.js';
 
@@ -29,4 +31,17 @@ describe('flightEnv', () => {
     });
     expect(env).toEqual({ Path: 'C:\\Windows' });
   });
+});
+
+// Every other claude process, and every gh, starts from the same environment as a flight, so a
+// hook token the daemon inherited reaches none of them (#357).
+describe('the claude and gh the daemon runs', () => {
+  it.each(['sign-in.ts', 'issues.ts', 'pr.ts', 'clone.ts'])(
+    '%s starts them with flightEnv',
+    (file) => {
+      const source = readFileSync(path.join(import.meta.dirname, file), 'utf8');
+      expect(source).toContain('...flightEnv(process.env)');
+      expect(source).not.toMatch(/env: \{ \.\.\.process\.env/);
+    },
+  );
 });

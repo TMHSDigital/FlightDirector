@@ -4,6 +4,7 @@
 // are never read.
 import { execFile } from 'node:child_process';
 import { SIGN_IN_UNKNOWN, SignInState } from '@fd/shared';
+import { flightEnv } from './flight-env.js';
 import type { FlightRegistry } from './flights.js';
 import { resolveClaudeSpawn } from './resolve-claude.js';
 
@@ -62,7 +63,7 @@ export function readAuthStatus(
         windowsHide: true,
         windowsVerbatimArguments: verbatim,
         maxBuffer: 256 * 1024,
-        env: { ...process.env, NoDefaultCurrentDirectoryInExePath: '1' },
+        env: { ...flightEnv(process.env), NoDefaultCurrentDirectoryInExePath: '1' },
       },
       // `claude auth status` exits 1 when not signed in, and still prints its JSON.
       (_err, stdout) => done(parseAuthStatus(String(stdout ?? ''))),

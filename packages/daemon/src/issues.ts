@@ -4,6 +4,7 @@
 // Assistant).
 import { execFile } from 'node:child_process';
 import { type IssueList, MAX_ISSUES } from '@fd/shared';
+import { flightEnv } from './flight-env.js';
 
 export type Issue = IssueList['issues'][number];
 
@@ -80,7 +81,7 @@ function gh(root: string, args: string[]): Promise<string | null> {
         encoding: 'utf8',
         timeout: 15_000,
         windowsHide: true,
-        env: { ...process.env, GH_PROMPT_DISABLED: '1' },
+        env: { ...flightEnv(process.env), GH_PROMPT_DISABLED: '1' },
       },
       (err, stdout) => resolve(err ? null : stdout),
     );

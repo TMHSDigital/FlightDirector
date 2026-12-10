@@ -25,7 +25,7 @@ const CHECK_EVERY_MS = 60 * 60 * 1000;
 export function startUpdates(
   board: BrowserWindow,
   confirmUpdate: () => Promise<boolean>,
-  quit: () => void,
+  quit: () => void | Promise<void>,
 ): { status(): unknown } {
   // The status as last published, for the Assistant's app_status (assistant-window.ts).
   let last: unknown = null;

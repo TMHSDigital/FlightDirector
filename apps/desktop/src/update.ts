@@ -158,7 +158,8 @@ export async function installUpdate(steps: {
   download: () => Promise<{ exe: string } | { error: string }>;
   /** Start the installer; resolves once its process has started, rejects if it cannot start. */
   run: (exe: string) => Promise<void>;
-  quit: () => void;
+  /** Commit to quitting; resolves once what must go before (closes on Undo) has gone. */
+  quit: () => void | Promise<void>;
 }): Promise<string | null> {
   // Check before asking, so a missing update is reported without stopping anything.
   const problem = await steps.check();
@@ -179,7 +180,7 @@ export async function installUpdate(steps: {
   } catch (err) {
     return `Could not start the installer: ${String(err)}`;
   }
-  steps.quit();
+  await steps.quit();
   return null;
 }
 

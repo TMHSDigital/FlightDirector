@@ -23,6 +23,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - **A flight named like `aux.js` or `nul.x` gets a worktree.** Windows treats those as device names whatever comes after the dot, so making the folder failed; it is now named `aux-flight.js` (#401).
 - **Start again on an old sign-in no longer opens a second one.** While another sign-in to Claude Code runs, it says so instead, as the Sign in button does (#384).
 - **Reopening Settings during an update download cannot start a second install.** Restart to update was offered again after the dialog was closed and reopened; a second one now says an update is already being installed (#383).
+- **A flight you closed just before Restart to update stays closed.** Its close was still waiting on Undo, and the update quit without sending it, so the updated app offered it for resume; the update now sends those closes first, as Quit does (#350).
 
 ## 1.15.1 (2026-12-10)
 

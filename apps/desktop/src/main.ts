@@ -357,7 +357,10 @@ app
         }
       },
       // Only once the installer is running, so a failed install leaves Close hiding the window.
-      () => {
+      // The closes still waiting on Undo go first, as for Quit, or they come back as resume
+      // offers in the updated app (#350).
+      async () => {
+        await flushCloses();
         quitting = true;
         app.quit();
       },

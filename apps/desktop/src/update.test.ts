@@ -195,6 +195,18 @@ describe('installUpdate', () => {
     expect(order).toEqual(['check', 'confirm', 'download', 'run setup.exe', 'quit']);
   });
 
+  it('lets the quit finish what goes first, the closes on Undo (#350)', async () => {
+    const { all, order } = steps({
+      quit: vi.fn(async () => {
+        order.push('flush closes');
+        await new Promise((r) => setTimeout(r, 10));
+        order.push('quit');
+      }),
+    });
+    expect(await installUpdate(all)).toBeNull();
+    expect(order.slice(-2)).toEqual(['flush closes', 'quit']);
+  });
+
   it('stays open and says why when the installer cannot be started', async () => {
     const blocked = steps({
       run: vi.fn(async () => {

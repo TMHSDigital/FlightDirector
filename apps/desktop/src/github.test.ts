@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { Writable } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   downloadInstaller,
@@ -137,6 +138,48 @@ describe('downloadInstaller', () => {
       temp,
     );
     expect('error' in missing && missing.error).toMatch(/GitHub answered 404/);
+    expect(await readdir(temp)).toEqual([]);
+  });
+
+  it('ends with an error, not a wait, when saving the installer fails (#378)', async () => {
+    const big = Buffer.alloc(256 * 1024, 1);
+    const full = () =>
+      new Writable({
+        highWaterMark: 1,
+        write(_chunk, _encoding, done) {
+          done(new Error('ENOSPC: no space left on device'));
+        },
+      });
+    const got = await downloadInstaller(
+      release(big).fetch,
+      'v1.7.1',
+      { ...manifest, size: big.length },
+      temp,
+      { open: full },
+    );
+    expect(got).toEqual({ error: 'Could not save the installer: ENOSPC: no space left on device' });
+    expect(await readdir(temp)).toEqual([]);
+  });
+
+  it('gives a slow download all the time it needs, and stops one that stalls (#378)', async () => {
+    const { fetch } = release(bytes);
+    // The installer's body sends one part and then nothing more.
+    const stalled: Fetch = async (url, init) => {
+      const res = await fetch(url, init);
+      if (!url.startsWith(`${ASSETS}/`)) return res;
+      return new Response(
+        new ReadableStream({
+          start(c) {
+            c.enqueue(new Uint8Array([77, 90]));
+          },
+        }),
+      );
+    };
+    const got = await downloadInstaller(stalled, 'v1.7.1', manifest, temp, { idleMs: 50 });
+    expect(got).toEqual({
+      error:
+        'The download stalled: nothing arrived for a minute. Check the connection, then try again.',
+    });
     expect(await readdir(temp)).toEqual([]);
   });
 

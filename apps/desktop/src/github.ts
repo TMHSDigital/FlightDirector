@@ -4,6 +4,7 @@
 import { createWriteStream } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import path from 'node:path';
+import type { Writable } from 'node:stream';
 import type { UpdateManifest } from '@fd/shared';
 import { COPY_PREFIX, parseManifest, verifyDownloaded } from './update.js';
 
@@ -48,8 +49,10 @@ export async function getFromGitHub(
   fetch: Fetch,
   url: string,
   accept: string,
-  timeoutMs: number,
+  /** How long it may take in all, or a signal that says when to stop. */
+  wait: number | AbortSignal,
 ): Promise<Response> {
+  const signal = typeof wait === 'number' ? AbortSignal.timeout(wait) : wait;
   let next = url;
   for (let hop = 0; hop <= 5; hop++) {
     const target = new URL(next);
@@ -59,7 +62,7 @@ export async function getFromGitHub(
     const res = await fetch(target.href, {
       redirect: 'manual',
       headers: { Accept: accept, 'User-Agent': 'FlightDirector' },
-      signal: AbortSignal.timeout(timeoutMs),
+      signal,
     });
     if (res.status >= 300 && res.status < 400) {
       const location = res.headers.get('location');
@@ -124,10 +127,22 @@ export async function downloadInstaller(
   tag: string,
   manifest: UpdateManifest,
   tempRoot: string,
+  {
+    idleMs = STALL_MS,
+    open = (file: string) => createWriteStream(file, { flags: 'wx' }),
+  }: { idleMs?: number; open?: (file: string) => Writable } = {},
 ): Promise<{ exe: string } | { error: string }> {
   if (!TAG.test(tag)) return { error: 'Not a release of the app.' };
   const dir = await mkdtemp(path.join(tempRoot, COPY_PREFIX));
   let result: { exe: string } | { error: string };
+  // No deadline on the whole download, which a slow link needs more than ten minutes for: it
+  // stops only when nothing has arrived for `idleMs` (#378).
+  const stall = new AbortController();
+  let idle: NodeJS.Timeout | undefined;
+  const alive = () => {
+    clearTimeout(idle);
+    idle = setTimeout(() => stall.abort(), idleMs);
+  };
   try {
     const release = (await (
       await getFromGitHub(fetch, `${API}/tags/${tag}`, JSON_TYPE, 30_000)
@@ -139,43 +154,88 @@ export async function downloadInstaller(
     if (installers.length !== 1 || !name || !ASSET.test(name)) {
       result = { error: 'The release does not have exactly one installer.' };
     } else {
+      alive();
       const res = await getFromGitHub(
         fetch,
         `${DOWNLOAD}/${tag}/${encodeURIComponent(name)}`,
         'application/octet-stream',
-        600_000,
+        stall.signal,
       );
-      const written = await saveAtMost(res, path.join(dir, name), manifest.size);
+      const written = await saveAtMost(
+        res,
+        open(path.join(dir, name)),
+        manifest.size,
+        alive,
+        stall.signal,
+      );
       result = written
         ? await verifyDownloaded(dir, manifest)
         : { error: 'The installer is larger than its update.json says.' };
     }
   } catch (err) {
-    result = { error: `Could not download the installer. ${releaseProblem(err)}` };
+    result = {
+      error: stall.signal.aborted
+        ? 'The download stalled: nothing arrived for a minute. Check the connection, then try again.'
+        : err instanceof SaveError
+          ? `Could not save the installer: ${err.message}`
+          : `Could not download the installer. ${releaseProblem(err)}`,
+    };
+  } finally {
+    clearTimeout(idle);
   }
   if ('error' in result) await rm(dir, { recursive: true, force: true }).catch(() => {});
   return result;
 }
 
-/** Write a response body to `file`, stopping (false) once it passes `limit` bytes. */
-async function saveAtMost(res: Response, file: string, limit: number): Promise<boolean> {
-  const out = createWriteStream(file, { flags: 'wx' });
+/** How long a download may go with nothing arriving before it is stopped. */
+const STALL_MS = 60_000;
+
+/** Writing the installer to disk failed (a full drive, say), not the download. */
+class SaveError extends Error {}
+
+/**
+ * Write a response body to `out`, stopping (false) once it passes `limit` bytes. `onChunk` is
+ * called as each part arrives; `stop` ends the read wherever it is waiting. A write that fails
+ * ends it with a SaveError, never a wait for a `drain` that will not come (#378).
+ */
+async function saveAtMost(
+  res: Response,
+  out: Writable,
+  limit: number,
+  onChunk: () => void,
+  stop: AbortSignal,
+): Promise<boolean> {
   const closed = new Promise<void>((resolve, reject) => {
     out.once('close', resolve);
-    out.once('error', reject);
+    out.once('error', (err: Error) => reject(new SaveError(err.message)));
   });
+  // Awaited below; until then a failed write must not count as unhandled.
+  closed.catch(() => {});
   let total = 0;
   let within = true;
+  const reader = res.body?.getReader();
+  const cancel = () => void reader?.cancel().catch(() => {});
+  stop.addEventListener('abort', cancel, { once: true });
   try {
-    for await (const chunk of res.body ?? []) {
+    while (reader) {
+      const { done, value: chunk } = await reader.read();
+      if (stop.aborted) throw new Error('the download stalled');
+      if (done) break;
+      onChunk();
       total += chunk.byteLength;
       if (total > limit) {
         within = false;
         break;
       }
-      if (!out.write(chunk)) await new Promise<void>((r) => out.once('drain', () => r()));
+      if (!out.write(chunk)) {
+        await Promise.race([new Promise<void>((r) => out.once('drain', () => r())), closed]);
+      }
+      if (out.errored) break;
     }
   } finally {
+    stop.removeEventListener('abort', cancel);
+    // Whatever ended it, the download is let go.
+    cancel();
     out.end();
     await closed;
   }

@@ -103,6 +103,17 @@ describe('BulkBar', () => {
     expect(confirm).not.toHaveBeenCalled();
   });
 
+  it('does not ask again by itself when the selection comes back after a clear (#380)', () => {
+    const { props, rerender } = bar([API]);
+    click(button('Stop 1'));
+    expect(find('.confirm-question').textContent).toBe('Stop 1?');
+    rerender(<BulkBar {...props} selected={[]} />);
+    rerender(<BulkBar {...props} selected={[API]} />);
+    expect(document.querySelector('.confirm-inline')).toBeNull();
+    expect(labels()).toContain('Stop 1');
+    expect(props.onRun).not.toHaveBeenCalled();
+  });
+
   it('stops nothing on No, on Esc, or with no answer, and keeps the selection', () => {
     vi.useFakeTimers();
     const { props } = bar();

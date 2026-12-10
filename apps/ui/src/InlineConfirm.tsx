@@ -8,7 +8,9 @@ export const CONFIRM_MS = 6000;
  * on a flight's row in place of a dialog that would block the whole app. Focus goes to Yes, so a
  * screen reader says the whole question (the group's name) and Enter answers it; Esc is No, and so
  * is no answer within a few seconds, unless the pointer rests on it. If it had focus as it was
- * answered, `returnFocus` then says where focus goes.
+ * answered, `returnFocus` then says where focus goes. A question that goes away unanswered (its row
+ * went working, the line was replaced) is answered No, so it never comes back later on its own
+ * with focus on Yes (#380).
  */
 export function InlineConfirm({
   question,
@@ -34,7 +36,9 @@ export function InlineConfirm({
 
   // Focus is handed back once the question is gone, when what it stood in for is there again.
   const hadFocus = useRef(false);
+  const answered = useRef(false);
   const answer = (reply: boolean) => {
+    answered.current = true;
     hadFocus.current = root.current?.contains(document.activeElement) ?? false;
     latest.current.onAnswer(reply);
   };
@@ -44,6 +48,7 @@ export function InlineConfirm({
   useEffect(() => {
     yes.current?.focus();
     return () => {
+      if (!answered.current) latest.current.onAnswer(false);
       if (hadFocus.current) latest.current.returnFocus?.();
     };
   }, []);

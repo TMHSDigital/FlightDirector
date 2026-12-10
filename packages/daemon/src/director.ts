@@ -492,25 +492,25 @@ async function startMember(
         // landed it or proposed a new plan, meanwhile. Check again, with nothing awaited before
         // the create.
         const now = s.missions.get(mission.id);
-        const refusal = !now
-          ? 'This mission no longer exists.'
-          : missionEnded(now)
-            ? 'This mission is over.'
-            : !now.plan || !now.approved
-              ? 'The plan changed while the worktree was made and is not approved yet.'
-              : !now.plan.members.some((m) => sameName(m.name, member.name))
-                ? `${member.name} is no longer in the approved plan.`
-                : null;
-        if (refusal) throw new MemberRefused(refusal);
+        if (!now) throw new MemberRefused('This mission no longer exists.');
+        if (missionEnded(now)) throw new MemberRefused('This mission is over.');
+        if (!now.plan || !now.approved) {
+          throw new MemberRefused(
+            'The plan changed while the worktree was made and is not approved yet.',
+          );
+        }
+        // As the plan has it now: a new plan may keep the name with another task or files (#373).
+        const current = now.plan.members.find((m) => sameName(m.name, member.name));
+        if (!current) throw new MemberRefused(`${member.name} is no longer in the approved plan.`);
         // Branched from the Director's branch, which is also what its conflicts and branch
         // changes are measured against (the worktree's base).
         return s.create(made.cwd, {
-          name: member.name,
-          args: mission.args,
+          name: current.name,
+          args: now.args,
           worktree: made.worktree,
-          constellation: { id: mission.id, name: mission.name },
-          task: member.task,
-          prompt: memberBrief(mission, member),
+          constellation: { id: now.id, name: now.name },
+          task: current.task,
+          prompt: memberBrief(now, current),
         });
       },
       // A member's new branch stays when it does not start: the daemon deletes a mission's

@@ -322,6 +322,30 @@ describe('Director tools', () => {
     expect(existsSync(kept.worktree.path)).toBe(true);
   });
 
+  it('starts a member with the task and files of the plan approved during its checkout (#373)', async () => {
+    const t = await setup('Replanned', 3);
+    await t.call('propose_plan', plan);
+    await t.missions.update(t.mission.id, (r) => ({ ...r, approved: true }));
+    const ensure = t.s.worktrees.ensure.bind(t.s.worktrees);
+    t.s.worktrees.ensure = async (...args) => {
+      const made = await ensure(...args);
+      await t.missions.update(t.mission.id, (r) => ({
+        ...r,
+        plan: {
+          summary: '',
+          members: [{ name: 'api', task: 'Webhooks.', owns: ['src/hooks/**'] }],
+        },
+      }));
+      return made;
+    };
+    expect((await t.call('start_member', { name: 'api' })).isError).toBeFalsy();
+    const opts = t.created.at(-1) as CreateOptions;
+    expect(opts.task).toBe('Webhooks.');
+    expect(opts.prompt).toContain('Webhooks.');
+    expect(opts.prompt).toContain('src/hooks/**');
+    expect(opts.prompt).not.toContain('Endpoint.');
+  });
+
   it('does not start a member whose mission ended or was re-planned during its checkout', async () => {
     const t = await setup('Slow Checkout', 3);
     await t.call('propose_plan', plan);

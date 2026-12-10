@@ -106,8 +106,9 @@ export class GitWatch {
   readonly #watch: WatchFn;
   readonly #repos = new Map<string, Repo>();
   readonly #flightRoot = new Map<string, string>();
-  // Flights whose repo root is being looked up, so repeated calls start one lookup.
-  readonly #pending = new Set<string>();
+  // Flights whose repo root is being looked up, so repeated calls start one lookup. Untracking a
+  // flight drops its entry, which cancels that lookup (#385).
+  readonly #pending = new Map<string, symbol>();
   // Flights whose folder is in no repo; looked up once, not on every flight change.
   readonly #noRepo = new Set<string>();
   // Folders whose changes never matter to a flight's panel, wherever they sit in a repo (one
@@ -181,13 +182,18 @@ export class GitWatch {
     ) {
       return;
     }
-    this.#pending.add(flightId);
+    const lookup = Symbol(flightId);
+    this.#pending.set(flightId, lookup);
     let root: string | null;
+    let current = false;
     try {
       root = await this.#root(cwd);
     } finally {
-      this.#pending.delete(flightId);
+      current = this.#pending.get(flightId) === lookup;
+      if (current) this.#pending.delete(flightId);
     }
+    // Untracked while that was looked up (and maybe tracked again since): watch nothing for it.
+    if (!current) return;
     if (!root) {
       this.#noRepo.add(flightId);
       return;
@@ -252,6 +258,7 @@ export class GitWatch {
   /** Stop watching for a flight; the repo's watcher closes with its last flight. */
   untrack(flightId: string): void {
     this.#noRepo.delete(flightId);
+    this.#pending.delete(flightId);
     const root = this.#flightRoot.get(flightId);
     if (!root) return;
     this.#flightRoot.delete(flightId);

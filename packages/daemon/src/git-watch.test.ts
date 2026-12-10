@@ -292,6 +292,72 @@ describe('GitWatch root lookups', () => {
     await gw.track('f1', 'C:\\plain');
     expect(lookups).toBe(1);
   });
+
+  // Root lookups that answer only when the test says so, in the order they were asked.
+  function heldLookups() {
+    const answers: ((root: string | null) => void)[] = [];
+    const watchers = new Map<string, FakeWatcher>();
+    const gw = new GitWatch(
+      () => new Promise((resolve) => answers.push(resolve)),
+      () => {},
+      (dir) => {
+        const w = new FakeWatcher();
+        watchers.set(dir, w);
+        return w;
+      },
+      [],
+      async () => null,
+    );
+    return { gw, answers, watchers };
+  }
+
+  it('starts no watch for a flight untracked while its repo root was looked up (#385)', async () => {
+    const { gw, answers, watchers } = heldLookups();
+    const tracking = gw.track('f1', 'C:\\r');
+    gw.untrack('f1');
+    answers[0]?.('C:\\r');
+    await tracking;
+    expect(watchers.size).toBe(0);
+
+    // Tracked again later, it is watched as usual.
+    const again = gw.track('f1', 'C:\\r');
+    answers[1]?.('C:\\r');
+    await again;
+    expect([...watchers.keys()]).toEqual(['C:\\r']);
+    gw.untrack('f1');
+    expect(watchers.get('C:\\r')?.closed).toBe(true);
+  });
+
+  it('forgets a folder in no repo when its flight is untracked during the lookup (#385)', async () => {
+    const { gw, answers, watchers } = heldLookups();
+    const tracking = gw.track('f1', 'C:\\plain');
+    gw.untrack('f1');
+    answers[0]?.(null);
+    await tracking;
+
+    // Not remembered as outside any repo: tracking it again looks it up again.
+    const again = gw.track('f1', 'C:\\r');
+    expect(answers).toHaveLength(2);
+    answers[1]?.('C:\\r');
+    await again;
+    expect([...watchers.keys()]).toEqual(['C:\\r']);
+  });
+
+  it('keeps the newer lookup when a flight is untracked and tracked again during one (#385)', async () => {
+    const { gw, answers, watchers } = heldLookups();
+    const first = gw.track('f1', 'C:\\r');
+    gw.untrack('f1');
+    const second = gw.track('f1', 'C:\\r');
+    expect(answers).toHaveLength(2);
+    answers[0]?.('C:\\r');
+    await first;
+    expect(watchers.size).toBe(0);
+    answers[1]?.('C:\\r');
+    await second;
+    expect([...watchers.keys()]).toEqual(['C:\\r']);
+    gw.untrack('f1');
+    expect(watchers.get('C:\\r')?.closed).toBe(true);
+  });
 });
 
 describe('wireGitWatch', () => {

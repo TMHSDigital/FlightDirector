@@ -138,7 +138,10 @@ function coverLength(owned: string, file: string): number | null {
   return best;
 }
 
-/** Whether an owned path (a file, a folder, or a glob) covers `file` (repo-relative). */
+/**
+ * Whether an owned path (a file, a folder, or a glob) covers `file` (repo-relative). The tests'
+ * way into coverLength; to find who owns a file, use ownerOf, which takes the longest match.
+ */
 export function ownsPath(owned: string, file: string): boolean {
   return coverLength(owned, file) !== null;
 }

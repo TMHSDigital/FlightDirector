@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
-import { CHANGELOG_URL, DONATE_URL, SECURITY_URL, SPONSOR_URL } from '@fd/shared';
+import { CHANGELOG_URL, DONATE_URL, SECURITY_URL, SPONSOR_URL, SUPPORT_URL } from '@fd/shared';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { SUPPORT_URL } from './HelpDialog';
 import { AboutPage } from './SettingsDialog';
 import { click, render } from './testDom';
 

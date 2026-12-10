@@ -51,10 +51,10 @@ export interface ClientEvents {
   /** The repeating quick action as the daemon holds it. */
   onAssistantRepeat?: (state: RepeatState) => void;
   /**
-   * An `error` message: the answer to a bad request from this window, or the daemon saying it hit
-   * an unexpected error and carried on. Always written to the console as well.
+   * An `error` message: the answer to a bad request from this window, or, with `stray`, the daemon
+   * saying it hit an unexpected error outside any request and carried on. Always written to the
+   * console as well.
    */
-  /** An error from the daemon; `stray` when it hit it outside any request and carried on. */
   onError?: (message: string, stray: boolean) => void;
 }
 type TileHandler = (msg: TileMessage) => void;

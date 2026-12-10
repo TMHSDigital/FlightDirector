@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
+
+import { SUPPORT_URL } from '@fd/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { HELP_TOPICS, HelpDialog, SUPPORT_URL } from './HelpDialog';
+import { HELP_TOPICS, HelpDialog } from './HelpDialog';
 import { click, find, press, render } from './testDom';
 
 describe('HelpDialog', () => {

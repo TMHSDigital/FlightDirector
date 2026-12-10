@@ -1,4 +1,10 @@
-import { type FlightStatus, HOTKEY_LABELS, HotkeyAction, resolveHotkeys } from '@fd/shared';
+import {
+  type FlightStatus,
+  HOTKEY_LABELS,
+  HotkeyAction,
+  resolveHotkeys,
+  SUPPORT_URL,
+} from '@fd/shared';
 import { createContext, type ReactNode, useContext, useState } from 'react';
 import { useDialogFocus } from './dialogFocus';
 import { PageNav } from './PageNav';
@@ -26,7 +32,6 @@ const STATUS_HELP: [FlightStatus, string][] = [
  * Where to ask a question or report a bug: SUPPORT.md in the repo, on GitHub. Electron main opens
  * only https://github.com links, plus the one fixed donation link.
  */
-export const SUPPORT_URL = 'https://github.com/TMHSDigital/FlightDirector/blob/main/SUPPORT.md';
 
 /** The guide's topics, in order, for the contents row at its top. */
 export const HELP_TOPICS = [

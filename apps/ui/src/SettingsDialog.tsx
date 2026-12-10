@@ -11,6 +11,7 @@ import {
   SECURITY_URL,
   type Settings,
   SPONSOR_URL,
+  SUPPORT_URL,
   signInText,
   TERMINAL_FONT_SIZE,
   terminalFontSize,
@@ -21,7 +22,6 @@ import markUrl from '../../../docs/brand/mark.svg';
 import { AssistantLevelSettings } from './AssistantLevelSettings';
 import type { LaunchApi, PhoneApi } from './daemon';
 import { useDialogFocus } from './dialogFocus';
-import { SUPPORT_URL } from './HelpDialog';
 import { HotkeysEditor } from './HotkeysEditor';
 import { LoggingSettings } from './LoggingSettings';
 import { MODES } from './launchForm';

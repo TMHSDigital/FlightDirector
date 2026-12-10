@@ -84,7 +84,6 @@ function setActivity(info: FlightInfo, next: Activity): boolean {
   return changed;
 }
 
-/** One line from Claude's last message: its first non-empty line, cut to SUMMARY_LENGTH. */
 /** What a StopFailure's error kind means, in a few words (#300). Unknown kinds say "API error". */
 const TURN_ERRORS: Record<string, string> = {
   rate_limit: 'Usage limit reached',
@@ -127,6 +126,7 @@ export function excerpt(text: string, at: number, length: number): string {
   return `${start > 0 ? '...' : ''}${part}${end < text.length ? '...' : ''}`;
 }
 
+/** One line from Claude's last message: its first non-empty line, cut to SUMMARY_LENGTH. */
 export function summarize(message: string): string | undefined {
   const line = message
     .split(/\r?\n/)

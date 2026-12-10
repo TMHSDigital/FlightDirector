@@ -1,12 +1,6 @@
 // Pure helpers for Houston (docs/SPEC.md, Notifications): which flights newly need the user, and
 // the small taskbar overlay badge, drawn in code. The tray icons are files in assets/.
 
-export interface BlockedFlight {
-  id: string;
-  name: string;
-  notice: string | null;
-}
-
 /**
  * Flights in `now` that were not in `before`: each gets one toast when it becomes blocked (or
  * crashes).

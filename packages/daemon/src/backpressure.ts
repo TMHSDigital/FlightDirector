@@ -25,10 +25,35 @@ const RESUME = 1024 * 1024;
 const POLL_MS = 250;
 
 /**
- * Sends to one client without letting terminal output pile up in memory when the client is not
- * reading. While more than `cap` bytes are queued, a flight's output is skipped; once the queue
- * has drained, `resync` is called for each skipped flight, to send a snapshot that replaces what
- * was missed. Every other message is always sent: they are small, and the board needs them.
+ * Messages that carry the whole of something (the flight list, the missions, the cards), so the
+ * newest replaces every earlier one: the key that tells which earlier one it replaces.
+ */
+function replaces(msg: ServerMessage): string | null {
+  switch (msg.type) {
+    case 'flights':
+    case 'missions':
+    case 'permissions':
+    case 'assistant-asks':
+    case 'assistant-level':
+    case 'assistant-repeat':
+    case 'settings':
+    case 'sign-in':
+    case 'resume-unsaved':
+      return msg.type;
+    case 'board-notes':
+      return `board-notes:${msg.constellationId}`;
+    default:
+      return null;
+  }
+}
+
+/**
+ * Sends to one client without letting what it has not read pile up in memory when the client is
+ * not reading. While more than `cap` bytes are queued, a flight's output is skipped, and of a
+ * message that carries the whole of something (the flight list, a hundred flights of it, sent on
+ * every change) only the newest is held (#376). Once the queue has drained, the held ones are sent
+ * and `resync` is called for each skipped flight, to send a snapshot that replaces what was
+ * missed. Every other message is always sent: they are small, and the board needs them.
  */
 export function outputGate(
   socket: GatedSocket,
@@ -43,15 +68,27 @@ export function outputGate(
 } {
   // Flights whose output was skipped, waiting for a snapshot.
   const behind = new Set<string>();
+  // The newest of each whole-state message, held while the client was behind.
+  const held = new Map<string, ServerMessage>();
   let timer: NodeJS.Timeout | null = null;
   const stop = () => {
     if (timer) clearInterval(timer);
     timer = null;
   };
+  const watch = () => {
+    if (!timer) {
+      timer = setInterval(check, pollMs);
+      timer.unref();
+    }
+  };
   const check = () => {
     if (socket.readyState !== socket.OPEN) {
       behind.clear();
+      held.clear();
     } else if (socket.bufferedAmount <= resume) {
+      const waiting = [...held.values()];
+      held.clear();
+      for (const msg of waiting) socket.send(JSON.stringify(msg));
       const ids = [...behind];
       behind.clear();
       for (const id of ids) {
@@ -62,7 +99,7 @@ export function outputGate(
         }
       }
     }
-    if (behind.size === 0) stop();
+    if (behind.size === 0 && held.size === 0) stop();
   };
   return {
     send(msg) {
@@ -71,24 +108,33 @@ export function outputGate(
         if (behind.has(msg.flightId)) return;
         if (socket.bufferedAmount > cap) {
           behind.add(msg.flightId);
-          if (!timer) {
-            timer = setInterval(check, pollMs);
-            timer.unref();
-          }
+          watch();
           return;
         }
       } else if (msg.type === 'snapshot') {
         // A snapshot holds everything printed so far, skipped output included.
         behind.delete(msg.flightId);
+      } else {
+        const key = replaces(msg);
+        if (key !== null) {
+          if (socket.bufferedAmount > cap) {
+            held.set(key, msg);
+            watch();
+            return;
+          }
+          // Sent now, it is newer than one held.
+          held.delete(key);
+        }
       }
       socket.send(JSON.stringify(msg));
     },
     forget(flightId) {
       behind.delete(flightId);
-      if (behind.size === 0) stop();
+      if (behind.size === 0 && held.size === 0) stop();
     },
     dispose() {
       behind.clear();
+      held.clear();
       stop();
     },
   };

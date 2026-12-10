@@ -18,6 +18,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - **Status dots show in Windows Contrast themes.** They were drawn with color alone and vanished there; each status is now its own shape in the theme's colors, with needs you as a square in the highlight color (#348).
 - **A landing cut short can finish.** When the app stopped after the base had moved but before the mission was saved as landed, every later land was refused with "nothing that is not in main yet", and the mission could only be abandoned. A land with the crew's work already on the base now counts as landed, and cleanup runs (#374).
 - **Landing gives a slow fast-forward five minutes, not 30 seconds.** Moving the base in your checkout of it was stopped after 30 seconds, which a large merge on a slow disk could pass, leaving `index.lock` and a half-updated folder. If git is still stopped part way, the Director is told so plainly, with what to check (#375).
+- **A window that stops responding no longer grows the app's memory without limit.** The daemon queued the whole flight list for it on every change, which with many flights could run the background process out of memory and stop every flight. While a window is not reading, only the newest flight list, missions, and cards are kept for it, and sent when it catches up (#376).
 
 ## 1.15.1 (2026-12-10)
 

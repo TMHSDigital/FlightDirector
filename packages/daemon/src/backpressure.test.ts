@@ -85,6 +85,45 @@ describe('outputGate', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it('holds only the newest flight list while the client is not reading, and sends it after (#376)', () => {
+    const socket = fakeSocket();
+    const gate = outputGate(socket, vi.fn(), options);
+    const list = (n: number): ServerMessage =>
+      ({ type: 'flights', flights: [], ...{ n } }) as never;
+    const notes = (id: string, text: string): ServerMessage =>
+      ({ type: 'board-notes', constellationId: id, notes: [{ text }] }) as never;
+    socket.bufferedAmount = 101;
+    for (let n = 1; n <= 500; n++) gate.send(list(n));
+    gate.send(notes('m1', 'first'));
+    gate.send(notes('m2', 'other mission'));
+    gate.send(notes('m1', 'newer'));
+    // Small messages still go.
+    gate.send({ type: 'git-changed', flightId: 'a' });
+    expect(socket.sent).toEqual([{ type: 'git-changed', flightId: 'a' }]);
+    socket.bufferedAmount = 0;
+    vi.advanceTimersByTime(50);
+    expect(socket.sent.slice(1)).toEqual([
+      list(500),
+      notes('m1', 'newer'),
+      notes('m2', 'other mission'),
+    ]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('drops a held list that a newer one sent once the client caught up replaces', () => {
+    const socket = fakeSocket();
+    const gate = outputGate(socket, vi.fn(), options);
+    const missions = (n: number): ServerMessage =>
+      ({ type: 'missions', missions: [], ...{ n } }) as never;
+    socket.bufferedAmount = 101;
+    gate.send(missions(1));
+    socket.bufferedAmount = 0;
+    gate.send(missions(2));
+    vi.advanceTimersByTime(50);
+    expect(socket.sent).toEqual([missions(2)]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('survives a resync that throws, and stops when the socket closes', () => {
     const socket = fakeSocket();
     const resync = vi.fn((id: string) => {

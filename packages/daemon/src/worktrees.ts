@@ -27,7 +27,12 @@ export function folderName(name: string): string {
     .replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-')
     .replace(/[. ]+$/, '')
     .trim();
-  return /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(clean) || clean === '' ? `${clean}-flight` : clean;
+  if (clean === '') return '-flight';
+  // A reserved device name stays one with any extension after it, so aux.js and nul.x are too: the
+  // part before the first dot is what Windows looks at (#401).
+  return /^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$/i.test(clean)
+    ? clean.replace(/^[^.]*/, '$&-flight')
+    : clean;
 }
 
 /**

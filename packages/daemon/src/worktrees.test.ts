@@ -63,6 +63,12 @@ describe('worktree helpers', () => {
     expect(folderName('api: fix/tests?')).toBe('api- fix-tests-');
     expect(folderName('web...')).toBe('web');
     expect(folderName('CON')).toBe('CON-flight');
+    // Reserved with an extension too (#401); a longer name that only starts like one is not.
+    expect(folderName('aux.js')).toBe('aux-flight.js');
+    expect(folderName('nul.x')).toBe('nul-flight.x');
+    expect(folderName('com1.tar.gz')).toBe('com1-flight.tar.gz');
+    expect(folderName('auxiliary')).toBe('auxiliary');
+    expect(folderName('console.log')).toBe('console.log');
   });
 
   it('puts worktrees in .flights beside the repo, or under a chosen root', () => {

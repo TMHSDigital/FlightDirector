@@ -449,6 +449,60 @@ describe('GitService branch changes', () => {
   });
 });
 
+describe('GitService merge commits (#372)', () => {
+  const svc = new GitService();
+  let merged: string;
+  const run = (...args: string[]) =>
+    execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', ...args], {
+      cwd: merged,
+      encoding: 'utf8',
+    });
+
+  // main: a.txt, then c.txt; feat: b.txt; then feat merged into main with a merge commit.
+  beforeAll(async () => {
+    merged = await mkdtemp(path.join(os.tmpdir(), 'fd git merged '));
+    run('init', '-q', '-b', 'main');
+    await writeFile(path.join(merged, 'a.txt'), 'a\n');
+    run('add', '.');
+    run('commit', '-q', '-m', 'first');
+    run('checkout', '-q', '-b', 'feat');
+    await writeFile(path.join(merged, 'b file.txt'), 'b\n');
+    run('add', '.');
+    run('commit', '-q', '-m', 'feat');
+    run('checkout', '-q', 'main');
+    await writeFile(path.join(merged, 'c.txt'), 'c\n');
+    run('add', '.');
+    run('commit', '-q', '-m', 'main');
+    run('merge', '-q', '--no-edit', 'feat');
+  });
+
+  afterAll(async () => {
+    await rm(merged, { recursive: true, force: true });
+  });
+
+  it('lists the files a merge brought into its first parent', async () => {
+    const sha = run('rev-parse', 'HEAD').trim();
+    expect(run('rev-list', '--parents', '-n', '1', 'HEAD').trim().split(' ')).toHaveLength(3);
+    expect(await svc.commitFiles(merged, sha)).toEqual([{ path: 'b file.txt', kind: 'added' }]);
+    expect(await svc.diff(merged, { kind: 'commit', sha, path: 'b file.txt' })).toEqual({
+      original: { text: '' },
+      modified: { text: 'b\n' },
+    });
+  });
+
+  it('still lists the files of an ordinary commit and of the root commit', async () => {
+    expect(await svc.commitFiles(merged, run('rev-parse', 'HEAD^1').trim())).toEqual([
+      { path: 'c.txt', kind: 'added' },
+    ]);
+    expect(await svc.commitFiles(merged, run('rev-parse', 'HEAD^2').trim())).toEqual([
+      { path: 'b file.txt', kind: 'added' },
+    ]);
+    expect(
+      await svc.commitFiles(merged, run('rev-list', '--max-parents=0', 'HEAD').trim()),
+    ).toEqual([{ path: 'a.txt', kind: 'added' }]);
+  });
+});
+
 describe('branches (#246)', () => {
   it("lists a repo's local branches, from a folder inside it", async () => {
     const branches = await new GitService().branches(repo);

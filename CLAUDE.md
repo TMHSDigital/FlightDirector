@@ -56,7 +56,7 @@ pnpm demo:shots      # retake the README screenshots in docs/images from a fresh
 pnpm demo:media      # retake the GIFs and trailer in docs/images (one recorded tour cut with ffmpeg); look at each before committing
 pnpm demo:load       # after pnpm build: how many flights at once (pnpm demo:load 10 50 100): time to working and done, memory, page long tasks; stand-in claude, so not real sessions' memory
 gitleaks git --log-opts=--all  # optional secret scan of all history (and gitleaks dir . for the tree), from the repo root; .gitleaks.toml allowlists only the test fixtures; expect no findings
-pnpm e2e             # smoke test of the built app with the stand-in claude: two flights reach done, one through needs-you; Windows only, not part of verify; CI runs it through e2e.yml
+pnpm e2e             # smoke test of the built app with the stand-in claude: three flights reach done, one card allowed and one denied, each tile showing its answer; Windows only, not part of verify; CI runs it through e2e.yml, and release.yml before it packages
 pnpm logs            # read the detailed trace (logs\trace-*.jsonl) as a timeline: --flight <id>, --c <part>, --since 10m, --level, --run all; only reads
 ```
 
@@ -73,7 +73,7 @@ pnpm logs            # read the detailed trace (logs\trace-*.jsonl) as a timelin
 - Small conventional commits (`feat:`, `fix:`, `refactor:`, `docs:`, `test:`, `chore:`), one logical change each.
 - Run `pnpm verify` and make sure it passes before every commit.
 - Add user-facing changes to `CHANGELOG.md` under Unreleased. When releasing with `pnpm update-app`, first move them under the new version (commit that before the release, since it needs a clean tree), then push with `git push --follow-tags`.
-- Every version gets a GitHub release, not only a tag, with the installer and `update.json` attached: installed apps update only from GitHub Releases. The pushed tag starts `.github/workflows/release.yml`: a `build` job with a read-only token builds both on GitHub's Windows runner, then an `attest-and-publish` job that installs nothing attests their build provenance and runs `pnpm publish-release` (as `node scripts/publish-release.mjs`). Watch it finish (`gh run watch`); run `pnpm publish-release` by hand only if the workflow cannot, and never upload a local build over the workflow's files.
+- Every version gets a GitHub release, not only a tag, with the installer and `update.json` attached: installed apps update only from GitHub Releases. The pushed tag starts `.github/workflows/release.yml`: a `build` job with a read-only token runs `pnpm verify` and `pnpm e2e` and then builds both on GitHub's Windows runner, then an `attest-and-publish` job that installs nothing attests their build provenance and runs `pnpm publish-release` (as `node scripts/publish-release.mjs`). Watch it finish (`gh run watch`); run `pnpm publish-release` by hand only if the workflow cannot, and never upload a local build over the workflow's files.
 
 ## CI
 

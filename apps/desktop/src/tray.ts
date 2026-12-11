@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { HoustonState } from '@fd/shared';
+import { HoustonState, REMIND_BEFORE_MS } from '@fd/shared';
 import { type BrowserWindow, ipcMain, Menu, Notification, nativeImage, Tray } from 'electron';
 import { fromWindow } from './checks.js';
 import {
@@ -74,6 +74,8 @@ export function createTray(win: BrowserWindow, requestQuit: () => void): AppTray
  */
 export function startHouston(win: BrowserWindow, tray: AppTray): void {
   let blocked = new Set<string>();
+  // Blocked flights already reminded that their card is about to close (#349).
+  let reminded = new Set<string>();
   let crashed = new Set<string>();
   let finished = new Set<string>();
   let missionNews = new Set<string>();
@@ -112,6 +114,17 @@ export function startHouston(win: BrowserWindow, tray: AppTray): void {
           flight.id,
           `${flight.name} needs you`,
           flight.notice ?? 'Claude is waiting for you.',
+        );
+      }
+      // A card about to close and still unanswered: one more toast, in place of the first.
+      for (const flight of newlyBlocked(
+        reminded,
+        now.filter((f) => f.remind),
+      )) {
+        flightNews(
+          flight.id,
+          `${flight.name} still needs you`,
+          `Its card closes in about ${Math.round(REMIND_BEFORE_MS / 60_000)} minutes; after that only its tile can answer.`,
         );
       }
       for (const flight of newlyBlocked(crashed, nowCrashed)) {
@@ -160,6 +173,7 @@ export function startHouston(win: BrowserWindow, tray: AppTray): void {
       toasts.delete(key);
     }
     blocked = new Set(now.map((f) => f.id));
+    reminded = new Set(now.filter((f) => f.remind).map((f) => f.id));
     crashed = new Set(nowCrashed.map((f) => f.id));
     finished = new Set(nowDone.map((f) => f.id));
     missionNews = new Set(parsed.data.missions.map((m) => m.key));

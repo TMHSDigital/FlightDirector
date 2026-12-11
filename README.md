@@ -93,7 +93,7 @@ The Assistant is one more Claude Code session, on by default, with its own tools
 | **Assistant** | One more Claude Code session that reads the whole board, answers what needs you, and starts, prompts, and stops flights within limits, asking you on a card for anything past them. Quick actions, one of which can repeat every few minutes. **Full** lets it act as you, and is off until you turn it on. |
 | **Phone access** | Usable but unstable. The board, terminals, permission cards, and the Assistant from a phone paired over your own Tailscale network. Off by default. |
 | **Board** | Live status for every flight: starting, working, needs you, done, idle, exited, error. A compact list view for scanning many at once, which can also send one prompt to several flights. |
-| **Houston** | A Windows toast, taskbar badge, and tray dot when a flight needs you, a plan is ready, or a mission lands or stalls. |
+| **Houston** | A Windows toast, taskbar badge, and tray dot when a flight needs you, a plan is ready, or a mission lands or stalls, and one reminder before a permission card you missed closes. |
 | **Layouts** | 1, 2, 4, or 8 tiles, or your own saved layouts, with pop-out windows, find in scrollback, and a font size for tiles, diffs, and the editor. |
 | **Side panel** | **Files**: a tree with git colors, **Go to file**, and a simple editor. **Git**: read-only branch, changes, diffs, commits, and pull request checks. |
 | **Close vs Quit** | Closing the window keeps every flight running. Quit stops them cleanly and offers to resume each session next time. |

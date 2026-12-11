@@ -2,6 +2,8 @@ import {
   type FlightInfo,
   type FlightStatus,
   type MissionInfo,
+  PERMISSION_HOLD_MS,
+  REMIND_BEFORE_MS,
   SIGN_IN_SOON_MS,
   SIGN_IN_UNKNOWN,
   type SignInState,
@@ -109,6 +111,30 @@ describe('unseen', () => {
 });
 
 describe('houstonState', () => {
+  it('reminds once of a flight whose card is about to close (#349)', () => {
+    const api = { ...flight('api', 'needs-you', 1), notice: 'Allow Bash?' };
+    const card = {
+      id: 'c1',
+      flightId: 'api',
+      member: 'api',
+      tool: 'Bash',
+      summary: 'npm test',
+      askedAt: 0,
+    };
+    const at = (ms: number) => houstonState([api], false, [], ms, undefined, [], [card]).blocked;
+    expect(at(PERMISSION_HOLD_MS - REMIND_BEFORE_MS - 1)).toEqual([
+      { id: 'api', name: 'api', notice: 'Allow Bash?' },
+    ]);
+    expect(at(PERMISSION_HOLD_MS - REMIND_BEFORE_MS)).toEqual([
+      { id: 'api', name: 'api', notice: 'Allow Bash?', remind: true },
+    ]);
+    // Another flight's card says nothing of this one.
+    const other = { ...card, flightId: 'web' };
+    expect(
+      houstonState([api], false, [], PERMISSION_HOLD_MS, undefined, [], [other]).blocked[0],
+    ).not.toHaveProperty('remind');
+  });
+
   it('leaves muted flights out and counts only flights still running as active', () => {
     const blocked = { ...flight('blocked', 'needs-you', 1), notice: 'Allow Bash?' };
     const mutedBlocked = { ...flight('muted', 'needs-you', 2), muted: true };

@@ -455,6 +455,8 @@ export type PermissionCard = z.infer<typeof PermissionCard>;
  * timeout. A card gone this long after it was asked timed out, and only the tile's prompt is left.
  */
 export const PERMISSION_HOLD_MS = 590_000;
+/** How long before a permission card closes Houston reminds the user of it, once (#349). */
+export const REMIND_BEFORE_MS = 2 * 60_000;
 
 /** How many cards of flights in no mission one `permissions` message carries. */
 export const MAX_FLIGHT_CARDS = 100;
@@ -1071,6 +1073,8 @@ export const HoustonState = z.object({
         id: FlightId,
         name: z.string().max(256),
         notice: z.string().max(4096).nullable(),
+        /** Its oldest permission card closes within REMIND_BEFORE_MS: worth one more toast. */
+        remind: z.literal(true).optional(),
       }),
     )
     .max(256),

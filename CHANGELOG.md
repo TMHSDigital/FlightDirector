@@ -4,6 +4,10 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+### Added
+
+- **A reminder before a missed permission card closes.** When a flight's card is still unanswered two minutes before it times out, Houston raises one more toast, "api still needs you", while the app is not in front (#349).
+
 ### Fixed
 
 - **A mission can take the name of one you abandoned.** Starting it in the same repo was refused as "already running" (#365).

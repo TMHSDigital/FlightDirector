@@ -4,6 +4,9 @@ import {
   type FlightInfo,
   type HoustonState,
   type MissionInfo,
+  PERMISSION_HOLD_MS,
+  type PermissionCard,
+  REMIND_BEFORE_MS,
   SIGN_IN_UNKNOWN,
   type SignInState,
   signInLevel,
@@ -62,7 +65,15 @@ export function houstonState(
   signIn: SignInState = SIGN_IN_UNKNOWN,
   /** What the Assistant is asking the user to allow: while any waits, it needs you. */
   asks: readonly AssistantAsk[] = [],
+  /** The permission cards waiting, so a flight whose card is about to close is reminded of. */
+  cards: readonly PermissionCard[] = [],
 ): HoustonState {
+  // A card closes PERMISSION_HOLD_MS after it was asked; in its last minutes, one reminder (#349).
+  const closing = new Set(
+    cards
+      .filter((c) => now - c.askedAt >= PERMISSION_HOLD_MS - REMIND_BEFORE_MS)
+      .map((c) => c.flightId),
+  );
   // The sign-in flight is not one of the user's: its end is no news.
   const own = flights.filter((f) => !f.signIn);
   // Nor is the Assistant: it is not counted, and its finished reply raises nothing. When it
@@ -75,6 +86,7 @@ export function houstonState(
         id: f.id,
         name: flightLabel(f),
         notice: asking(f, asks) ? `The Assistant asks: ${asks[0]?.what ?? ''}` : f.notice,
+        ...(closing.has(f.id) ? { remind: true as const } : {}),
       })),
     crashed: own
       .filter((f) => f.status === 'error' && !f.crashSeen && !f.muted)

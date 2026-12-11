@@ -1,9 +1,11 @@
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, symlinkSync } from 'node:fs';
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { MAX_RECENT_FOLDERS } from '@fd/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { isGitPath, isInside, pathKey, samePath } from './path-list.js';
+import { isGitPath, isInside, longPath, pathKey, samePath } from './path-list.js';
 import { RecentStore } from './recent.js';
 import { WorktreeRepoStore } from './worktrees.js';
 
@@ -83,4 +85,44 @@ describe('pathKey and samePath', () => {
       expect(pathKey('C:\\Src\\App\\')).toBe(pathKey('c:\\src\\app'));
     }
   });
+});
+
+describe('longPath (#337)', () => {
+  /** The 8.3 short form Windows gives a path, or the path itself where it makes none. */
+  const shortOf = (p: string) =>
+    spawnSync('cmd', ['/d', '/c', `for %I in ("${p}") do @echo %~sI`], {
+      encoding: 'utf8',
+      windowsVerbatimArguments: true,
+    }).stdout.trim();
+
+  it('leaves a path with no short name in it, and anything off Windows, as it is', async () => {
+    expect(await longPath('C:\\Work Repos\\shop')).toBe('C:\\Work Repos\\shop');
+    expect(await longPath('/home/jane/RUNNER~1', 'linux')).toBe('/home/jane/RUNNER~1');
+  });
+
+  it.runIf(process.platform === 'win32')(
+    'writes short names out long, and keeps a junction as itself, not where it leads',
+    async () => {
+      const base = await mkdtemp(path.join(os.tmpdir(), 'fd long path '));
+      try {
+        const long = path.join(base, 'A Long Folder Name', 'Another Long Name');
+        mkdirSync(long, { recursive: true });
+        const target = path.join(base, 'Somewhere Else Entirely');
+        mkdirSync(target);
+        const link = path.join(base, 'A Long Junction Name');
+        symlinkSync(target, link, 'junction');
+        const short = shortOf(long);
+        const shortLink = shortOf(link);
+        // Without 8.3 names on this volume there is nothing to expand.
+        if (short === long) return;
+        expect(short).toMatch(/~\d/);
+        expect(await longPath(short)).toBe(long);
+        expect(await longPath(shortLink)).toBe(link);
+        // A short name that is not there yet is kept as written.
+        expect(await longPath(path.join(base, 'NOTHER~9'))).toBe(path.join(base, 'NOTHER~9'));
+      } finally {
+        await rm(base, { recursive: true, force: true });
+      }
+    },
+  );
 });

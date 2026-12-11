@@ -18,6 +18,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ### Fixed
 
+- **A folder given in its short 8.3 form (`C:\Users\JANEDO~1\...`) matches git's paths.** Worktree checks could miss that a running flight used a worktree, and a mission's cleanup could remove nothing, when a folder reached the app in that form. Short names are now written out long where the daemon takes folders in; a junction is kept as it is (#337).
 - **A mission's "Allow like this" edit rule no longer covers a nested `.git` folder.** It checked only the top folder, so an edit to a nested repo's or a submodule's `.git` (such as a hook script) inside the worktree was allowed without a card. Edit rules and the Files view's saves now use one check that refuses `.git` at any depth (#360).
 - **A mission can take the name of one you abandoned.** Starting it in the same repo was refused as "already running" (#365).
 - **Mission after loading a saved launch of flights opens a new mission.** It took that launch's name, so Save mission replaced the flights with a mission without asking, and Delete on either side removed a launch of the other kind (#381).

@@ -35,7 +35,3 @@ jobs:
         run: pnpm build
       - name: Smoke test
         run: pnpm e2e
-        env:
-          # A long-path temp folder, as in ci.yml (#337).
-          TEMP: ${{ runner.temp }}
-          TMP: ${{ runner.temp }}

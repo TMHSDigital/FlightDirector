@@ -50,17 +50,11 @@ jobs:
           }
       - name: Verify
         run: pnpm verify
-        env:
-          TEMP: ${{ runner.temp }}
-          TMP: ${{ runner.temp }}
       # The built app, end to end, before anything is packaged: installed apps update from what this
       # publishes, so a build whose flights do not start, or whose cards answer wrongly, stops here
       # (#402). Verify has just built it.
       - name: Smoke test the built app
         run: pnpm e2e
-        env:
-          TEMP: ${{ runner.temp }}
-          TMP: ${{ runner.temp }}
       - name: Build the installer and update.json
         run: pnpm package
       - name: Hand the built files to the publishing job (kept for manual runs)

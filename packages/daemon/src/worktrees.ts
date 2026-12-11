@@ -8,7 +8,7 @@ import { BranchName, type FlightWorktree, type WorktreeSpec } from '@fd/shared';
 import { z } from 'zod';
 import { RequestError } from './errors.js';
 import { GitError, type GitService, makeGitRunner, type RunGit } from './git.js';
-import { isInside, PathListStore, pathKey, samePath } from './path-list.js';
+import { isInside, longPath, PathListStore, pathKey, samePath } from './path-list.js';
 
 /**
  * Like runGit, with a longer timeout (adding a worktree checks out a whole tree) and the index
@@ -141,6 +141,8 @@ export class WorktreeService {
     root?: string,
   ): Promise<{ cwd: string; worktree: FlightWorktree; created: boolean }> {
     const repo = await this.#git.root(repoPath);
+    // The chosen root as git will report the worktree under it: 8.3 names written long (#337).
+    root = root === undefined ? root : await longPath(root);
     if (!repo) throw new GitError(`not in a git repo: ${repoPath}`);
     const sub = await subfolder(repo, repoPath);
     const target = worktreePath(repo, flight, root);

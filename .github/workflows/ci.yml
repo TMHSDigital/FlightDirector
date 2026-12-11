@@ -42,8 +42,3 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Verify
         run: pnpm verify
-        env:
-          # The runner's own TEMP is an 8.3 short path (its user folder as RUNNER~1), which git reports in
-          # its long form; runner.temp is long, as a user's temp folder usually is (#337).
-          TEMP: ${{ runner.temp }}
-          TMP: ${{ runner.temp }}

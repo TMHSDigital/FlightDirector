@@ -14,6 +14,8 @@ export default defineConfig({
     ],
     // Tests that run real git take seconds when several `pnpm verify` runs share the machine, as
     // a mission's members do, so the 5 second default fails them at random.
+    // TEMP written out long, so a runner's 8.3 temp folder matches git's paths (#337).
+    setupFiles: ['scripts/vitest-setup.ts'],
     testTimeout: 30_000,
     // pnpm coverage only (not part of verify): which source lines the tests reach.
     coverage: {

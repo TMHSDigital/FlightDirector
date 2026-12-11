@@ -1,3 +1,4 @@
+import { lstat, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import type { z } from 'zod';
 import { JsonStore } from './layouts.js';
@@ -20,6 +21,58 @@ export function samePath(a: string, b: string): boolean {
 export function isInside(child: string, folder: string): boolean {
   const rel = path.relative(folder, child);
   return rel === '' || (rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel));
+}
+
+const alnum = (s: string) => s.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+
+/** The entry of `folder` among `names` with file id `id`, or null. */
+async function sameEntry(folder: string, names: string[], id: bigint): Promise<string | null> {
+  for (const entry of names) {
+    const other = await lstat(path.join(folder, entry), { bigint: true }).catch(() => null);
+    if (other?.ino === id) return entry;
+  }
+  return null;
+}
+
+/**
+ * A folder with its 8.3 short names (`JANEDO~1`) written out long, as git reports it, so the two
+ * compare equal (#337). Only a segment with `~<digit>` is looked up: its real entry is the one in
+ * the parent folder with the same file id (lstat, so a junction is matched as itself and never
+ * followed). Everything else, junctions included, stays as written. A path that cannot be read is
+ * returned as it came. Windows only.
+ */
+export async function longPath(
+  p: string,
+  platform: NodeJS.Platform = process.platform,
+): Promise<string> {
+  if (platform !== 'win32' || !/~\d/.test(p)) return p;
+  const full = path.resolve(p);
+  const { root } = path.parse(full);
+  let out = root;
+  for (const part of full.slice(root.length).split(path.sep).filter(Boolean)) {
+    let name = part;
+    if (/~\d/.test(part)) {
+      try {
+        const id = (await lstat(path.join(out, part), { bigint: true })).ino;
+        const entries = (await readdir(out)).filter((e) => e !== part);
+        // A short name starts like its long one (FDLONG~1 for "fd long temp"), so those are tried
+        // first; a hashed one (FD0A12~1) only matches when every entry is tried.
+        const stem = alnum(part.slice(0, part.indexOf('~')));
+        const likely = entries.filter((e) => alnum(e).startsWith(stem));
+        for (const group of [likely, entries.filter((e) => !likely.includes(e))]) {
+          const found = await sameEntry(out, group, id);
+          if (found) {
+            name = found;
+            break;
+          }
+        }
+      } catch {
+        // Not there (yet), or not readable: kept as written.
+      }
+    }
+    out = path.join(out, name);
+  }
+  return out;
 }
 
 /**

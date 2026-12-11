@@ -21,6 +21,7 @@ import {
 } from '../flights.js';
 import { readJson, sendJson } from '../http-body.js';
 import { missionEnded } from '../missions.js';
+import { longPath } from '../path-list.js';
 import { recentFolder } from '../recent.js';
 import { restartOptions, resumeOptions } from '../resume.js';
 import { insidePath, startInWorktree } from '../worktrees.js';
@@ -36,10 +37,12 @@ import type { Call, FixedRoute, Route, Services } from './types.js';
  */
 export async function startFlight(
   { registry, recent }: Pick<Services, 'registry' | 'recent'>,
-  cwd: string,
+  given: string,
   options: Parameters<FlightRegistry['create']>[1],
   claim?: { still: () => void; take: () => void },
 ): Promise<FlightInfo> {
+  // Written long, as git reports folders, so its worktree and repo checks match (#337).
+  const cwd = await longPath(given);
   await registry.requireFolder(cwd);
   claim?.still();
   const flight = registry.create(cwd, options);

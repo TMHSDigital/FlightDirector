@@ -290,6 +290,9 @@ describe('what a permission is for', () => {
       path.join(api, '.git', 'config'),
       '.GIT/hooks/pre-commit',
       '.git',
+      // A nested repo's or a submodule's .git too: its hooks run code (#360).
+      path.join(api, 'vendor', 'lib', '.git', 'hooks', 'pre-commit'),
+      'sub/.git./config',
       '',
     ]) {
       expect(matchesRule(rule, 'Edit', { file_path }, api), file_path).toBe(false);

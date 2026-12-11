@@ -14,6 +14,7 @@ import {
   type PermissionCard,
 } from '@fd/shared';
 import { z } from 'zod';
+import { isGitPath } from './path-list.js';
 import { EDIT_TOOLS, insideRoot, readings } from './touched.js';
 import { trace } from './trace.js';
 
@@ -360,11 +361,8 @@ export function editsInside(root: string | undefined, input: Input): boolean {
         // Inside as written and where it really is (a junction out of the worktree is outside).
         const rel = insideRoot(root, reading);
         if (!rel) return false;
-        // Windows opens `.git.`, `.git ` and the short name `GIT~1` as `.git` too.
-        return [path.relative(root, path.resolve(root, reading)), rel].every((r) => {
-          const top = (r.split(path.sep)[0] ?? '').replace(/[. ]+$/, '').toLowerCase();
-          return top !== '.git' && !/^git~\d/.test(top);
-        });
+        // Never in a .git folder, at any depth: a nested repo's hooks run code (#360).
+        return [path.relative(root, path.resolve(root, reading)), rel].every((r) => !isGitPath(r));
       }),
   );
 }

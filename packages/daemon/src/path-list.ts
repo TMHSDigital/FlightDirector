@@ -23,6 +23,19 @@ export function isInside(child: string, folder: string): boolean {
 }
 
 /**
+ * Whether a path goes through a `.git` folder at any depth (a nested repo's or a submodule's
+ * too). Windows opens `.git.`, `.git ` and the short name `GIT~1` as `.git`, so those count. The
+ * one rule for "never in .git": the Files view's saves and the mission edit rules both use it
+ * (#360).
+ */
+export function isGitPath(p: string): boolean {
+  return p.split(/[\\/]/).some((part) => {
+    const name = part.replace(/[. ]+$/, '').toLowerCase();
+    return name === '.git' || /^git~\d/.test(name);
+  });
+}
+
+/**
  * A JSON list of folders the daemon keeps for itself. Changes are serialized, since each one
  * reads the file and writes it back.
  */

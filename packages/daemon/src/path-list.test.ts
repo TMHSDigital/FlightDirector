@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { MAX_RECENT_FOLDERS } from '@fd/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { isInside, pathKey, samePath } from './path-list.js';
+import { isGitPath, isInside, pathKey, samePath } from './path-list.js';
 import { RecentStore } from './recent.js';
 import { WorktreeRepoStore } from './worktrees.js';
 
@@ -38,6 +38,25 @@ describe('PathListStore', () => {
     await writeFile(file, JSON.stringify([1, '', ...paths]));
     expect(await new RecentStore(file).get()).toEqual(paths.slice(0, MAX_RECENT_FOLDERS));
     expect((await readdir(dir)).some((f) => f.startsWith('recent.corrupt-'))).toBe(true);
+  });
+});
+
+describe('isGitPath (#360)', () => {
+  it('finds a .git folder at any depth, as Windows names it', () => {
+    for (const p of [
+      '.git/x',
+      '.git./x',
+      '.GIT /x',
+      'GIT~1/x',
+      'a/.git/x',
+      'a\\.git\\hooks\\pre-commit',
+      '.git',
+    ]) {
+      expect(isGitPath(p), p).toBe(true);
+    }
+    for (const p of ['a/.gitignore', '..git/x', 'x.git/y', 'src/git/x.ts', 'docs/.github/x.yml']) {
+      expect(isGitPath(p), p).toBe(false);
+    }
   });
 });
 

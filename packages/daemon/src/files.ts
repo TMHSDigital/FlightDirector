@@ -32,6 +32,7 @@ import {
   toText,
 } from './git.js';
 import { parseStatus } from './git-parse.js';
+import { isGitPath } from './path-list.js';
 
 /** Which status a folder shows when it holds several kinds of change: the most serious. */
 const RANK: Record<ChangeKind, number> = {
@@ -446,7 +447,7 @@ export class FileService {
     baseHash: string,
   ): Promise<{ hash: string } | { conflict: true }> {
     checkRelative(rel);
-    if (rel.split(/[\\/]/).some((part) => part.toLowerCase() === '.git')) {
+    if (isGitPath(rel)) {
       throw new RequestError(`cannot write inside .git: ${rel}`);
     }
     if (text.includes('\0')) throw new RequestError('cannot save binary content');
@@ -456,7 +457,7 @@ export class FileService {
     const real = await this.#resolve(root, rel);
     // The same check on the whole real path, so a link, a short (8.3) name, or a stream name
     // cannot lead a save into .git, and neither can a flight whose own folder is inside one.
-    if (real.split(path.sep).some((part) => part.toLowerCase() === '.git')) {
+    if (isGitPath(real)) {
       throw new RequestError(`cannot write inside .git: ${rel}`);
     }
     const info = await refused(stat(real));

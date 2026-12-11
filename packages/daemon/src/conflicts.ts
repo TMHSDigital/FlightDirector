@@ -273,13 +273,13 @@ export function branchStartWith(run: RunGit): BranchStart {
 export function wireConflictWatch(
   registry: {
     onHook(listener: (flightId: string, payload: HookPayload) => void): void;
-    list(): FlightInfo[];
+    find(flightId: string): FlightInfo | undefined;
   },
   watch: ConflictWatch,
 ): void {
   registry.onHook((flightId, payload) => {
     if (payload.hook_event_name !== 'Stop' && payload.hook_event_name !== 'SessionStart') return;
-    const c = registry.list().find((f) => f.id === flightId)?.constellation;
+    const c = registry.find(flightId)?.constellation;
     if (c) watch.schedule(c.id);
   });
 }

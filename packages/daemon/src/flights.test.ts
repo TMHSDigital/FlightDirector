@@ -99,6 +99,16 @@ describe('FlightRegistry', () => {
     expect(registry.list()).toEqual([info]);
   });
 
+  it('finds one flight by id, as a copy, and undefined for an unknown id', () => {
+    const { registry } = setup();
+    const info = registry.create(CWD);
+    const found = registry.find(info.id);
+    expect(found).toEqual(info);
+    if (found) found.name = 'changed';
+    expect(registry.find(info.id)?.name).toBe(info.name);
+    expect(registry.find('nope')).toBeUndefined();
+  });
+
   it("keeps the Assistant's whole last reply, and only the Assistant's", () => {
     const { registry } = setup();
     const helper = registry.create(CWD, { role: 'assistant', name: 'Assistant' });

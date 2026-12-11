@@ -107,7 +107,7 @@ export class LandingWatch {
 export function wireLandingWatch(
   registry: {
     onHook(listener: (flightId: string, payload: HookPayload) => void): void;
-    list(): FlightInfo[];
+    find(flightId: string): FlightInfo | undefined;
   },
   watch: LandingWatch,
 ): void {
@@ -115,7 +115,7 @@ export function wireLandingWatch(
     const event = payload.hook_event_name;
     const shell = event === 'PostToolUse' && SHELL_TOOLS.has(payload.tool_name ?? '');
     if (event !== 'Stop' && !shell) return;
-    const f = registry.list().find((x) => x.id === flightId);
+    const f = registry.find(flightId);
     if (f?.role === 'director' && f.constellation) watch.schedule(f.constellation.id);
   });
 }

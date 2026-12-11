@@ -60,6 +60,10 @@ function fakeRegistry() {
   const drafts = new Set<string>();
   const registry = {
     list: () => flights.map((f) => ({ ...f })),
+    find: (id: string) => {
+      const f = flights.find((x) => x.id === id);
+      return f ? { ...f } : undefined;
+    },
     hasDraft: (id: string) => drafts.has(id),
     drafts,
     promptFlights: (ids: string[], text: string) => {

@@ -110,7 +110,7 @@ export async function answerPermission(
   payload: HookPayload,
   res: http.ServerResponse,
 ): Promise<void> {
-  const me = services.registry.list().find((f) => f.id === flightId);
+  const me = services.registry.find(flightId);
   const mission = me?.constellation ? services.missions.get(me.constellation.id) : undefined;
   // A question to the user is not a permission: it is answered in the tile, so no card. Nor does
   // a flight that has exited get one: a hook that arrives late has no prompt left to answer.
@@ -231,7 +231,7 @@ export function assistantHookAnswer(
 ): object | null {
   if (payload.hook_event_name !== 'PreToolUse') return null;
   try {
-    const me = services.registry.list().find((f) => f.id === flightId);
+    const me = services.registry.find(flightId);
     if (me?.role !== 'assistant') return null;
     const own = services.assistant.folder;
     const reason = guardedCall(payload, { dataDir: path.dirname(own), own });
@@ -387,7 +387,7 @@ export async function handleBoard(
     sendJson(res, 401, { error: 'unauthorized' });
     return;
   }
-  const me = registry.list().find((f) => f.id === id);
+  const me = registry.find(id);
   // The Assistant has its own tools here; every other flight needs a constellation.
   const assistant = me?.role === 'assistant';
   if (!me || (!assistant && !me.constellation)) {

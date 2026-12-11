@@ -31,7 +31,7 @@ function handleClientMessage(
     case 'set-name': {
       // A mission knows its Director and members by name (ownership, the Director's tools), so
       // theirs stay as they are.
-      const flight = registry.list().find((f) => f.id === msg.flightId);
+      const flight = registry.find(msg.flightId);
       if (flight?.constellation && missions.get(flight.constellation.id)) break;
       registry.setName(msg.flightId, msg.name);
       break;

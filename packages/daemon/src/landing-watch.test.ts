@@ -131,7 +131,7 @@ describe('wireLandingWatch', () => {
     const onHook = (l: typeof listener) => {
       listener = l;
     };
-    wireLandingWatch({ onHook, list: () => [director] }, {
+    wireLandingWatch({ onHook, find: (id) => (id === director.id ? director : undefined) }, {
       schedule: (id: string) => void scheduled.push(id),
     } as unknown as LandingWatch);
     const hook = (payload: Partial<HookPayload>) =>

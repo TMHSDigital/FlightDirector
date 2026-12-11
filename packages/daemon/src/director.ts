@@ -1165,7 +1165,7 @@ export function wireDirectorNotes(
   // Stop: the Director hears why, so the crew does not seem to stall for no reason (#300).
   registry.onHook((flightId: string, payload: HookPayload) => {
     if (payload.hook_event_name !== 'StopFailure') return;
-    const f = registry.list().find((x) => x.id === flightId);
+    const f = registry.find(flightId);
     const missionId = f?.constellation?.id;
     if (!f || f.role === 'director' || !missionId || !missions.get(missionId)) return;
     const why = turnErrorText(payload.error, payload.error_details);
@@ -1181,7 +1181,7 @@ export function wireDirectorNotes(
   });
   registry.onHook((flightId: string, payload: HookPayload) => {
     if (payload.hook_event_name !== 'Stop') return;
-    const f = registry.list().find((x) => x.id === flightId);
+    const f = registry.find(flightId);
     const missionId = f?.constellation?.id;
     if (!f || f.role === 'director' || !missionId || !missions.get(missionId)) return;
     const message = payload.last_assistant_message?.trim() ?? '';

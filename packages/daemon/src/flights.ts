@@ -880,6 +880,12 @@ export class FlightRegistry {
     return { ...this.#get(flightId).info };
   }
 
+  /** One flight's info, or undefined for an unknown id: for a lookup that need not copy the list. */
+  find(flightId: string): FlightInfo | undefined {
+    const flight = this.#flights.get(flightId);
+    return flight ? { ...flight.info } : undefined;
+  }
+
   list(): FlightInfo[] {
     return [...this.#flights.values()].map((f) => ({ ...f.info }));
   }

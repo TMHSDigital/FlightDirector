@@ -60,7 +60,7 @@ export function overlapNote(
   const more = overlaps.length - 1;
   return {
     text: `Also edited by ${first.with.map(nameOf).join(', ')}: ${first.file}${more > 0 ? ` +${more} more` : ''}`,
-    title: `Files another member also edited:\n${overlaps.map(line).join('\n')}`,
+    title: `Files another flight also edited:\n${overlaps.map(line).join('\n')}`,
   };
 }
 

@@ -87,6 +87,26 @@ const c1 = { id: 'c1' };
 const c2 = { id: 'c2' };
 
 describe('constellationOverlaps', () => {
+  it('warns flights in no mission that edit the same file in one folder or worktree (#346)', () => {
+    const shop = 'D:\\Work Repos\\shop';
+    const flights = [
+      { id: 'a', cwd: shop, touched: ['src/app.ts', 'README.md'] },
+      // The same folder, written another way.
+      { id: 'b', cwd: 'd:\\work repos\\SHOP\\', touched: ['src\\App.ts'] },
+      // Its own worktree: its copy of src/app.ts is not theirs.
+      { id: 'c', cwd: shop, worktree: { path: 'D:\\.flights\\shop\\c' }, touched: ['src/app.ts'] },
+      // Another folder.
+      { id: 'd', cwd: 'D:\\other', touched: ['src/app.ts'] },
+      // Never counted: the Assistant and the sign-in.
+      { id: 'helper', cwd: shop, role: 'assistant', touched: ['src/app.ts'] },
+      { id: 'login', cwd: shop, signIn: true, touched: ['src/app.ts'] },
+    ];
+    const out = constellationOverlaps(flights);
+    expect(out.get('a')).toEqual([{ file: 'src/app.ts', with: ['b'] }]);
+    expect(out.get('b')).toEqual([{ file: 'src\\App.ts', with: ['a'] }]);
+    expect([...out.keys()].sort()).toEqual(['a', 'b']);
+  });
+
   it('finds files two members of one constellation both edited, ignoring case and slashes', () => {
     const map = constellationOverlaps([
       { id: 'api', constellation: c1, touched: ['src/Refund.ts', 'README.md', 'src/api.ts'] },

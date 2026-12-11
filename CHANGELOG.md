@@ -7,6 +7,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 ### Added
 
 - **A reminder before a missed permission card closes.** When a flight's card is still unanswered two minutes before it times out, Houston raises one more toast, "api still needs you", while the app is not in front (#349).
+- **Flights sharing a folder are warned when they edit the same file.** Two plain flights started in one checkout (no worktree) edit the same copy of each file; their rows now say "Also edited by ..." in amber, as mission members' do (#346).
 
 ### Fixed
 

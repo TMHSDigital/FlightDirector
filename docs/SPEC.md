@@ -382,7 +382,7 @@ Since v3 a constellation is started and run by a Flight Director (see Flight Dir
 ### 2. Files touched and overlaps
 
 - The daemon records the files each flight edits, from the `tool_input.file_path` of its `PostToolUse` hooks for `Edit`, `MultiEdit`, `Write`, and `NotebookEdit`, as paths relative to the flight's worktree (at most 500 per flight, `FlightInfo.touched`). No new hooks or git runs. The list is kept through Resume and Start again (`FlightRecord.touched`), since the worktree still holds those edits.
-- Two members of one constellation that touched the same repo-relative path **overlap**. The member rows (in the sidebar and the list view) and the constellation heading ("N shared files") show overlaps in amber with the file and the other member's name (never red: overlap is a warning, not "needs you"). A file a member is also shown to conflict on (step 3) is warned about once, as the conflict. Nothing is blocked.
+- Two members of one constellation that touched the same repo-relative path **overlap**. The member rows (in the sidebar and the list view) and the constellation heading ("N shared files") show overlaps in amber with the file and the other member's name (never red: overlap is a warning, not "needs you"). A file a member is also shown to conflict on (step 3) is warned about once, as the conflict. Nothing is blocked. Flights in no mission get the same warning on their rows when two of them edit the same file in one working tree (the same folder, compared ignoring case and a trailing slash, or the same worktree), since they then edit one copy of it; a flight in its own worktree, the Assistant, and the sign-in never overlap.
 
 ### 3. Conflict prediction
 

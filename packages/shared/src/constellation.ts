@@ -72,10 +72,32 @@ export function settingUp(flight: SetUpSigns, commits = 0): boolean {
 
 interface Member {
   id: string;
+  /** The folder it started in, which its edits are relative to when it has no worktree. */
+  cwd?: string | undefined;
+  worktree?: { path: string } | null | undefined;
   constellation?: { id: string } | undefined;
   /** A mission's Director edits every member's files while it merges, so it never overlaps. */
   role?: string | undefined;
+  signIn?: boolean | undefined;
   touched?: readonly string[] | undefined;
+}
+
+/**
+ * Which flights share files: a mission's members with each other, and flights in no mission with
+ * others in the same working tree (one folder, or one worktree), where they edit the same copy of
+ * each file (#346). Null for a flight that overlaps with nobody: a Director, the Assistant, the
+ * sign-in.
+ */
+function sharedTree(f: Member): string | null {
+  if (f.constellation) return f.role === 'director' ? null : `mission:${f.constellation.id}`;
+  if (f.role || f.signIn) return null;
+  const root = f.worktree?.path ?? f.cwd;
+  return root
+    ? `tree:${root
+        .replace(/[\\/]+$/, '')
+        .replace(/\\/g, '/')
+        .toLowerCase()}`
+    : null;
 }
 
 /** One file a flight edited that another member of its constellation edited too. */
@@ -89,15 +111,16 @@ export interface Overlap {
 const fileKey = (file: string) => file.replace(/\\/g, '/').toLowerCase();
 
 /**
- * Each member's overlaps, by flight id, files in the order the member edited them. Flights in no
- * constellation, and members with no overlap, are left out.
+ * Each flight's overlaps, by flight id, files in the order it edited them: with the other members
+ * of its mission, or, for a flight in no mission, with the others in the same working tree.
+ * Flights with no overlap are left out.
  */
 export function constellationOverlaps(flights: readonly Member[]): Map<string, Overlap[]> {
-  // constellation id -> file key -> ids of the members that edited it
+  // shared tree -> file key -> ids of the flights that edited it
   const editors = new Map<string, Map<string, string[]>>();
   for (const f of flights) {
-    const c = f.constellation?.id;
-    if (!c || f.role === 'director') continue;
+    const c = sharedTree(f);
+    if (!c) continue;
     const files = editors.get(c) ?? new Map<string, string[]>();
     editors.set(c, files);
     for (const key of new Set((f.touched ?? []).map(fileKey))) {
@@ -108,7 +131,8 @@ export function constellationOverlaps(flights: readonly Member[]): Map<string, O
   }
   const out = new Map<string, Overlap[]>();
   for (const f of flights) {
-    const files = f.role !== 'director' && f.constellation && editors.get(f.constellation.id);
+    const tree = sharedTree(f);
+    const files = tree && editors.get(tree);
     if (!files) continue;
     const seen = new Set<string>();
     const mine: Overlap[] = [];

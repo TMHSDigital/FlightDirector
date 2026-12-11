@@ -96,7 +96,7 @@ describe('overlapNote and overlapCount', () => {
     );
     expect(note?.text).toBe('Also edited by web: src/refund.ts +1 more');
     expect(note?.title).toBe(
-      'Files another member also edited:\nsrc/refund.ts (also web)\nREADME.md (also web, docs)',
+      'Files another flight also edited:\nsrc/refund.ts (also web)\nREADME.md (also web, docs)',
     );
     expect(overlapNote([], nameOf)).toBeNull();
     expect(overlapNote(undefined, nameOf)).toBeNull();

@@ -22,7 +22,7 @@ export function BulkBar({
   selected: readonly FlightInfo[];
   isPopped: (flightId: string) => boolean;
   onRun: (id: Exclude<BulkId, 'prompt'>, flights: FlightInfo[]) => void;
-  onPrompt: (flightIds: string[], prompt: string) => Promise<PromptFlightsResponse>;
+  onPrompt: (flightIds: string[], prompt: string, hold?: boolean) => Promise<PromptFlightsResponse>;
   onClear: () => void;
 }) {
   const bar = useRef<HTMLDivElement>(null);
@@ -122,6 +122,7 @@ export function BulkBar({
               flightIds={(prompt?.flights ?? []).map((f) => f.id)}
               which="selected"
               onPrompt={onPrompt}
+              offerHold={false}
             />
           )}
         </div>

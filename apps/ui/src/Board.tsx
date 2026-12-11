@@ -638,6 +638,13 @@ export function Board({
           (err: unknown) => setListError(`Could not open the sign-in: ${errorText(err)}`),
         );
       },
+      cancelQueued: (flightId) => {
+        actions
+          .cancelQueued(flightId)
+          .catch((err: unknown) =>
+            setListError(`Could not cancel the queued prompt: ${errorText(err)}`),
+          );
+      },
     });
   }, [actions]);
 

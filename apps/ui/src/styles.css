@@ -1958,6 +1958,14 @@ body,
   font: inherit;
 }
 
+.prompt-hold {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
 .prompt-report {
   flex-basis: 100%;
   margin: 0;
@@ -2051,6 +2059,7 @@ body,
 /* The Flight Director's row: a quiet label, not a status color. */
 /* A member whose work is in the landing branch: done, so quiet. */
 .flight-row .merged,
+.flight-row .queued,
 .list-view .merged {
   display: block;
   margin-top: 2px;

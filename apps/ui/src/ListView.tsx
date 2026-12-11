@@ -37,7 +37,8 @@ export function promptReport(
     return f ? flightLabel(f) : 'a closed flight';
   };
   const n = result.sent.length;
-  const sent = `Sent to ${n} flight${n === 1 ? '' : 's'}.`;
+  const q = result.queued?.length ?? 0;
+  const sent = `Sent to ${n} flight${n === 1 ? '' : 's'}.${q ? ` Queued for ${q} when ${q === 1 ? 'its turn ends' : 'their turns end'}.` : ''}`;
   if (result.skipped.length === 0) return sent;
   const skipped = result.skipped
     .map((s) => `${name(s.id)} (${s.status ? STATUS_LABEL[s.status] : 'closed'})`)
@@ -54,22 +55,27 @@ export function PromptBox({
   flightIds,
   which,
   onPrompt,
+  offerHold = true,
 }: {
   flightIds: string[];
+  /** Offer Send when it finishes: only where the flights may be working (the list view's ticks). */
+  offerHold?: boolean;
   /** What the flights are called here: "ticked" in the list view, "selected" in the flight list. */
   which: 'ticked' | 'selected';
-  onPrompt: (flightIds: string[], prompt: string) => Promise<PromptFlightsResponse>;
+  onPrompt: (flightIds: string[], prompt: string, hold?: boolean) => Promise<PromptFlightsResponse>;
 }) {
   const [prompt, setPrompt] = useState('');
+  // Send when it finishes: a flight that is working gets it when its turn ends (#344).
+  const [hold, setHold] = useState(false);
   const [busy, setBusy] = useState(false);
   const [report, setReport] = useState<string | null>(null);
   const send = async () => {
     setBusy(true);
     setReport(null);
     try {
-      const result = await onPrompt(flightIds, prompt);
+      const result = await (hold ? onPrompt(flightIds, prompt, true) : onPrompt(flightIds, prompt));
       setReport(promptReport(result, useBoard.getState().flights));
-      if (result.sent.length > 0) setPrompt('');
+      if (result.sent.length > 0 || (result.queued?.length ?? 0) > 0) setPrompt('');
     } catch (err) {
       setReport(`Could not send the prompt: ${errorText(err)}`);
     } finally {
@@ -107,6 +113,15 @@ export function PromptBox({
       >
         Send to {flightIds.length}
       </button>
+      {offerHold && (
+        <label
+          className="prompt-hold"
+          title="A flight that is working, or needs you, gets this prompt when its turn ends, instead of being skipped. A turn that ends on an API error drops it."
+        >
+          <input type="checkbox" checked={hold} onChange={(e) => setHold(e.target.checked)} />
+          Send when it finishes
+        </label>
+      )}
       {report && <p className="prompt-report">{report}</p>}
     </form>
   );
@@ -186,7 +201,7 @@ export function ListView({
   api: DockviewApi | null;
   client: DaemonClient;
   onOpen: (flight: FlightInfo) => void;
-  onPrompt: (flightIds: string[], prompt: string) => Promise<PromptFlightsResponse>;
+  onPrompt: (flightIds: string[], prompt: string, hold?: boolean) => Promise<PromptFlightsResponse>;
   /** The Assistant, shown above the table with a box to ask it something. */
   assistant: AssistantInList;
 }) {

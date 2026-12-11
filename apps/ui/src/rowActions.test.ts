@@ -49,6 +49,16 @@ describe('flightActionGroups', () => {
     ]);
   });
 
+  it('offers Cancel queued prompt while one waits for the turn to end (#344)', () => {
+    expect(ids(flightActionGroups(flight({ status: 'working', queued: true }), loose))[1]).toEqual([
+      'rename',
+      'cancelQueued',
+      'mute',
+    ]);
+    const exited = flight({ status: 'exited', queued: true, exit: { exitCode: 0 } });
+    expect(ids(flightActionGroups(exited, loose)).flat()).not.toContain('cancelQueued');
+  });
+
   it('offers Stop and close to a done or idle flight in no mission (#247)', () => {
     for (const status of ['done', 'idle'] as const) {
       expect(ids(flightActionGroups(flight({ status }), loose))[2]).toEqual(['stopClose', 'stop']);

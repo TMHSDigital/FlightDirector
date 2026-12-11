@@ -16,6 +16,7 @@ import {
   issueFromBranch,
   MAX_ASSISTANT_REPLY,
   MAX_CONFLICTS,
+  MAX_QUEUED_PROMPT,
   type SearchHit,
   type ServerMessage,
   SessionId,
@@ -265,6 +266,8 @@ interface Flight {
   promptUntil: number;
   /** When text was last typed into the tile and not yet sent; 0 for none. */
   draftAt: number;
+  /** A prompt the user queued for the end of its turn (#344), in memory only. */
+  queued?: string;
   /** Its calls waiting on the user (status.ts, nextWaiting); needs-you lasts while any does. */
   waiting: readonly WaitingCall[];
   pty: PtyLike;
@@ -451,6 +454,7 @@ export class FlightRegistry {
           ranMs: this.#now() - startedAt,
         }));
         broadcast(flight, { type: 'exited', flightId: id, exit });
+        this.#dropQueued(flight);
         this.#transition(flight, { type: 'exit', exitCode, stopped: flight.info.stopped });
         setActivity(flight.info, turnEnded(flight.info));
         this.#pushList();
@@ -602,6 +606,8 @@ export class FlightRegistry {
         changed = true;
       }
     }
+    // A prompt the user queued for the end of this turn goes in now, or is dropped (#344).
+    if ((event === 'Stop' || event === 'StopFailure') && this.#flushQueued(flight)) changed = true;
     // Most events (tool calls in a busy turn) change nothing; only push real changes.
     if (changed) this.#pushList();
   }
@@ -656,23 +662,72 @@ export class FlightRegistry {
   promptFlights(
     flightIds: readonly string[],
     prompt: string,
-  ): { sent: string[]; skipped: { id: string; status: FlightStatus | null }[] } {
+    /** Hold it for a running flight that cannot take it now, to type when its turn ends. */
+    hold = false,
+  ): { sent: string[]; skipped: { id: string; status: FlightStatus | null }[]; queued?: string[] } {
     const sent: string[] = [];
+    const queued: string[] = [];
     const skipped: { id: string; status: FlightStatus | null }[] = [];
     for (const id of new Set(flightIds)) {
       const flight = this.#flights.get(id);
       const promptable = flight && !flight.info.exit && PROMPTABLE.includes(flight.info.status);
-      if (promptable && flight.promptUntil > this.#now()) {
-        skipped.push({ id, status: 'working' });
-      } else if (promptable) {
+      if (promptable && flight.promptUntil <= this.#now() && !flight.queued) {
         trace.debug('flights', 'prompt typed', { flightId: id }, () => ({ prompt }));
         this.#paste(id, prompt);
         sent.push(id);
+      } else if (hold && flight && !flight.info.exit && this.#queue(flight, prompt)) {
+        queued.push(id);
       } else {
-        skipped.push({ id, status: flight?.info.status ?? null });
+        skipped.push({ id, status: flight ? (promptable ? 'working' : flight.info.status) : null });
       }
     }
-    return { sent, skipped };
+    if (queued.length) this.#pushList();
+    return { sent, skipped, ...(hold ? { queued } : {}) };
+  }
+
+  /** Hold `prompt` for the end of the flight's turn, after any already held. False when full. */
+  #queue(flight: Flight, prompt: string): boolean {
+    const joined = flight.queued ? `${flight.queued}\n\n${prompt}` : prompt;
+    if (joined.length > MAX_QUEUED_PROMPT) return false;
+    flight.queued = joined;
+    flight.info.queued = true;
+    return true;
+  }
+
+  /** Forget the prompt queued for a flight (the user's Cancel, a Stop, an exit). */
+  cancelQueued(flightId: string): void {
+    const flight = this.#get(flightId);
+    if (this.#dropQueued(flight)) this.#pushList();
+  }
+
+  #dropQueued(flight: Flight): boolean {
+    if (flight.queued === undefined) return false;
+    delete flight.queued;
+    delete flight.info.queued;
+    return true;
+  }
+
+  /**
+   * Type the queued prompt once the flight can take it: its turn ended (idle or done), no first
+   * prompt is still on its way, and the user is not writing one in its tile, in which case it is
+   * tried again shortly. A turn that ended on an API error (a usage limit) drops it rather than
+   * send it into the same error (#363 is the way to go on after a limit). True when it changed.
+   */
+  #flushQueued(flight: Flight): boolean {
+    if (flight.queued === undefined) return false;
+    if (flight.info.exit || flight.info.turnError) return this.#dropQueued(flight);
+    if (!PROMPTABLE.includes(flight.info.status) || flight.info.promptPending) return false;
+    if (flight.promptUntil > this.#now() || this.hasDraft(flight.info.id)) {
+      this.#later(() => {
+        if (this.#flushQueued(flight)) this.#pushList();
+      }, 1000);
+      return false;
+    }
+    const prompt = flight.queued;
+    this.#dropQueued(flight);
+    trace.debug('flights', 'queued prompt typed', { flightId: flight.info.id }, () => ({ prompt }));
+    this.#paste(flight.info.id, prompt);
+    return true;
   }
 
   /**

@@ -282,6 +282,14 @@ export function FlightRow({
           </span>
         )}
         {flight.merged && <span className="merged">{MERGED_NOTE}</span>}
+        {flight.queued && !flight.exit && (
+          <span
+            className="queued"
+            title="A prompt waits to be typed when its turn ends. Cancel it from the row's menu."
+          >
+            Prompt queued for when it finishes
+          </span>
+        )}
       </button>
       {actions.renaming ? (
         <div className="row-rename" style={{ '--flight-color': flight.color } as CSSProperties}>
@@ -440,6 +448,8 @@ function useFlightActions(flight: FlightInfo, api: DockviewApi | null, client: D
         return setRenaming(true);
       case 'mute':
         return client.setMuted(flight.id, !flight.muted);
+      case 'cancelQueued':
+        return useBoard.getState().cancelQueued(flight.id);
       case 'close':
         return onClose(flight);
     }

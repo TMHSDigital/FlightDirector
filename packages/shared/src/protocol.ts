@@ -119,6 +119,8 @@ export const FlightName = z.string().trim().min(1).max(80);
 
 /** A first prompt, typed into the flight once Claude is ready. */
 export const FirstPrompt = z.string().trim().min(1).max(20_000);
+/** The most text held for one flight's next turn, queued prompts joined (#344). */
+export const MAX_QUEUED_PROMPT = 20_000;
 
 /** Extra `claude` flags, checked against the allowlist. */
 export const ClaudeArgs = z
@@ -720,6 +722,8 @@ export const FlightInfo = z.object({
    * finishing; gone once a new prompt is sent or a turn finishes (#300).
    */
   turnError: z.string().max(400).optional(),
+  /** A prompt waits to be typed when its turn ends (#344); in the daemon's memory only. */
+  queued: z.literal(true).optional(),
   /** That turn ended because Claude Code is not signed in (`authentication_failed`), so the row offers Sign in. */
   signedOut: z.literal(true).optional(),
   /**
@@ -1245,6 +1249,8 @@ export type LayoutsState = z.infer<typeof LayoutsState>;
 export const PromptFlightsRequest = z.object({
   flightIds: z.array(FlightId).min(1).max(256),
   prompt: FirstPrompt,
+  /** A flight that cannot take it now (working, needs you) gets it when its turn ends (#344). */
+  hold: z.literal(true).optional(),
 });
 export type PromptFlightsRequest = z.infer<typeof PromptFlightsRequest>;
 
@@ -1254,6 +1260,8 @@ export type PromptFlightsRequest = z.infer<typeof PromptFlightsRequest>;
  */
 export const PromptFlightsResponse = z.object({
   sent: z.array(FlightId),
+  /** Held for the end of their turn, when the request asked for that. */
+  queued: z.array(FlightId).optional(),
   skipped: z.array(z.object({ id: FlightId, status: FlightStatus.nullable() })),
 });
 export type PromptFlightsResponse = z.infer<typeof PromptFlightsResponse>;

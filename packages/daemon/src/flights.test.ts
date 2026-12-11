@@ -1179,6 +1179,63 @@ describe('launch options', () => {
     expect(ptys[1]?.writes.at(-1)).toBe('\r');
   });
 
+  it('queues a prompt for a working flight and types it when its turn ends (#344)', () => {
+    const pty = new FakePty();
+    const registry = new FlightRegistry(
+      () => pty,
+      () => true,
+      Date.now,
+      () => {},
+      false,
+      (fn) => fn(),
+    );
+    const id = registry.create(CWD).id;
+    registry.hook(id, { hook_event_name: 'SessionStart' });
+    registry.hook(id, { hook_event_name: 'UserPromptSubmit' });
+    const pastes = () => pty.writes.filter((w) => w.startsWith('\u001b[200~'));
+
+    // Without hold it is skipped, as before.
+    expect(registry.promptFlights([id], 'run the tests').skipped).toEqual([
+      { id, status: 'working' },
+    ]);
+    expect(registry.promptFlights([id], 'run the tests', true)).toEqual({
+      sent: [],
+      skipped: [],
+      queued: [id],
+    });
+    registry.promptFlights([id], 'then open a PR', true);
+    expect(registry.info(id).queued).toBe(true);
+    expect(pastes()).toEqual([]);
+    registry.hook(id, { hook_event_name: 'Stop' });
+    expect(pastes()).toEqual(['\u001b[200~run the tests\n\nthen open a PR\u001b[201~']);
+    expect(registry.info(id).queued).toBeUndefined();
+  });
+
+  it('drops a queued prompt on a turn that ends on an API error, or on Cancel (#344)', () => {
+    const pty = new FakePty();
+    const registry = new FlightRegistry(
+      () => pty,
+      () => true,
+      Date.now,
+      () => {},
+      false,
+      (fn) => fn(),
+    );
+    const id = registry.create(CWD).id;
+    registry.hook(id, { hook_event_name: 'SessionStart' });
+    registry.hook(id, { hook_event_name: 'UserPromptSubmit' });
+    registry.promptFlights([id], 'continue', true);
+    registry.hook(id, { hook_event_name: 'StopFailure', error: 'rate_limit' });
+    expect(registry.info(id).queued).toBeUndefined();
+    expect(pty.writes.some((w) => w.includes('continue'))).toBe(false);
+
+    registry.hook(id, { hook_event_name: 'UserPromptSubmit' });
+    registry.promptFlights([id], 'later', true);
+    registry.cancelQueued(id);
+    registry.hook(id, { hook_event_name: 'Stop' });
+    expect(pty.writes.some((w) => w.includes('later'))).toBe(false);
+  });
+
   it('skips a flight whose last prompt is still in flight, until its hook or a timeout', () => {
     const pty = new FakePty();
     let now = 1000;

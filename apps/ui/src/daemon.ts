@@ -119,7 +119,10 @@ export interface FlightActions {
   restart(flightId: string): Promise<FlightInfo>;
   close(flightId: string): Promise<void>;
   /** Type one prompt into each of these flights that is idle or done; the rest are skipped. */
-  prompt(flightIds: string[], prompt: string): Promise<PromptFlightsResponse>;
+  /** With `hold`, a flight that cannot take it now gets it when its turn ends (#344). */
+  prompt(flightIds: string[], prompt: string, hold?: boolean): Promise<PromptFlightsResponse>;
+  /** Cancel the prompt queued for a flight's turn end. */
+  cancelQueued(flightId: string): Promise<void>;
   /**
    * Approve a mission's proposed plan, so its Director can start the members. `plan` is the plan
    * the user read: the daemon refuses if the Director has replaced it since.
@@ -247,13 +250,17 @@ export function flightActions(conn: DaemonConnection): FlightActions {
     answerFlightPermission: async (cardId, answer) => {
       await request(conn, 'POST', `/permissions/${encodeURIComponent(cardId)}`, answer);
     },
-    prompt: async (flightIds, prompt) =>
+    prompt: async (flightIds, prompt, hold) =>
       PromptFlightsResponse.parse(
         await request(conn, 'POST', '/prompt', {
           flightIds,
           prompt,
+          ...(hold ? { hold: true as const } : {}),
         } satisfies PromptFlightsRequest),
       ),
+    cancelQueued: async (flightId) => {
+      await request(conn, 'DELETE', `/flights/${encodeURIComponent(flightId)}/queued`);
+    },
   };
 }
 

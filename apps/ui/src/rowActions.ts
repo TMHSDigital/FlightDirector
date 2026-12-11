@@ -16,6 +16,7 @@ export type FlightActionId =
   | 'place'
   | 'rename'
   | 'mute'
+  | 'cancelQueued'
   | 'stop'
   | 'stopClose'
   | 'close'
@@ -114,6 +115,13 @@ export function flightActionGroups(
       id: 'rename',
       label: 'Rename',
       title: 'Give this flight its own name; it is kept when the flight resumes',
+    });
+  }
+  if (flight.queued && !flight.exit) {
+    own.push({
+      id: 'cancelQueued',
+      label: 'Cancel queued prompt',
+      title: 'Forget the prompt waiting to be typed when its turn ends',
     });
   }
   if (!flight.exit) {

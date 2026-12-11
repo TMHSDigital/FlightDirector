@@ -323,6 +323,16 @@ export async function handleCreateFlight(
 
 /** Routes with a flight or offer id in their path. */
 export const FLIGHT_ROUTES: Route[] = [
+  {
+    // Cancel the prompt queued for the end of a flight's turn (#344).
+    pattern: /^\/flights\/([^/]+)\/queued$/,
+    takes: (method) => method === 'DELETE',
+    handle: async ({ res, services }, match) => {
+      const id = decodeURIComponent(match[1] as string);
+      services.registry.cancelQueued(id);
+      sendJson(res, 200, services.registry.info(id));
+    },
+  },
   { pattern: /^\/resumable\/([^/]+)(\/resume)?$/, takes: () => true, handle: handleResumable },
   {
     pattern: /^\/flights\/([^/]+)(?:\/(stop|resume|restart))?$/,
@@ -348,6 +358,7 @@ export const FLIGHT_PATHS: Record<string, FixedRoute> = {
         services.registry.promptFlights(
           body.flightIds,
           body.prompt,
+          body.hold === true,
         ) satisfies PromptFlightsResponse,
       );
     },

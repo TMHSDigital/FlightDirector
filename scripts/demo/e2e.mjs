@@ -19,7 +19,17 @@ const REPO_OF = { 'billing-denied': 'billing-service' };
 const WATCH = `(() => {
   const statuses = ['starting', 'idle', 'working', 'needs-you', 'done', 'exited', 'error'];
   window.__seen = {};
+  // Every line each tile has shown, by the name on its tab: a tile draws only the lines in view,
+  // so a line can scroll out of a small tile before a check looks for it.
+  window.__tileText = {};
   const note = () => {
+    for (const g of document.querySelectorAll('.dv-groupview')) {
+      const tab = g.querySelector('.dv-tab')?.textContent.trim();
+      const rows = g.querySelector('.xterm-rows');
+      if (!tab || !rows) continue;
+      const seen = (window.__tileText[tab] ??= new Set());
+      for (const line of rows.children) seen.add(line.textContent);
+    }
     for (const r of document.querySelectorAll('.flight-row')) {
       const name = r.querySelector('.name')?.textContent.trim();
       const status = statuses.find((s) => r.classList.contains('row-' + s));
@@ -29,7 +39,7 @@ const WATCH = `(() => {
     }
   };
   new MutationObserver(note).observe(document.body, {
-    subtree: true, childList: true, attributes: true, attributeFilter: ['class'],
+    subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class'],
   });
   note();
 })()`;
@@ -38,9 +48,9 @@ const saw = (name, status) =>
 // The permission card of one flight, by the name it shows.
 const cardOf = (name) =>
   `([...document.querySelectorAll('.permission-card')].find((c) => c.textContent.includes(${JSON.stringify(name)})) ?? document.createElement('i'))`;
-// Whether the terminal in this flight's tile (the group whose tab names it) says this.
+// Whether the terminal in this flight's tile (the group whose tab names it) has shown this.
 const tileSays = (name, text) =>
-  `[...document.querySelectorAll('.dv-groupview')].some((g) => [...g.querySelectorAll('.dv-tab')].some((t) => t.textContent.includes(${JSON.stringify(name)})) && (g.querySelector('.xterm-rows')?.textContent ?? '').includes(${JSON.stringify(text)}))`;
+  `Object.entries(window.__tileText).some(([tab, lines]) => tab.includes(${JSON.stringify(name)}) && [...lines].some((l) => l.includes(${JSON.stringify(text)})))`;
 
 if (process.platform !== 'win32') {
   console.log('pnpm e2e runs on Windows only; skipped.');

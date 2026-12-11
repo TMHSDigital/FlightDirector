@@ -26,6 +26,7 @@ import headless from '@xterm/headless';
 import type { IPty } from 'node-pty';
 import { type Activity, nextActivity, turnEnded } from './activity.js';
 import { generateToken, tokensMatch } from './auth.js';
+import { RequestError } from './errors.js';
 import { isDirectoryWithin } from './folder-check.js';
 import { samePath } from './path-list.js';
 import {
@@ -155,10 +156,28 @@ export function needsYouNotice(payload: HookPayload, current: string | null): st
   return current;
 }
 
-export class FlightError extends Error {}
+/**
+ * A flight that cannot be started or acted on. A RequestError, so the server answers it in one
+ * place (#399): a 409 when it conflicts with the flight's state, a 400 when the flight could not
+ * start at all (its folder, its flags, claude itself).
+ */
+export class FlightError extends RequestError {
+  override readonly status: number;
+  constructor(message: string, status = 409) {
+    super(message);
+    this.status = status;
+  }
+}
 
-/** No flight has the id asked for (a 404, where other FlightErrors are conflicts). */
-export class UnknownFlightError extends FlightError {}
+/** A flight that cannot start: the request's folder, flags, or claude itself. A 400. */
+const cannotStart = (message: string) => new FlightError(message, 400);
+
+/** No flight has the id asked for: a 404. */
+export class UnknownFlightError extends FlightError {
+  constructor(message: string) {
+    super(message, 404);
+  }
+}
 
 export interface CreateOptions {
   /** Allowlisted claude flags (see claudeArgsError). */
@@ -303,23 +322,23 @@ export class FlightRegistry {
   async requireFolder(cwd: string): Promise<void> {
     // A relative path is create's own error.
     if (path.isAbsolute(cwd) && !(await this.#isDirectory(cwd))) {
-      throw new FlightError(`cwd is not a directory: ${cwd}`);
+      throw cannotStart(`cwd is not a directory: ${cwd}`);
     }
   }
 
   /** Start a flight in `cwd`, a folder `requireFolder` has passed. */
   create(cwd: string, options: CreateOptions = {}): FlightInfo {
     const { args = [], resumeSessionId, muted = false } = options;
-    if (!path.isAbsolute(cwd)) throw new FlightError(`cwd must be an absolute path: ${cwd}`);
+    if (!path.isAbsolute(cwd)) throw cannotStart(`cwd must be an absolute path: ${cwd}`);
     // Every start path (new, launch, resume) comes through here, so the allowlist holds for all.
     const argsError = claudeArgsError(args);
-    if (argsError) throw new FlightError(argsError);
+    if (argsError) throw cannotStart(argsError);
     const signIn = options.signIn === true;
     if (
       signIn &&
       (args.length || resumeSessionId || options.prompt !== undefined || options.constellation)
     ) {
-      throw new FlightError('the sign-in flight takes no flags, prompt, session, or mission');
+      throw cannotStart('the sign-in flight takes no flags, prompt, session, or mission');
     }
 
     const id = randomUUID();
@@ -340,7 +359,7 @@ export class FlightRegistry {
       });
     } catch (err) {
       // claude not on PATH, or the PTY failing to start: the request's problem, not the daemon's.
-      throw new FlightError(errorText(err));
+      throw cannotStart(errorText(err));
     }
     const term = new Terminal({
       cols: DEFAULT_COLS,
@@ -913,7 +932,9 @@ export class FlightRegistry {
       // Still running, and not stopped by the user: a crash later must show as one.
       flight.info.stopped = false;
       this.#pushList();
-      throw err;
+      // Logged with its stack, and answered as a refusal rather than a 500 (#399).
+      console.error(`daemon: could not stop flight ${flightId}:`, err);
+      throw new FlightError(`could not stop the flight: ${errorText(err)}`);
     }
   }
 

@@ -2200,7 +2200,7 @@ describe('worktree launch and removal', () => {
       name: 'api.',
       worktree: { branch: 'flight/api' },
     });
-    expect(second.status).toBe(400);
+    expect(second.status).toBe(409);
     expect((await second.json()).error).toMatch(/api is already running in the worktree/);
     expect(registry.list().filter((f) => f.cwd === first.cwd)).toHaveLength(1);
     // Once it has stopped, starting in its worktree again is fine (#305).
@@ -2998,6 +2998,29 @@ describe('HTTP limits', () => {
         const res = await call('POST', target, {}, token);
         expect([target, res.status]).toEqual([target, 400]);
       }
+    }
+  });
+
+  it('answers a flight that cannot be stopped as a refusal, not a 500 (#399)', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const flight = FlightInfo.parse(
+        await (await call('POST', '/flights', { cwd: previous.cwd })).json(),
+      );
+      (ptys.at(-1) as PtyLike).kill = () => {
+        throw new Error('Access is denied.');
+      };
+      const res = await call('POST', `/flights/${flight.id}/stop`);
+      expect(res.status).toBe(409);
+      expect((await res.json()).error).toBe('could not stop the flight: Access is denied.');
+      expect(registry.info(flight.id).stopped).toBe(false);
+      // The same refusals have the same status on every route: a folder that is not there is the
+      // request's (400), an unknown flight a 404.
+      isDir = false;
+      expect((await call('POST', '/flights', { cwd: previous.cwd })).status).toBe(400);
+      expect((await call('POST', '/flights/nope/stop')).status).toBe(404);
+    } finally {
+      logged.mockRestore();
     }
   });
 

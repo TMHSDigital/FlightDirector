@@ -178,27 +178,23 @@ export async function handleResumable(
       sendJson(res, 409, { error: refusal });
       return;
     }
-    // Take the record only once the flight has started, so a failed start can be retried.
-    try {
-      const flight = await startFlight(
-        services,
-        record.cwd,
-        resumeOptions(record, record.sessionId),
-        {
-          // Resumed or dismissed by another request while the folder was being checked.
-          still: () => {
-            if (!resume.pending().some((r) => r.id === id)) {
-              throw new UnknownFlightError(`nothing to resume with id ${id}`);
-            }
-          },
-          take: () => resume.take(id),
+    // Take the record only once the flight has started, so a failed start can be retried. A
+    // FlightError goes on to the server, which answers it with its own status (#399).
+    const flight = await startFlight(
+      services,
+      record.cwd,
+      resumeOptions(record, record.sessionId),
+      {
+        // Resumed or dismissed by another request while the folder was being checked.
+        still: () => {
+          if (!resume.pending().some((r) => r.id === id)) {
+            throw new UnknownFlightError(`nothing to resume with id ${id}`);
+          }
         },
-      );
-      sendJson(res, 201, flight);
-    } catch (err) {
-      if (!(err instanceof FlightError)) throw err;
-      sendJson(res, err instanceof UnknownFlightError ? 404 : 400, { error: err.message });
-    }
+        take: () => resume.take(id),
+      },
+    );
+    sendJson(res, 201, flight);
     return;
   }
   if (!match[2] && req.method === 'DELETE') {
@@ -217,64 +213,58 @@ export async function handleFlightAction(
 ): Promise<void> {
   const { registry } = services;
   const id = decodeURIComponent(match[1] as string);
-  try {
-    if (req.method === 'DELETE') {
-      registry.remove(id);
-      sendJson(res, 200, {});
-    } else if (match[2] === 'stop') {
-      registry.stop(id);
-      sendJson(res, 200, registry.info(id));
-    } else if (registry.info(id).role === 'assistant') {
-      // Its own service starts it (assistant.ts): it knows the switch and its saved session.
-      sendJson(res, 409, { error: 'the Assistant starts with Start Assistant, on its row' });
-    } else if (match[2] === 'restart') {
-      // A new conversation with the same settings, for a flight that has none to resume.
-      const old = registry.info(id);
-      if (!old.exit) {
-        sendJson(res, 409, { error: 'only an exited flight can start again' });
-        return;
-      }
-      if (old.worktreeRemoved) {
-        sendJson(res, 409, { error: worktreeGone(old) });
-        return;
-      }
-      // One sign-in at a time, as POST /sign-in keeps it (#384): checked again after the folder.
-      const signingIn = () =>
-        old.signIn === true && registry.list().some((f) => f.signIn && !f.exit);
-      if (signingIn()) {
-        sendJson(res, 409, { error: SIGN_IN_RUNNING });
-        return;
-      }
-      const next = await startFlight(services, old.cwd, restartOptions(old), {
-        // Throws (a 404) when another request has already started it again, and (a 409) when
-        // its worktree was removed while its folder was checked.
-        still: () => {
-          stillStartable(registry, id);
-          if (signingIn()) throw new FlightError(SIGN_IN_RUNNING);
-        },
-        take: () => registry.remove(id),
-      });
-      sendJson(res, 201, next);
-    } else {
-      const old = registry.info(id);
-      const session = SessionId.safeParse(old.sessionId);
-      if (!old.exit || !old.hasConversation || !session.success) {
-        sendJson(res, 409, { error: 'only an exited flight with a conversation can resume' });
-        return;
-      }
-      if (old.worktreeRemoved) {
-        sendJson(res, 409, { error: worktreeGone(old) });
-        return;
-      }
-      const next = await startFlight(services, old.cwd, resumeOptions(old, session.data), {
-        still: () => stillStartable(registry, id),
-        take: () => registry.remove(id),
-      });
-      sendJson(res, 201, next);
+  if (req.method === 'DELETE') {
+    registry.remove(id);
+    sendJson(res, 200, {});
+  } else if (match[2] === 'stop') {
+    registry.stop(id);
+    sendJson(res, 200, registry.info(id));
+  } else if (registry.info(id).role === 'assistant') {
+    // Its own service starts it (assistant.ts): it knows the switch and its saved session.
+    sendJson(res, 409, { error: 'the Assistant starts with Start Assistant, on its row' });
+  } else if (match[2] === 'restart') {
+    // A new conversation with the same settings, for a flight that has none to resume.
+    const old = registry.info(id);
+    if (!old.exit) {
+      sendJson(res, 409, { error: 'only an exited flight can start again' });
+      return;
     }
-  } catch (err) {
-    if (!(err instanceof FlightError)) throw err;
-    sendJson(res, err instanceof UnknownFlightError ? 404 : 409, { error: err.message });
+    if (old.worktreeRemoved) {
+      sendJson(res, 409, { error: worktreeGone(old) });
+      return;
+    }
+    // One sign-in at a time, as POST /sign-in keeps it (#384): checked again after the folder.
+    const signingIn = () => old.signIn === true && registry.list().some((f) => f.signIn && !f.exit);
+    if (signingIn()) {
+      sendJson(res, 409, { error: SIGN_IN_RUNNING });
+      return;
+    }
+    const next = await startFlight(services, old.cwd, restartOptions(old), {
+      // Throws (a 404) when another request has already started it again, and (a 409) when
+      // its worktree was removed while its folder was checked.
+      still: () => {
+        stillStartable(registry, id);
+        if (signingIn()) throw new FlightError(SIGN_IN_RUNNING);
+      },
+      take: () => registry.remove(id),
+    });
+    sendJson(res, 201, next);
+  } else {
+    const old = registry.info(id);
+    const session = SessionId.safeParse(old.sessionId);
+    if (!old.exit || !old.hasConversation || !session.success) {
+      sendJson(res, 409, { error: 'only an exited flight with a conversation can resume' });
+      return;
+    }
+    if (old.worktreeRemoved) {
+      sendJson(res, 409, { error: worktreeGone(old) });
+      return;
+    }
+    const next = await startFlight(services, old.cwd, resumeOptions(old, session.data), {
+      still: () => stillStartable(registry, id),
+      take: () => registry.remove(id),
+    });
+    sendJson(res, 201, next);
   }
 }
 
@@ -327,13 +317,8 @@ export async function handleCreateFlight(
 ): Promise<void> {
   const body = await readJson(req, res, CreateFlightRequest);
   if (!body) return;
-  try {
-    sendJson(res, 201, await createFlight(services, body));
-  } catch (err) {
-    // A RequestError goes on to the server, which answers it (#327).
-    if (!(err instanceof FlightError)) throw err;
-    sendJson(res, 400, { error: err.message });
-  }
+  // A FlightError or a RequestError goes on to the server, which answers it (#327, #399).
+  sendJson(res, 201, await createFlight(services, body));
 }
 
 /** Routes with a flight or offer id in their path. */

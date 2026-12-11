@@ -905,7 +905,7 @@ export async function callAssistantAct(
               text: `Started ${describeRow(row)}${row.prompt ? `, with the prompt: ${row.prompt}` : ''}. ${input.why}`,
             });
           } catch (err) {
-            if (!(err instanceof FlightError) && !(err instanceof RequestError)) throw err;
+            if (!(err instanceof RequestError)) throw err;
             failed.push({ folder: row.folder, error: err.message });
             await s.log({
               tool,
@@ -972,7 +972,7 @@ export async function callAssistantAct(
             next: 'The Director proposes a plan. The user approves it in the app before any member starts.',
           });
         } catch (err) {
-          if (!(err instanceof FlightError) && !(err instanceof RequestError)) throw err;
+          if (!(err instanceof RequestError)) throw err;
           await s.log({ tool, text: what, outcome: `failed: ${err.message}` });
           return error(`The mission did not start: ${err.message}`);
         }
@@ -1196,7 +1196,7 @@ export async function callAssistantAct(
         try {
           await s.abandon(mission.id);
         } catch (err) {
-          if (!(err instanceof FlightError) && !(err instanceof RequestError)) throw err;
+          if (!(err instanceof RequestError)) throw err;
           await s.log({ tool, text: `Abandon ${mission.name}`, outcome: `failed: ${err.message}` });
           return error(`${mission.name} was not abandoned: ${err.message}`);
         }

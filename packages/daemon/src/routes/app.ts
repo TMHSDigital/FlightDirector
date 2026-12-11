@@ -12,7 +12,6 @@ import {
   Settings,
   TraceBatch,
 } from '@fd/shared';
-import { FlightError } from '../flights.js';
 import { readJson, sendJson } from '../http-body.js';
 import { trace } from '../trace.js';
 import { type Call, type FixedRoute, post, type Route, type Services } from './types.js';
@@ -139,13 +138,9 @@ export const APP_PATHS: Record<string, FixedRoute> = {
     // Start Assistant (docs/SPEC.md, Assistant): the one running, or a new one in its place.
     POST: async ({ res, services }) => {
       const running = services.assistant.flight();
-      try {
-        const flight = await services.assistant.start();
-        sendJson(res, running && !running.exit ? 200 : 201, flight);
-      } catch (err) {
-        if (!(err instanceof FlightError)) throw err;
-        sendJson(res, 409, { error: err.message });
-      }
+      // A FlightError goes on to the server, which answers it with its own status (#399).
+      const flight = await services.assistant.start();
+      sendJson(res, running && !running.exit ? 200 : 201, flight);
     },
   },
   '/launches': {
@@ -172,17 +167,12 @@ export const APP_PATHS: Record<string, FixedRoute> = {
         sendJson(res, 200, running);
         return;
       }
-      try {
-        await registry.requireFolder(services.signInFolder);
-        const again = registry.list().find((f) => f.signIn && !f.exit);
-        const flight =
-          again ??
-          registry.create(services.signInFolder, { signIn: true, name: 'Sign in to Claude Code' });
-        sendJson(res, again ? 200 : 201, flight);
-      } catch (err) {
-        if (!(err instanceof FlightError)) throw err;
-        sendJson(res, 409, { error: err.message });
-      }
+      await registry.requireFolder(services.signInFolder);
+      const again = registry.list().find((f) => f.signIn && !f.exit);
+      const flight =
+        again ??
+        registry.create(services.signInFolder, { signIn: true, name: 'Sign in to Claude Code' });
+      sendJson(res, again ? 200 : 201, flight);
     },
   },
   '/diagnostics': {

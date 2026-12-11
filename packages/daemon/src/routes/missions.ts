@@ -9,7 +9,6 @@ import {
   PermissionAnswer,
 } from '@fd/shared';
 import { abandonMission } from '../director.js';
-import { FlightError } from '../flights.js';
 import { readJson, sendJson } from '../http-body.js';
 import { missionList, startMission } from '../mission-start.js';
 import { missionEnded, repoMissionDefaults } from '../missions.js';
@@ -26,16 +25,12 @@ export async function handleCreateMission(
 ): Promise<void> {
   const body = await readJson(req, res, CreateMissionRequest);
   if (!body) return;
-  try {
-    const started = await startMission(services, body, (cwd, options) =>
-      startFlight(services, cwd, options),
-    );
-    sendJson(res, 201, started satisfies CreateMissionResponse);
-  } catch (err) {
-    // A RequestError (a MissionConflict is a 409) goes on to the server, which answers it (#327).
-    if (!(err instanceof FlightError)) throw err;
-    sendJson(res, 400, { error: err.message });
-  }
+  // A RequestError (a MissionConflict is a 409, a FlightError its own) goes on to the server,
+  // which answers it (#327, #399).
+  const started = await startMission(services, body, (cwd, options) =>
+    startFlight(services, cwd, options),
+  );
+  sendJson(res, 201, started satisfies CreateMissionResponse);
 }
 
 /** Who acted: the user in the app, or the Assistant for them in Full (docs/SPEC.md, Assistant). */

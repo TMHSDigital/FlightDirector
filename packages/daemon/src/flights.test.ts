@@ -72,6 +72,10 @@ function setup() {
     },
     () => true,
     () => clock.now,
+    undefined,
+    false,
+    // The list goes out at once here, so each test can count what was pushed when.
+    (fn) => fn(),
   );
   return { registry, ptys, spawned, clock };
 }
@@ -691,6 +695,34 @@ describe('FlightRegistry', () => {
     expect(summarize(' \r\n ')).toBeUndefined();
   });
 
+  it('sends one list for a burst of changes, as it is after the last (#340)', async () => {
+    const registry = new FlightRegistry(
+      () => new FakePty(),
+      () => true,
+    );
+    const a = registry.create(CWD);
+    const b = registry.create(CWD);
+    await new Promise((r) => setImmediate(r));
+    const sub = collector();
+    registry.subscribeFlights(sub);
+    const changes: number[] = [];
+    registry.onChange(() => changes.push(1));
+    for (const id of [a.id, b.id]) {
+      registry.hook(id, { hook_event_name: 'UserPromptSubmit' });
+      registry.hook(id, { hook_event_name: 'PreToolUse' });
+    }
+    registry.setName(a.id, 'api');
+    // Change listeners still hear each change at once.
+    expect(changes.length).toBeGreaterThanOrEqual(3);
+    const before = sub.msgs.length;
+    await new Promise((r) => setImmediate(r));
+    const lists = sub.msgs.slice(before);
+    expect(lists).toHaveLength(1);
+    const sent = lists[0]?.type === 'flights' ? lists[0].flights : [];
+    expect(sent.find((f) => f.id === a.id)).toMatchObject({ name: 'api', status: 'working' });
+    expect(sent.find((f) => f.id === b.id)).toMatchObject({ status: 'working' });
+  });
+
   it('pushes the list only when a hook changes something, and ignores unknown flights', () => {
     const { registry } = setup();
     const { id } = registry.create(CWD);
@@ -1046,6 +1078,8 @@ describe('launch options', () => {
       () => true,
       Date.now,
       (fn) => timers.push(fn),
+      false,
+      (fn) => fn(),
     );
     return { pty, timers, registry };
   }

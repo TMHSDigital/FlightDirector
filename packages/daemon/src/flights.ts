@@ -292,6 +292,7 @@ export class FlightRegistry {
   readonly #now: () => number;
   readonly #later: (fn: () => void, ms: number) => void;
   readonly #noSessionStart: boolean;
+  readonly #soon: (fn: () => void) => void;
   #colorIndex = 0;
 
   constructor(
@@ -301,8 +302,11 @@ export class FlightRegistry {
     later: (fn: () => void, ms: number) => void = (fn, ms) => void setTimeout(fn, ms),
     /** The preflight found no curl, so no flight's SessionStart hook can reach the daemon. */
     noSessionStart = false,
+    /** When the flight list goes to the boards: once the current turn of the event loop is done. */
+    soon: (fn: () => void) => void = (fn) => void setImmediate(fn),
   ) {
     this.#noSessionStart = noSessionStart;
+    this.#soon = soon;
     this.#spawn = spawn;
     this.#isDirectory = isDirectory;
     this.#now = now;
@@ -1025,9 +1029,18 @@ export class FlightRegistry {
 
   #pushList(): void {
     for (const listener of this.#changeListeners) guarded(listener);
-    const msg: ServerMessage = { type: 'flights', flights: readable(this.list()) };
-    for (const sub of this.#listSubscribers) sub.send(msg);
+    // The list goes to the boards once per turn of the event loop, as it is then: a burst of hook
+    // changes (a hundred flights' worth) costs one push, not one each (#340).
+    if (this.#listPushQueued) return;
+    this.#listPushQueued = true;
+    this.#soon(() => {
+      this.#listPushQueued = false;
+      if (this.#listSubscribers.size === 0) return;
+      const msg: ServerMessage = { type: 'flights', flights: readable(this.list()) };
+      for (const sub of this.#listSubscribers) sub.send(msg);
+    });
   }
+  #listPushQueued = false;
 
   #get(flightId: string): Flight {
     const flight = this.#flights.get(flightId);

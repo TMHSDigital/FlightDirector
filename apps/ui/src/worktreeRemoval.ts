@@ -40,3 +40,43 @@ export async function removeWorktreeAsked(
   await remove(true);
   return true;
 }
+
+/** The worktrees Remove clean worktrees takes: no running flight in it, and nothing uncommitted. */
+export function cleanWorktrees<T extends { inUse: boolean; changes: number | null }>(
+  trees: readonly T[],
+): T[] {
+  return trees.filter((t) => !t.inUse && t.changes === 0);
+}
+
+/**
+ * Remove every clean worktree after one question (#364), three at a time. Never with force: one
+ * that has changes by now is kept, as is one the daemon refuses, and each is named in the result.
+ * Null when the user says no.
+ */
+export async function removeCleanWorktrees<T extends { path: string }>(
+  trees: readonly T[],
+  remove: (tree: T) => Promise<number>,
+): Promise<{ removed: number; kept: string[] } | null> {
+  if (trees.length === 0) return { removed: 0, kept: [] };
+  const what = trees.length === 1 ? '1 worktree folder' : `${trees.length} worktree folders`;
+  if (!window.confirm(`Delete ${what} with no uncommitted changes? Their branches are kept.`)) {
+    return null;
+  }
+  let removed = 0;
+  const kept: string[] = [];
+  let next = 0;
+  const worker = async () => {
+    while (next < trees.length) {
+      const tree = trees[next++] as T;
+      try {
+        const changes = await remove(tree);
+        if (changes === 0) removed++;
+        else kept.push(`${tree.path} (${changes} uncommitted)`);
+      } catch (err) {
+        kept.push(`${tree.path} (${err instanceof Error ? err.message : String(err)})`);
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(3, trees.length) }, worker));
+  return { removed, kept };
+}

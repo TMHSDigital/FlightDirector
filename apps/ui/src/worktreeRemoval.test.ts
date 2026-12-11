@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { confirmRemoveWorktree, removeWorktreeAsked } from './worktreeRemoval';
+import {
+  cleanWorktrees,
+  confirmRemoveWorktree,
+  removeCleanWorktrees,
+  removeWorktreeAsked,
+} from './worktreeRemoval';
 
 const tree = { path: 'D:\\.flights\\My Repo\\api', branch: 'flight/api' };
 
@@ -78,5 +83,44 @@ describe('confirmRemoveWorktree', () => {
     });
     await expect(confirmRemoveWorktree(tree, remove)).rejects.toThrow('git failed');
     expect(remove.mock.calls).toEqual([[false]]);
+  });
+});
+
+describe('removeCleanWorktrees (#364)', () => {
+  const trees = [
+    { path: 'D:\\t\\a', inUse: false, changes: 0 },
+    { path: 'D:\\t\\b', inUse: true, changes: 0 },
+    { path: 'D:\\t\\c', inUse: false, changes: 2 },
+    { path: 'D:\\t\\d', inUse: false, changes: null },
+    { path: 'D:\\t\\e', inUse: false, changes: 0 },
+    { path: 'D:\\t\\f', inUse: false, changes: 0 },
+  ];
+
+  it('takes only worktrees with no running flight and nothing uncommitted', () => {
+    expect(cleanWorktrees(trees).map((t) => t.path)).toEqual(['D:\\t\\a', 'D:\\t\\e', 'D:\\t\\f']);
+  });
+
+  it('asks once, removes without force, and names the ones it kept', async () => {
+    const confirm = answers(true);
+    const remove = vi.fn(async (t: { path: string }) => {
+      if (t.path.endsWith('e')) return 3;
+      if (t.path.endsWith('f')) throw new Error('a flight is running in this worktree');
+      return 0;
+    });
+    const out = await removeCleanWorktrees(cleanWorktrees(trees), remove);
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(confirm.mock.calls[0]?.[0]).toMatch(/^Delete 3 worktree folders/);
+    expect(remove).toHaveBeenCalledTimes(3);
+    expect(out).toEqual({
+      removed: 1,
+      kept: ['D:\\t\\e (3 uncommitted)', 'D:\\t\\f (a flight is running in this worktree)'],
+    });
+  });
+
+  it('removes nothing when the user says no', async () => {
+    answers(false);
+    const remove = vi.fn(async () => 0);
+    expect(await removeCleanWorktrees(cleanWorktrees(trees), remove)).toBeNull();
+    expect(remove).not.toHaveBeenCalled();
   });
 });

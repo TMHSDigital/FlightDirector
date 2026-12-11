@@ -452,7 +452,8 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                     <strong>Hotkeys</strong>: change any of them.
                   </li>
                   <li>
-                    <strong>Worktrees</strong>: where launch worktrees go, and the ones on disk.
+                    <strong>Worktrees</strong>: where launch worktrees go, and the ones on disk,
+                    with one button to remove every clean one.
                   </li>
                   <li>
                     <strong>Missions</strong>: what new missions start with, your goal templates,

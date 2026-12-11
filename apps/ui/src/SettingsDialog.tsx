@@ -32,7 +32,7 @@ import { QuickActionsSettings } from './QuickActionsSettings';
 import { signInTitle } from './SignInStatus';
 import { useBoard } from './store';
 import { relativeTime } from './time';
-import { confirmRemoveWorktree } from './worktreeRemoval';
+import { cleanWorktrees, confirmRemoveWorktree, removeCleanWorktrees } from './worktreeRemoval';
 
 type MissionDefaults = NonNullable<Settings['missionDefaults']>;
 type AssistantSettings = NonNullable<Settings['assistant']>;
@@ -173,6 +173,20 @@ export function SettingsDialog({
       await confirmRemoveWorktree(tree, (force) => launches.removeLaunchWorktree(tree, force));
     } catch (err) {
       setTreeError(`Could not remove the worktree: ${errorText(err)}`);
+    }
+    loadTrees();
+  };
+  // Every clean worktree after one question; the ones with changes keep their own Remove (#364).
+  const [treeNote, setTreeNote] = useState<string | null>(null);
+  const removeClean = async () => {
+    setTreeError(null);
+    setTreeNote(null);
+    const out = await removeCleanWorktrees(cleanWorktrees(trees ?? []), (tree) =>
+      launches.removeLaunchWorktree(tree, false),
+    );
+    if (out) {
+      const gone = `Removed ${out.removed} worktree${out.removed === 1 ? '' : 's'}.`;
+      setTreeNote(out.kept.length ? `${gone} Kept: ${out.kept.join('; ')}.` : gone);
     }
     loadTrees();
   };
@@ -341,6 +355,16 @@ export function SettingsDialog({
                   No launch worktrees on disk in the repos of your flights and saved launches.
                 </p>
               )}
+              {trees && cleanWorktrees(trees).length > 0 && (
+                <button
+                  type="button"
+                  title="Delete every worktree folder here that no running flight is in and that has no uncommitted changes, after one question. Their branches stay."
+                  onClick={() => void removeClean()}
+                >
+                  Remove clean worktrees ({cleanWorktrees(trees).length})
+                </button>
+              )}
+              {treeNote && <p className="muted">{treeNote}</p>}
               {trees && trees.length > 0 && (
                 <ul className="worktree-list">
                   {trees.map((tree) => (

@@ -96,6 +96,12 @@ interface BoardState extends CloseState {
   openSignIn: () => void;
   /** Forget the prompt queued for a flight's turn end (#344); the board sets it. */
   cancelQueued: (flightId: string) => void;
+  /**
+   * A path a flight's tile shows, as one of the flight's own files (root-relative), or null when
+   * it is not one; and opening it at a line. The board sets both (#345).
+   */
+  fileLink: (flightId: string, path: string) => Promise<string | null>;
+  openFileAt: (flightId: string, path: string, line?: number) => void;
   /** A line to show in a file's editor tab, once it has the file (Find in files, #347). */
   fileGoTo: { flightId: string; path: string; line: number; seq: number } | null;
 }
@@ -141,6 +147,8 @@ export const useBoard = create<BoardState>()(() => ({
   openSignIn: () => {},
   cancelQueued: () => {},
   fileGoTo: null,
+  fileLink: async () => null,
+  openFileAt: () => {},
 }));
 
 /**

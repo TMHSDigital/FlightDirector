@@ -132,6 +132,7 @@ import { Switcher } from './Switcher';
 import { type BulkId, rowFlights } from './selection';
 import { confirmUnsaved, useBoard } from './store';
 import { TilePicker } from './TilePicker';
+import { type FileLinkList, fileLinkList, fileLinkTarget } from './terminalKeys';
 import { traceUi } from './uiTrace';
 import { useCloseWithUndo } from './useCloseWithUndo';
 import { type SelectHow, useSelection } from './useSelection';
@@ -484,6 +485,29 @@ export function Board({
     },
     [api],
   );
+
+  // File links in a tile (#345): a path is a link only when it is one of the flight's own files,
+  // by the same list Go to file reads (cached a little while per flight).
+  const fileLists = useRef(new Map<string, { at: number; list: Promise<FileLinkList | null> }>());
+  useEffect(() => {
+    useBoard.setState({
+      fileLink: async (flightId, path) => {
+        const cached = fileLists.current.get(flightId);
+        const fresh = cached && Date.now() - cached.at < 30_000 ? cached : null;
+        const list =
+          fresh?.list ??
+          git.fileNames(flightId).then(
+            (names) => fileLinkList(names.root, names.paths),
+            () => null,
+          );
+        if (!fresh) fileLists.current.set(flightId, { at: Date.now(), list });
+        const known = await list;
+        return known ? fileLinkTarget(known, path) : null;
+      },
+      openFileAt: (flightId, path, line) =>
+        onOpenFile(flightId, path, path.slice(path.lastIndexOf('/') + 1), line),
+    });
+  }, [git, onOpenFile]);
 
   const onAddFlight = async () => {
     setAddError(null);

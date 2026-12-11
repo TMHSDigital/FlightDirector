@@ -10,7 +10,13 @@ import { FLIGHT_MIME } from './dock';
 import { currentFontSize, EDITOR_FONT } from './editorFont';
 import { onPhone } from './phone';
 import { useBoard } from './store';
-import { clipboardAction, droppedPaths, GITHUB_LINK, pasteText } from './terminalKeys';
+import {
+  clipboardAction,
+  droppedPaths,
+  GITHUB_LINK,
+  pasteText,
+  pathMentions,
+} from './terminalKeys';
 
 /** How many flights' last screens are kept for remounting tiles. */
 const MAX_LAST_SCREENS = 32;
@@ -82,6 +88,33 @@ export function Tile({
     t.loadAddon(
       new WebLinksAddon((_event, uri) => window.fd.openExternal(uri), { urlRegex: GITHUB_LINK }),
     );
+    // A path Claude prints (src/routes/login.ts:42) opens in the file editor at that line, when
+    // it is one of the flight's own files (#345). Checked first, so other words are no links.
+    const fileLinks = t.registerLinkProvider({
+      provideLinks(y, callback) {
+        const text = t.buffer.active.getLine(y - 1)?.translateToString(true) ?? '';
+        const mentions = pathMentions(text);
+        if (mentions.length === 0) {
+          callback(undefined);
+          return;
+        }
+        const { fileLink, openFileAt } = useBoard.getState();
+        void Promise.all(mentions.map((m) => fileLink(flightId, m.path))).then((targets) => {
+          const links = mentions.flatMap((m, i) => {
+            const target = targets[i];
+            if (!target) return [];
+            return [
+              {
+                range: { start: { x: m.start + 1, y }, end: { x: m.end + 1, y } },
+                text: text.slice(m.start, m.end + 1),
+                activate: () => openFileAt(flightId, target, m.line),
+              },
+            ];
+          });
+          callback(links.length ? links : undefined);
+        });
+      },
+    });
     t.open(el);
     fit.fit();
     term.current = t;
@@ -218,6 +251,7 @@ export function Tile({
       observer.disconnect();
       input.dispose();
       resize.dispose();
+      fileLinks.dispose();
       detach();
       term.current = null;
       search.current = null;

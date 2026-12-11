@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   clipboardAction,
   droppedPaths,
+  fileLinkList,
+  fileLinkTarget,
   GITHUB_LINK,
   type KeyEventLike,
   pasteText,
+  pathMentions,
 } from './terminalKeys';
 
 describe('droppedPaths (#302)', () => {
@@ -79,5 +82,39 @@ describe('pasteText (#308)', () => {
     );
     expect(pasteText(`x${String.fromCharCode(0x9b)}y${String.fromCharCode(0x7f)}z`)).toBe('xyz');
     expect(pasteText('plain text, café')).toBe('plain text, café');
+  });
+});
+
+describe('pathMentions (#345)', () => {
+  it('finds relative and absolute paths, with the line after them', () => {
+    expect(pathMentions('Error in src/routes/login.ts:42:7 here')).toEqual([
+      { path: 'src/routes/login.ts', line: 42, start: 9, end: 32 },
+    ]);
+    expect(pathMentions('Update(src/x.ts)').map((m) => m.path)).toEqual(['src/x.ts']);
+    expect(pathMentions('see D:\\shop\\src\\cart.ts and ./README.md').map((m) => m.path)).toEqual([
+      'D:\\shop\\src\\cart.ts',
+      './README.md',
+    ]);
+  });
+
+  it('leaves out words, versions, and URLs', () => {
+    expect(pathMentions('just words, v1.2.3, 3.14 and e.g. this')).toEqual([]);
+    expect(pathMentions('https://github.com/a/b/blob/main/src/x.ts')).toEqual([]);
+    expect(pathMentions('README.md alone')).toEqual([]);
+  });
+});
+
+describe('fileLinkTarget (#345)', () => {
+  const list = fileLinkList('D:\\Work Repos\\shop', ['src/routes/login.ts', 'README.md']);
+
+  it("names one of the flight's files, written any way, and only those", () => {
+    expect(fileLinkTarget(list, 'src/routes/login.ts')).toBe('src/routes/login.ts');
+    expect(fileLinkTarget(list, 'src\\Routes\\Login.ts')).toBe('src/routes/login.ts');
+    expect(fileLinkTarget(list, './README.md')).toBe('README.md');
+    expect(fileLinkTarget(list, 'd:\\work repos\\SHOP\\src\\routes\\login.ts')).toBe(
+      'src/routes/login.ts',
+    );
+    expect(fileLinkTarget(list, 'src/other.ts')).toBeNull();
+    expect(fileLinkTarget(list, 'D:\\elsewhere\\src\\routes\\login.ts')).toBeNull();
   });
 });

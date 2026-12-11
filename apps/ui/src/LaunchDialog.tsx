@@ -33,6 +33,7 @@ import { MissionForm, nextCrewKey } from './MissionForm';
 import {
   EMPTY_MISSION,
   formFromRequest,
+  formLikePast,
   type MissionForm as MissionFormState,
   missionFromSavedConstellation,
   withDefaults,
@@ -50,6 +51,7 @@ export function LaunchDialog({
   launches,
   initialFolder,
   initialKind,
+  initialMission,
   onLaunched,
   onHelp,
   onSaveSettings,
@@ -62,6 +64,8 @@ export function LaunchDialog({
   initialFolder?: string | null;
   /** Open on Mission, from the Mission button or hotkey (#244). */
   initialKind?: 'flights' | 'mission';
+  /** Open on Mission, filled in like a past one (Start a mission like this, #362). */
+  initialMission?: CreateMissionRequest | null;
   onLaunched: (flights: FlightInfo[]) => void;
   /** Open the guide at a topic, over this dialog. */
   onHelp: (topic: HelpTopic) => void;
@@ -181,8 +185,9 @@ export function LaunchDialog({
   // Opened from the Mission button: start on a new mission. Only on open.
   // biome-ignore lint/correctness/useExhaustiveDependencies: openMission and newMission only set state
   useEffect(() => {
-    if (initialKind === 'mission') openMission(newMission(null));
-  }, [initialKind]);
+    if (initialMission) openMission(formLikePast(initialMission, nextCrewKey));
+    else if (initialKind === 'mission') openMission(newMission(null));
+  }, [initialKind, initialMission]);
 
   const addFolders = async () => {
     setError(null);

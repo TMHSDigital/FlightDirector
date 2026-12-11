@@ -170,6 +170,15 @@ export function formFromRequest(req: CreateMissionRequest, nextKey: () => number
   };
 }
 
+/**
+ * A new mission's form like a past one (#362): its goal and options, and its crew only when the
+ * user wrote that crew (a mission planned by its Director is planned again).
+ */
+export function formLikePast(req: CreateMissionRequest, nextKey: () => number): MissionForm {
+  const { crew, ...rest } = req;
+  return formFromRequest(req.goal === CREW_GOAL && crew ? req : rest, nextKey);
+}
+
 /** What the user writes out in a mission form: the goal, the instructions, and each member's task. */
 export function missionTexts(f: MissionForm): string[] {
   return typedText([f.goal, f.instructions, ...f.crew.map((m) => m.task)]);

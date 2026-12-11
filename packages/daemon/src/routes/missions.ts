@@ -11,7 +11,7 @@ import {
 import { abandonMission } from '../director.js';
 import { readJson, sendJson } from '../http-body.js';
 import { missionList, startMission } from '../mission-start.js';
-import { missionEnded, repoMissionDefaults } from '../missions.js';
+import { missionAgain, missionEnded, repoMissionDefaults } from '../missions.js';
 import { samePath } from '../path-list.js';
 import { addRule } from '../permissions.js';
 import { startFlight } from './flights.js';
@@ -258,6 +258,17 @@ export const MISSION_ROUTES: Route[] = [
     pattern: /^\/missions\/([^/]+)\/log$/,
     takes: (method) => method === 'GET',
     handle: handleMissionLog,
+  },
+  {
+    // What started a mission, to start another like it (#362). Read only.
+    pattern: /^\/missions\/([^/]+)\/request$/,
+    takes: (method) => method === 'GET',
+    handle: async ({ res, services }, match) => {
+      const id = decodeURIComponent(match[1] as string);
+      const record = services.missions.get(id);
+      if (!record) sendJson(res, 404, { error: `no mission with id ${id}` });
+      else sendJson(res, 200, missionAgain(record) satisfies CreateMissionRequest);
+    },
   },
 ];
 

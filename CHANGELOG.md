@@ -9,6 +9,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - **A reminder before a missed permission card closes.** When a flight's card is still unanswered two minutes before it times out, Houston raises one more toast, "api still needs you", while the app is not in front (#349).
 - **Flights sharing a folder are warned when they edit the same file.** Two plain flights started in one checkout (no worktree) edit the same copy of each file; their rows now say "Also edited by ..." in amber, as mission members' do (#346).
 - **Remove clean worktrees in one step.** Settings, Worktrees has **Remove clean worktrees (N)**: one question, then every launch worktree with no running flight and nothing uncommitted is deleted. The branches stay, and worktrees with changes keep their own Remove (#364).
+- **Start a mission like a past one.** The mission view of one that is over, or from Mission history, has **Start a mission like this...**: Launch opens on Mission with its repo, goal, and options filled in, and nothing starts until you press Start (#362).
 
 ### Fixed
 

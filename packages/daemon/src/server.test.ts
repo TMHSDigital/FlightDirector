@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   type CloneStatus,
+  CreateMissionRequest,
   CreateMissionResponse,
   Diagnostics,
   FlightInfo,
@@ -2378,6 +2379,32 @@ describe('missions API (#341)', () => {
     expect(again.status).toBe(409);
     expect((await again.json()).error).toMatch(/already running/);
     expect(await directors()).toHaveLength(1);
+  });
+
+  it('reads what started a mission, to start another like it, and nothing else (#362)', async () => {
+    const res = await start({
+      name: 'Refunds',
+      args: ['--model', 'opus'],
+      cap: 3,
+      testCommand: 'pnpm test',
+    });
+    const { mission } = CreateMissionResponse.parse(await res.json());
+    const again = await call('GET', `/missions/${mission.id}/request`);
+    expect(again.status).toBe(200);
+    const body = CreateMissionRequest.parse(await again.json());
+    expect(body).toMatchObject({
+      repo,
+      args: ['--model', 'opus'],
+      cap: 3,
+      testCommand: 'pnpm test',
+    });
+    // A new mission takes its own name and base.
+    expect(body).not.toHaveProperty('name');
+    expect(body).not.toHaveProperty('base');
+    expect(missions.list()).toHaveLength(1);
+    expect(
+      (await call('GET', '/missions/7c9e6679-7425-40de-944b-e07fc1f90ae7/request')).status,
+    ).toBe(404);
   });
 
   it('starts a mission with the name of one the user abandoned (#365)', async () => {

@@ -4,6 +4,7 @@ import {
   CREW_GOAL,
   EMPTY_MISSION,
   formFromRequest,
+  formLikePast,
   type MissionForm,
   missionFromSavedConstellation,
   missionRequest,
@@ -243,5 +244,39 @@ describe('withTemplate', () => {
     expect(withTemplate(full, { name: 'one more', goal: 'g' })).toMatch(/30 templates/);
     // Replacing one of the thirty is fine.
     expect(withTemplate(full, { name: 't3', goal: 'changed' })).toHaveLength(30);
+  });
+});
+
+describe('formLikePast (#362)', () => {
+  const crew = { summary: '', members: [{ name: 'api', task: 'Endpoint.', owns: ['src/api'] }] };
+  const past = {
+    repo: 'D:\\Work Repos\\shop',
+    goal: 'Add refunds.',
+    args: ['--permission-mode', 'auto', '--model', 'opus'],
+    cap: 3,
+    testCommand: 'pnpm test',
+    crew,
+  };
+
+  it('fills in the goal and options, and lets the Director plan again', () => {
+    const f = formLikePast(past, () => 1);
+    expect(f).toMatchObject({
+      repo: past.repo,
+      goal: 'Add refunds.',
+      mode: 'auto',
+      model: 'opus',
+      cap: '3',
+      testCommand: 'pnpm test',
+      name: '',
+      base: '',
+      writeCrew: false,
+      crew: [],
+    });
+  });
+
+  it('keeps a crew the user wrote', () => {
+    const f = formLikePast({ ...past, goal: CREW_GOAL }, () => 7);
+    expect(f.writeCrew).toBe(true);
+    expect(f.crew).toEqual([{ key: 7, name: 'api', task: 'Endpoint.', owns: 'src/api' }]);
   });
 });

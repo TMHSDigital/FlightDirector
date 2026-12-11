@@ -5,7 +5,7 @@ import {
   type CloneRequest,
   CloneStatus,
   type CreateFlightRequest,
-  type CreateMissionRequest,
+  CreateMissionRequest,
   CreateMissionResponse,
   DaemonConnection,
   Diagnostics,
@@ -294,6 +294,8 @@ export interface LaunchApi {
   missionLog(missionId: string): Promise<MissionLogEntry[]>;
   /** What the last mission in this repo used, to start the next one from. */
   missionRepoDefaults(repo: string): Promise<RepoMissionDefaults>;
+  /** What started a mission, to start another like it (#362). */
+  missionAgain(missionId: string): Promise<CreateMissionRequest>;
   /** A repo's branch names, for a worktree's Branch and From suggestions (#246). */
   branches(repo: string): Promise<string[]>;
   /** A repo's open GitHub issues, for a launch row's Issue picker (#332); none without gh. */
@@ -366,6 +368,10 @@ export function launchApi(conn: DaemonConnection): LaunchApi {
     startIn: (cwd) => startFlight(conn, cwd),
     startMission: async (body) =>
       CreateMissionResponse.parse(await request(conn, 'POST', '/missions', body)),
+    missionAgain: async (id) =>
+      CreateMissionRequest.parse(
+        await request(conn, 'GET', `/missions/${encodeURIComponent(id)}/request`),
+      ),
     missionRepoDefaults: async (repo) =>
       RepoMissionDefaults.parse(
         await request(conn, 'GET', `/missions/repo-defaults?repo=${encodeURIComponent(repo)}`),

@@ -12,6 +12,7 @@ import {
   logKinds,
   logLabel,
   missionOnBoard,
+  missionOver,
   missionPhaseText,
   SETTING_UP_TITLE,
 } from './constellation';
@@ -34,6 +35,8 @@ export interface MissionActions {
   abandon: (missionId: string) => Promise<void>;
   /** Resume an exited flight in place (a stopped mission's Director). */
   resumeFlight: (flight: FlightInfo) => void;
+  /** Open Launch on Mission, filled in like this one (#362); nothing starts until Start. */
+  again?: (missionId: string) => void;
 }
 
 const NO_LOG: MissionLogEntry[] = [];
@@ -165,6 +168,17 @@ export function MissionPanel({
         </p>
       ) : (
         <MissionControls mission={mission} director={director} />
+      )}
+      {(closed || missionOver(mission)) && actions.again && (
+        <p>
+          <button
+            type="button"
+            title="Open Launch on Mission with this mission's goal, repo, and options filled in. Nothing starts until you press Start."
+            onClick={() => actions.again?.(mission.id)}
+          >
+            Start a mission like this...
+          </button>
+        </p>
       )}
 
       <section>

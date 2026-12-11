@@ -8,6 +8,7 @@ import path from 'node:path';
 import {
   BranchName,
   ClaudeArgs,
+  type CreateMissionRequest,
   type FlightInfo,
   MAX_MEMBER_CAP,
   MAX_MISSION_CARDS,
@@ -218,6 +219,23 @@ export function repoMissionDefaults(
     cap: last.cap,
     ...(last.testCommand ? { testCommand: last.testCommand } : {}),
     ...(last.instructions ? { instructions: last.instructions } : {}),
+  };
+}
+
+/**
+ * What started a mission, to start another like it (#362): its repo, goal, permission mode and
+ * model, cap, test command, instructions, and the plan it ended with. No name and no base: the new
+ * one takes its own, as a new mission does. Read only; nothing is started.
+ */
+export function missionAgain(r: MissionRecord): CreateMissionRequest {
+  return {
+    repo: r.repo,
+    goal: r.goal,
+    ...(r.args.length ? { args: r.args } : {}),
+    cap: r.cap,
+    ...(r.testCommand ? { testCommand: r.testCommand } : {}),
+    ...(r.instructions ? { instructions: r.instructions } : {}),
+    ...(r.plan?.members.length ? { crew: r.plan } : {}),
   };
 }
 

@@ -1,5 +1,6 @@
 import {
   assistantEnabled,
+  type CreateMissionRequest,
   constellationOverlaps,
   type DiffSpec,
   errorText,
@@ -281,6 +282,8 @@ export function Board({
   };
   // A folder to fill in when Launch opens from a Recent row.
   const [launchFolder, setLaunchFolder] = useState<string | null>(null);
+  // A past mission to fill Launch in with, from Start a mission like this (#362).
+  const [launchMission, setLaunchMission] = useState<CreateMissionRequest | null>(null);
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [listView, setListView] = useState(false);
   // Show in tile...: the flight waiting for the user to pick its tile (#260).
@@ -523,7 +526,12 @@ export function Board({
 
   // The mission view's actions (step 5). One stable object, reading the latest handlers, so a
   // mission tile does not read its log again on every render.
-  const latestMission = useRef({ approvePlan, api, resume: (_: FlightInfo) => {} });
+  const latestMission = useRef({
+    approvePlan,
+    api,
+    resume: (_: FlightInfo) => {},
+    openLaunch: (_: 'flights' | 'mission') => {},
+  });
   const missionActions = useMemo<MissionActions>(
     () => ({
       loadLog: async (id) => {
@@ -545,6 +553,15 @@ export function Board({
       },
       abandon: (id) => actions.abandonMission(id),
       resumeFlight: (flight) => latestMission.current.resume(flight),
+      again: (id) => {
+        launches.missionAgain(id).then(
+          (request) => {
+            setLaunchMission(request);
+            latestMission.current.openLaunch('mission');
+          },
+          (err: unknown) => setAddError(`Could not read that mission: ${errorText(err)}`),
+        );
+      },
     }),
     [actions, launches],
   );
@@ -606,7 +623,7 @@ export function Board({
   };
   const onResumeExited = (flight: FlightInfo) =>
     replaceExited(flight, actions.resume, 'resume the flight');
-  latestMission.current = { approvePlan, api, resume: onResumeExited };
+  latestMission.current = { approvePlan, api, resume: onResumeExited, openLaunch };
   // Start an exited flight with no conversation again in place, as resume does.
   const onRestartExited = (flight: FlightInfo) =>
     replaceExited(flight, actions.restart, 'start the flight again');
@@ -1372,10 +1389,12 @@ export function Board({
                       launches={launches}
                       initialFolder={launchFolder}
                       initialKind={launchKind}
+                      initialMission={launchMission}
                       onLaunched={onLaunched}
                       onClose={() => {
                         setLaunchOpen(false);
                         setLaunchFolder(null);
+                        setLaunchMission(null);
                       }}
                     />
                   )}

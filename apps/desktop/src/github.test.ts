@@ -68,6 +68,13 @@ describe('getFromGitHub', () => {
     );
   });
 
+  it('refuses a redirect with no address (#358)', async () => {
+    const fetch: Fetch = async () => new Response(null, { status: 302 });
+    await expect(getFromGitHub(fetch, 'https://github.com/a', '*/*', 1000)).rejects.toThrow(
+      /redirect with no address/,
+    );
+  });
+
   it('stops after five redirects', async () => {
     const fetch: Fetch = async () =>
       new Response(null, { status: 302, headers: { location: 'https://github.com/again' } });
@@ -86,6 +93,19 @@ describe('latestRelease', () => {
       `${DOWNLOAD}/v1.7.1/update.json`,
       `${ASSETS}/update.json`,
     ]);
+  });
+
+  it('is null for an update.json larger than any real one (#358)', async () => {
+    const big = { 'update.json': JSON.stringify(manifest).padEnd(64 * 1024 + 1, ' ') };
+    expect(await latestRelease(fakeGitHub({ tag_name: 'v1.7.1' }, big).fetch)).toBeNull();
+  });
+
+  it('says GitHub is limiting requests when it answers 403 (#358)', async () => {
+    const limited: Fetch = async () => new Response('slow down', { status: 403 });
+    const err = await latestRelease(limited).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ReleaseError);
+    expect((err as ReleaseError).status).toBe(403);
+    expect(releaseProblem(err)).toMatch(/limiting requests/);
   });
 
   it('is null for a tag that is not a version, or an update.json for another version', async () => {
@@ -180,6 +200,20 @@ describe('downloadInstaller', () => {
       error:
         'The download stalled: nothing arrived for a minute. Check the connection, then try again.',
     });
+    expect(await readdir(temp)).toEqual([]);
+  });
+
+  it('refuses a single installer whose name is not a plain file name (#358)', async () => {
+    for (const name of ['..\\FlightDirector.exe', 'FlightDirector Setup.exe']) {
+      const gh = fakeGitHub(
+        { tag_name: 'v1.7.1', assets: [{ name }, { name: 'update.json' }] },
+        { [name]: bytes },
+      );
+      expect(await downloadInstaller(gh.fetch, 'v1.7.1', manifest, temp)).toEqual({
+        error: 'The release does not have exactly one installer.',
+      });
+      expect(gh.urls).toEqual([`${API}/tags/v1.7.1`]);
+    }
     expect(await readdir(temp)).toEqual([]);
   });
 

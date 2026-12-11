@@ -29,6 +29,7 @@ import { type Activity, nextActivity, turnEnded } from './activity.js';
 import { generateToken, tokensMatch } from './auth.js';
 import { RequestError } from './errors.js';
 import { isDirectoryWithin } from './folder-check.js';
+import { limitResetAt } from './limit-reset.js';
 import { samePath } from './path-list.js';
 import {
   ASK_TOOL,
@@ -106,6 +107,8 @@ const TURN_ERRORS: Record<string, string> = {
  * Why a turn ended on an API error, for the flight's row: the kind in words, then Claude Code's
  * details (which often say when a usage limit resets), on one line.
  */
+const limitInfo = (resetAt: number | null) => (resetAt === null ? {} : { resetAt });
+
 export function turnErrorText(error: string | undefined, details: string | undefined): string {
   const kind = (error && TURN_ERRORS[error]) || 'The turn ended on an API error';
   const more = details?.replace(/\s+/g, ' ').trim();
@@ -268,6 +271,8 @@ interface Flight {
   draftAt: number;
   /** A prompt the user queued for the end of its turn (#344), in memory only. */
   queued?: string;
+  /** Which scheduled continue is current, so one cancelled or replaced does not type (#363). */
+  continueToken?: symbol;
   /** Its calls waiting on the user (status.ts, nextWaiting); needs-you lasts while any does. */
   waiting: readonly WaitingCall[];
   pty: PtyLike;
@@ -455,6 +460,7 @@ export class FlightRegistry {
         }));
         broadcast(flight, { type: 'exited', flightId: id, exit });
         this.#dropQueued(flight);
+        this.#dropContinue(flight);
         this.#transition(flight, { type: 'exit', exitCode, stopped: flight.info.stopped });
         setActivity(flight.info, turnEnded(flight.info));
         this.#pushList();
@@ -585,6 +591,20 @@ export class FlightRegistry {
       else flight.info.turnError = turnError;
       changed = true;
     }
+    // Stopped on the usage limit: kept, with the reset time Claude Code gave, for Continue at.
+    const limit =
+      event === 'StopFailure' && payload.error === 'rate_limit'
+        ? limitInfo(limitResetAt(payload.error_details, this.#now()))
+        : event === 'Stop' || event === 'StopFailure' || event === 'UserPromptSubmit'
+          ? undefined
+          : flight.info.limit;
+    if (JSON.stringify(limit) !== JSON.stringify(flight.info.limit)) {
+      if (limit === undefined) delete flight.info.limit;
+      else flight.info.limit = limit;
+      changed = true;
+    }
+    // A prompt sent meanwhile means the user went on themselves: no continue on top of it.
+    if (event === 'UserPromptSubmit' && this.#dropContinue(flight)) changed = true;
     const signedOut =
       event === 'StopFailure'
         ? payload.error === 'authentication_failed'
@@ -691,6 +711,54 @@ export class FlightRegistry {
     if (joined.length > MAX_QUEUED_PROMPT) return false;
     flight.queued = joined;
     flight.info.queued = true;
+    return true;
+  }
+
+  /**
+   * Type `prompt` ("continue") into the flight at `at`, for a flight a usage limit stopped (#363):
+   * then, only if it is still running, idle or done, and no prompt was sent since; a moment later
+   * if the user is writing in its tile. A later call replaces it.
+   */
+  continueAt(flightId: string, at: number, prompt = 'continue'): void {
+    const flight = this.#get(flightId);
+    if (flight.info.exit) throw new FlightError('the flight has exited');
+    const token = Symbol('continue');
+    flight.continueToken = token;
+    flight.info.continueAt = at;
+    this.#pushList();
+    const fire = () => {
+      if (flight.continueToken !== token) return;
+      if (flight.info.exit) {
+        if (this.#dropContinue(flight)) this.#pushList();
+        return;
+      }
+      const ready =
+        PROMPTABLE.includes(flight.info.status) &&
+        !flight.info.promptPending &&
+        flight.promptUntil <= this.#now();
+      if (ready && this.hasDraft(flightId)) {
+        this.#later(fire, 1000);
+        return;
+      }
+      this.#dropContinue(flight);
+      if (ready) {
+        trace.debug('flights', 'continue typed', { flightId }, () => ({ prompt }));
+        this.#paste(flightId, prompt);
+      }
+      this.#pushList();
+    };
+    this.#later(fire, Math.max(0, at - this.#now()));
+  }
+
+  /** Forget a scheduled continue: the user's Cancel. */
+  cancelContinue(flightId: string): void {
+    if (this.#dropContinue(this.#get(flightId))) this.#pushList();
+  }
+
+  #dropContinue(flight: Flight): boolean {
+    if (flight.info.continueAt === undefined) return false;
+    delete flight.continueToken;
+    delete flight.info.continueAt;
     return true;
   }
 

@@ -14,6 +14,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - **Find in files.** A box under Go to file in the Files view searches the flight's files for text (in a git repo), lists the hits by file, and opens one in the editor at its line (#347).
 - **File paths in a tile open in the editor.** A path Claude prints, such as `src/routes/login.ts:42`, is a link when it is one of the flight's files; a click opens it at that line (#345).
 - **Send feedback from the app.** The command palette, Settings, and the guide's Support topic open a short form for a bug or an idea; **Open on GitHub** opens GitHub's new-issue page with it filled in, plus the app version and Windows build if you keep them, and you submit it there. The app posts nothing itself and adds no paths or names (#396).
+- **Continue after a usage limit resets.** A flight stopped by the usage limit has **Continue at...** in its row menu, filled with the reset time when Claude Code gave one; at that time the app types "continue" into it, if it is still waiting. The command palette can do it for every flight the limit stopped (#363).
 
 ### Fixed
 

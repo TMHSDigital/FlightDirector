@@ -677,6 +677,13 @@ export function Board({
           (err: unknown) => setListError(`Could not open the sign-in: ${errorText(err)}`),
         );
       },
+      continueFlight: (flightId, at) => {
+        actions
+          .continueAt(flightId, at)
+          .catch((err: unknown) =>
+            setListError(`Could not schedule the continue: ${errorText(err)}`),
+          );
+      },
       cancelQueued: (flightId) => {
         actions
           .cancelQueued(flightId)
@@ -822,6 +829,10 @@ export function Board({
   }, []);
   // Clear finished: every done or idle flight in no mission, stopped and closed after one question.
   const finishedFlights = flights.filter((f) => finished(f) && !f.constellation);
+  // Stopped on the usage limit with a known reset time, and nothing scheduled yet (#363).
+  const limited = flights.filter(
+    (f) => !f.exit && f.limit?.resetAt !== undefined && f.continueAt === undefined,
+  );
   const [askingFinished, setAskingFinished] = useState(false);
 
   const exited = flights.filter((f) => f.exit !== null);
@@ -927,6 +938,20 @@ export function Board({
       : []),
     ...(exited.length > 0
       ? [{ id: 'app:clearExited', label: `Clear exited (${exited.length})`, run: clearExited }]
+      : []),
+    // Every flight a usage limit stopped, with a reset time Claude Code gave: continue each then.
+    ...(limited.length > 0
+      ? [
+          {
+            id: 'app:continueLimited',
+            label: `Continue every flight the usage limit stopped, when it resets (${limited.length})`,
+            run: () => {
+              for (const f of limited) {
+                useBoard.getState().continueFlight(f.id, f.limit?.resetAt as number);
+              }
+            },
+          },
+        ]
       : []),
     ...rowFlights(rows).flatMap((id) => {
       const flight = flights.find((f) => f.id === id);

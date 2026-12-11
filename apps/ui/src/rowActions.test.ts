@@ -49,6 +49,18 @@ describe('flightActionGroups', () => {
     ]);
   });
 
+  it('offers Continue at on a flight the usage limit stopped, then Cancel continue (#363)', () => {
+    const limited = flight({ status: 'done', limit: { resetAt: 1 } });
+    expect(ids(flightActionGroups(limited, loose))[0]).toContain('continueAt');
+    const scheduled = flight({ status: 'done', limit: { resetAt: 1 }, continueAt: 5 });
+    const all = ids(flightActionGroups(scheduled, loose)).flat();
+    expect(all).not.toContain('continueAt');
+    expect(all).toContain('cancelContinue');
+    expect(ids(flightActionGroups(flight({ status: 'done' }), loose)).flat()).not.toContain(
+      'continueAt',
+    );
+  });
+
   it('offers Cancel queued prompt while one waits for the turn to end (#344)', () => {
     expect(ids(flightActionGroups(flight({ status: 'working', queued: true }), loose))[1]).toEqual([
       'rename',

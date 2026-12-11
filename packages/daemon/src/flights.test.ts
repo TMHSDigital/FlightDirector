@@ -1211,6 +1211,65 @@ describe('launch options', () => {
     expect(registry.info(id).queued).toBeUndefined();
   });
 
+  it('keeps a usage limit with its reset time, and types continue at the time asked (#363)', () => {
+    const pty = new FakePty();
+    let now = new Date(2026, 11, 11, 13, 0).getTime();
+    const timers: { at: number; fn: () => void }[] = [];
+    const registry = new FlightRegistry(
+      () => pty,
+      () => true,
+      () => now,
+      (fn, ms) => timers.push({ at: now + ms, fn }),
+      false,
+      (fn) => fn(),
+    );
+    const id = registry.create(CWD).id;
+    registry.hook(id, { hook_event_name: 'SessionStart' });
+    registry.hook(id, { hook_event_name: 'UserPromptSubmit' });
+    registry.hook(id, {
+      hook_event_name: 'StopFailure',
+      error: 'rate_limit',
+      error_details: '5-hour limit reached, resets 3pm',
+    });
+    const resetAt = new Date(2026, 11, 11, 15, 0).getTime();
+    expect(registry.info(id).limit).toEqual({ resetAt });
+
+    registry.continueAt(id, resetAt);
+    expect(registry.info(id).continueAt).toBe(resetAt);
+    const typed = () => pty.writes.filter((w) => w.includes('continue'));
+    now = resetAt;
+    for (const t of timers.splice(0)) t.fn();
+    expect(typed()).toEqual(['\u001b[200~continue\u001b[201~']);
+    expect(registry.info(id).continueAt).toBeUndefined();
+  });
+
+  it('types no continue after a prompt the user sent meanwhile, or a Cancel (#363)', () => {
+    const pty = new FakePty();
+    const timers: (() => void)[] = [];
+    const registry = new FlightRegistry(
+      () => pty,
+      () => true,
+      Date.now,
+      (fn) => timers.push(fn),
+      false,
+      (fn) => fn(),
+    );
+    const id = registry.create(CWD).id;
+    registry.hook(id, { hook_event_name: 'SessionStart' });
+    registry.hook(id, { hook_event_name: 'UserPromptSubmit' });
+    registry.hook(id, { hook_event_name: 'StopFailure', error: 'rate_limit' });
+    expect(registry.info(id).limit).toEqual({});
+    registry.continueAt(id, Date.now() + 60_000);
+    registry.hook(id, { hook_event_name: 'UserPromptSubmit' });
+    expect(registry.info(id).continueAt).toBeUndefined();
+    expect(registry.info(id).limit).toBeUndefined();
+    registry.hook(id, { hook_event_name: 'Stop' });
+    registry.continueAt(id, Date.now() + 60_000);
+    registry.cancelContinue(id);
+    for (const t of timers.splice(0)) t();
+    expect(pty.writes.some((w) => w.includes('continue'))).toBe(false);
+  });
+
   it('drops a queued prompt on a turn that ends on an API error, or on Cancel (#344)', () => {
     const pty = new FakePty();
     const registry = new FlightRegistry(

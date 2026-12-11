@@ -1,6 +1,8 @@
 // Flights: start, stop, resume, start again, close, and the offers to resume.
 import type http from 'node:http';
 import {
+  CONTINUE_WITHIN_MS,
+  ContinueRequest,
   CreateFlightRequest,
   type FlightInfo,
   type FlightRecord,
@@ -10,6 +12,7 @@ import {
   type SearchHits,
   SessionId,
 } from '@fd/shared';
+import { RequestError } from '../errors.js';
 import {
   type CreateOptions,
   FlightError,
@@ -323,6 +326,27 @@ export async function handleCreateFlight(
 
 /** Routes with a flight or offer id in their path. */
 export const FLIGHT_ROUTES: Route[] = [
+  {
+    // Type "continue" into a flight at a time, or cancel that (#363).
+    pattern: /^\/flights\/([^/]+)\/continue$/,
+    takes: (method) => method === 'POST' || method === 'DELETE',
+    handle: async ({ req, res, services }, match) => {
+      const id = decodeURIComponent(match[1] as string);
+      if (req.method === 'DELETE') {
+        services.registry.cancelContinue(id);
+        sendJson(res, 200, services.registry.info(id));
+        return;
+      }
+      const body = await readJson(req, res, ContinueRequest);
+      if (!body) return;
+      const now = Date.now();
+      if (body.at < now - 60_000 || body.at > now + CONTINUE_WITHIN_MS) {
+        throw new RequestError('pick a time within the next two days');
+      }
+      services.registry.continueAt(id, body.at);
+      sendJson(res, 200, services.registry.info(id));
+    },
+  },
   {
     // Cancel the prompt queued for the end of a flight's turn (#344).
     pattern: /^\/flights\/([^/]+)\/queued$/,

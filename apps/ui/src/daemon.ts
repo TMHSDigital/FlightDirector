@@ -4,6 +4,7 @@ import {
   BranchList,
   type CloneRequest,
   CloneStatus,
+  type ContinueRequest,
   type CreateFlightRequest,
   CreateMissionRequest,
   CreateMissionResponse,
@@ -124,6 +125,8 @@ export interface FlightActions {
   prompt(flightIds: string[], prompt: string, hold?: boolean): Promise<PromptFlightsResponse>;
   /** Cancel the prompt queued for a flight's turn end. */
   cancelQueued(flightId: string): Promise<void>;
+  /** Type "continue" into a flight at `at` (a usage limit, #363), or cancel that with null. */
+  continueAt(flightId: string, at: number | null): Promise<void>;
   /**
    * Approve a mission's proposed plan, so its Director can start the members. `plan` is the plan
    * the user read: the daemon refuses if the Director has replaced it since.
@@ -259,6 +262,11 @@ export function flightActions(conn: DaemonConnection): FlightActions {
           ...(hold ? { hold: true as const } : {}),
         } satisfies PromptFlightsRequest),
       ),
+    continueAt: async (flightId, at) => {
+      const route = `/flights/${encodeURIComponent(flightId)}/continue`;
+      if (at === null) await request(conn, 'DELETE', route);
+      else await request(conn, 'POST', route, { at } satisfies ContinueRequest);
+    },
     cancelQueued: async (flightId) => {
       await request(conn, 'DELETE', `/flights/${encodeURIComponent(flightId)}/queued`);
     },

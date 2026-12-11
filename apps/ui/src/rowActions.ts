@@ -17,6 +17,8 @@ export type FlightActionId =
   | 'rename'
   | 'mute'
   | 'cancelQueued'
+  | 'continueAt'
+  | 'cancelContinue'
   | 'stop'
   | 'stopClose'
   | 'close'
@@ -115,6 +117,22 @@ export function flightActionGroups(
       id: 'rename',
       label: 'Rename',
       title: 'Give this flight its own name; it is kept when the flight resumes',
+    });
+  }
+  // Stopped on the usage limit: go on once it resets (#363).
+  if (flight.limit && !flight.exit && flight.continueAt === undefined) {
+    run.push({
+      id: 'continueAt',
+      label: 'Continue at...',
+      title:
+        'Type "continue" into this flight at a time you pick, such as when its usage limit resets',
+    });
+  }
+  if (flight.continueAt !== undefined && !flight.exit) {
+    own.push({
+      id: 'cancelContinue',
+      label: 'Cancel continue',
+      title: 'Forget the "continue" scheduled for this flight',
     });
   }
   if (flight.queued && !flight.exit) {

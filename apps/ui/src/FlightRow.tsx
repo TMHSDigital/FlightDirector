@@ -282,6 +282,14 @@ export function FlightRow({
           </span>
         )}
         {flight.merged && <span className="merged">{MERGED_NOTE}</span>}
+        {flight.continueAt !== undefined && !flight.exit && (
+          <span
+            className="queued"
+            title={`"continue" is typed then, if it is still idle or done. Cancel it from the row's menu.`}
+          >
+            Continues at {clockTime(flight.continueAt)}
+          </span>
+        )}
         {flight.queued && !flight.exit && (
           <span
             className="queued"
@@ -291,7 +299,17 @@ export function FlightRow({
           </span>
         )}
       </button>
-      {actions.renaming ? (
+      {actions.continuing ? (
+        <div className="row-rename" style={{ '--flight-color': flight.color } as CSSProperties}>
+          <ContinueForm
+            flight={flight}
+            onDone={() => {
+              actions.endContinue();
+              rowButton.current?.focus();
+            }}
+          />
+        </div>
+      ) : actions.renaming ? (
         <div className="row-rename" style={{ '--flight-color': flight.color } as CSSProperties}>
           <RenameForm
             flight={flight}
@@ -418,6 +436,8 @@ function useFlightActions(flight: FlightInfo, api: DockviewApi | null, client: D
   const { onRemoveWorktree, onStop, onStopClose, onPlace, onResume, onRestart, onClose } = handlers;
   const popped = useBoard((s) => s.poppedOut.includes(flight.id));
   const [renaming, setRenaming] = useState(false);
+  // Picking when to type "continue" after a usage limit (#363).
+  const [continuing, setContinuing] = useState(false);
   // A mission knows its Director and members by name, so they keep theirs.
   const inMission = useBoard(
     (s) =>
@@ -450,6 +470,10 @@ function useFlightActions(flight: FlightInfo, api: DockviewApi | null, client: D
         return client.setMuted(flight.id, !flight.muted);
       case 'cancelQueued':
         return useBoard.getState().cancelQueued(flight.id);
+      case 'continueAt':
+        return setContinuing(true);
+      case 'cancelContinue':
+        return useBoard.getState().continueFlight(flight.id, null);
       case 'close':
         return onClose(flight);
     }
@@ -459,6 +483,8 @@ function useFlightActions(flight: FlightInfo, api: DockviewApi | null, client: D
     run,
     renaming,
     endRename: () => setRenaming(false),
+    continuing,
+    endContinue: () => setContinuing(false),
     asking,
     answer: (yes: boolean) => {
       setAsked(null);
@@ -533,6 +559,9 @@ export function FlightRowActions<Extra extends string>({
 }) {
   const actions = useFlightActions(flight, api, client);
   const menu = useMenu();
+  if (actions.continuing) {
+    return <ContinueForm flight={flight} onDone={actions.endContinue} />;
+  }
   if (actions.renaming) {
     return <RenameForm flight={flight} client={client} onDone={actions.endRename} />;
   }
@@ -579,6 +608,81 @@ export function FlightRowActions<Extra extends string>({
 }
 
 /** Rename a flight in place. Saving an empty name goes back to the folder name. */
+/** A time of day as the PC shows it, such as 3:00 PM, with the day when it is not today. */
+export function clockTime(at: number, now = Date.now()): string {
+  const when = new Date(at);
+  const time = when.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  return when.toDateString() === new Date(now).toDateString()
+    ? time
+    : `${when.toLocaleDateString(undefined, { weekday: 'short' })} ${time}`;
+}
+
+/**
+ * The next time this clock time (HH:MM) comes round, in ms; null for a time that cannot be read.
+ * Pure.
+ */
+export function nextClockTime(value: string, now: number): number | null {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(value);
+  if (!m || Number(m[1]) > 23 || Number(m[2]) > 59) return null;
+  const at = new Date(now);
+  at.setHours(Number(m[1]), Number(m[2]), 0, 0);
+  if (at.getTime() <= now) at.setDate(at.getDate() + 1);
+  return at.getTime();
+}
+
+/** HH:MM for a time input, from ms. */
+const hhmm = (at: number) => {
+  const d = new Date(at);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+};
+
+/**
+ * When to type "continue" into a flight a usage limit stopped (#363): the reset time Claude Code
+ * gave when it gave one, otherwise an hour from now, as the next time that clock time comes round.
+ */
+function ContinueForm({ flight, onDone }: { flight: FlightInfo; onDone: () => void }) {
+  const [value, setValue] = useState(() => hhmm(flight.limit?.resetAt ?? Date.now() + 3_600_000));
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => input.current?.focus(), []);
+  const at = nextClockTime(value, Date.now());
+  return (
+    <form
+      className="rename"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (at === null) return;
+        useBoard.getState().continueFlight(flight.id, at);
+        onDone();
+      }}
+    >
+      <input
+        ref={input}
+        type="time"
+        aria-label="Continue at"
+        title={
+          flight.limit?.resetAt
+            ? 'When its usage limit resets, as Claude Code said'
+            : 'Claude Code did not say when the limit resets: pick a time'
+        }
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') {
+            e.stopPropagation();
+            onDone();
+          }
+        }}
+      />
+      <button type="submit" className="row-action" disabled={at === null}>
+        Continue then
+      </button>
+      <button type="button" className="row-action" onClick={onDone}>
+        Cancel
+      </button>
+    </form>
+  );
+}
+
 function RenameForm({
   flight,
   client,

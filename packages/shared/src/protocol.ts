@@ -724,6 +724,13 @@ export const FlightInfo = z.object({
   turnError: z.string().max(400).optional(),
   /** A prompt waits to be typed when its turn ends (#344); in the daemon's memory only. */
   queued: z.literal(true).optional(),
+  /**
+   * Its last turn stopped on the usage limit (#363), with when it resets when Claude Code said;
+   * gone with the next prompt or a turn that finishes.
+   */
+  limit: z.object({ resetAt: z.number().optional() }).optional(),
+  /** "continue" is typed at this time, if it is still idle or done then (#363); memory only. */
+  continueAt: z.number().optional(),
   /** That turn ended because Claude Code is not signed in (`authentication_failed`), so the row offers Sign in. */
   signedOut: z.literal(true).optional(),
   /**
@@ -1264,6 +1271,11 @@ export const LayoutsState = z.object({
 export type LayoutsState = z.infer<typeof LayoutsState>;
 
 /** POST /prompt: type one follow-up prompt into several flights (docs/SPEC.md, Layouts). */
+/** When to type "continue" into a flight a usage limit stopped (#363): within the next two days. */
+export const CONTINUE_WITHIN_MS = 2 * 24 * 60 * 60 * 1000;
+export const ContinueRequest = z.object({ at: z.number().int().positive() });
+export type ContinueRequest = z.infer<typeof ContinueRequest>;
+
 export const PromptFlightsRequest = z.object({
   flightIds: z.array(FlightId).min(1).max(256),
   prompt: FirstPrompt,

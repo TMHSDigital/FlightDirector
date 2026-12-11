@@ -183,6 +183,22 @@ export function badArguments(tool: string, error: z.ZodError): string {
   return `${tool} was called with wrong arguments: ${where}: ${issue?.message ?? 'invalid'}.`;
 }
 
+/**
+ * A tool's arguments as its input schema leaves them, or why they are wrong: the one check the
+ * board's tools and the Director's share (#343). A tool with no schema gets them as sent.
+ */
+export function toolArguments(
+  inputs: Readonly<Record<string, z.ZodType>>,
+  tool: string,
+  args: Record<string, unknown>,
+): { args: Record<string, unknown> } | { error: string } {
+  if (!Object.hasOwn(inputs, tool)) return { args };
+  const checked = (inputs[tool] as z.ZodType).safeParse(args);
+  return checked.success
+    ? { args: checked.data as Record<string, unknown> }
+    : { error: badArguments(tool, checked.error) };
+}
+
 /** What the Director's tools use. */
 export interface DirectorServices {
   registry: FlightRegistry;
@@ -540,7 +556,7 @@ export async function callDirectorTool(
   s: DirectorServices,
   me: FlightInfo,
   tool: string,
-  args: Record<string, unknown>,
+  sent: Record<string, unknown>,
 ): Promise<ToolResult> {
   const found = missionOf(s, me);
   if (isResult(found)) return found;
@@ -554,11 +570,10 @@ export async function callDirectorTool(
         : 'The user abandoned this mission, so it is over.',
     );
   }
-  const input = Object.hasOwn(DIRECTOR_INPUTS, tool)
-    ? DIRECTOR_INPUTS[tool as keyof typeof DIRECTOR_INPUTS]
-    : null;
-  const checked = input?.safeParse(args);
-  if (checked && !checked.success) return error(badArguments(tool, checked.error));
+  // The handlers read only what the schema has checked, never what was sent.
+  const given = toolArguments(DIRECTOR_INPUTS, tool, sent);
+  if ('error' in given) return error(given.error);
+  const { args } = given;
   const flights = s.registry.list();
   const str = (key: string) => (typeof args[key] === 'string' ? (args[key] as string).trim() : '');
 

@@ -10,7 +10,7 @@ import {
   MAX_NOTES,
 } from '@fd/shared';
 import { z } from 'zod';
-import { badArguments, DIRECTOR_TOOLS } from './director.js';
+import { DIRECTOR_TOOLS, toolArguments } from './director.js';
 
 export { MAX_NOTE, MAX_NOTES };
 
@@ -118,15 +118,13 @@ function members(ctx: Context): FlightInfo[] {
   return c ? ctx.flights.filter((f) => f.constellation?.id === c) : [];
 }
 
-function callTool(tool: string, args: Json, ctx: Context): { text: string; isError?: boolean } {
+function callTool(tool: string, sent: Json, ctx: Context): { text: string; isError?: boolean } {
   const c = ctx.me.constellation;
   if (!c) return { text: 'This flight is not in a constellation.', isError: true };
-  const input = Object.hasOwn(BOARD_INPUTS, tool)
-    ? BOARD_INPUTS[tool as keyof typeof BOARD_INPUTS]
-    : null;
-  const checked = input?.safeParse(args);
-  if (checked && !checked.success)
-    return { text: badArguments(tool, checked.error), isError: true };
+  // The handlers read only what the schema has checked, never what was sent (#343).
+  const given = toolArguments(BOARD_INPUTS, tool, sent);
+  if ('error' in given) return { text: given.error, isError: true };
+  const args = given.args as Json;
   const list = members(ctx);
   const nameOf = (id: string | null) =>
     id === null

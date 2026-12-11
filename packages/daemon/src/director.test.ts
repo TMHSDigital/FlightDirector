@@ -19,6 +19,7 @@ import {
   MAX_TURN_REPORT,
   MemberOutbox,
   type MemberReports,
+  toolArguments,
   turnReport,
   wireDirectorNotes,
 } from './director.js';
@@ -587,6 +588,16 @@ describe('Director tools', () => {
     expect(record?.landedAt).toEqual(expect.any(Number));
     expect(record?.abandonedAt).toBeUndefined();
     expect(t.s.crew.landing.has(t.mission.id)).toBe(false);
+  });
+
+  it('hands a tool only the arguments its schema checked (#343)', () => {
+    expect(toolArguments(DIRECTOR_INPUTS, 'log', { text: 'Merged api.', extra: 1 })).toEqual({
+      args: { text: 'Merged api.' },
+    });
+    expect(toolArguments(DIRECTOR_INPUTS, 'log', { text: 7 })).toEqual({
+      error: expect.stringMatching(/^log was called with wrong arguments: text:/),
+    });
+    expect(toolArguments(DIRECTOR_INPUTS, 'no_such_tool', { a: 1 })).toEqual({ args: { a: 1 } });
   });
 
   it('refuses a member using a Director tool', async () => {

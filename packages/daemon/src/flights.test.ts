@@ -190,15 +190,25 @@ describe('FlightRegistry', () => {
     const many = Array.from({ length: 8 }, (_, i) => `step ${i}: TypeError in cart.ts`);
     ptys[0]?.emitData(`${many.join('\r\n')}\r\nall good\r\n`);
     ptys[1]?.emitData('Build ok\r\nnothing to see\r\n');
-    await vi.waitFor(() => expect(registry.search('nothing to')).toHaveLength(1));
-    const hits = registry.search('typeerror');
+    await vi.waitFor(async () => expect(await registry.search('nothing to')).toHaveLength(1));
+    const hits = await registry.search('typeerror');
     expect(hits).toHaveLength(SEARCH_PER_FLIGHT);
     expect(hits.every((h) => h.flightId === a.id)).toBe(true);
     expect(hits[0]?.text).toBe('step 7: TypeError in cart.ts');
-    expect(registry.search('build OK')).toEqual([
+    expect(await registry.search('build OK')).toEqual([
       { flightId: b.id, line: expect.any(Number), text: 'Build ok' },
     ]);
-    expect(registry.search('not there')).toEqual([]);
+    expect(await registry.search('not there')).toEqual([]);
+  });
+
+  it('gives the event loop a turn between flights while it searches (#351)', async () => {
+    const { registry } = setup();
+    for (let i = 0; i < 3; i++) registry.create(CWD);
+    const order: string[] = [];
+    const searching = registry.search('nothing here').then(() => order.push('search done'));
+    setImmediate(() => order.push('other work'));
+    await searching;
+    expect(order).toEqual(['other work', 'search done']);
   });
 
   it('cuts a long line around the match', () => {

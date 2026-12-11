@@ -762,10 +762,15 @@ export class FlightRegistry {
    * newest first within each flight, at most SEARCH_PER_FLIGHT per flight and SEARCH_MAX in all.
    * Each hit is cut to the part around the match.
    */
-  search(query: string): SearchHit[] {
+  async search(query: string): Promise<SearchHit[]> {
     const q = query.toLowerCase();
     const hits: SearchHit[] = [];
-    for (const flight of this.#flights.values()) {
+    let first = true;
+    for (const flight of [...this.#flights.values()]) {
+      // A flight's lines at a time, then the event loop's turn: at a hundred flights a search
+      // reads about a hundred thousand lines, and hooks and output must not wait for it (#351).
+      if (!first) await new Promise<void>((resolve) => setImmediate(resolve));
+      first = false;
       const buffer = flight.term.buffer.active;
       let found = 0;
       for (let i = buffer.length - 1; i >= 0 && found < SEARCH_PER_FLIGHT; i--) {

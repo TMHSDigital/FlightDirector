@@ -634,7 +634,7 @@ export interface AssistantActServices {
   mute: (flightId: string, muted: boolean) => void;
   /** Tell a mission's Director what to change in its plan, with a line in the mission's log. */
   changePlan: (missionId: string, changes: string) => Promise<void>;
-  search: (query: string) => SearchHit[];
+  search: (query: string) => Promise<SearchHit[]>;
   missionLog: (missionId: string) => Promise<MissionLogEntry[]>;
   /**
    * Ask Electron main to look at or use the app's window (window-bridge.ts). Never rejects: a
@@ -1333,8 +1333,7 @@ export async function callAssistantAct(
         const input = checked.data as z.infer<typeof ACT_INPUTS.search_output>;
         const flights = s.flights();
         return ok({
-          hits: s
-            .search(input.query)
+          hits: (await s.search(input.query))
             .filter((h) => h.flightId !== me.id)
             .map((h) => {
               const from = flights.find((f) => f.id === h.flightId);

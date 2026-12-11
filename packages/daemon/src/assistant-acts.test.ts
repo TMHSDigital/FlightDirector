@@ -193,7 +193,7 @@ function setup(
     rename: (id, name) => void done.renamed.push([id, name]),
     mute: (id, muted) => void done.muted.push([id, muted]),
     changePlan: async (id, changes) => void done.changes.push([id, changes]),
-    search: () => [
+    search: async () => [
       { flightId: 'api', line: 3, text: 'TypeError: x is not a function' },
       { flightId: 'me', line: 1, text: 'TypeError in my own output' },
     ],

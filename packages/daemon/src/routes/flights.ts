@@ -362,7 +362,7 @@ export const FLIGHT_PATHS: Record<string, FixedRoute> = {
   },
   '/search': {
     // Which flight printed that (#331): read-only, over the daemon's own copy of every terminal.
-    GET: ({ res, services, searchParams }) => {
+    GET: async ({ res, services, searchParams }) => {
       const q = searchParams.get('q') ?? '';
       if (q.length < SEARCH_QUERY.min || q.length > SEARCH_QUERY.max) {
         sendJson(res, 400, {
@@ -370,7 +370,7 @@ export const FLIGHT_PATHS: Record<string, FixedRoute> = {
         });
         return;
       }
-      sendJson(res, 200, services.registry.search(q) satisfies SearchHits);
+      sendJson(res, 200, (await services.registry.search(q)) satisfies SearchHits);
     },
   },
   '/recent': {

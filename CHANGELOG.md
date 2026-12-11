@@ -11,6 +11,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - **Remove clean worktrees in one step.** Settings, Worktrees has **Remove clean worktrees (N)**: one question, then every launch worktree with no running flight and nothing uncommitted is deleted. The branches stay, and worktrees with changes keep their own Remove (#364).
 - **Start a mission like a past one.** The mission view of one that is over, or from Mission history, has **Start a mission like this...**: Launch opens on Mission with its repo, goal, and options filled in, and nothing starts until you press Start (#362).
 - **Queue a follow-up for a flight that is still working.** In the list view, tick **Send when it finishes** under the prompt box: a working flight gets the prompt when its turn ends, instead of being skipped. Its row says a prompt is queued, and the row menu can cancel it. A turn that ends on an API error drops it (#344).
+- **Find in files.** A box under Go to file in the Files view searches the flight's files for text (in a git repo), lists the hits by file, and opens one in the editor at its line (#347).
 
 ### Fixed
 

@@ -8,11 +8,21 @@ import { createHash } from 'node:crypto';
 import type { Dirent } from 'node:fs';
 import { readdir, readFile, realpath, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import type { ChangeKind, DirEntry, DirListing, FileChange, FileNames, FileRead } from '@fd/shared';
-import { errorText } from '@fd/shared';
+import type {
+  ChangeKind,
+  DirEntry,
+  DirListing,
+  FileChange,
+  FileHits,
+  FileNames,
+  FileRead,
+} from '@fd/shared';
+import { errorText, FIND_LINE, MAX_FIND_HITS } from '@fd/shared';
 import { RequestError } from './errors.js';
 import {
   checkRelative,
+  execGit,
+  type GitExec,
   type GitService,
   inside,
   MAX_DIFF_BYTES,
@@ -159,11 +169,38 @@ function failedAtOpen(err: unknown): boolean {
   return typeof err === 'object' && err !== null && 'syscall' in err && err.syscall === 'open';
 }
 
+/**
+ * `git grep -z -n` output as hits: each line is `<path>\0<line>\0<text>`. Lines are cut to
+ * FIND_LINE characters, and at most MAX_FIND_HITS are kept. Pure.
+ */
+export function parseGrep(out: string): { hits: FileHits['hits']; truncated: boolean } {
+  const hits: FileHits['hits'] = [];
+  let truncated = false;
+  for (const record of out.split('\n')) {
+    if (!record) continue;
+    const [file, line, ...rest] = record.split('\0');
+    const n = Number(line);
+    if (!file || !Number.isInteger(n) || n < 1) continue;
+    if (hits.length === MAX_FIND_HITS) {
+      truncated = true;
+      break;
+    }
+    const text = rest.join('\0').trim();
+    hits.push({
+      path: file,
+      line: n,
+      text: text.length > FIND_LINE ? `${text.slice(0, FIND_LINE)}...` : text,
+    });
+  }
+  return { hits, truncated };
+}
+
 export class FileService {
   readonly #git: GitService;
   readonly #run: RunGit;
   readonly #now: () => number;
   readonly #write: WriteBytes;
+  readonly #grep: GitExec;
   /** Each repo root's latest status run, shared for STATUS_REUSE_MS after it started. */
   readonly #statuses = new Map<
     string,
@@ -179,9 +216,12 @@ export class FileService {
     run: RunGit = runGit,
     now: () => number = Date.now,
     write: WriteBytes = writeFile,
+    /** Find in files' git grep, which exits 1 for no match: with its exit code. */
+    grep: GitExec = execGit,
   ) {
     this.#git = git;
     this.#run = run;
+    this.#grep = grep;
     this.#now = now;
     this.#write = write;
   }
@@ -316,6 +356,23 @@ export class FileService {
         Number(a.kind === 'file') - Number(b.kind === 'file') || byName.compare(a.name, b.name),
     );
     return { root, path: rel, entries };
+  }
+
+  /**
+   * Text in the root's files, for Find in files (#347): one fixed, read-only `git grep` of the
+   * query as a fixed string (never a pattern), tracked and untracked files that are not ignored,
+   * binary ones skipped, 20 hits a file. Outside a repo nothing is searched.
+   */
+  async find(cwd: string, query: string, matchCase: boolean): Promise<FileHits> {
+    const { root, repo } = await this.#root(cwd);
+    if (!repo) return { root, hits: [], truncated: false, repo: false };
+    const args = ['grep', '-z', '-n', '-I', '--untracked', '--fixed-strings', '--max-count=20'];
+    if (!matchCase) args.push('-i');
+    const r = await this.#grep(root, [...args, '-e', query, '--']);
+    // 1 is no match; anything above is git's own failure.
+    if (r.code > 1) throw new Error(r.stderr.trim() || 'git grep failed');
+    const { hits, truncated } = parseGrep(r.stdout);
+    return { root, hits, truncated, repo: true };
   }
 
   /**

@@ -112,6 +112,20 @@ export default function FilePanel({
     [markDirty, checkEndings],
   );
 
+  // A line asked for by Find in files (#347): shown once the file is in, now or when it loads.
+  const goneTo = useRef(0);
+  const goToAsked = useCallback(() => {
+    const asked = useBoard.getState().fileGoTo;
+    const ed = editor.current;
+    if (!asked || asked.seq === goneTo.current || !ed?.getModel()) return;
+    if (asked.flightId !== params.flightId || asked.path !== params.path) return;
+    goneTo.current = asked.seq;
+    ed.setPosition({ lineNumber: asked.line, column: 1 });
+    ed.revealLineInCenter(asked.line);
+    ed.focus();
+  }, [params.flightId, params.path]);
+  useEffect(() => useBoard.subscribe(goToAsked), [goToAsked]);
+
   // Read the file on open and whenever the daemon says the repo changed, while the tab is shown.
   // The daemon answers "unchanged" instead of the text when the file still has the base's hash.
   useEffect(() => {
@@ -144,6 +158,7 @@ export default function FilePanel({
           ed.setModel(monaco.editor.createModel(file.text, languageFor(params.path)));
           base.current = { text: textOf(ed) ?? file.text, hash };
           checkEndings(file.text, file.notUtf8);
+          goToAsked();
         } else if (action === 'follow') showFromDisk(file.text, hash, file.notUtf8);
         else if (action === 'conflict') {
           setStatus(null);
@@ -160,7 +175,7 @@ export default function FilePanel({
     return () => {
       cancelled = true;
     };
-  }, [git, params.flightId, params.path, tick, visible, showFromDisk, checkEndings]);
+  }, [git, params.flightId, params.path, tick, visible, showFromDisk, checkEndings, goToAsked]);
 
   const save = useCallback(
     async (overwrite = false) => {

@@ -95,7 +95,7 @@ The Assistant is one more Claude Code session, on by default, with its own tools
 | **Board** | Live status for every flight: starting, working, needs you, done, idle, exited, error. A compact list view for scanning many at once, which can also send one prompt to several flights, now or, for one still working, when its turn ends. Flights working in one folder are warned when two of them edit the same file. |
 | **Houston** | A Windows toast, taskbar badge, and tray dot when a flight needs you, a plan is ready, or a mission lands or stalls, and one reminder before a permission card you missed closes. |
 | **Layouts** | 1, 2, 4, or 8 tiles, or your own saved layouts, with pop-out windows, find in scrollback, and a font size for tiles, diffs, and the editor. |
-| **Side panel** | **Files**: a tree with git colors, **Go to file**, and a simple editor. **Git**: read-only branch, changes, diffs, commits, and pull request checks. |
+| **Side panel** | **Files**: a tree with git colors, **Go to file**, **Find in files**, and a simple editor. **Git**: read-only branch, changes, diffs, commits, and pull request checks. |
 | **Close vs Quit** | Closing the window keeps every flight running. Quit stops them cleanly and offers to resume each session next time. |
 | **Updates** | Publish a release on GitHub; the installed app shows **Update ready** and updates itself after checking the installer. |
 

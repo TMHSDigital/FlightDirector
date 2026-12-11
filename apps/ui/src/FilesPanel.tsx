@@ -6,6 +6,7 @@ import {
   type FileNames,
 } from '@fd/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { FindInFiles } from './FindInFiles';
 import { rankPaths } from './fuzzy';
 import type { GitApi } from './GitPanel';
 import { latestOnly } from './inOrder';
@@ -22,7 +23,7 @@ const LETTER: Record<ChangeKind, string> = {
   conflicted: '!',
 };
 
-export type OpenFile = (flightId: string, path: string, name: string) => void;
+export type OpenFile = (flightId: string, path: string, name: string, line?: number) => void;
 
 type Loaded = DirListing | { error: string };
 
@@ -221,6 +222,7 @@ export function FilesPanel({
           }
         }}
       />
+      {!searching && <FindInFiles flightId={flightId} git={git} onOpenFile={onOpenFile} />}
       {searching ? (
         <ul className="tree file-matches">
           {names === null && <li className="tree-note">Reading file names...</li>}

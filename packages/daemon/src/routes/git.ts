@@ -5,6 +5,8 @@ import {
   CloneRequest,
   type CloneStatus,
   DiffSpec,
+  FIND_QUERY,
+  type FileHits,
   type FlightWorktree,
   type GitHubRepoList,
   type IssueList,
@@ -13,6 +15,8 @@ import {
   SaveFileRequest,
   type WorktreeChanges,
 } from '@fd/shared';
+import { RequestError } from '../errors.js';
+import type { FileService } from '../files.js';
 import { MAX_SAVE_BODY, readJson, sendJson } from '../http-body.js';
 import { GIT_CONCURRENCY, insidePath, mapLimit } from '../worktrees.js';
 import { flightOr404 } from './flights.js';
@@ -56,6 +60,19 @@ export async function handleCloneJob(
  * Files view: one folder, one file's text, or every file's name, under a flight's root
  * (docs/SPEC.md, Files view).
  */
+/** Find in files (#347): the query is one fixed string, of FIND_QUERY's length. */
+async function findIn(
+  files: FileService,
+  cwd: string,
+  searchParams: URLSearchParams,
+): Promise<FileHits> {
+  const q = searchParams.get('q') ?? '';
+  if (q.length < FIND_QUERY.min || q.length > FIND_QUERY.max) {
+    throw new RequestError(`search for ${FIND_QUERY.min} to ${FIND_QUERY.max} characters`);
+  }
+  return files.find(cwd, q, searchParams.get('case') === '1');
+}
+
 export async function handleFiles(
   { req, res, services, searchParams }: Call,
   match: RegExpExecArray,
@@ -82,11 +99,13 @@ export async function handleFiles(
   sendJson(
     res,
     200,
-    match[2] === 'filenames'
-      ? await files.names(cwd)
-      : match[2] === 'files'
-        ? await files.list(cwd, rel)
-        : await files.read(cwd, rel, searchParams.get('known') ?? undefined),
+    match[2] === 'find'
+      ? await findIn(files, cwd, searchParams)
+      : match[2] === 'filenames'
+        ? await files.names(cwd)
+        : match[2] === 'files'
+          ? await files.list(cwd, rel)
+          : await files.read(cwd, rel, searchParams.get('known') ?? undefined),
   );
 }
 
@@ -262,7 +281,7 @@ export const GIT_ROUTES: Route[] = [
     handle: handleGit,
   },
   {
-    pattern: /^\/flights\/([^/]+)\/(files|file|filenames)$/,
+    pattern: /^\/flights\/([^/]+)\/(files|file|filenames|find)$/,
     takes: (method, match) => method === 'GET' || (method === 'PUT' && match[2] === 'file'),
     handle: handleFiles,
   },

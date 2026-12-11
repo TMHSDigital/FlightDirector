@@ -401,7 +401,8 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                     The side panel shows the focused flight's folder. <strong>Files</strong> is a
                     tree with git colors: click a file to open it in a simple editor, and{' '}
                     <code>Ctrl+S</code> saves. <strong>Go to file</strong> finds one by part of its
-                    path.
+                    path, and <strong>Find in files</strong> finds text in them and opens a hit at
+                    its line.
                   </li>
                   <li>
                     <strong>Git</strong> shows the branch, uncommitted changes, what the branch

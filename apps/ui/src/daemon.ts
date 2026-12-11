@@ -15,6 +15,7 @@ import {
   ErrorResponse,
   errorText,
   FileChangeList,
+  FileHits,
   FileNames,
   FileRead,
   FlightInfo,
@@ -473,6 +474,14 @@ export function gitApi(conn: DaemonConnection): GitApi {
           conn,
           'GET',
           `/flights/${encodeURIComponent(flightId)}/files?path=${encodeURIComponent(path)}`,
+        ),
+      ),
+    findInFiles: async (flightId, query, matchCase) =>
+      FileHits.parse(
+        await request(
+          conn,
+          'GET',
+          `/flights/${encodeURIComponent(flightId)}/find?q=${encodeURIComponent(query)}${matchCase ? '&case=1' : ''}`,
         ),
       ),
     fileNames: async (flightId) =>

@@ -25,6 +25,12 @@ export interface GitApi {
   listDir(flightId: string, path: string): Promise<import('@fd/shared').DirListing>;
   /** Every file under the flight's root, for "Go to file". */
   fileNames(flightId: string): Promise<import('@fd/shared').FileNames>;
+  /** Text in the flight's files (#347), as one fixed string. */
+  findInFiles(
+    flightId: string,
+    query: string,
+    matchCase: boolean,
+  ): Promise<import('@fd/shared').FileHits>;
   readFile(flightId: string, path: string, known?: string): Promise<import('@fd/shared').FileRead>;
   /** Save an edited file; refused with { conflict: true } if it changed since `baseHash`. */
   saveFile(

@@ -1013,6 +1013,24 @@ export type DirListing = z.infer<typeof DirListing>;
  * GET /flights/<id>/filenames: every file under the flight's root, for "Go to file". In a repo,
  * the files git knows plus untracked ones not ignored; outside one, a bounded walk.
  */
+/** A search in a flight's files (#347): its text, as one fixed string. */
+export const FIND_QUERY = { min: 2, max: 200 } as const;
+/** The most hits one search gives, and how much of a line each shows. */
+export const MAX_FIND_HITS = 500;
+export const FIND_LINE = 200;
+export const FileHits = z.object({
+  root: z.string(),
+  /** Root-relative paths with forward slashes, 1-based lines, each line cut to FIND_LINE. */
+  hits: z.array(
+    z.object({ path: z.string(), line: z.number().int().positive(), text: z.string() }),
+  ),
+  /** More hits exist than were listed. */
+  truncated: z.boolean(),
+  /** Outside a git repo nothing is searched. */
+  repo: z.boolean(),
+});
+export type FileHits = z.infer<typeof FileHits>;
+
 export const FileNames = z.object({
   root: z.string(),
   /** Root-relative paths with forward slashes. */

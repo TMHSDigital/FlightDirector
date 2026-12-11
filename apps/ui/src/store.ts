@@ -96,6 +96,8 @@ interface BoardState extends CloseState {
   openSignIn: () => void;
   /** Forget the prompt queued for a flight's turn end (#344); the board sets it. */
   cancelQueued: (flightId: string) => void;
+  /** A line to show in a file's editor tab, once it has the file (Find in files, #347). */
+  fileGoTo: { flightId: string; path: string; line: number; seq: number } | null;
 }
 
 /** The phone page's screens: the flight list, one terminal, and the Files and Git panel. */
@@ -138,6 +140,7 @@ export const useBoard = create<BoardState>()(() => ({
   runQuickAction: () => {},
   openSignIn: () => {},
   cancelQueued: () => {},
+  fileGoTo: null,
 }));
 
 /**

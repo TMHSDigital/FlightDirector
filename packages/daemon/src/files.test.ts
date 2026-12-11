@@ -13,7 +13,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { RequestError } from './errors.js';
-import { decorate, FileService, type WriteBytes, walkFiles } from './files.js';
+import { decorate, FileService, parseGrep, type WriteBytes, walkFiles } from './files.js';
 import { GitService, type RunGit, runGit } from './git.js';
 
 describe('decorate', () => {
@@ -81,6 +81,22 @@ afterAll(() => {
 
 describe('FileService', () => {
   const files = new FileService(new GitService());
+
+  it('finds text in tracked and untracked files, not ignored or binary ones (#347)', async () => {
+    const found = await files.find(repo, 'EXPORT const', false);
+    expect(found).toMatchObject({ repo: true, truncated: false });
+    expect(found.hits).toEqual([{ path: 'src/app.ts', line: 1, text: 'export const a = 2;' }]);
+    // Untracked counts; node_modules is ignored; logo.bin is binary.
+    expect((await files.find(repo, 'idea', false)).hits.map((h) => h.path)).toEqual([
+      'drafts/idea.md',
+    ]);
+    expect((await files.find(repo, 'module.exports', false)).hits).toEqual([]);
+    // Match case, and a query git could take for an option or a pattern is only text.
+    expect((await files.find(repo, 'EXPORT const', true)).hits).toEqual([]);
+    expect((await files.find(repo, '--version', false)).hits).toEqual([]);
+    expect((await files.find(repo, 'a = [12]', false)).hits).toEqual([]);
+    expect(await files.find(outside, 'nope', false)).toMatchObject({ repo: false, hits: [] });
+  });
 
   it('lists a folder: folders first, git colors, ignored dimmed, links out marked, no .git', async () => {
     const listing = await files.list(repo, '');
@@ -486,5 +502,22 @@ describe('FileService.write', () => {
     } finally {
       errors.mockRestore();
     }
+  });
+});
+
+describe('parseGrep (#347)', () => {
+  it('reads git grep -z -n lines, cuts long ones, and caps the hits', () => {
+    const long = 'x'.repeat(300);
+    expect(parseGrep(`src/a b.ts\x003\x00  const a = 1;\nREADME.md\x0010\x00${long}\n`)).toEqual({
+      hits: [
+        { path: 'src/a b.ts', line: 3, text: 'const a = 1;' },
+        { path: 'README.md', line: 10, text: `${'x'.repeat(200)}...` },
+      ],
+      truncated: false,
+    });
+    const many = Array.from({ length: 501 }, (_, i) => `f.ts\x00${i + 1}\x00hit`).join('\n');
+    const out = parseGrep(many);
+    expect(out.hits).toHaveLength(500);
+    expect(out.truncated).toBe(true);
   });
 });

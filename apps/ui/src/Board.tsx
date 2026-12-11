@@ -473,8 +473,14 @@ export function Board({
   );
 
   const onOpenFile = useCallback(
-    (flightId: string, path: string, name: string) => {
-      if (api) openFile(api, `${flightId}:${path}`, name, { flightId, path });
+    (flightId: string, path: string, name: string, line?: number) => {
+      if (!api) return;
+      openFile(api, `${flightId}:${path}`, name, { flightId, path });
+      // The tab is one per file, so the line goes to it apart from its params (#347).
+      if (line !== undefined) {
+        const seq = (useBoard.getState().fileGoTo?.seq ?? 0) + 1;
+        useBoard.setState({ fileGoTo: { flightId, path, line, seq } });
+      }
     },
     [api],
   );

@@ -5647,3 +5647,43 @@ html.phone .row-quick > button:not(.row-more) {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Send feedback (#396). */
+.settings.feedback {
+  width: min(560px, 92vw);
+}
+
+.feedback-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 16px 16px;
+}
+
+.feedback-kinds {
+  display: flex;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.feedback-kinds legend {
+  float: left;
+  margin-right: 8px;
+  color: var(--text-2);
+}
+
+.feedback-preview {
+  margin: 0;
+  padding: 6px 8px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 12px;
+  white-space: pre-wrap;
+}
+
+.feedback-actions {
+  display: flex;
+  justify-content: flex-end;
+}

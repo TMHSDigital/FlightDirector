@@ -624,6 +624,13 @@ export function SettingsDialog({
                 >
                   Support page
                 </button>
+                <button
+                  type="button"
+                  title="Write a bug report or an idea here, then open it on GitHub's new-issue page to submit it"
+                  onClick={() => useBoard.getState().openFeedback()}
+                >
+                  Send feedback...
+                </button>
                 {copied && (
                   <span className={copied.ok ? 'muted' : 'error'} role="status">
                     {copied.text}

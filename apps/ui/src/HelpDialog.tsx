@@ -517,6 +517,14 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                     onClick={() => window.fd.openExternal(SUPPORT_URL)}
                   >
                     Open the support page on GitHub
+                  </button>{' '}
+                  <button
+                    type="button"
+                    className="link-button"
+                    title="Write a bug report or an idea, then open it on GitHub's new-issue page to submit it"
+                    onClick={() => useBoard.getState().openFeedback()}
+                  >
+                    Send feedback
                   </button>
                 </p>
               </Topic>

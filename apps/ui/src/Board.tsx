@@ -80,6 +80,7 @@ import {
   sideTile,
 } from './dock';
 import { waitingInTile } from './expiredCards';
+import { FeedbackDialog } from './FeedbackDialog';
 import { FlightListHead, useHeldBuckets } from './FlightListHead';
 import { ListClear, SidebarFoot, SidebarPermissions, SidebarTop } from './FlightListSidebar';
 import { MemoFlightRow, type RowHandlers, tilePlacement } from './FlightRow';
@@ -271,6 +272,11 @@ export function Board({
   const [api, setApi] = useState<DockviewApi | null>(null);
   // Settings, open on a page (the palette's Change hotkeys opens it on Hotkeys), or closed.
   const [settingsOpen, setSettingsOpen] = useState<SettingsPage | null>(null);
+  // Send feedback (#396): opened from the palette, Settings, or the guide's Support topic.
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
+  useEffect(() => {
+    useBoard.setState({ openFeedback: () => setFeedbackOpen(true) });
+  }, []);
   // The guide, and the topic it opens at.
   const [help, setHelp] = useState<{ topic?: HelpTopic } | null>(null);
   const [launchOpen, setLaunchOpen] = useState(false);
@@ -464,7 +470,10 @@ export function Board({
     preset4: () => preset(4),
     preset8: () => preset(8),
   };
-  useInAppHotkeys(appActions, launchOpen || settingsOpen !== null || switcherOpen || help !== null);
+  useInAppHotkeys(
+    appActions,
+    launchOpen || settingsOpen !== null || switcherOpen || help !== null || feedbackOpen,
+  );
 
   const onOpenDiff = useCallback(
     (flightId: string, spec: DiffSpec, title: string) => {
@@ -906,6 +915,7 @@ export function Board({
       : []),
     { id: 'app:settings', label: 'Settings', run: () => setSettingsOpen('notifications') },
     { id: 'app:hotkeys', label: 'Change hotkeys', run: () => setSettingsOpen('hotkeys') },
+    { id: 'app:feedback', label: 'Send feedback', run: () => setFeedbackOpen(true) },
     ...(finishedFlights.length > 0
       ? [
           {
@@ -1451,6 +1461,12 @@ export function Board({
                     />
                   )}
                   {help && <HelpDialog topic={help.topic} onClose={() => setHelp(null)} />}
+                  {feedbackOpen && (
+                    <FeedbackDialog
+                      view={listView ? 'list view' : 'board'}
+                      onClose={() => setFeedbackOpen(false)}
+                    />
+                  )}
                   {switcherOpen && (
                     <Switcher
                       commands={paletteCommands()}

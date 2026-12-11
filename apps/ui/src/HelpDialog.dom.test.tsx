@@ -59,7 +59,9 @@ describe('HelpDialog', () => {
 
   it('opens the support page on GitHub, the only site Electron main opens', () => {
     render(<HelpDialog onClose={() => undefined} topic="support" />);
-    const link = [...find('#help-support').querySelectorAll('button')].at(-1) as HTMLElement;
+    const link = [...find('#help-support').querySelectorAll('button')].find(
+      (b) => b.textContent === 'Open the support page on GitHub',
+    ) as HTMLElement;
     click(link);
     expect(openExternal).toHaveBeenCalledExactlyOnceWith(SUPPORT_URL);
     const url = new URL(SUPPORT_URL);

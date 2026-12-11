@@ -94,6 +94,8 @@ interface BoardState extends CloseState {
   runQuickAction: (action: QuickAction) => void;
   /** Open the sign-in flight in a tile (a new one, or the one running); the board sets it. */
   openSignIn: () => void;
+  /** Open Send feedback (#396); the board sets it. */
+  openFeedback: () => void;
   /** Forget the prompt queued for a flight's turn end (#344); the board sets it. */
   cancelQueued: (flightId: string) => void;
   /**
@@ -146,6 +148,7 @@ export const useBoard = create<BoardState>()(() => ({
   runQuickAction: () => {},
   openSignIn: () => {},
   cancelQueued: () => {},
+  openFeedback: () => {},
   fileGoTo: null,
   fileLink: async () => null,
   openFileAt: () => {},

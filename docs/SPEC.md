@@ -248,6 +248,11 @@ Flights use Claude Code's own sign-in, and FlightDirector never reads, keeps, or
 - Claude Code's sign-in: one plain toast when it is about to end, and one when it has ended while flights run (see Signing in).
 - Per-flight mute, from the flight list: a muted flight raises no toast, taskbar badge, tray dot, or tray menu item, but still shows `needs-you` on the board and is still visited by "next flight". The daemon keeps the flag, and resumed flights keep it.
 
+## Feedback
+
+- **Send feedback** (the command palette, Settings, Logs, and the guide's Support topic) opens a small form: a kind (Bug, Idea, Other), a title, and the text. Under it, the details the app adds (the version, the Windows build from the page's user agent, and whether the board or the list view is open), with a tick to leave them out; never a path, a repo, flight, or mission name, a prompt, terminal text, or a log. A line warns when the text has a home folder path or an email address in it, since issues are public.
+- **Open on GitHub** opens GitHub's own new-issue page on this repo (`NEW_ISSUE_URL` in `packages/shared/src/links.ts`) in the browser, filled in through its query (`title`, `body`, and `labels`: `bug` or `enhancement` with `feedback`), through the same `openExternal` route as every link out, which Electron main limits to `https://github.com` links. The user reads it there and presses Submit, posting it publicly under their own GitHub account. The app posts nothing, runs no `gh`, and has no route for it, so no flight, MCP tool, or paired phone can send feedback. A text that would make the link longer than 7,000 characters is cut, and says so in the body. The dialog is marked `data-assistant-protected`: the Assistant's window control can neither type in it nor send it.
+
 ## Hotkeys (defaults, all rebindable)
 
 | Keys | Action |

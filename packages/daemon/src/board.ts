@@ -128,7 +128,9 @@ function callTool(tool: string, sent: Json, ctx: Context): { text: string; isErr
   // The handlers read only what the schema has checked, never what was sent (#343).
   const given = toolArguments(BOARD_INPUTS, tool, sent);
   if ('error' in given) return { text: given.error, isError: true };
-  const args = given.args as Json;
+  // Each case reads its own tool's arguments, as its schema typed them.
+  const input = <K extends keyof typeof BOARD_INPUTS>(_tool: K) =>
+    given.args as z.output<(typeof BOARD_INPUTS)[K]>;
   const list = members(ctx);
   const nameOf = (id: string | null) =>
     id === null
@@ -174,7 +176,7 @@ function callTool(tool: string, sent: Json, ctx: Context): { text: string; isErr
       };
     }
     case 'post_note': {
-      const text = typeof args.text === 'string' ? args.text.trim() : '';
+      const { text } = input('post_note');
       if (!text) return { text: 'A note needs text.', isError: true };
       const note = ctx.notes.post(c.id, ctx.me.id, name(ctx.me), text, ctx.now);
       // A mission's Director does not poll the notes: each one is typed to it, in full, on one
@@ -188,7 +190,7 @@ function callTool(tool: string, sent: Json, ctx: Context): { text: string; isErr
       };
     }
     case 'read_notes': {
-      const after = Number.isInteger(args.after) ? (args.after as number) : 0;
+      const after = input('read_notes').after ?? 0;
       return {
         text: JSON.stringify({
           notes: ctx.notes.read(c.id, after).map((n) => ({

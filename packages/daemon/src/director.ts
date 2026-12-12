@@ -170,14 +170,15 @@ export const DIRECTOR_INPUTS = {
       z.object({ name: z.string(), task: z.string(), owns: z.array(z.string()).optional() }),
     ),
   }),
-  start_member: z.object({ name: z.string() }),
-  send_member: z.object({ name: z.string(), text: z.string() }),
+  // Names and text are read trimmed.
+  start_member: z.object({ name: z.string().trim() }),
+  send_member: z.object({ name: z.string().trim(), text: z.string().trim() }),
   crew_status: z.object({}),
-  member_report: z.object({ name: z.string() }),
-  set_owner: z.object({ path: z.string(), member: z.string().optional() }),
-  stop_member: z.object({ name: z.string() }),
-  land: z.object({ summary: z.string() }),
-  log: z.object({ text: z.string() }),
+  member_report: z.object({ name: z.string().trim() }),
+  set_owner: z.object({ path: z.string().trim(), member: z.string().trim().optional() }),
+  stop_member: z.object({ name: z.string().trim() }),
+  land: z.object({ summary: z.string().trim() }),
+  log: z.object({ text: z.string().trim() }),
 } satisfies Record<(typeof DIRECTOR_TOOLS)[number]['name'], z.ZodType>;
 
 /** Why a tool's arguments are refused, for the model: the first field that is wrong. */
@@ -577,11 +578,13 @@ export async function callDirectorTool(
   if ('error' in given) return error(given.error);
   const { args } = given;
   const flights = s.registry.list();
-  const str = (key: string) => (typeof args[key] === 'string' ? (args[key] as string).trim() : '');
+  // Each case reads its own tool's arguments, as its schema typed them.
+  const input = <K extends keyof typeof DIRECTOR_INPUTS>(_tool: K) =>
+    args as z.output<(typeof DIRECTOR_INPUTS)[K]>;
 
   switch (tool) {
     case 'propose_plan': {
-      const parsed = MissionPlan.safeParse({ summary: args.summary ?? '', members: args.members });
+      const parsed = MissionPlan.safeParse({ summary: '', ...input('propose_plan') });
       if (!parsed.success) {
         return error(`That plan is not valid: ${parsed.error.issues[0]?.message ?? 'check it'}.`);
       }
@@ -608,7 +611,7 @@ export async function callDirectorTool(
     }
 
     case 'start_member': {
-      const name = str('name');
+      const name = input('start_member').name;
       // A landed mission is over: its crew is stopped and its worktrees and branches removed.
       if (mission.landedAt !== null) return error('This mission has already landed.');
       if (!mission.plan || !mission.approved) {
@@ -653,8 +656,8 @@ export async function callDirectorTool(
     }
 
     case 'send_member': {
-      const name = str('name');
-      const text = str('text');
+      const name = input('send_member').name;
+      const text = input('send_member').text;
       if (!text) return error('send_member needs text.');
       const f = memberFlight(mission, flights, name);
       if (!f) return error(`${name || 'That member'} is not running.`);
@@ -679,7 +682,7 @@ export async function callDirectorTool(
       return ok(await crewStatus(s, mission, flights, me));
 
     case 'member_report': {
-      const name = str('name');
+      const name = input('member_report').name;
       const mine = missionFlights(mission.id, flights).members.filter((m) =>
         sameMemberName(memberLabel(m), name),
       );
@@ -700,9 +703,9 @@ export async function callDirectorTool(
     }
 
     case 'set_owner': {
-      const parsed = OwnedPath.safeParse(str('path'));
+      const parsed = OwnedPath.safeParse(input('set_owner').path);
       if (!parsed.success) return error('path must be repo-relative, without .. or a drive.');
-      const to = str('member');
+      const to = input('set_owner').member ?? '';
       if (to && !mission.plan?.members.some((m) => sameMemberName(m.name, to))) {
         return error(`${to} is not in the plan.`);
       }
@@ -747,7 +750,7 @@ export async function callDirectorTool(
     }
 
     case 'stop_member': {
-      const name = str('name');
+      const name = input('stop_member').name;
       const f = memberFlight(mission, flights, name);
       if (!f) return error(`${name || 'That member'} is not running.`);
       // Landing leaves out only a member stopped here, never one the user stopped (landing.ts).
@@ -771,7 +774,7 @@ export async function callDirectorTool(
     }
 
     case 'land': {
-      const summary = str('summary');
+      const summary = input('land').summary;
       if (mission.landedAt !== null) return error('This mission has already landed.');
       // The base moves only for a mission the user approved: never for work no plan covered,
       // and never while a plan they have not read yet waits on its card.
@@ -831,7 +834,7 @@ export async function callDirectorTool(
     }
 
     case 'log': {
-      const text = str('text');
+      const text = input('log').text;
       if (!text) return error('log needs text.');
       await s.missions.log(mission.id, { kind: 'director', text });
       return ok('Logged.');

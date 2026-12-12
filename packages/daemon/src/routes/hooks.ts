@@ -21,6 +21,7 @@ import {
 import { tokensMatch } from '../auth.js';
 import { handleMcp, serveMcp } from '../board.js';
 import { abandonMission, callDirectorTool, type DirectorInbox } from '../director.js';
+import { createFlight, resumeOffer, startExitedAgain, startFlight } from '../flight-start.js';
 import type { FlightRegistry } from '../flights.js';
 import {
   HOOK_HEAD,
@@ -38,7 +39,6 @@ import { flightRoot, type PermissionDesk, permissionSummary } from '../permissio
 import { ASK_TOOL } from '../status.js';
 import { trace } from '../trace.js';
 import { saveSettings } from './app.js';
-import { createFlight, resumeOffer, startExitedAgain, startFlight } from './flights.js';
 import { takeWorktreeOut } from './git.js';
 import { answerMissionCard, approvePlan } from './missions.js';
 import type { Call, Services } from './types.js';

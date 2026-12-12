@@ -1,7 +1,7 @@
 import type { FlightInfo, FlightRecord } from '@fd/shared';
 import { describe, expect, it } from 'vitest';
+import { resumeRefusal } from '../flight-start.js';
 import type { MissionRecord } from '../missions.js';
-import { resumeRefusal } from './flights.js';
 import type { Services } from './types.js';
 
 const MISSION_ID = '5f0c2a8e-3b1d-4e6f-9a7b-1c2d3e4f5a6b';

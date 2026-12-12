@@ -4,7 +4,6 @@ import {
   CONTINUE_WITHIN_MS,
   ContinueRequest,
   CreateFlightRequest,
-  type FlightInfo,
   type FlightRecord,
   PromptFlightsRequest,
   type PromptFlightsResponse,
@@ -14,133 +13,20 @@ import {
 } from '@fd/shared';
 import { RequestError } from '../errors.js';
 import {
-  type CreateOptions,
-  FlightError,
-  type FlightRegistry,
-  UnknownFlightError,
-} from '../flights.js';
+  createFlight,
+  resumeRefusal,
+  startFlight,
+  stillStartable,
+  worktreeGone,
+} from '../flight-start.js';
+import { FlightError, type FlightRegistry, UnknownFlightError } from '../flights.js';
 import { readJson, sendJson } from '../http-body.js';
-import { missionEnded } from '../missions.js';
-import { longPath } from '../path-list.js';
-import { recentFolder } from '../recent.js';
 import { restartOptions, resumeOptions } from '../resume.js';
-import { insidePath, startInWorktree } from '../worktrees.js';
 import { cleanupEnded } from './missions.js';
 import type { Call, FixedRoute, Route, Services } from './types.js';
 
-/**
- * Start a flight and put its folder at the top of Recent. The folder check is awaited, so two
- * requests for the same resume or restart can both be waiting on it: `claim.still` runs after
- * it and throws if the old flight or offer has gone meanwhile. `claim.take` runs as soon as the
- * flight has started, with nothing awaited between the two, so the second request finds it gone
- * instead of starting a second claude.
- */
-export async function startFlight(
-  { registry, recent }: Pick<Services, 'registry' | 'recent'>,
-  given: string,
-  options: Parameters<FlightRegistry['create']>[1],
-  claim?: { still: () => void; take: () => void },
-): Promise<FlightInfo> {
-  // Written long, as git reports folders, so its worktree and repo checks match (#337).
-  const cwd = await longPath(given);
-  await registry.requireFolder(cwd);
-  claim?.still();
-  const flight = registry.create(cwd, options);
-  claim?.take();
-  // The sign-in flight's folder is the app's own, not one of the user's.
-  if (flight.signIn) return flight;
-  await recent
-    .add(recentFolder(flight))
-    .catch((e: unknown) => console.error('daemon: could not save recent folders:', e));
-  return flight;
-}
-
-/**
- * Throws unless the exited flight `id` can still be started again after the folder check's wait:
- * not taken by another request (UnknownFlightError) and its worktree not removed meanwhile.
- */
-export function stillStartable(registry: FlightRegistry, id: string): void {
-  const info = registry.info(id);
-  if (info.worktreeRemoved) throw new FlightError(worktreeGone(info));
-}
-
-/**
- * Start an exited flight again as its row does, for the Assistant's resume_flight: with its
- * conversation when it has one (Resume), else a new one with the same settings (Start again).
- * The old row is replaced. Throws a FlightError when it cannot.
- */
-export async function startExitedAgain(
-  services: Pick<Services, 'registry' | 'recent'>,
-  id: string,
-): Promise<FlightInfo> {
-  const { registry } = services;
-  const old = registry.info(id);
-  if (!old.exit) throw new FlightError('only an exited flight can start again');
-  if (old.worktreeRemoved) throw new FlightError(worktreeGone(old));
-  const session = SessionId.safeParse(old.sessionId);
-  const options =
-    old.hasConversation && session.success ? resumeOptions(old, session.data) : restartOptions(old);
-  return startFlight(services, old.cwd, options, {
-    still: () => stillStartable(registry, id),
-    take: () => registry.remove(id),
-  });
-}
-
-/**
- * Why a resume offer cannot start, or null when it can: its folder is gone, its mission is over, or
- * a running flight is in its folder. A member's worktree folder comes from the mission and member
- * names, so a new mission of the same name puts its own member in the old one's folder (#371).
- */
-export async function resumeRefusal(
-  services: Pick<Services, 'registry' | 'missions'>,
-  record: FlightRecord,
-): Promise<string | null> {
-  const { registry, missions } = services;
-  if (!(await registry.isDirectory(record.cwd)))
-    return `this flight's folder is gone: ${record.cwd}`;
-  const mission = record.constellation && missions?.get(record.constellation.id);
-  if (mission && missionEnded(mission)) {
-    return `its mission ${mission.name} is over, so this flight cannot resume`;
-  }
-  // Plain flights may share a folder; a worktree is one flight's own.
-  const running =
-    record.worktree &&
-    registry.list().find((f) => f.exit === null && insidePath(f.cwd, record.cwd));
-  if (running)
-    return `${running.name ?? 'another flight'} is running in this flight's worktree now`;
-  return null;
-}
-
-/**
- * Resume one of the previous run's flights (an offer of the resume banner), for the Assistant's
- * resume_previous. Throws a FlightError when the offer is gone or its folder is.
- */
-export async function resumeOffer(
-  services: Pick<Services, 'registry' | 'recent' | 'resume' | 'missions'>,
-  id: string,
-): Promise<FlightInfo> {
-  const { resume } = services;
-  const record = resume.pending().find((r) => r.id === id);
-  if (!record) throw new UnknownFlightError(`nothing to resume with id ${id}`);
-  const refusal = await resumeRefusal(services, record);
-  if (refusal) throw new FlightError(refusal);
-  return startFlight(services, record.cwd, resumeOptions(record, record.sessionId), {
-    still: () => {
-      if (!resume.pending().some((r) => r.id === id)) {
-        throw new UnknownFlightError(`nothing to resume with id ${id}`);
-      }
-    },
-    take: () => resume.take(id),
-  });
-}
-
 /** Start again on an exited sign-in while another sign-in runs. */
 const SIGN_IN_RUNNING = "Claude Code's sign-in is already running: finish it in its tile.";
-
-/** Why a flight whose worktree was removed cannot resume or start again. */
-export function worktreeGone(flight: FlightInfo): string {
-  return `this flight's worktree was removed: ${flight.cwd}`;
-}
 
 /** The flight with this id, or null after answering 404. */
 export function flightOr404(
@@ -272,47 +158,6 @@ export async function handleFlightAction(
     });
     sendJson(res, 201, next);
   }
-}
-
-/**
- * Start a flight as the app does, in a launch worktree made for it when the request asks for one.
- * The API's own route and the Assistant's start_launch both start flights here. Throws a
- * FlightError (or a RequestError) when it cannot.
- */
-export async function createFlight(
-  services: Pick<Services, 'registry' | 'recent' | 'settings' | 'worktrees' | 'worktreeRepos'>,
-  body: CreateFlightRequest,
-  /** What a request cannot say of itself: that the Assistant started it. */
-  more: Pick<CreateOptions, 'startedBy'> = {},
-): Promise<FlightInfo> {
-  const { cwd, worktree: spec, ...asked } = body;
-  const options = { ...asked, ...more };
-  if (!spec) return startFlight(services, cwd, options);
-  const { worktreeRoot } = await services.settings.get();
-  // A worktree made for a flight that did not start is taken back out; the branch stays.
-  return startInWorktree(
-    services.worktrees,
-    { repo: cwd, flight: options.name ?? spec.branch, spec, root: worktreeRoot },
-    async (made) => {
-      // A worktree that was already there is reused only for a flight starting again in it, never
-      // beside one still running there: two rows whose names make the same folder (api and api.)
-      // would edit each other's files (#379).
-      const there = (p: string | undefined) => p !== undefined && insidePath(p, made.cwd);
-      const running = services.registry
-        .list()
-        .find((f) => f.exit === null && (there(f.cwd) || there(f.worktree?.path)));
-      if (!made.created && running) {
-        throw new FlightError(
-          `${running.name ?? 'another flight'} is already running in the worktree ${made.cwd}. Give this flight another name or branch.`,
-        );
-      }
-      // So Settings still lists it once nothing else points at the repo.
-      await services.worktreeRepos
-        .add(made.worktree.repo)
-        .catch((e: unknown) => console.error('daemon: could not save worktree repos:', e));
-      return startFlight(services, made.cwd, { ...options, worktree: made.worktree });
-    },
-  );
 }
 
 /** Start a flight, in a launch worktree made for it when the request asks for one. */

@@ -9,12 +9,12 @@ import {
   PermissionAnswer,
 } from '@fd/shared';
 import { abandonMission } from '../director.js';
+import { startFlight } from '../flight-start.js';
 import { readJson, sendJson } from '../http-body.js';
 import { missionList, startMission } from '../mission-start.js';
 import { missionAgain, missionEnded, repoMissionDefaults } from '../missions.js';
 import { samePath } from '../path-list.js';
 import { addRule } from '../permissions.js';
-import { startFlight } from './flights.js';
 import { type Call, type FixedRoute, post, type Route, type Services } from './types.js';
 
 /** Start a Flight Director mission (docs/SPEC.md, Flight Director, step 1). */

@@ -11,6 +11,7 @@ import {
   wireDirectorNotes,
   wireMissionCleanup,
 } from './director.js';
+import { startFlight } from './flight-start.js';
 import type { FlightRegistry } from './flights.js';
 import { type RunGit, runGit } from './git.js';
 import { LandingService } from './landing.js';
@@ -20,7 +21,6 @@ import { RefusedEdits } from './ownership.js';
 import { PermissionDesk } from './permissions.js';
 import type { RecentStore } from './recent.js';
 import type { ResumeLog } from './resume.js';
-import { startFlight } from './routes/flights.js';
 import { ShellWriteWatch, wireShellWriteWatch } from './shell-writes.js';
 import type { WorktreeService } from './worktrees.js';
 

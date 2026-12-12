@@ -127,10 +127,6 @@ function setup(
     stop: (id) => void done.stopped.push(id),
     close: (id) => void done.closed.push(id),
     level: () => world.level,
-    typeAnyway: (id, text) => {
-      done.typed.push([id, text]);
-      return flights.some((f) => f.id === id && !f.exit);
-    },
     missions: () => at.missions ?? [],
     flightCards: () => at.cards ?? [],
     answerCard: async (id, missionId, answer) => {
@@ -839,7 +835,7 @@ describe('the Assistant act tools', () => {
     });
 
     it.runIf(process.platform === 'win32')(
-      'lifts the Limited limits: no card for a start, a close, or a worktree, and any prompt',
+      'lifts the Limited limits: no card for a start, a close, or a worktree; never types for the user',
       async () => {
         const flights = [
           ME,
@@ -853,16 +849,17 @@ describe('the Assistant act tools', () => {
         );
         expect(out.isError).toBeUndefined();
         await t.run('start_mission', { repo: 'D:\\', goal: 'g', mode: 'auto', why: 'w' });
-        expect(
-          (await t.run('prompt_flight', { flight: 'asks', text: '/permissions' })).isError,
-        ).toBeUndefined();
+        // A flight that needs the user is theirs to answer, and a command is never typed, in Full too.
+        for (const text of ['/permissions', '2', '!whoami']) {
+          expect((await t.run('prompt_flight', { flight: 'asks', text })).isError).toBe(true);
+        }
         expect(
           (await t.run('remove_worktree', { flight: 'old', why: 'w' })).isError,
         ).toBeUndefined();
         expect((await t.run('close_flight', { flight: 'old', why: 'w' })).isError).toBeUndefined();
         expect(t.done.asked).toEqual([]);
         expect([t.done.started.length, t.done.missions.length]).toEqual([1, 1]);
-        expect(t.done.typed).toEqual([['asks', '/permissions']]);
+        expect(t.done.typed).toEqual([]);
         expect([t.done.removed, t.done.closed]).toEqual([[WORKTREE.path], ['old']]);
         // What it did not ask for is in the log as not asked.
         expect(t.done.log.filter((l) => l.text.startsWith('Not asked, in Full')).length).toBe(4);

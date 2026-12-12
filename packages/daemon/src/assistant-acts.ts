@@ -604,8 +604,6 @@ export interface AssistantActServices {
    * never taken from the call.
    */
   level: () => AssistantLevel;
-  /** Type into a running flight whatever its status: only used in Full. */
-  typeAnyway: (flightId: string, text: string) => boolean;
   missions: () => MissionInfo[];
   /** The cards of flights in no mission. */
   flightCards: () => PermissionCard[];
@@ -1034,13 +1032,8 @@ export async function callAssistantAct(
         const taken = input.issue ? issueRefusal(flight, input.issue) : null;
         if (taken) return refused(typed, taken);
         if (s.hasDraft(flight.id)) return refused(typed, TYPING);
-        if (full) {
-          // As the user: any running flight, also one that waits on them, and any text.
-          if (!s.typeAnyway(flight.id, input.text)) return refused(typed, 'that flight has ended');
-          moved(flight.id, input.issue);
-          await s.log({ tool, text: `Typed to ${label(flight)}, in Full: ${input.text}` });
-          return ok(`Typed to ${label(flight)}. flight_detail shows what it answers.`);
-        }
+        // The Limited checks in Full too: only the user answers a flight that needs them, and
+        // a command is never typed for them.
         const no = promptRefusal(input.text, flight.status, flight.exit !== null);
         if (no) return refused(typed, no);
         const { sent, status } = s.prompt(flight.id, input.text);

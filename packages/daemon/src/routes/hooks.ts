@@ -309,7 +309,6 @@ function assistantActs(services: Services): AssistantActServices {
     startFlight: (body) => createFlight(services, body, { startedBy: 'assistant' }),
     // A turn the repeat started runs at Limited until the user acts, whatever the level (repeat.ts).
     level: () => (services.repeat.inRepeatTurn() ? 'limited' : services.assistant.level()),
-    typeAnyway: (flightId, text) => registry.typePrompt(flightId, text),
     missions: () => missionList(services),
     flightCards: () => services.permissions.flightCards(),
     answerCard: async (cardId, missionId, answer) =>

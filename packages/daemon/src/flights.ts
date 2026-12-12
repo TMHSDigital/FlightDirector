@@ -810,18 +810,6 @@ export class FlightRegistry {
     return true;
   }
 
-  /**
-   * Type a prompt into a running flight whatever its status, as one paste and then Enter: only
-   * for the Assistant acting as the user in Full (docs/SPEC.md, Assistant), who may answer a
-   * flight that is waiting. Returns whether the flight was there and running.
-   */
-  typePrompt(flightId: string, prompt: string): boolean {
-    const flight = this.#flights.get(flightId);
-    if (!flight || flight.info.exit) return false;
-    this.#paste(flightId, prompt);
-    return true;
-  }
-
   /** The GitHub issue a flight works on now, or null for none. */
   setIssue(flightId: string, issue: number | null): void {
     const flight = this.#get(flightId);

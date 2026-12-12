@@ -1,7 +1,7 @@
 {
   "appId": "com.flightdirector.app",
   "productName": "FlightDirector",
-  "electronVersion": "45.6.1",
+  "electronVersion": "45.7.0",
   "asar": false,
   "npmRebuild": false,
   "directories": {

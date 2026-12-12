@@ -428,6 +428,20 @@ describe('cleanupMission', () => {
     expect(await lastLog(missions)).toBe('Cleaned up: removed 1 worktree and deleted 2 branches.');
   });
 
+  it('never touches what a later mission of the same name in the repo has (#419)', async () => {
+    const missions = await landed();
+    // A newer record with the same name, in the same repo, holds those branch names now.
+    await missions.add({
+      ...m(),
+      id: 'a1b2c3d4-0000-4000-8000-000000000002',
+      createdAt: 2_000_000_000_000,
+    });
+    const { s } = services(missions);
+    expect(await cleanupMission(s, ID)).toBe(true);
+    expect(existsSync(director)).toBe(true);
+    expect(git(repo, 'branch', '--list', 'constellation/*')).not.toBe('');
+  });
+
   it("removes a replaced plan's member it knows only from git (#370)", async () => {
     git(repo, 'branch', 'constellation/refunds/docs', 'main');
     const docs = path.join(base, 'docs');

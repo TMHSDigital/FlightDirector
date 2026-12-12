@@ -23,6 +23,7 @@ import type { SettingsStore } from './layouts.js';
 import {
   type MissionRecord,
   type MissionService,
+  missionEnded,
   missionInfo,
   missionPhase,
   missionsToForget,
@@ -90,6 +91,18 @@ export async function startMission(
           branchSlug(r.name, 'group') === branchSlug(candidate, 'group') &&
           !['landed', 'stopped', 'abandoned'].includes(missionPhase(r, flights)),
       );
+  // An ended mission of this name whose cleanup has not finished still holds it: that cleanup
+  // goes by branch name, and would reach a new mission's worktrees and branches (#419).
+  const uncleaned = (candidate: string) =>
+    s.missions
+      .list()
+      .some(
+        (r) =>
+          samePath(r.repo, repo) &&
+          branchSlug(r.name, 'group') === branchSlug(candidate, 'group') &&
+          missionEnded(r) &&
+          r.cleanedAt === undefined,
+      );
   const startKey = (candidate: string) => `${pathKey(repo)}|${branchSlug(candidate, 'group')}`;
   const being = (candidate: string) => starting.has(startKey(candidate));
   const clash = running(asked)?.name ?? (being(asked) ? asked : null);
@@ -105,7 +118,7 @@ export async function startMission(
   const left = async (candidate: string) =>
     (await s.worktrees.branches(repo, landingBranch(candidate).replace(/landing$/, ''))).length > 0;
   let name = asked;
-  for (let n = 2; (await left(name)) || running(name) || being(name); n++) {
+  for (let n = 2; (await left(name)) || running(name) || being(name) || uncleaned(name); n++) {
     if (n > 50) {
       throw new MissionConflict(
         `Too many earlier missions are named ${asked} in this repo. Give this one another name.`,

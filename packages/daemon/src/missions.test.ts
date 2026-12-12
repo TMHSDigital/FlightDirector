@@ -642,6 +642,18 @@ describe('startMission', () => {
     expect(third.mission.name).toBe('Again 3');
   });
 
+  it('takes the next free name while an ended mission of that name is not cleaned up (#419)', async () => {
+    const { s, create, flights } = services();
+    const first = await startMission(s, { repo, goal: 'One.', name: 'Held' }, create);
+    // Abandoned, its branches gone, but its cleanup never finished (a folder held open).
+    await s.missions.update(first.mission.id, (r) => ({ ...r, abandonedAt: 1 }));
+    flights.splice(0, flights.length);
+    git(repo, 'worktree', 'remove', '--force', first.director.cwd);
+    git(repo, 'branch', '-D', 'constellation/held/landing');
+    const second = await startMission(s, { repo, goal: 'Two.', name: 'Held' }, create);
+    expect(second.mission.name).toBe('Held 2');
+  });
+
   it("takes the next free name when only a member's branch is left", async () => {
     const { s, create } = services();
     // A landed mission was cleaned up, but one member's unmerged branch was kept.

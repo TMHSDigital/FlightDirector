@@ -82,6 +82,7 @@ describe('BulkBar', () => {
       'Close 1',
       'Mute 3',
       'Show 4',
+      'Save as launch 4',
       'Prompt 2',
     ]);
   });
@@ -140,6 +141,12 @@ describe('BulkBar', () => {
     click(button('Show 4'));
     expect(props.onRun).toHaveBeenLastCalledWith('show', ALL);
     expect(document.querySelector('.confirm-inline')).toBeNull();
+  });
+
+  it('runs Save as launch for the savable selected flights, without asking (#443)', () => {
+    const { props } = bar([API, flight('assistant', { role: 'assistant' })]);
+    click(button('Save as launch 1'));
+    expect(props.onRun).toHaveBeenCalledExactlyOnceWith('saveAsLaunch', [API]);
   });
 
   it('sends one prompt to the selected flights that are idle or done', async () => {

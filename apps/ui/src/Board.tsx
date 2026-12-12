@@ -294,6 +294,16 @@ export function Board({
   const [launchFolder, setLaunchFolder] = useState<string | null>(null);
   // A past mission to fill Launch in with, from Start a mission like this (#362).
   const [launchMission, setLaunchMission] = useState<CreateMissionRequest | null>(null);
+  // Flights to fill Launch in with, from Save as launch... (#443).
+  const [launchFlights, setLaunchFlights] = useState<FlightInfo[] | null>(null);
+  const saveFlightsAsLaunch = (flights: FlightInfo[]) => {
+    traceUi('dialog', 'launch', {}, { kind: 'flights', fromFlights: flights.length });
+    setLaunchFolder(null);
+    setLaunchMission(null);
+    setLaunchFlights(flights);
+    setLaunchKind('flights');
+    setLaunchOpen(true);
+  };
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [listView, setListView] = useState(false);
   // Show in tile...: the flight waiting for the user to pick its tile (#260).
@@ -830,6 +840,7 @@ export function Board({
     onStop,
     onStopClose,
     onPlace: startPlacing,
+    onSaveAsLaunch: (flight) => saveFlightsAsLaunch([flight]),
     onResume: onResumeExited,
     onRestart: onRestartExited,
     onClose: onCloseFlight,
@@ -844,6 +855,7 @@ export function Board({
       onStop: call('onStop'),
       onStopClose: call('onStopClose'),
       onPlace: call('onPlace'),
+      onSaveAsLaunch: call('onSaveAsLaunch'),
       onResume: call('onResume'),
       onRestart: call('onRestart'),
       onClose: call('onClose'),
@@ -1002,6 +1014,9 @@ export function Board({
       listKeys.focus();
     } else if (id === 'mute' || id === 'unmute') {
       for (const f of targets) client.setMuted(f.id, id === 'mute');
+    } else if (id === 'saveAsLaunch') {
+      // Save as launch... (#443): Launch opens filled in with them, through its own checks.
+      saveFlightsAsLaunch(targets);
     } else if (api && confirmUnsaved('Change the layout')) {
       // Show: the board is laid out with just these flights, as a launch lays out its own. A
       // preset places live flights only, so the ended ones take the tiles it left empty.
@@ -1473,6 +1488,7 @@ export function Board({
                       onHelp={(topic) => setHelp({ topic })}
                       launches={launches}
                       initialFolder={launchFolder}
+                      initialFlights={launchFlights}
                       initialKind={launchKind}
                       initialMission={launchMission}
                       onLaunched={onLaunched}
@@ -1480,6 +1496,7 @@ export function Board({
                         setLaunchOpen(false);
                         setLaunchFolder(null);
                         setLaunchMission(null);
+                        setLaunchFlights(null);
                       }}
                     />
                   )}

@@ -159,7 +159,11 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                     <strong>Launch</strong> starts several at once: add folders, tick the ones to
                     start, and give them a first prompt, a permission mode, and a model.{' '}
                     <strong>Save launch</strong> keeps the set, and it then appears under{' '}
-                    <strong>Saved launches</strong> in the sidebar, one click to start.
+                    <strong>Saved launches</strong> in the sidebar, one click to start.{' '}
+                    <strong>Save as launch...</strong> on a flight's row, or for the selected
+                    flights in the selection bar, opens Launch already filled in with them, ready to
+                    name and save; the Assistant, a mission's crew, and the sign-in flight are left
+                    out.
                   </li>
                   <li>
                     Tick <strong>Worktree</strong> on a launch row to give that flight its own git
@@ -352,9 +356,10 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                     (or press Space on it), and <code>Shift+click</code> for every row from the last
                     one to this one. A bar at the foot of the list then offers <strong>Stop</strong>
                     , <strong>Stop and close</strong>, <strong>Close</strong>, <strong>Mute</strong>{' '}
-                    (or <strong>Unmute</strong>), <strong>Show</strong>, and <strong>Prompt</strong>
-                    , each with the number of selected flights it applies to. A flight that a filter
-                    or a collapsed group hides is deselected. <code>Esc</code> clears the selection.
+                    (or <strong>Unmute</strong>), <strong>Show</strong>,{' '}
+                    <strong>Save as launch</strong>, and <strong>Prompt</strong>, each with the
+                    number of selected flights it applies to. A flight that a filter or a collapsed
+                    group hides is deselected. <code>Esc</code> clears the selection.
                   </li>
                   <li>
                     <strong>Rename</strong> gives it a name of its own. <strong>Mute</strong>{' '}

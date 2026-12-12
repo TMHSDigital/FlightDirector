@@ -52,6 +52,8 @@ export interface RowHandlers {
   onStopClose: (flight: FlightInfo) => void;
   /** Let the user pick the tile to show the flight in (#260). */
   onPlace: (flight: FlightInfo) => void;
+  /** Open Launch filled in with this flight, to save it as a launch (#443). */
+  onSaveAsLaunch: (flight: FlightInfo) => void;
   onResume: (flight: FlightInfo) => void;
   onRestart: (flight: FlightInfo) => void;
   onClose: (flight: FlightInfo) => void;
@@ -433,7 +435,16 @@ function PlacementIcon({ placement }: { placement: Placement }) {
 function useFlightActions(flight: FlightInfo, api: DockviewApi | null, client: DaemonClient) {
   const handlers = useContext(RowHandlersContext);
   if (!handlers) throw new Error('a flight row needs RowHandlersContext from the board');
-  const { onRemoveWorktree, onStop, onStopClose, onPlace, onResume, onRestart, onClose } = handlers;
+  const {
+    onRemoveWorktree,
+    onStop,
+    onStopClose,
+    onPlace,
+    onSaveAsLaunch,
+    onResume,
+    onRestart,
+    onClose,
+  } = handlers;
   const popped = useBoard((s) => s.poppedOut.includes(flight.id));
   const [renaming, setRenaming] = useState(false);
   // Picking when to type "continue" after a usage limit (#363).
@@ -466,6 +477,8 @@ function useFlightActions(flight: FlightInfo, api: DockviewApi | null, client: D
         return onPlace(flight);
       case 'rename':
         return setRenaming(true);
+      case 'saveAsLaunch':
+        return onSaveAsLaunch(flight);
       case 'mute':
         return client.setMuted(flight.id, !flight.muted);
       case 'cancelQueued':

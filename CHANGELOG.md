@@ -4,6 +4,10 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+### Added
+
+- **Save running flights as a launch.** A flight's row menu and the selection bar have **Save as launch...**: Launch opens filled in with those flights as rows (their folders, names, colors, and worktree branches, with the shared options from the first of them), ready to name and save. The Assistant, a mission's Director and members, and the sign-in flight are left out (#443).
+
 ## 1.15.4 (2026-12-12)
 
 ### Changed

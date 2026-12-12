@@ -56,12 +56,14 @@ function List({
   onClose = nothing,
   onStop = nothing,
   onRemoveWorktree = nothing,
+  onSaveAsLaunch = nothing,
 }: {
   flights?: FlightInfo[];
   sort?: 'start' | 'status';
   onClose?: (flight: FlightInfo) => void;
   onStop?: (flight: FlightInfo) => void;
   onRemoveWorktree?: (flight: FlightInfo) => void;
+  onSaveAsLaunch?: (flight: FlightInfo) => void;
 }) {
   const [endedOpen, setEndedOpen] = useState(true);
   const [order, setOrder] = useState<string[]>();
@@ -91,6 +93,7 @@ function List({
     onStop,
     onStopClose: () => undefined,
     onPlace: () => undefined,
+    onSaveAsLaunch,
     onResume: nothing,
     onRestart: nothing,
     onClose,
@@ -359,6 +362,15 @@ describe('a question on a flight row', () => {
     rerender(<List flights={FLIGHTS} onRemoveWorktree={onRemoveWorktree} />);
     expect(document.querySelector('.confirm-inline')).toBeNull();
     expect(onRemoveWorktree).not.toHaveBeenCalled();
+  });
+
+  it('opens Launch filled in with the flight from Save as launch in its menu (#443)', () => {
+    const onSaveAsLaunch = vi.fn();
+    render(<List onSaveAsLaunch={onSaveAsLaunch} />);
+    click(rowOf('web'));
+    key('ContextMenu');
+    click(menuItem('Save as launch...'));
+    expect(onSaveAsLaunch).toHaveBeenCalledExactlyOnceWith(FLIGHTS[1]);
   });
 
   it('closes an ended flight at once, with no question', () => {

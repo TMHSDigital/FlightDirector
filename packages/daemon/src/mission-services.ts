@@ -4,13 +4,12 @@
 import { NoteBoard } from './board.js';
 import {
   CrewState,
-  DirectorInbox,
   type DirectorServices,
-  MemberOutbox,
   type MemberReports,
   wireDirectorNotes,
   wireMissionCleanup,
 } from './director.js';
+import { DirectorInbox, MemberOutbox } from './director-mail.js';
 import { startFlight } from './flight-start.js';
 import type { FlightRegistry } from './flights.js';
 import { type RunGit, runGit } from './git.js';

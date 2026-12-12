@@ -20,7 +20,8 @@ import {
 } from '../assistant-tools.js';
 import { tokensMatch } from '../auth.js';
 import { handleMcp, serveMcp } from '../board.js';
-import { abandonMission, callDirectorTool, type DirectorInbox } from '../director.js';
+import { abandonMission, callDirectorTool } from '../director.js';
+import type { DirectorInbox } from '../director-mail.js';
 import { createFlight, resumeOffer, startExitedAgain, startFlight } from '../flight-start.js';
 import type { FlightRegistry } from '../flights.js';
 import { flightRoot } from '../flights.js';

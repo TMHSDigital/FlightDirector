@@ -10,17 +10,14 @@ import {
   CrewState,
   callDirectorTool,
   DIRECTOR_INPUTS,
-  DirectorInbox,
   type DirectorServices,
-  MAX_HELD_NOTE,
-  MAX_QUEUED_NOTES,
   MAX_TURN_REPORT,
-  MemberOutbox,
   type MemberReports,
   toolArguments,
   turnReport,
   wireDirectorNotes,
 } from './director.js';
+import { DirectorInbox, MAX_HELD_NOTE, MAX_QUEUED_NOTES, MemberOutbox } from './director-mail.js';
 import type { CreateOptions, FlightRegistry } from './flights.js';
 import { GitService, runGit } from './git.js';
 import { LandingService, type LandResult } from './landing.js';

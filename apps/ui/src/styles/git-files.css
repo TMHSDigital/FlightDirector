@@ -322,10 +322,11 @@
 .git-files button,
 .git-commit {
   display: flex;
+  flex-direction: column;
   width: 100%;
   align-items: baseline;
-  gap: 6px;
-  padding: 2px 10px;
+  gap: 0;
+  padding: 4px 10px;
   background: none;
   border: none;
   color: inherit;
@@ -384,13 +385,6 @@
   font-size: 11px;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.git-commit {
-  flex-direction: column;
-  gap: 0;
-  padding-top: 4px;
-  padding-bottom: 4px;
 }
 
 .git-commit .subject {

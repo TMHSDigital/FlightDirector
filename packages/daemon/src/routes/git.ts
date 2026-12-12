@@ -57,10 +57,6 @@ export async function handleCloneJob(
   else sendJson(res, 404, { error: `no clone with id ${id}` });
 }
 
-/**
- * Files view: one folder, one file's text, or every file's name, under a flight's root
- * (docs/SPEC.md, Files view).
- */
 /** Find in files (#347): the query is one fixed string, of FIND_QUERY's length. */
 async function findIn(
   files: FileService,
@@ -74,6 +70,10 @@ async function findIn(
   return files.find(cwd, q, searchParams.get('case') === '1');
 }
 
+/**
+ * Files view: one folder, one file's text, or every file's name, under a flight's root
+ * (docs/SPEC.md, Files view).
+ */
 export async function handleFiles(
   { req, res, services, searchParams }: Call,
   match: RegExpExecArray,

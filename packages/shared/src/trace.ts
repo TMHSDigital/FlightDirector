@@ -26,12 +26,13 @@ export type LoggingSettings = z.infer<typeof LoggingSettings>;
 
 /** Where an event comes from. */
 export const TraceProc = z.enum(['daemon', 'main', 'renderer', 'popout', 'phone']);
+export type TraceProc = z.infer<typeof TraceProc>;
 
 /** One event, as a window or Electron main sends it. The daemon adds the time it was written and a sequence. */
 export const WindowTraceEvent = z.object({
   /** When it happened, ms since epoch. */
   t: z.number(),
-  proc: z.enum(['main', 'renderer', 'popout']),
+  proc: TraceProc.extract(['main', 'renderer', 'popout']),
   /** The part of the app: board, ipc, update, window... */
   c: z.string().min(1).max(40),
   /** What happened, in a word or two. */

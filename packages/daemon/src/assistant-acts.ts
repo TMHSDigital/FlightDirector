@@ -1,8 +1,10 @@
 // The Assistant's act tools (docs/SPEC.md, Assistant): what it can do in the app, each through a
-// service the app's own routes use, none by running a command. In Limited (the only level so far)
-// the limits in assistant-limits.ts decide each call from the request and the user's settings:
-// within them it runs, past them it becomes a card the user answers (assistant-asks.ts), and what
-// could answer for the user is refused outright. Every action is written to the Assistant log.
+// service the app's own routes use, none by running a command. In Limited the limits in
+// assistant-limits.ts decide each call from the request and the user's settings: within them it
+// runs, past them it becomes a card the user answers (assistant-asks.ts), and what could answer
+// for the user is refused outright. In Full (the user's choice, held by the daemon) what Limited
+// would ask is done and logged as not asked, and a few tools act as the user (FULL_TOOLS). Every
+// action is written to the Assistant log.
 import {
   ABSOLUTE_PATH,
   type AssistantLevel,
@@ -569,7 +571,7 @@ export const ACT_TOOLS = [
   },
   {
     name: 'set_settings',
-    description: `${FULL_ONLY} Change FlightDirector's settings: pass only the settings to change, as get_settings names them; null unsets one. The Assistant's own settings (assistant) and the hotkeys are the user's alone and are refused.`,
+    description: `${FULL_ONLY} Change FlightDirector's settings: pass only the settings to change, as get_settings names them; null unsets one. The Assistant's own settings (assistant), the hotkeys, and detailed logging (logging) are the user's alone and are refused.`,
     inputSchema: {
       type: 'object',
       properties: { settings: { type: 'object' } },
@@ -664,7 +666,7 @@ export interface AssistantActServices {
   hasDraft: (flightId: string) => boolean;
 }
 
-/** The settings no tool changes: the Assistant's own section and the hotkeys. */
+/** The settings no tool changes: the Assistant's own section, the hotkeys, and detailed logging. */
 export const PROTECTED_SETTINGS: readonly string[] = ['assistant', 'hotkeys', 'logging'];
 
 const error = (text: string): ToolResult => ({ text, isError: true });
@@ -1282,7 +1284,7 @@ export async function callAssistantAct(
         }
         const next = SettingsSchema.strict().safeParse(merged);
         if (!next.success) return error(badArguments(tool, next.error));
-        // Whatever was sent, those two are written back exactly as they were.
+        // Whatever was sent, those three are written back exactly as they were.
         const saved = { ...next.data };
         for (const key of ['assistant', 'hotkeys', 'logging'] as const) {
           if (current[key] === undefined) delete saved[key];

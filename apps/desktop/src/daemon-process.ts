@@ -120,11 +120,6 @@ export function daemonReady(
 }
 
 /**
- * The daemon's flight list, or null if it cannot be read (then Quit does not ask). A daemon that
- * accepts the request and never answers counts as unreadable after `timeoutMs`, so Quit and
- * Update always get an answer and can still stop it.
- */
-/**
  * The phone listener's port, or null when phone access is off or the daemon cannot say. Asked of
  * the daemon so the port Tailscale Serve is pointed at is never one a page named.
  */
@@ -144,6 +139,11 @@ export async function daemonPhonePort(
   }
 }
 
+/**
+ * The daemon's flight list, or null if it cannot be read (then Quit and Update ask anyway). A
+ * daemon that accepts the request and never answers counts as unreadable after `timeoutMs`, so
+ * Quit and Update always get an answer and can still stop it.
+ */
 export async function daemonFlights(
   conn: DaemonConnection,
   timeoutMs = 3000,

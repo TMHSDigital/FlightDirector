@@ -363,7 +363,6 @@ export function FlightRow({
   );
 }
 
-/** Where a flight is on screen, as a small icon; its tooltip says it in words (#204). */
 /** Where a flight's tile is on the board: shown, a tab behind another, or in no tile. */
 export type TilePlacement = Exclude<Placement, 'popped'>;
 
@@ -395,6 +394,7 @@ export function sameRowProps<P extends object>(prev: P, next: P): boolean {
 }
 export const MemoFlightRow = memo(FlightRow, sameRowProps);
 
+/** Where a flight is on screen, as a small icon; its tooltip says it in words (#204). */
 function PlacementIcon({ placement }: { placement: Placement }) {
   const { label, title } = PLACEMENT_TEXT[placement];
   return (
@@ -607,7 +607,6 @@ export function FlightRowActions<Extra extends string>({
   );
 }
 
-/** Rename a flight in place. Saving an empty name goes back to the folder name. */
 /** A time of day as the PC shows it, such as 3:00 PM, with the day when it is not today. */
 export function clockTime(at: number, now = Date.now()): string {
   const when = new Date(at);
@@ -699,6 +698,7 @@ function ContinueForm({ flight, onDone }: { flight: FlightInfo; onDone: () => vo
   );
 }
 
+/** Rename a flight in place. Saving an empty name goes back to the folder name. */
 function RenameForm({
   flight,
   client,

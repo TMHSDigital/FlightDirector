@@ -4,12 +4,14 @@ import {
   FLIGHT_COLORS,
   type FlightInfo,
   FlightInfo as FlightInfoSchema,
+  type HookPayload,
   type ServerMessage,
   ServerMessage as ServerMessageSchema,
   TILE_SCROLLBACK,
 } from '@fd/shared';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  assignChanged,
   DRAFT_MS,
   excerpt,
   FlightError,
@@ -1434,5 +1436,85 @@ describe("a flight's issue", () => {
     expect(registry.issueHolder(CWD, 3)).toBeNull();
     ptys[0]?.emitExit(0);
     await vi.waitFor(() => expect(registry.issueHolder(repo, 3)).toBeNull());
+  });
+});
+
+describe("what a turn's hooks leave on a flight (#360)", () => {
+  // The facts the list view shows about the last turn, as hook() leaves them after each event.
+  const facts = (info: FlightInfo) =>
+    Object.fromEntries(
+      (['summary', 'reply', 'turnError', 'limit', 'signedOut'] as const)
+        .filter((k) => info[k] !== undefined)
+        .map((k) => [k, info[k]]),
+    );
+  type Step = [Partial<HookPayload>, Record<string, unknown>];
+
+  it('for a flight: what the turn said, and why it ended on an error', () => {
+    const { registry } = setup();
+    const { id } = registry.create(CWD);
+    const steps: Step[] = [
+      [{ hook_event_name: 'UserPromptSubmit' }, {}],
+      [{ hook_event_name: 'Stop', last_assistant_message: '\n Done.\nMore' }, { summary: 'Done.' }],
+      [{ hook_event_name: 'PreToolUse', tool_name: 'Read' }, { summary: 'Done.' }],
+      [
+        { hook_event_name: 'StopFailure', error: 'rate_limit', error_details: 'try later' },
+        { turnError: 'Usage limit reached: try later', limit: {} },
+      ],
+      [
+        { hook_event_name: 'PostToolUse', tool_name: 'Read' },
+        { turnError: 'Usage limit reached: try later', limit: {} },
+      ],
+      [
+        { hook_event_name: 'StopFailure', error: 'authentication_failed' },
+        { turnError: 'Claude Code is not signed in', signedOut: true },
+      ],
+      [
+        { hook_event_name: 'PreToolUse', tool_name: 'Bash' },
+        { turnError: 'Claude Code is not signed in', signedOut: true },
+      ],
+      [{ hook_event_name: 'Stop', last_assistant_message: 'All good' }, { summary: 'All good' }],
+      [{ hook_event_name: 'UserPromptSubmit' }, {}],
+    ];
+    for (const [payload, expected] of steps) {
+      registry.hook(id, { session_id: 's', ...payload } as HookPayload);
+      expect(facts(registry.info(id)), JSON.stringify(payload)).toEqual(expected);
+    }
+  });
+
+  it('for the Assistant: its whole reply too, until the next prompt', () => {
+    const { registry } = setup();
+    const { id } = registry.create(CWD, { role: 'assistant', name: 'Assistant' });
+    const steps: Step[] = [
+      [{ hook_event_name: 'UserPromptSubmit' }, {}],
+      [
+        { hook_event_name: 'Stop', last_assistant_message: 'Two flights.\n\n- api' },
+        { summary: 'Two flights.', reply: 'Two flights.\n\n- api' },
+      ],
+      [
+        { hook_event_name: 'PreToolUse', tool_name: 'Read' },
+        { summary: 'Two flights.', reply: 'Two flights.\n\n- api' },
+      ],
+      [
+        { hook_event_name: 'StopFailure', error: 'server_error' },
+        { turnError: 'The API had a server error' },
+      ],
+      [{ hook_event_name: 'UserPromptSubmit' }, {}],
+    ];
+    for (const [payload, expected] of steps) {
+      registry.hook(id, { session_id: 's', ...payload } as HookPayload);
+      expect(facts(registry.info(id)), JSON.stringify(payload)).toEqual(expected);
+    }
+  });
+});
+
+describe('assignChanged', () => {
+  it('sets and deletes keys, and says whether anything changed', () => {
+    const info = { summary: 'a', limit: { resetAt: 5 } } as unknown as FlightInfo;
+    expect(assignChanged(info, { summary: 'a', limit: { resetAt: 5 } })).toBe(false);
+    expect(assignChanged(info, { summary: undefined, turnError: 'x' })).toBe(true);
+    expect(info).toEqual({ limit: { resetAt: 5 }, turnError: 'x' });
+    expect(info).not.toHaveProperty('summary');
+    expect(assignChanged(info, { limit: {} })).toBe(true);
+    expect(info.limit).toEqual({});
   });
 });

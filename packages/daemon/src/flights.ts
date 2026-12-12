@@ -104,12 +104,13 @@ const TURN_ERRORS: Record<string, string> = {
   cloud_credential_error: 'Cloud credentials failed',
 };
 
+/** A usage limit as a flight keeps it: with the reset time when Claude Code gave one. */
+const limitInfo = (resetAt: number | null) => (resetAt === null ? {} : { resetAt });
+
 /**
  * Why a turn ended on an API error, for the flight's row: the kind in words, then Claude Code's
  * details (which often say when a usage limit resets), on one line.
  */
-const limitInfo = (resetAt: number | null) => (resetAt === null ? {} : { resetAt });
-
 export function turnErrorText(error: string | undefined, details: string | undefined): string {
   const kind = (error && TURN_ERRORS[error]) || 'The turn ended on an API error';
   const more = details?.replace(/\s+/g, ' ').trim();
@@ -140,6 +141,71 @@ export function summarize(message: string): string | undefined {
     .find((l) => l !== '');
   if (!line) return undefined;
   return line.length > SUMMARY_LENGTH ? `${line.slice(0, SUMMARY_LENGTH - 3)}...` : line;
+}
+
+/** The facts about a flight's last turn that hook events set; undefined for one it no longer has. */
+export type TurnFacts = Pick<FlightInfo, 'reply' | 'turnError' | 'limit' | 'signedOut' | 'summary'>;
+
+/**
+ * What a flight's last turn leaves after this hook event, for the list view. A turn's end sets
+ * them, the next prompt clears them, and any other event keeps them:
+ * - summary: the first line of Claude's last message;
+ * - reply (the Assistant only): that message whole, to a cap, which the list view shows in place;
+ * - turnError: why it ended on an API error, until a turn finishes or the next prompt;
+ * - limit: that the usage limit stopped it, with the reset time Claude Code gave (Continue at);
+ * - signedOut: that it ended because Claude Code is not signed in, while that error stands.
+ */
+export function turnFacts(info: FlightInfo, payload: HookPayload, now: number): TurnFacts {
+  const event = payload.hook_event_name;
+  const ended = event === 'Stop' || event === 'StopFailure';
+  const prompted = event === 'UserPromptSubmit';
+  const message = payload.last_assistant_message ?? '';
+  const turnError =
+    event === 'StopFailure'
+      ? turnErrorText(payload.error, payload.error_details)
+      : event === 'Stop' || prompted
+        ? undefined
+        : info.turnError;
+  const signedOut =
+    event === 'StopFailure'
+      ? payload.error === 'authentication_failed'
+      : turnError !== undefined && info.signedOut === true;
+  return {
+    ...(info.role === 'assistant'
+      ? {
+          reply: ended
+            ? message.trim().slice(0, MAX_ASSISTANT_REPLY) || undefined
+            : prompted
+              ? undefined
+              : info.reply,
+        }
+      : {}),
+    turnError,
+    limit:
+      event === 'StopFailure' && payload.error === 'rate_limit'
+        ? limitInfo(limitResetAt(payload.error_details, now))
+        : ended || prompted
+          ? undefined
+          : info.limit,
+    signedOut: signedOut || undefined,
+    summary: ended ? summarize(message) : prompted ? undefined : info.summary,
+  };
+}
+
+/**
+ * Puts `next` on `info`, deleting a key whose value is undefined, and says whether anything
+ * changed, so no field can be set without the board hearing of it.
+ */
+export function assignChanged(info: FlightInfo, next: Partial<FlightInfo>): boolean {
+  const target = info as Record<string, unknown>;
+  let changed = false;
+  for (const [key, value] of Object.entries(next)) {
+    if (JSON.stringify(value) === JSON.stringify(target[key])) continue;
+    if (value === undefined) delete target[key];
+    else target[key] = value;
+    changed = true;
+  }
+  return changed;
 }
 
 /**
@@ -559,68 +625,11 @@ export class FlightRegistry {
       flight.info.sessionId = payload.session_id;
       changed = true;
     }
-    // A finished run shows the start of Claude's last message until the next prompt.
     const event = payload.hook_event_name;
-    const summary =
-      event === 'Stop' || event === 'StopFailure'
-        ? summarize(payload.last_assistant_message ?? '')
-        : event === 'UserPromptSubmit'
-          ? undefined
-          : flight.info.summary;
-    // The Assistant's reply is kept whole (to a cap): the list view shows its answer in place.
-    if (flight.info.role === 'assistant') {
-      const reply =
-        event === 'Stop' || event === 'StopFailure'
-          ? (payload.last_assistant_message ?? '').trim().slice(0, MAX_ASSISTANT_REPLY) || undefined
-          : event === 'UserPromptSubmit'
-            ? undefined
-            : flight.info.reply;
-      if (reply !== flight.info.reply) {
-        if (reply === undefined) delete flight.info.reply;
-        else flight.info.reply = reply;
-        changed = true;
-      }
-    }
-    // A turn that ended on an API error says why, until the next prompt or a turn that finishes.
-    const turnError =
-      event === 'StopFailure'
-        ? turnErrorText(payload.error, payload.error_details)
-        : event === 'Stop' || event === 'UserPromptSubmit'
-          ? undefined
-          : flight.info.turnError;
-    if (turnError !== flight.info.turnError) {
-      if (turnError === undefined) delete flight.info.turnError;
-      else flight.info.turnError = turnError;
-      changed = true;
-    }
-    // Stopped on the usage limit: kept, with the reset time Claude Code gave, for Continue at.
-    const limit =
-      event === 'StopFailure' && payload.error === 'rate_limit'
-        ? limitInfo(limitResetAt(payload.error_details, this.#now()))
-        : event === 'Stop' || event === 'StopFailure' || event === 'UserPromptSubmit'
-          ? undefined
-          : flight.info.limit;
-    if (JSON.stringify(limit) !== JSON.stringify(flight.info.limit)) {
-      if (limit === undefined) delete flight.info.limit;
-      else flight.info.limit = limit;
-      changed = true;
-    }
+    // What the turn said and how it ended, for the list view.
+    if (assignChanged(flight.info, turnFacts(flight.info, payload, this.#now()))) changed = true;
     // A prompt sent meanwhile means the user went on themselves: no continue on top of it.
     if (event === 'UserPromptSubmit' && this.#dropContinue(flight)) changed = true;
-    const signedOut =
-      event === 'StopFailure'
-        ? payload.error === 'authentication_failed'
-        : turnError !== undefined && flight.info.signedOut === true;
-    if (signedOut !== (flight.info.signedOut === true)) {
-      if (signedOut) flight.info.signedOut = true;
-      else delete flight.info.signedOut;
-      changed = true;
-    }
-    if (summary !== flight.info.summary) {
-      if (summary === undefined) delete flight.info.summary;
-      else flight.info.summary = summary;
-      changed = true;
-    }
     if (flight.info.status === 'needs-you') {
       const notice = needsYouNotice(payload, flight.info.notice);
       if (notice !== flight.info.notice) {

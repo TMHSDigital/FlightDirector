@@ -32,12 +32,18 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       # Node 25 and later do not ship Corepack: install it, as the README says. --force replaces the
-      # yarn shim the runner image already has, which Corepack also provides.
+      # yarn shim the runner image already has, which Corepack also provides. Pinned, and bumped
+      # on purpose like the actions.
       - name: Install Corepack
         if: matrix.node >= 25
-        run: npm install -g corepack --force
+        run: npm install -g corepack@0.37.0 --force
       - name: Enable pnpm (the version pinned in package.json)
         run: corepack enable
+      # Again, now that pnpm is on PATH: its store is cached between runs, by the lockfile.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+          cache: pnpm
       - name: Install
         run: pnpm install --frozen-lockfile
       - name: Verify

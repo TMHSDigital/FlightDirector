@@ -593,6 +593,7 @@ export class FlightRegistry {
       changed = true;
     }
     flight.waiting = nextWaiting(flight.waiting, payload);
+    const before = flight.info.status;
     if (this.#transition(flight, { type: 'hook', payload })) changed = true;
     // The turn, its tool, and the count of turns, for the list view.
     if (
@@ -637,8 +638,15 @@ export class FlightRegistry {
         changed = true;
       }
     }
-    // A prompt the user queued for the end of this turn goes in now, or is dropped (#344).
-    if ((event === 'Stop' || event === 'StopFailure') && this.#flushQueued(flight)) changed = true;
+    // A prompt the user queued for the end of this turn goes in now, or is dropped (#344): on
+    // its Stop, or when a turn that sent none (ended with Esc, or a start with no first prompt)
+    // comes to rest (#416). Never from needs-you: a question that has waited a minute also
+    // shows as done, and the prompt would answer it.
+    const rested =
+      (before === 'working' || before === 'starting') && PROMPTABLE.includes(flight.info.status);
+    if ((event === 'Stop' || event === 'StopFailure' || rested) && this.#flushQueued(flight)) {
+      changed = true;
+    }
     // Most events (tool calls in a busy turn) change nothing; only push real changes.
     if (changed) this.#pushList(flight);
   }
@@ -702,9 +710,12 @@ export class FlightRegistry {
     for (const id of new Set(flightIds)) {
       const flight = this.#flights.get(id);
       const promptable = flight && !flight.info.exit && PROMPTABLE.includes(flight.info.status);
-      if (promptable && flight.promptUntil <= this.#now() && !flight.queued) {
-        trace.debug('flights', 'prompt typed', { flightId: id }, () => ({ prompt }));
-        this.#paste(id, prompt);
+      if (promptable && flight.promptUntil <= this.#now()) {
+        // One still queued from a turn that never said it ended goes in first, with this one.
+        const text = flight.queued ? `${flight.queued}\n\n${prompt}` : prompt;
+        if (this.#dropQueued(flight)) queued.push(id);
+        trace.debug('flights', 'prompt typed', { flightId: id }, () => ({ prompt: text }));
+        this.#paste(id, text);
         sent.push(id);
       } else if (hold && flight && !flight.info.exit && this.#queue(flight, prompt)) {
         queued.push(id);
@@ -712,8 +723,10 @@ export class FlightRegistry {
         skipped.push({ id, status: flight ? (promptable ? 'working' : flight.info.status) : null });
       }
     }
+    // A queue a typed prompt took along changed too, though nothing is held for it now.
     if (queued.length) this.#pushList(...queued.map((id) => this.#get(id)));
-    return { sent, skipped, ...(hold ? { queued } : {}) };
+    const held = queued.filter((id) => !sent.includes(id));
+    return { sent, skipped, ...(hold ? { queued: held } : {}) };
   }
 
   /** Hold `prompt` for the end of the flight's turn, after any already held. False when full. */

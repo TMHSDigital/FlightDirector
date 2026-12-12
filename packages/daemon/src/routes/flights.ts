@@ -9,23 +9,12 @@ import {
   type PromptFlightsResponse,
   SEARCH_QUERY,
   type SearchHits,
-  SessionId,
 } from '@fd/shared';
 import { RequestError } from '../errors.js';
-import {
-  createFlight,
-  resumeRefusal,
-  startFlight,
-  stillStartable,
-  worktreeGone,
-} from '../flight-start.js';
-import { FlightError, type FlightRegistry, UnknownFlightError } from '../flights.js';
+import { createFlight, resumeOffer, startExitedAgain } from '../flight-start.js';
+import { type FlightRegistry, UnknownFlightError } from '../flights.js';
 import { readJson, sendJson } from '../http-body.js';
-import { restartOptions, resumeOptions } from '../resume.js';
 import type { Call, FixedRoute, Route, Services } from './types.js';
-
-/** Start again on an exited sign-in while another sign-in runs. */
-const SIGN_IN_RUNNING = "Claude Code's sign-in is already running: finish it in its tile.";
 
 /** The flight with this id, or null after answering 404. */
 export function flightOr404(
@@ -59,33 +48,9 @@ export async function handleResumable(
   const { resume } = services;
   const id = decodeURIComponent(match[1] as string);
   if (match[2] && req.method === 'POST') {
-    const record = resume.pending().find((r) => r.id === id);
-    if (!record) {
-      sendJson(res, 404, { error: `nothing to resume with id ${id}` });
-      return;
-    }
-    const refusal = await resumeRefusal(services, record);
-    if (refusal) {
-      sendJson(res, 409, { error: refusal });
-      return;
-    }
-    // Take the record only once the flight has started, so a failed start can be retried. A
-    // FlightError goes on to the server, which answers it with its own status (#399).
-    const flight = await startFlight(
-      services,
-      record.cwd,
-      resumeOptions(record, record.sessionId),
-      {
-        // Resumed or dismissed by another request while the folder was being checked.
-        still: () => {
-          if (!resume.pending().some((r) => r.id === id)) {
-            throw new UnknownFlightError(`nothing to resume with id ${id}`);
-          }
-        },
-        take: () => resume.take(id),
-      },
-    );
-    sendJson(res, 201, flight);
+    // The same function as the Assistant's resume_previous (#435): a missing offer is a 404, a
+    // refused one a 409, and the record is taken only once the flight has started.
+    sendJson(res, 201, await resumeOffer(services, id));
     return;
   }
   if (!match[2] && req.method === 'DELETE') {
@@ -110,52 +75,10 @@ export async function handleFlightAction(
   } else if (match[2] === 'stop') {
     registry.stop(id);
     sendJson(res, 200, registry.info(id));
-  } else if (registry.info(id).role === 'assistant') {
-    // Its own service starts it (assistant.ts): it knows the switch and its saved session.
-    sendJson(res, 409, { error: 'the Assistant starts with Start Assistant, on its row' });
-  } else if (match[2] === 'restart') {
-    // A new conversation with the same settings, for a flight that has none to resume.
-    const old = registry.info(id);
-    if (!old.exit) {
-      sendJson(res, 409, { error: 'only an exited flight can start again' });
-      return;
-    }
-    if (old.worktreeRemoved) {
-      sendJson(res, 409, { error: worktreeGone(old) });
-      return;
-    }
-    // One sign-in at a time, as POST /sign-in keeps it (#384): checked again after the folder.
-    const signingIn = () => old.signIn === true && registry.list().some((f) => f.signIn && !f.exit);
-    if (signingIn()) {
-      sendJson(res, 409, { error: SIGN_IN_RUNNING });
-      return;
-    }
-    const next = await startFlight(services, old.cwd, restartOptions(old), {
-      // Throws (a 404) when another request has already started it again, and (a 409) when
-      // its worktree was removed while its folder was checked.
-      still: () => {
-        stillStartable(registry, id);
-        if (signingIn()) throw new FlightError(SIGN_IN_RUNNING);
-      },
-      take: () => registry.remove(id),
-    });
-    sendJson(res, 201, next);
   } else {
-    const old = registry.info(id);
-    const session = SessionId.safeParse(old.sessionId);
-    if (!old.exit || !old.hasConversation || !session.success) {
-      sendJson(res, 409, { error: 'only an exited flight with a conversation can resume' });
-      return;
-    }
-    if (old.worktreeRemoved) {
-      sendJson(res, 409, { error: worktreeGone(old) });
-      return;
-    }
-    const next = await startFlight(services, old.cwd, resumeOptions(old, session.data), {
-      still: () => stillStartable(registry, id),
-      take: () => registry.remove(id),
-    });
-    sendJson(res, 201, next);
+    // Resume or Start again: the same function as the Assistant's resume_flight (#435).
+    const how = match[2] === 'restart' ? 'restart' : 'resume';
+    sendJson(res, 201, await startExitedAgain(services, id, how));
   }
 }
 

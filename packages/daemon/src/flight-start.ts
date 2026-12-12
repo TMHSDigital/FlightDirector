@@ -56,24 +56,47 @@ export function stillStartable(registry: FlightRegistry, id: string): void {
   if (info.worktreeRemoved) throw new FlightError(worktreeGone(info));
 }
 
+/** Start again on an exited sign-in while another sign-in runs. */
+export const SIGN_IN_RUNNING = "Claude Code's sign-in is already running: finish it in its tile.";
+
 /**
- * Start an exited flight again as its row does, for the Assistant's resume_flight: with its
- * conversation when it has one (Resume), else a new one with the same settings (Start again).
- * The old row is replaced. Throws a FlightError when it cannot.
+ * Start an exited flight again, for its row (Resume, Start again) and the Assistant's
+ * resume_flight, one function for both (#435): 'resume' with its conversation, 'restart' as a new
+ * one with the same settings, 'either' the first when it has a conversation. The old row is
+ * replaced. Never the Assistant (its own service starts it), and one sign-in at a time (#384).
+ * Throws a FlightError when it cannot.
  */
 export async function startExitedAgain(
   services: Pick<Services, 'registry' | 'recent'>,
   id: string,
+  how: 'resume' | 'restart' | 'either' = 'either',
 ): Promise<FlightInfo> {
   const { registry } = services;
   const old = registry.info(id);
+  if (old.role === 'assistant') {
+    throw new FlightError('the Assistant starts with Start Assistant, on its row');
+  }
+  const session = SessionId.safeParse(old.sessionId);
+  const resumes = old.hasConversation && session.success;
+  if (how === 'resume' && (!old.exit || !resumes)) {
+    throw new FlightError('only an exited flight with a conversation can resume');
+  }
   if (!old.exit) throw new FlightError('only an exited flight can start again');
   if (old.worktreeRemoved) throw new FlightError(worktreeGone(old));
-  const session = SessionId.safeParse(old.sessionId);
+  // Checked again after the folder.
+  const signingIn = () => old.signIn === true && registry.list().some((f) => f.signIn && !f.exit);
+  if (signingIn()) throw new FlightError(SIGN_IN_RUNNING);
   const options =
-    old.hasConversation && session.success ? resumeOptions(old, session.data) : restartOptions(old);
+    how !== 'restart' && resumes && session.success
+      ? resumeOptions(old, session.data)
+      : restartOptions(old);
   return startFlight(services, old.cwd, options, {
-    still: () => stillStartable(registry, id),
+    // Throws (a 404) when another request has already started it again, and (a 409) when its
+    // worktree was removed while its folder was checked.
+    still: () => {
+      stillStartable(registry, id);
+      if (signingIn()) throw new FlightError(SIGN_IN_RUNNING);
+    },
     take: () => registry.remove(id),
   });
 }

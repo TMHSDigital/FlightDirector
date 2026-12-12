@@ -43,7 +43,7 @@ import { ASK_TOOL } from '../status.js';
 import { trace } from '../trace.js';
 import { saveSettings } from './app.js';
 import { takeWorktreeOut } from './git.js';
-import { answerMissionCard, approvePlan } from './missions.js';
+import { answerFlightCard, answerMissionCard, approvePlan } from './missions.js';
 import type { Call, Services } from './types.js';
 
 /**
@@ -314,8 +314,7 @@ function assistantActs(services: Services): AssistantActServices {
     answerCard: async (cardId, missionId, answer) =>
       missionId
         ? answerMissionCard(services, missionId, cardId, answer, 'assistant')
-        : services.permissions.flightCards().some((c) => c.id === cardId) &&
-          services.permissions.answer(cardId, answer) !== null,
+        : answerFlightCard(services, cardId, answer),
     approvePlan: async (missionId, digest) =>
       (await approvePlan(services, missionId, (plan) => planDigest(plan) === digest, 'assistant'))
         ?.error ?? null,

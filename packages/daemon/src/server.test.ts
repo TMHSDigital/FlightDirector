@@ -616,6 +616,8 @@ describe('Assistant asks (#393)', () => {
     const mine = asking(assistant.id, 'dir');
     const ownCard = await cardOf(assistant.id);
     expect((await tool('answer_card', { card: ownCard, decision: 'allow' })).isError).toBe(true);
+    // As the app's route: a card of a flight in no mission has no Allow like this (#435).
+    expect((await tool('answer_card', { card, decision: 'allow-mission' })).isError).toBe(true);
     // The id answer_card takes is the one list_cards gives.
     const listed = await tool('list_cards', {});
     const fromList = (

@@ -30,6 +30,8 @@ export function startDaemon(
     env: {
       ...process.env,
       ELECTRON_RUN_AS_NODE: '1',
+      // Programs it starts by bare name (git, gh) come from PATH, not from a repo's folder.
+      NoDefaultCurrentDirectoryInExePath: '1',
       FD_DATA_DIR: app.getPath('userData'),
       // For the diagnostics report: the daemon has no version of its own.
       FD_APP_VERSION: app.getVersion(),

@@ -18,7 +18,8 @@ The above copyright notice and this permission notice shall be included in all c
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.`;
 
-function allowed(expr) {
+/** Whether a licence expression lets FlightDirector ship the package. */
+export function allowed(expr) {
   // "(MPL-2.0 OR Apache-2.0)": one allowed choice is enough.
   return expr
     .replace(/[()]/g, '')
@@ -39,7 +40,8 @@ function licenceText(dir, pkg) {
   return `${pkg.license} licence, copyright ${holder}. The package carries no licence file; its terms are at ${pkg.homepage ?? 'its repository'}.`;
 }
 
-export function writeNotices(out) {
+/** Every production dependency, from pnpm, without FlightDirector's own packages, by name. */
+export function prodPackages() {
   // pnpm is a .cmd shim on Windows, so it needs a shell. The command is a fixed literal.
   const json = execSync('pnpm -r licenses list --prod --json', {
     cwd: root,
@@ -48,10 +50,14 @@ export function writeNotices(out) {
     shell: true,
     stdio: ['ignore', 'pipe', 'ignore'],
   });
-  const packages = Object.values(JSON.parse(json))
+  return Object.values(JSON.parse(json))
     .flat()
     .filter((p) => !p.name.startsWith('@fd/'))
     .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export function writeNotices(out) {
+  const packages = prodPackages();
 
   const refused = packages.filter((p) => !allowed(p.license));
   if (refused.length > 0) {

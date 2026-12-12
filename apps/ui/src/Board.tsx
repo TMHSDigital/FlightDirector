@@ -189,6 +189,12 @@ export function Board({
   // Save the layouts with this part changed (#304).
   const patchLayouts = (patch: Partial<LayoutsState>) =>
     saveLayouts({ ...useBoard.getState().layouts, ...patch });
+  // A diff tile saves its view (side by side or inline, and hiding unchanged lines) this way (#445).
+  useEffect(() => {
+    useBoard.setState({
+      patchLayouts: (patch) => saveLayouts({ ...useBoard.getState().layouts, ...patch }),
+    });
+  }, [saveLayouts]);
   // A section's height, set by dragging the divider under it; null gives it its own again.
   const saveSectionSize = (key: SectionKey, size: number | null) => {
     const { [key]: _old, ...rest } = useBoard.getState().layouts.sectionSizes ?? {};

@@ -235,6 +235,15 @@ describe('salvage', () => {
     expect(bad).not.toHaveProperty('endedOpen');
   });
 
+  it('keeps the diff view, and drops one that is not a boolean', () => {
+    const out = salvageLayouts({ saved: 'x', diffSideBySide: false, diffHideUnchanged: true });
+    expect(out.diffSideBySide).toBe(false);
+    expect(out.diffHideUnchanged).toBe(true);
+    const bad = salvageLayouts({ saved: 'x', diffSideBySide: 'no', diffHideUnchanged: 1 });
+    expect(bad).not.toHaveProperty('diffSideBySide');
+    expect(bad).not.toHaveProperty('diffHideUnchanged');
+  });
+
   it("keeps the flight list's dragged order: valid ids, each once, up to the cap", () => {
     const out = salvageLayouts({ saved: 'x', flightOrder: ['b', 'a', 7, 'b', 'no/slash', 'c'] });
     expect(out.flightOrder).toEqual(['b', 'a', 'c']);

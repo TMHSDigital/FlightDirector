@@ -1257,6 +1257,10 @@ export const LayoutsState = z.object({
   flightOrder: z.array(FlightId).max(MAX_FLIGHT_ORDER).optional(),
   /** Whether the sidebar's Ended group is open; missing means open. */
   endedOpen: z.boolean().optional(),
+  /** Whether diffs show side by side; missing means side by side, as they always have. */
+  diffSideBySide: z.boolean().optional(),
+  /** Whether diffs hide the lines that did not change; missing means every line shows. */
+  diffHideUnchanged: z.boolean().optional(),
   /** The user has dismissed the board's note that the Assistant is on. */
   assistantNoted: z.boolean().optional(),
   /** Heights the user dragged sections to, in pixels; a section not listed takes its own. */

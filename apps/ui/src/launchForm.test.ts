@@ -1,4 +1,4 @@
-import type { SavedLaunch } from '@fd/shared';
+import { PERMISSION_MODES, type SavedLaunch } from '@fd/shared';
 import { describe, expect, it } from 'vitest';
 import {
   argsFor,
@@ -7,6 +7,7 @@ import {
   fromIssue,
   launchTip,
   losesTypedText,
+  MODES,
   notStartedNote,
   type Row,
   rowsFromLaunch,
@@ -220,5 +221,18 @@ describe('notStartedNote', () => {
         { name: 'web', error: 'branch in use' },
       ]),
     ).toBe('2 started. Not started: api (cwd is not a directory); web (branch in use)');
+  });
+});
+
+describe('MODES', () => {
+  it('offers your usual setting and then each permission mode, each with its own label', () => {
+    expect(MODES.map((m) => m.value)).toEqual(['', ...PERMISSION_MODES]);
+    expect(MODES.map((m) => m.label)).toEqual([
+      'Your usual setting',
+      'Manual: ask first',
+      'Accept edits',
+      'Auto',
+      'Plan',
+    ]);
   });
 });

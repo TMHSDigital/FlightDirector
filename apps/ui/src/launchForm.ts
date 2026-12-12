@@ -6,6 +6,7 @@ import {
   CHROME_FLAG,
   FLIGHT_COLORS,
   FlightTemplate,
+  PERMISSION_MODES,
   type SavedLaunch,
   usesChrome,
 } from '@fd/shared';
@@ -90,14 +91,24 @@ export function uniqueName(base: string, taken: readonly string[]): string {
   for (let n = 2; ; n++) if (!used.has(`${base} ${n}`.toLowerCase())) return `${base} ${n}`;
 }
 
-/** Permission modes a launch offers. The two that skip prompts entirely are left out on purpose. */
-export const MODES = [
+type PermissionMode = (typeof PERMISSION_MODES)[number];
+
+/** What each mode is called; a new mode in PERMISSION_MODES is a type error until named here. */
+const MODE_LABELS: Record<PermissionMode, string> = {
+  manual: 'Manual: ask first',
+  acceptEdits: 'Accept edits',
+  auto: 'Auto',
+  plan: 'Plan',
+};
+
+/**
+ * Permission modes a launch offers: PERMISSION_MODES, which leaves out the two that skip prompts
+ * entirely on purpose.
+ */
+export const MODES: readonly { value: '' | PermissionMode; label: string }[] = [
   { value: '', label: 'Your usual setting' },
-  { value: 'manual', label: 'Manual: ask first' },
-  { value: 'acceptEdits', label: 'Accept edits' },
-  { value: 'auto', label: 'Auto' },
-  { value: 'plan', label: 'Plan' },
-] as const;
+  ...PERMISSION_MODES.map((value) => ({ value, label: MODE_LABELS[value] })),
+];
 
 /** The shared options as claude flags (all on the daemon's allowlist). */
 export function argsFor(

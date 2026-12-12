@@ -67,15 +67,21 @@ export function riskyFolder(folder: string, home: string, appData?: string): str
   const realHome = path.resolve(plainPath(home));
   if (samePath(resolved, realHome)) return `${shown} is your home folder`;
   if (isInside(realHome, resolved)) return `${shown} holds your home folder`;
-  // FlightDirector's own data: its settings are the Assistant's limits, so a flight that can
-  // write there could lift them.
-  if (appData) {
-    const data = path.resolve(plainPath(appData));
-    if (isInside(resolved, data) || isInside(data, resolved)) {
-      return `${shown} reaches FlightDirector's own data folder`;
-    }
+  if (appData && reachesAppData(folder, appData)) {
+    return `${shown} reaches FlightDirector's own data folder`;
   }
   return null;
+}
+
+/**
+ * Whether a folder is in FlightDirector's own data folder or holds it. Its settings are the
+ * Assistant's limits, so a flight that can write there could lift them: a start there asks the
+ * user in Full too. Both paths should be real paths, as for riskyFolder.
+ */
+export function reachesAppData(folder: string, appData: string): boolean {
+  const resolved = path.resolve(plainPath(folder.trim()));
+  const data = path.resolve(plainPath(appData));
+  return isInside(resolved, data) || isInside(data, resolved);
 }
 
 /** How many flights may be running before another start by the Assistant asks the user. */

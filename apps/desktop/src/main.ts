@@ -194,7 +194,8 @@ app
      */
     const confirmStop = async (action: string, detail: string): Promise<boolean> => {
       const flights = await daemonFlights(connection);
-      const working = flights?.filter((f) => f.status === 'working').length ?? 0;
+      // No list from the daemon: ask rather than stop flights it could not see.
+      const working = flights ? flights.filter((f) => f.status === 'working').length : null;
       const message = stopQuestion(working, unsaved);
       if (!message) return true;
       // Quit from the tray can come while the board is hidden, and a dialog on a hidden window
@@ -252,8 +253,9 @@ app
       });
     // Links out from the page. Only GitHub https URLs, plus the one fixed donation link matched
     // exactly, so a page can never make the app open an arbitrary program, file, or site.
+    // From the main frame of any of the app's own windows: a pop-out tile has GitHub links too.
     ipcMain.on('fd:open-external', (event, raw: unknown) => {
-      if (!fromWindow(event, win.webContents)) return;
+      if (!mayGetConnection(event, BrowserWindow.fromWebContents(event.sender) !== null)) return;
       const url = allowedExternalUrl(raw);
       if (url) void shell.openExternal(url);
     });
@@ -364,6 +366,7 @@ app
         quitting = true;
         app.quit();
       },
+      () => windowControl?.driving() ?? false,
     );
     // The app's own windows, and nothing else on the desktop: the board, and each pop-out.
     const appWindows = () => {

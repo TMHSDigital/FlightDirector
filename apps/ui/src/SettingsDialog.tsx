@@ -37,10 +37,6 @@ import { cleanWorktrees, confirmRemoveWorktree, removeCleanWorktrees } from './w
 type MissionDefaults = NonNullable<Settings['missionDefaults']>;
 type AssistantSettings = NonNullable<Settings['assistant']>;
 
-/**
- * A small settings area: version, updates, notifications, terminal font size, worktrees, mission
- * defaults, logs, the hotkeys, and About (licence, notices, support, donations).
- */
 /** Settings' sections, in order, for the contents row at its top. */
 const SETTINGS_SECTIONS = [
   { id: 'notifications', label: 'Notifications' },
@@ -58,6 +54,10 @@ const SETTINGS_SECTIONS = [
 
 export type SettingsPage = (typeof SETTINGS_SECTIONS)[number]['id'];
 
+/**
+ * A small settings area: version, updates, notifications, terminal font size, worktrees, mission
+ * defaults, logs, the hotkeys, and About (licence, notices, support, donations).
+ */
 export function SettingsDialog({
   launches,
   onClose,
@@ -557,7 +557,13 @@ export function SettingsDialog({
               </div>
             </div>
 
-            <section id="settings-updates" role="tabpanel" hidden={page !== 'updates'}>
+            <section
+              id="settings-updates"
+              role="tabpanel"
+              hidden={page !== 'updates'}
+              // Restart to update quits the app and stops every flight: the user's alone, as Quit is.
+              data-assistant-protected
+            >
               <h3>Updates</h3>
               {update && !update.canInstall && (
                 <p className="muted">Running from the repo; updates apply to the installed app.</p>

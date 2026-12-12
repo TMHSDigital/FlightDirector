@@ -127,10 +127,6 @@ function setup(
     stop: (id) => void done.stopped.push(id),
     close: (id) => void done.closed.push(id),
     level: () => world.level,
-    typeAnyway: (id, text) => {
-      done.typed.push([id, text]);
-      return flights.some((f) => f.id === id && !f.exit);
-    },
     missions: () => at.missions ?? [],
     flightCards: () => at.cards ?? [],
     answerCard: async (id, missionId, answer) => {
@@ -304,6 +300,62 @@ describe('the Assistant act tools', () => {
       expect((await yes.run('start_launch', launch(r))).isError).toBeUndefined();
       expect(yes.done.started).toHaveLength(1);
       expect(yes.done.asked[0]?.what).toBe('Start 1 flight');
+    },
+  );
+
+  it.runIf(process.platform === 'win32')(
+    "asks in Full too before a start that reaches FlightDirector's own data",
+    async () => {
+      const inData = `${APP_DATA}\\work`;
+      const inside = { worktreeRoot: inData };
+      for (const [what, settings, tool, args] of [
+        ['a launch there', {}, 'start_launch', launch(row({ folder: inData }))],
+        ['an extra folder there', {}, 'start_launch', launch(row({ addDirs: [APP_DATA] }))],
+        [
+          'a worktree launch with the worktree folder there',
+          inside,
+          'start_launch',
+          launch(row({ worktree: { branch: 'fix-1' } })),
+        ],
+        [
+          'a mission with the worktree folder there',
+          inside,
+          'start_mission',
+          {
+            repo: REPO,
+            goal: 'g',
+            why: 'w',
+          },
+        ],
+        ['a mission in it', {}, 'start_mission', { repo: APP_DATA, goal: 'g', why: 'w' }],
+      ] as const) {
+        const t = setup({ level: 'full', answer: 'deny', settings });
+        const out = await t.run(tool, args);
+        expect([what, out.isError]).toEqual([what, true]);
+        expect([what, t.done.asked]).toEqual([what, [expect.anything()]]);
+        expect(t.done.asked[0]?.details[0]).toMatch(/own data folder/);
+        expect([...t.done.started, ...t.done.missions]).toEqual([]);
+      }
+      // Anything else Limited would ask is still done in Full without a card.
+      const plain = setup({ level: 'full', answer: 'deny', settings: { worktreeRoot: 'D:\\wt' } });
+      await plain.run('start_launch', launch(row({ mode: 'auto', worktree: { branch: 'fix-1' } })));
+      expect(plain.done.asked).toEqual([]);
+      expect(plain.done.started).toHaveLength(1);
+    },
+  );
+
+  it.runIf(process.platform === 'win32')(
+    "asks in Full too before moving the worktree folder into FlightDirector's own data",
+    async () => {
+      const t = setup({ level: 'full', answer: 'deny' });
+      const out = await t.run('set_settings', { settings: { worktreeRoot: `${APP_DATA}\\wt` } });
+      expect(out.isError).toBe(true);
+      expect(t.done.asked[0]?.details[0]).toMatch(/own data folder/);
+      expect(t.done.saved).toEqual([]);
+      const elsewhere = setup({ level: 'full', answer: 'deny' });
+      await elsewhere.run('set_settings', { settings: { worktreeRoot: 'D:\\wt' } });
+      expect(elsewhere.done.asked).toEqual([]);
+      expect(elsewhere.done.saved).toHaveLength(1);
     },
   );
 
@@ -783,7 +835,7 @@ describe('the Assistant act tools', () => {
     });
 
     it.runIf(process.platform === 'win32')(
-      'lifts the Limited limits: no card for a start, a close, or a worktree, and any prompt',
+      'lifts the Limited limits: no card for a start, a close, or a worktree; never types for the user',
       async () => {
         const flights = [
           ME,
@@ -793,20 +845,21 @@ describe('the Assistant act tools', () => {
         const t = setup({ level: 'full', flights, answer: 'deny' });
         const out = await t.run(
           'start_launch',
-          launch(row({ folder: 'C:\\', mode: 'auto', prompt: '/init' })),
+          launch(row({ folder: 'D:\\', mode: 'auto', prompt: '/init' })),
         );
         expect(out.isError).toBeUndefined();
-        await t.run('start_mission', { repo: HOME, goal: 'g', mode: 'auto', why: 'w' });
-        expect(
-          (await t.run('prompt_flight', { flight: 'asks', text: '/permissions' })).isError,
-        ).toBeUndefined();
+        await t.run('start_mission', { repo: 'D:\\', goal: 'g', mode: 'auto', why: 'w' });
+        // A flight that needs the user is theirs to answer, and a command is never typed, in Full too.
+        for (const text of ['/permissions', '2', '!whoami']) {
+          expect((await t.run('prompt_flight', { flight: 'asks', text })).isError).toBe(true);
+        }
         expect(
           (await t.run('remove_worktree', { flight: 'old', why: 'w' })).isError,
         ).toBeUndefined();
         expect((await t.run('close_flight', { flight: 'old', why: 'w' })).isError).toBeUndefined();
         expect(t.done.asked).toEqual([]);
         expect([t.done.started.length, t.done.missions.length]).toEqual([1, 1]);
-        expect(t.done.typed).toEqual([['asks', '/permissions']]);
+        expect(t.done.typed).toEqual([]);
         expect([t.done.removed, t.done.closed]).toEqual([[WORKTREE.path], ['old']]);
         // What it did not ask for is in the log as not asked.
         expect(t.done.log.filter((l) => l.text.startsWith('Not asked, in Full')).length).toBe(4);

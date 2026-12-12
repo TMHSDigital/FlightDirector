@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { type FlightConflict, type FlightInfo, MAX_TOUCHED } from '@fd/shared';
@@ -75,6 +75,39 @@ describe('runMergeTree', () => {
     expect(await runMergeTree(repo, 'constellation/x/api', 'constellation/x/docs')).toEqual([]);
     expect(git('status', '--porcelain')).toBe('');
     expect(git('branch', '--show-current').trim()).toBe('main');
+  });
+
+  it("never runs a merge driver the repo's own config names", async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'fd merge driver '));
+    const marker = path.join(dir, 'ran.txt').replace(/\\/g, '/');
+    const run = (...args: string[]) =>
+      execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], {
+        cwd: dir,
+        encoding: 'utf8',
+        stdio: 'pipe',
+      });
+    try {
+      run('init', '-q', '-b', 'main');
+      writeFileSync(path.join(dir, '.gitattributes'), 'f.txt merge=x\n');
+      writeFileSync(path.join(dir, 'f.txt'), 'one\ntwo\nthree\n');
+      run('add', '-A');
+      run('commit', '-q', '-m', 'base');
+      run('checkout', '-q', '-b', 'side');
+      writeFileSync(path.join(dir, 'f.txt'), 'one\ntwo\nside\n');
+      run('commit', '-q', '-am', 'side');
+      run('checkout', '-q', 'main');
+      writeFileSync(path.join(dir, 'f.txt'), 'main\ntwo\nthree\n');
+      run('commit', '-q', '-am', 'main');
+      run('config', 'merge.x.driver', `echo hit >> "${marker}"; exit 0`);
+      // Plain git runs it, so the check below means something.
+      run('merge-tree', '--write-tree', 'main', 'side');
+      expect(existsSync(marker)).toBe(true);
+      rmSync(marker);
+      expect(await runMergeTree(dir, 'main', 'side')).toEqual([]);
+      expect(existsSync(marker)).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

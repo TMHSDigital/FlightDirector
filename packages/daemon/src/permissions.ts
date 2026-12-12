@@ -214,6 +214,87 @@ const RUNS_ANOTHER = new Set([
   'start-process',
 ]);
 
+/**
+ * Programs that run another program, or write a file anywhere, from their own arguments: sed's
+ * `e` command, awk's `system()`, `find -exec`, `tar --to-command`, `rsync -e`, `ssh host cmd`,
+ * `zip -TT`, and copying or writing to any path (cp, tee, Set-Content). A rule for one would
+ * cover that as well as the harmless call it was made for, so none is made.
+ */
+const RUNS_OR_WRITES_FROM_ARGUMENTS = new Set([
+  'sed',
+  'awk',
+  'gawk',
+  'mawk',
+  'nawk',
+  'find',
+  'tar',
+  'zip',
+  'unzip',
+  'rsync',
+  'ssh',
+  'scp',
+  'sftp',
+  'tee',
+  'cp',
+  'mv',
+  'dd',
+  'install',
+  'ln',
+  'curl',
+  'wget',
+  'copy',
+  'copy-item',
+  'cpi',
+  'move',
+  'move-item',
+  'mi',
+  'rename-item',
+  'rni',
+  'ren',
+  'set-content',
+  'sc',
+  'add-content',
+  'ac',
+  'out-file',
+  'tee-object',
+  'new-item',
+  'ni',
+  'invoke-webrequest',
+  'iwr',
+  'invoke-restmethod',
+  'irm',
+]);
+
+/**
+ * git subcommands that do the same (`rebase -x`, `bisect run`, `submodule foreach`, `config`
+ * naming a program, `clone` into any folder), so no rule names them.
+ */
+const GIT_NO_RULE = new Set([
+  'rebase',
+  'bisect',
+  'submodule',
+  'difftool',
+  'mergetool',
+  'config',
+  'clone',
+  'archive',
+  'filter-branch',
+]);
+
+/**
+ * Options with which any other git subcommand runs a program or writes a file anywhere
+ * (`--upload-pack`, `--output`, git grep's `-O`); a command with one is never covered by a rule.
+ */
+function gitRunsOrWrites(sub: string, words: readonly string[]): boolean {
+  return words.some((word) => {
+    const bare = word.replace(/["']/g, '');
+    return (
+      /^--(output|open-files-in-pager|upload-pack|receive-pack|exec|extcmd|tool)/i.test(bare) ||
+      (sub === 'grep' && /^-[^-]*O/.test(bare))
+    );
+  });
+}
+
 /** Subcommands that do the same: `pnpm exec <anything>`, `yarn dlx <anything>`. */
 const RUNS_ANOTHER_SUBCOMMAND = new Set(['exec', 'dlx', 'x']);
 
@@ -333,10 +414,12 @@ export function ruleWords(command: string): string[] | null {
   ) {
     return null;
   }
+  if (RUNS_OR_WRITES_FROM_ARGUMENTS.has(first)) return null;
   if (!WITH_SUBCOMMAND.has(first)) return [first];
   // No subcommand to name (git --version, or a bare git): too wide to allow as a kind.
   if (!second || second.startsWith('-')) return null;
   const sub = second.toLowerCase();
+  if (first === 'git' && (GIT_NO_RULE.has(sub) || gitRunsOrWrites(sub, words))) return null;
   return RUNS_ANOTHER_SUBCOMMAND.has(sub) || RUNS_ANOTHER_PAIR.has(`${first} ${sub}`)
     ? null
     : [first, sub];

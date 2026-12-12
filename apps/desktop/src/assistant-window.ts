@@ -196,10 +196,22 @@ export function createWindowControl(deps: WindowControlDeps): WindowControl {
         stillMine(mine);
         const clickCount = args.double ? 2 : 1;
         const base = { x: spot.x, y: spot.y, button: args.button ?? 'left', clickCount };
-        await page.ask(`window.__fdAssistant.expect('mousedown', ${clickCount})`);
-        driving();
-        page.input({ type: 'mouseMove', x: spot.x, y: spot.y });
         for (let i = 1; i <= clickCount; i++) {
+          if (i > 1) {
+            // The first click can change what is under the point: the second is checked again.
+            const now = WINDOW_SPOT.parse(
+              await page.ask(`window.__fdAssistant.at(${spot.x}, ${spot.y})`),
+            );
+            if (now.protected) {
+              throw new Refused(
+                `${now.name || 'what the first click put there'} is not the Assistant's to use: it clicked once, and not again`,
+              );
+            }
+            stillMine(mine);
+          }
+          await page.ask(`window.__fdAssistant.expect('mousedown', 1)`);
+          driving();
+          if (i === 1) page.input({ type: 'mouseMove', x: spot.x, y: spot.y });
           page.input({ type: 'mouseDown', ...base, clickCount: i });
           page.input({ type: 'mouseUp', ...base, clickCount: i });
         }

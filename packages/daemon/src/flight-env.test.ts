@@ -19,6 +19,7 @@ describe('flightEnv', () => {
       Path: 'C:\\Windows',
       CLAUDE_CODE_GIT_BASH_PATH: 'C:\\Program Files\\Git\\bin\\bash.exe',
       ANTHROPIC_MODEL: 'x',
+      NO_PROXY: '127.0.0.1,localhost',
     });
   });
 
@@ -29,19 +30,34 @@ describe('flightEnv', () => {
       fd_flight_id: 'f-1',
       FD_DAEMON_URL: 'u',
     });
-    expect(env).toEqual({ Path: 'C:\\Windows' });
+    expect(env).toEqual({ Path: 'C:\\Windows', NO_PROXY: '127.0.0.1,localhost' });
+  });
+
+  it("never sends the daemon's loopback through a proxy, keeping the user's own exceptions", () => {
+    expect(
+      flightEnv({ HTTP_PROXY: 'http://proxy:8080', no_proxy: 'corp.example, LOCALHOST' }),
+    ).toEqual({
+      HTTP_PROXY: 'http://proxy:8080',
+      no_proxy: 'corp.example,LOCALHOST,127.0.0.1',
+    });
   });
 });
 
 // Every other claude process, and every gh, starts from the same environment as a flight, so a
 // hook token the daemon inherited reaches none of them (#357).
 describe('the claude and gh the daemon runs', () => {
-  it.each(['sign-in.ts', 'issues.ts', 'pr.ts', 'clone.ts'])(
-    '%s starts them with flightEnv',
+  it.each(['sign-in.ts', 'gh.ts'])('%s starts them with flightEnv', (file) => {
+    const source = readFileSync(path.join(import.meta.dirname, file), 'utf8');
+    expect(source).toContain('...flightEnv(process.env)');
+    expect(source).not.toMatch(/env: \{ \.\.\.process\.env/);
+  });
+
+  it.each(['issues.ts', 'pr.ts', 'clone.ts', 'diagnostics.ts'])(
+    '%s starts gh only through runGh (#425)',
     (file) => {
       const source = readFileSync(path.join(import.meta.dirname, file), 'utf8');
-      expect(source).toContain('...flightEnv(process.env)');
-      expect(source).not.toMatch(/env: \{ \.\.\.process\.env/);
+      expect(source).toContain('runGh');
+      expect(source).not.toMatch(/execFile\(\s*'gh'/);
     },
   );
 });

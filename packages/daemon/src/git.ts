@@ -31,15 +31,27 @@ export class GitError extends RequestError {}
  * a repo's core.fsmonitor names, before the user has trusted the folder in Claude, and the
  * daemon's few writes (worktree add and remove, a landing's merge, update-ref, and branch -d)
  * would run the repo's post-checkout, post-merge, and reference-transaction hooks. Hooks are
- * looked for under the null device, where there are none. Filter drivers a repo's own config
- * names are switched off on top of this, per repo (repoGitEnv).
+ * looked for under the null device, where there are none. Signatures are never checked, since
+ * that runs the program a repo's gpg.program names (log.showSignature for the Git panel's log,
+ * merge.verifySignatures for a landing's merge). A populated submodule is compared by its commit
+ * only: looking inside it runs `git status` there, with its own config and filter drivers, which
+ * repoGitEnv never reads. Filter drivers the repo's own config names are switched off on top of
+ * this, per repo (repoGitEnv), and merge-tree reads no attributes (runMergeTree).
  */
 export const NO_REPO_HOOKS: Record<string, string> = {
-  GIT_CONFIG_COUNT: '2',
+  GIT_CONFIG_COUNT: '6',
   GIT_CONFIG_KEY_0: 'core.fsmonitor',
   GIT_CONFIG_VALUE_0: 'false',
   GIT_CONFIG_KEY_1: 'core.hooksPath',
   GIT_CONFIG_VALUE_1: devNull,
+  GIT_CONFIG_KEY_2: 'log.showSignature',
+  GIT_CONFIG_VALUE_2: 'false',
+  GIT_CONFIG_KEY_3: 'merge.verifySignatures',
+  GIT_CONFIG_VALUE_3: 'false',
+  GIT_CONFIG_KEY_4: 'diff.ignoreSubmodules',
+  GIT_CONFIG_VALUE_4: 'dirty',
+  GIT_CONFIG_KEY_5: 'status.submoduleSummary',
+  GIT_CONFIG_VALUE_5: 'false',
 };
 
 const FILTER_KEY = /^filter\.(.+)\.(?:clean|smudge|process)$/;

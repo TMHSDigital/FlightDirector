@@ -1,8 +1,10 @@
 // The Assistant's act tools (docs/SPEC.md, Assistant): what it can do in the app, each through a
-// service the app's own routes use, none by running a command. In Limited (the only level so far)
-// the limits in assistant-limits.ts decide each call from the request and the user's settings:
-// within them it runs, past them it becomes a card the user answers (assistant-asks.ts), and what
-// could answer for the user is refused outright. Every action is written to the Assistant log.
+// service the app's own routes use, none by running a command. In Limited the limits in
+// assistant-limits.ts decide each call from the request and the user's settings: within them it
+// runs, past them it becomes a card the user answers (assistant-asks.ts), and what could answer
+// for the user is refused outright. In Full (the user's choice, held by the daemon) what Limited
+// would ask is done and logged as not asked, and a few tools act as the user (FULL_TOOLS). Every
+// action is written to the Assistant log.
 import {
   ABSOLUTE_PATH,
   type AssistantLevel,
@@ -47,6 +49,7 @@ import {
   MAX_UNASKED_FLIGHTS,
   missionNeedsUser,
   promptRefusal,
+  reachesAppData,
   shortPath,
 } from './assistant-limits.js';
 import { badArguments, type ToolResult } from './director.js';
@@ -568,7 +571,7 @@ export const ACT_TOOLS = [
   },
   {
     name: 'set_settings',
-    description: `${FULL_ONLY} Change FlightDirector's settings: pass only the settings to change, as get_settings names them; null unsets one. The Assistant's own settings (assistant) and the hotkeys are the user's alone and are refused.`,
+    description: `${FULL_ONLY} Change FlightDirector's settings: pass only the settings to change, as get_settings names them; null unsets one. The Assistant's own settings (assistant), the hotkeys, and detailed logging (logging) are the user's alone and are refused.`,
     inputSchema: {
       type: 'object',
       properties: { settings: { type: 'object' } },
@@ -603,8 +606,6 @@ export interface AssistantActServices {
    * never taken from the call.
    */
   level: () => AssistantLevel;
-  /** Type into a running flight whatever its status: only used in Full. */
-  typeAnyway: (flightId: string, text: string) => boolean;
   missions: () => MissionInfo[];
   /** The cards of flights in no mission. */
   flightCards: () => PermissionCard[];
@@ -665,7 +666,7 @@ export interface AssistantActServices {
   hasDraft: (flightId: string) => boolean;
 }
 
-/** The settings no tool changes: the Assistant's own section and the hotkeys. */
+/** The settings no tool changes: the Assistant's own section, the hotkeys, and detailed logging. */
 export const PROTECTED_SETTINGS: readonly string[] = ['assistant', 'hotkeys', 'logging'];
 
 const error = (text: string): ToolResult => ({ text, isError: true });
@@ -810,6 +811,19 @@ export async function callAssistantAct(
     return outcome === 'allow' ? null : notAllowed(outcome);
   };
 
+  /**
+   * Why a start with a worktree needs the user because of where its worktree goes: the worktree
+   * folder setting reaches FlightDirector's own data. Null when it does not, or is not set.
+   */
+  const worktreeRootReason = async (appData: string): Promise<string | null> => {
+    const { worktreeRoot } = await s.settings();
+    if (!worktreeRoot) return null;
+    const real = await s.realPath(worktreeRoot);
+    return reachesAppData(real, appData)
+      ? `its worktree would be in ${shortPath(worktreeRoot)}, which reaches FlightDirector's own data folder`
+      : null;
+  };
+
   /** Why this flight may not move to this issue: another running flight in its repo has it. */
   const issueRefusal = (flight: FlightInfo, issue: number): string | null => {
     const holder = s.issueHolder(flight.worktree?.repo ?? flight.cwd, issue, flight.id);
@@ -872,6 +886,11 @@ export async function callAssistantAct(
         const home = await s.realPath(s.home);
         const appData = await s.realPath(s.appData);
         const reasons: string[] = [];
+        // A start that reaches the app's own data asks in Full too.
+        let dataReached = false;
+        const rootReason = input.flights.some((row) => row.worktree)
+          ? await worktreeRootReason(appData)
+          : null;
         for (const row of input.flights) {
           const real = {
             ...row,
@@ -879,6 +898,16 @@ export async function callAssistantAct(
             addDirs: await Promise.all((row.addDirs ?? []).map((dir) => s.realPath(dir))),
           };
           reasons.push(...launchNeedsUser(real, home, appData));
+          for (const folder of [real.folder, ...real.addDirs]) {
+            if (!reachesAppData(folder, appData)) continue;
+            // Said even when a whole drive or the home folder was said first.
+            reasons.push(`${shortPath(folder)} reaches FlightDirector's own data folder`);
+            dataReached = true;
+          }
+        }
+        if (rootReason) {
+          reasons.push(rootReason);
+          dataReached = true;
         }
         const running = s.flights().filter((f) => !f.exit && !f.signIn && f.id !== me.id).length;
         if (!full && running + input.flights.length > MAX_UNASKED_FLIGHTS) {
@@ -888,10 +917,15 @@ export async function callAssistantAct(
         }
         const count = `${input.flights.length} flight${input.flights.length === 1 ? '' : 's'}`;
         if (reasons.length > 0) {
-          const stop = await needsUser(`Start ${count}`, input.why, [
-            `It asks because ${[...new Set(reasons)].join('; ')}.`,
-            ...input.flights.map((row, i) => `Flight ${i + 1}: ${rowFacts(row)}`),
-          ]);
+          const stop = await needsUser(
+            `Start ${count}`,
+            input.why,
+            [
+              `It asks because ${[...new Set(reasons)].join('; ')}.`,
+              ...input.flights.map((row, i) => `Flight ${i + 1}: ${rowFacts(row)}`),
+            ],
+            dataReached,
+          );
           if (stop) return stop;
         }
         const started: { id: string; name: string; folder: string }[] = [];
@@ -938,26 +972,40 @@ export async function callAssistantAct(
         if (!body.success) return error(badArguments(tool, body.error));
         const what = `Start a mission in ${shortPath(input.repo)}`;
         // Only a mode the Assistant chose is checked: the user's own default is theirs.
+        const appData = await s.realPath(s.appData);
+        const realRepo = await s.realPath(input.repo);
         const reasons = missionNeedsUser(
-          { repo: await s.realPath(input.repo), mode: input.mode },
+          { repo: realRepo, mode: input.mode },
           defaults.mode,
           await s.realPath(s.home),
-          await s.realPath(s.appData),
+          appData,
         );
+        // A mission's flights work in worktrees; one that reaches the app's own data asks in Full too.
+        const rootReason = await worktreeRootReason(appData);
+        if (rootReason) reasons.push(rootReason);
+        const repoReached = reachesAppData(realRepo, appData);
+        const repoReason = `${shortPath(realRepo)} reaches FlightDirector's own data folder`;
+        if (repoReached && !reasons.includes(repoReason)) reasons.push(repoReason);
+        const dataReached = rootReason !== null || repoReached;
         if (reasons.length > 0) {
-          const stop = await needsUser(what, input.why, [
-            `It asks because ${reasons.join('; ')}.`,
+          const stop = await needsUser(
+            what,
+            input.why,
             [
-              used.mode ? `mode ${used.mode}` : 'your own permission mode',
-              used.model ? `model ${used.model}` : null,
-              used.cap ? `at most ${used.cap} members` : null,
-              input.base ? `from ${input.base}` : null,
-              input.name ? `named ${input.name}` : null,
-            ]
-              .filter(Boolean)
-              .join(', '),
-            `Goal: ${clip(input.goal, 300)}`,
-          ]);
+              `It asks because ${reasons.join('; ')}.`,
+              [
+                used.mode ? `mode ${used.mode}` : 'your own permission mode',
+                used.model ? `model ${used.model}` : null,
+                used.cap ? `at most ${used.cap} members` : null,
+                input.base ? `from ${input.base}` : null,
+                input.name ? `named ${input.name}` : null,
+              ]
+                .filter(Boolean)
+                .join(', '),
+              `Goal: ${clip(input.goal, 300)}`,
+            ],
+            dataReached,
+          );
           if (stop) return stop;
         }
         try {
@@ -986,13 +1034,8 @@ export async function callAssistantAct(
         const taken = input.issue ? issueRefusal(flight, input.issue) : null;
         if (taken) return refused(typed, taken);
         if (s.hasDraft(flight.id)) return refused(typed, TYPING);
-        if (full) {
-          // As the user: any running flight, also one that waits on them, and any text.
-          if (!s.typeAnyway(flight.id, input.text)) return refused(typed, 'that flight has ended');
-          moved(flight.id, input.issue);
-          await s.log({ tool, text: `Typed to ${label(flight)}, in Full: ${input.text}` });
-          return ok(`Typed to ${label(flight)}. flight_detail shows what it answers.`);
-        }
+        // The Limited checks in Full too: only the user answers a flight that needs them, and
+        // a command is never typed for them.
         const no = promptRefusal(input.text, flight.status, flight.exit !== null);
         if (no) return refused(typed, no);
         const { sent, status } = s.prompt(flight.id, input.text);
@@ -1219,6 +1262,20 @@ export async function callAssistantAct(
           );
         }
         if (keys.length === 0) return error('set_settings needs at least one setting to change.');
+        // Worktrees would go there: a folder in the app's own data asks, in Full too.
+        const root = input.settings.worktreeRoot;
+        if (typeof root === 'string') {
+          const appData = await s.realPath(s.appData);
+          if (reachesAppData(await s.realPath(root), appData)) {
+            const stop = await needsUser(
+              `Change the worktree folder to ${shortPath(root)}`,
+              'the Assistant asked to change it',
+              [`It asks because ${shortPath(root)} reaches FlightDirector's own data folder.`],
+              true,
+            );
+            if (stop) return stop;
+          }
+        }
         const current = await s.settings();
         const merged: Record<string, unknown> = { ...current };
         for (const key of keys) {
@@ -1227,7 +1284,7 @@ export async function callAssistantAct(
         }
         const next = SettingsSchema.strict().safeParse(merged);
         if (!next.success) return error(badArguments(tool, next.error));
-        // Whatever was sent, those two are written back exactly as they were.
+        // Whatever was sent, those three are written back exactly as they were.
         const saved = { ...next.data };
         for (const key of ['assistant', 'hotkeys', 'logging'] as const) {
           if (current[key] === undefined) delete saved[key];

@@ -14,7 +14,7 @@ import {
   cloneProgress,
   parseGitHubRepos,
   type SpawnClone,
-  spawnGit,
+  spawnClone,
 } from './clone.js';
 import { RequestError } from './errors.js';
 import { NO_REPO_HOOKS } from './git.js';
@@ -98,7 +98,7 @@ describe('the clone environment (#342)', () => {
       expect(NO_REPO_HOOKS[key]).toBeDefined();
       expect(env[key]).toBe(NO_REPO_HOOKS[key]);
     }
-    expect(env.GIT_CONFIG_COUNT).toBe('2');
+    expect(env.GIT_CONFIG_COUNT).toBe(NO_REPO_HOOKS.GIT_CONFIG_COUNT);
     expect(env.GIT_CONFIG_KEY_0).toBe('core.fsmonitor');
     expect(env.GIT_CONFIG_KEY_1).toBe('core.hooksPath');
   });
@@ -119,7 +119,7 @@ describe('the clone environment (#342)', () => {
         );
       git(['add', '.']);
       git(['commit', '--quiet', '-m', 'first']);
-      const child = spawnGit(['clone', '--', pathToFileURL(source).href, target], work);
+      const child = spawnClone(['clone', '--', pathToFileURL(source).href, target], work);
       let stderr = '';
       child.stderr?.setEncoding('utf8');
       child.stderr?.on('data', (chunk: string) => {

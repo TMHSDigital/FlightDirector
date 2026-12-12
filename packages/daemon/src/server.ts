@@ -114,7 +114,8 @@ function repeatFor(services: Omit<Services, 'report' | 'repeat'>): RepeatService
     flights: () => services.registry.list(),
     missions: () => missionList(services),
     hasDraft: (flightId) => services.registry.hasDraft(flightId),
-    type: (flightId, text) => services.registry.promptFlights([flightId], text).sent.length > 0,
+    type: (flightId, text) =>
+      services.registry.promptFlights([flightId], text, false, true).sent.length > 0,
     asksWaiting: () => services.asks.cards().length,
     settings: services.settings,
     journal: services.changes,

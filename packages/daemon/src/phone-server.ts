@@ -44,6 +44,9 @@ export const PHONE_ALLOWED: readonly { method: string; path: RegExp }[] = [
   { method: 'POST', path: /^\/flights$/ },
   { method: 'POST', path: /^\/prompt$/ },
   { method: 'POST', path: /^\/flights\/[^/]+\/(?:stop|resume|restart)$/ },
+  // Continue after a usage limit, and a follow-up queued for the end of a turn (#427).
+  { method: 'POST', path: /^\/flights\/[^/]+\/continue$/ },
+  { method: 'DELETE', path: /^\/flights\/[^/]+\/(?:continue|queued)$/ },
   { method: 'DELETE', path: /^\/flights\/[^/]+$/ },
   { method: 'POST', path: /^\/resumable\/[^/]+\/resume$/ },
   { method: 'DELETE', path: /^\/resumable(?:\/[^/]+)?$/ },
@@ -54,7 +57,7 @@ export const PHONE_ALLOWED: readonly { method: string; path: RegExp }[] = [
   { method: 'POST', path: /^\/missions\/[^/]+\/permissions\/[^/]+$/ },
   // Files and Git.
   { method: 'GET', path: /^\/flights\/[^/]+\/git(?:\/diff|\/pr|\/commits\/[^/]+\/files)?$/ },
-  { method: 'GET', path: /^\/flights\/[^/]+\/(?:files|file|filenames)$/ },
+  { method: 'GET', path: /^\/flights\/[^/]+\/(?:files|file|filenames|find)$/ },
   { method: 'PUT', path: /^\/flights\/[^/]+\/file$/ },
   // The Assistant: its level (read only), what it asks, its log, and starting it again.
   { method: 'GET', path: /^\/assistant\/(?:level|asks|log)$/ },

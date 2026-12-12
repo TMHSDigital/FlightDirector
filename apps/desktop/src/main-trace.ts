@@ -39,7 +39,16 @@ export class MainTrace {
     this.#timer = null;
     while (this.#queue.length > 0) {
       const batch = this.#queue.splice(0, BATCH);
-      await this.#send(batch).catch(() => {});
+      try {
+        await this.#send(batch);
+      } catch {
+        // The daemon is down (restarting, or it crashed): the batch waits for it, so the crash
+        // event reaches the restarted daemon too (#429). The oldest go first past MAX_WAITING.
+        this.#queue = [...batch, ...this.#queue].slice(-MAX_WAITING);
+        this.#timer ??= setTimeout(() => void this.flush(), EVERY_MS);
+        this.#timer.unref?.();
+        return;
+      }
     }
   }
 }

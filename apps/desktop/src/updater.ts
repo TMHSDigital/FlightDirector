@@ -26,6 +26,8 @@ export function startUpdates(
   board: BrowserWindow,
   confirmUpdate: () => Promise<boolean>,
   quit: () => void | Promise<void>,
+  /** Whether the Assistant is using the window now: installing quits, which is the user's alone. */
+  driving: () => boolean = () => false,
 ): { status(): unknown } {
   // The status as last published, for the Assistant's app_status (assistant-window.ts).
   let last: unknown = null;
@@ -91,7 +93,7 @@ export function startUpdates(
     });
   }, 'An update is already being installed.');
   ipcMain.handle('fd:install-update', async (event) => {
-    if (!fromBoard(event)) return 'not allowed';
+    if (!fromBoard(event) || driving()) return 'not allowed';
     return install();
   });
   return { status: () => last };

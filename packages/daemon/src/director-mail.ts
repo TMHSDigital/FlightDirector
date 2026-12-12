@@ -11,9 +11,9 @@ import { type MissionService, missionFlights } from './missions.js';
  * their half-written prompt along). Whether it was typed.
  */
 function typeInto(registry: FlightRegistry, f: FlightInfo, text: string): boolean {
-  if (!live(f) || f.promptPending || !PROMPTABLE.includes(f.status)) return false;
-  if (registry.hasDraft(f.id)) return false;
-  return registry.promptFlights([f.id], text).sent.length > 0;
+  if (!live(f)) return false;
+  // The registry's own rule for what FlightDirector types (#426).
+  return registry.promptFlights([f.id], text, false, true).sent.length > 0;
 }
 
 /**

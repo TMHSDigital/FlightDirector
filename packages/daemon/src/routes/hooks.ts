@@ -43,7 +43,7 @@ import { ASK_TOOL } from '../status.js';
 import { trace } from '../trace.js';
 import { saveSettings } from './app.js';
 import { takeWorktreeOut } from './git.js';
-import { answerMissionCard, approvePlan } from './missions.js';
+import { answerFlightCard, answerMissionCard, approvePlan } from './missions.js';
 import type { Call, Services } from './types.js';
 
 /**
@@ -307,16 +307,14 @@ function assistantActs(services: Services): AssistantActServices {
     log: (entry) => services.assistantLog.add(entry),
     // Its row says the Assistant started it.
     startFlight: (body) => createFlight(services, body, { startedBy: 'assistant' }),
-    // A turn the repeat started runs at Limited until it ends, whatever the level (repeat.ts).
+    // A turn the repeat started runs at Limited until the user acts, whatever the level (repeat.ts).
     level: () => (services.repeat.inRepeatTurn() ? 'limited' : services.assistant.level()),
-    typeAnyway: (flightId, text) => registry.typePrompt(flightId, text),
     missions: () => missionList(services),
     flightCards: () => services.permissions.flightCards(),
     answerCard: async (cardId, missionId, answer) =>
       missionId
         ? answerMissionCard(services, missionId, cardId, answer, 'assistant')
-        : services.permissions.flightCards().some((c) => c.id === cardId) &&
-          services.permissions.answer(cardId, answer) !== null,
+        : answerFlightCard(services, cardId, answer),
     approvePlan: async (missionId, digest) =>
       (await approvePlan(services, missionId, (plan) => planDigest(plan) === digest, 'assistant'))
         ?.error ?? null,
@@ -339,7 +337,7 @@ function assistantActs(services: Services): AssistantActServices {
         startFlight(services, cwd, { ...options, startedBy: 'assistant' }),
       ),
     prompt: (flightId, text) => {
-      const { sent, skipped } = registry.promptFlights([flightId], text);
+      const { sent, skipped } = registry.promptFlights([flightId], text, false, true);
       return { sent: sent.length > 0, status: skipped[0]?.status ?? null };
     },
     stop: (flightId) => registry.stop(flightId),

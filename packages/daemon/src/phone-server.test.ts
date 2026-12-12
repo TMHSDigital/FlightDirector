@@ -37,6 +37,11 @@ describe('what a phone may ask', () => {
       ['DELETE', '/assistant/repeat'],
       ['POST', '/assistant/repeat/confirm'],
       ['POST', '/assistant/repeat/resume'],
+      // Shown on the phone page too (#427).
+      ['GET', '/flights/abc/find'],
+      ['POST', '/flights/abc/continue'],
+      ['DELETE', '/flights/abc/continue'],
+      ['DELETE', '/flights/abc/queued'],
     ] as const) {
       expect([method, route, phoneMay(method, route)]).toEqual([method, route, true]);
     }

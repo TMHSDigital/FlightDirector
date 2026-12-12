@@ -8,7 +8,7 @@ import type { ReadyChild } from './daemon-process.js';
 // daemon-process.ts starts the daemon with Electron's app; startDaemon itself is not tested here.
 vi.mock('electron', () => ({ app: {} }));
 
-const { daemonFlights, daemonReady } = await import('./daemon-process.js');
+const { daemonFlights, daemonPhonePort, daemonReady } = await import('./daemon-process.js');
 
 let server: Server | undefined;
 afterEach(() => {
@@ -96,5 +96,34 @@ describe('daemonFlights', () => {
     expect(await daemonFlights(conn)).toBeNull();
     server?.close();
     expect(await daemonFlights(conn)).toBeNull();
+  });
+});
+
+describe('daemonPhonePort (#433)', () => {
+  const state = (enabled: boolean) =>
+    JSON.stringify({ enabled, port: 4321, error: null, page: true, devices: [], pairing: null });
+
+  it('is the port while phone access is on, asked with the token, and null while it is off', async () => {
+    let auth: string | undefined;
+    const on = await listen((req, res) => {
+      auth = req.headers.authorization;
+      res.end(state(true));
+    });
+    expect(await daemonPhonePort(on)).toBe(4321);
+    expect(auth).toBe(`Bearer ${on.token}`);
+    server?.close();
+    const off = await listen((_req, res) => res.end(state(false)));
+    expect(await daemonPhonePort(off)).toBeNull();
+  });
+
+  it('is null for a refusal, an answer it cannot read, or a daemon that never answers', async () => {
+    const refused = await listen((_req, res) => {
+      res.statusCode = 401;
+      res.end('{"error":"no"}');
+    });
+    expect(await daemonPhonePort(refused)).toBeNull();
+    server?.close();
+    const stalls = await listen(() => {});
+    expect(await daemonPhonePort(stalls, 200)).toBeNull();
   });
 });

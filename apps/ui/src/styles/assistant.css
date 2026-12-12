@@ -250,6 +250,20 @@
   gap: 8px;
 }
 
+/* While the Assistant drives the window, a pill over its bottom edge, out of the page flow: one
+   above the board would move every control by its height as it shows and hides, under the
+   coordinates the Assistant read from its last look (#430). */
+.board-driving {
+  position: fixed;
+  bottom: 12px;
+  left: 50%;
+  z-index: 1000;
+  transform: translateX(-50%);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 40%);
+}
+
 /* The Assistant's asks sit under its row like permission cards; its quick actions are a strip
    above its terminal. */
 .assistant-asks {

@@ -187,13 +187,26 @@ export async function handleFlightPermission(
     sendJson(res, 400, { error: "Allow like this is only for a mission's flights." });
     return;
   }
-  const cardId = decodeURIComponent(match[1] as string);
-  const mine = services.permissions.flightCards().some((c) => c.id === cardId);
-  if (!mine || !services.permissions.answer(cardId, body)) {
+  if (!answerFlightCard(services, decodeURIComponent(match[1] as string), body)) {
     sendJson(res, 404, { error: GONE_PERMISSION });
     return;
   }
   sendJson(res, 200, {});
+}
+
+/**
+ * Answer the card of a flight in no mission, for the app's route and the Assistant's answer_card
+ * alike (#435): that one call only, never "Allow like this", and only a card still waiting.
+ * Whether it was answered.
+ */
+export function answerFlightCard(
+  services: Pick<Services, 'permissions'>,
+  cardId: string,
+  answer: PermissionAnswer,
+): boolean {
+  if (answer.decision === 'allow-mission') return false;
+  const mine = services.permissions.flightCards().some((c) => c.id === cardId);
+  return mine && services.permissions.answer(cardId, answer) !== null;
 }
 
 /**

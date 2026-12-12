@@ -60,6 +60,11 @@ describe('stopQuestion and unsavedCount', () => {
     expect(stopQuestion(1, 0)).toBe('1 flight is still working.');
     expect(stopQuestion(0, 2)).toBe('2 files have unsaved changes.');
     expect(stopQuestion(3, 1)).toBe('3 flights are still working, and 1 file has unsaved changes.');
+    // The daemon did not answer: ask anyway.
+    expect(stopQuestion(null, 0)).toBe(
+      'FlightDirector could not tell whether flights are still working.',
+    );
+    expect(stopQuestion(null, 1)).toMatch(/could not tell .*, and 1 file has unsaved changes\.$/);
   });
 
   it('accepts only a small whole count from the page', () => {

@@ -2,7 +2,7 @@
 // the output of the installed git, not only hand-written samples.
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, symlink, utimes, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -39,12 +39,12 @@ describe('repo filter drivers', () => {
 
   it('turns each driver off after the hook overrides', () => {
     const env = noRepoCommands(['x']);
-    expect(env.GIT_CONFIG_COUNT).toBe('6');
+    expect(env.GIT_CONFIG_COUNT).toBe('10');
     expect(env.GIT_CONFIG_KEY_0).toBe('core.fsmonitor');
-    expect(env.GIT_CONFIG_KEY_2).toBe('filter.x.clean');
-    expect(env.GIT_CONFIG_VALUE_2).toBe('');
-    expect(env.GIT_CONFIG_KEY_5).toBe('filter.x.required');
-    expect(env.GIT_CONFIG_VALUE_5).toBe('false');
+    expect(env.GIT_CONFIG_KEY_6).toBe('filter.x.clean');
+    expect(env.GIT_CONFIG_VALUE_6).toBe('');
+    expect(env.GIT_CONFIG_KEY_9).toBe('filter.x.required');
+    expect(env.GIT_CONFIG_VALUE_9).toBe('false');
   });
 });
 
@@ -228,6 +228,111 @@ describe('GitService', () => {
       expect(await execGit(dir, ['branch', '-d', 'moved'])).toMatchObject({ code: 0 });
       await runGitWrite(dir, ['worktree', 'add', '-b', 'side', path.join(dir, 'side'), 'HEAD']);
       expect(existsSync(path.join(dir, 'side', 'a.txt'))).toBe(true);
+      expect(existsSync(marker)).toBe(false);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("never runs a program a repo's own config names to check a commit's signature", async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'fd signature '));
+    const repo = path.join(dir, 'repo');
+    const marker = path.join(dir, 'ran.txt').replace(/\\/g, '/');
+    const run = (input: string | undefined, ...args: string[]) =>
+      execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', ...args], {
+        cwd: repo,
+        encoding: 'utf8',
+        stdio: 'pipe',
+        input,
+      });
+    try {
+      await mkdir(repo);
+      run(undefined, 'init', '-q', '-b', 'main');
+      await writeFile(path.join(repo, 'a.txt'), 'x\n');
+      run(undefined, 'add', '.');
+      run(undefined, 'commit', '-q', '-m', 'first');
+      // A commit that carries a signature header, whatever it holds.
+      const tree = run(undefined, 'rev-parse', 'HEAD^{tree}').trim();
+      const parent = run(undefined, 'rev-parse', 'HEAD').trim();
+      const body = [
+        `tree ${tree}`,
+        `parent ${parent}`,
+        'author T <t@example.com> 1700000000 +0000',
+        'committer T <t@example.com> 1700000000 +0000',
+        'gpgsig -----BEGIN PGP SIGNATURE-----',
+        ' x',
+        ' -----END PGP SIGNATURE-----',
+        '',
+        'signed',
+        '',
+      ].join('\n');
+      const signed = run(body, 'hash-object', '-t', 'commit', '-w', '--stdin').trim();
+      run(undefined, 'update-ref', 'refs/heads/main', signed);
+      const program = path.join(dir, 'gpg.sh');
+      await writeFile(program, `#!/bin/sh\necho hit >> "${marker}"\nexit 1\n`, { mode: 0o755 });
+      run(undefined, 'config', 'log.showSignature', 'true');
+      run(undefined, 'config', 'gpg.program', program.replace(/\\/g, '/'));
+      // Plain git runs it, so the check below means something.
+      run(undefined, 'log', '-1', '--format=%H');
+      expect(existsSync(marker)).toBe(true);
+      await rm(marker);
+      await svc.summary(repo);
+      expect(existsSync(marker)).toBe(false);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("never runs a submodule's own clean filter for the status", async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'fd submodule '));
+    const lib = path.join(dir, 'lib');
+    const top = path.join(dir, 'top');
+    const marker = path.join(dir, 'ran.txt').replace(/\\/g, '/');
+    const run = (cwd: string, ...args: string[]) =>
+      execFileSync(
+        'git',
+        [
+          '-c',
+          'user.name=Test',
+          '-c',
+          'user.email=test@example.com',
+          '-c',
+          'protocol.file.allow=always',
+          ...args,
+        ],
+        { cwd, encoding: 'utf8', stdio: 'pipe' },
+      );
+    try {
+      await mkdir(lib);
+      await mkdir(top);
+      run(lib, 'init', '-q', '-b', 'main');
+      await writeFile(path.join(lib, '.gitattributes'), 'a.txt filter=x\n');
+      await writeFile(path.join(lib, 'a.txt'), 'x\n');
+      run(lib, 'add', '.');
+      run(lib, 'commit', '-q', '-m', 'first');
+      run(top, 'init', '-q', '-b', 'main');
+      run(top, 'submodule', '--quiet', 'add', lib.replace(/\\/g, '/'), 'sub');
+      run(top, 'commit', '-q', '-m', 'sub');
+      const config = path.join(top, '.git', 'modules', 'sub', 'config');
+      execFileSync('git', [
+        'config',
+        '-f',
+        config,
+        'filter.x.clean',
+        `echo hit >> "${marker}"; cat`,
+      ]);
+      const touch = async () => {
+        const later = new Date(Date.now() + 5000);
+        await writeFile(path.join(top, 'sub', 'a.txt'), 'x\n');
+        await utimes(path.join(top, 'sub', 'a.txt'), later, later);
+      };
+      await touch();
+      // Plain git runs it, so the check below means something.
+      run(top, 'status', '--porcelain');
+      expect(existsSync(marker)).toBe(true);
+      await rm(marker);
+      await touch();
+      await svc.summary(top);
       expect(existsSync(marker)).toBe(false);
     } finally {
       await rm(dir, { recursive: true, force: true });

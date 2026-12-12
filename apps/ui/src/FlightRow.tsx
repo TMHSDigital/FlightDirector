@@ -363,7 +363,6 @@ export function FlightRow({
   );
 }
 
-/** Where a flight is on screen, as a small icon; its tooltip says it in words (#204). */
 /** Where a flight's tile is on the board: shown, a tab behind another, or in no tile. */
 export type TilePlacement = Exclude<Placement, 'popped'>;
 
@@ -395,6 +394,7 @@ export function sameRowProps<P extends object>(prev: P, next: P): boolean {
 }
 export const MemoFlightRow = memo(FlightRow, sameRowProps);
 
+/** Where a flight is on screen, as a small icon; its tooltip says it in words (#204). */
 function PlacementIcon({ placement }: { placement: Placement }) {
   const { label, title } = PLACEMENT_TEXT[placement];
   return (
@@ -607,7 +607,6 @@ export function FlightRowActions<Extra extends string>({
   );
 }
 
-/** Rename a flight in place. Saving an empty name goes back to the folder name. */
 /** A time of day as the PC shows it, such as 3:00 PM, with the day when it is not today. */
 export function clockTime(at: number, now = Date.now()): string {
   const when = new Date(at);
@@ -637,6 +636,22 @@ const hhmm = (at: number) => {
 };
 
 /**
+ * When to type continue for the time in the field: the reset time itself, rounded up to the
+ * minute, while the field still shows it (it can be days away, which a clock time cannot say);
+ * otherwise the next time the field's clock time comes round (#429). Pure.
+ */
+export function continueTime(
+  value: string,
+  resetAt: number | undefined,
+  now: number,
+): number | null {
+  if (resetAt !== undefined && resetAt > now && value === hhmm(resetAt)) {
+    return Math.ceil(resetAt / 60_000) * 60_000;
+  }
+  return nextClockTime(value, now);
+}
+
+/**
  * When to type "continue" into a flight a usage limit stopped (#363): the reset time Claude Code
  * gave when it gave one, otherwise an hour from now, as the next time that clock time comes round.
  */
@@ -644,7 +659,7 @@ function ContinueForm({ flight, onDone }: { flight: FlightInfo; onDone: () => vo
   const [value, setValue] = useState(() => hhmm(flight.limit?.resetAt ?? Date.now() + 3_600_000));
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => input.current?.focus(), []);
-  const at = nextClockTime(value, Date.now());
+  const at = continueTime(value, flight.limit?.resetAt, Date.now());
   return (
     <form
       className="rename"
@@ -683,6 +698,7 @@ function ContinueForm({ flight, onDone }: { flight: FlightInfo; onDone: () => vo
   );
 }
 
+/** Rename a flight in place. Saving an empty name goes back to the folder name. */
 function RenameForm({
   flight,
   client,

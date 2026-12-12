@@ -96,8 +96,6 @@ export const APP_PATHS: Record<string, FixedRoute> = {
       sendJson(res, 200, services.assistant.state() satisfies AssistantLevelState);
     },
   },
-  // The repeating quick action (docs/SPEC.md, Assistant, Autopilot): the user's alone, with the
-  // app's token like every route here; no tool of the Assistant's reaches it.
   // Electron main's and the windows' trace events (trace.ts), with the app's token only: never on
   // the phone listener's list, and no flight's token opens it.
   '/trace': {
@@ -108,6 +106,8 @@ export const APP_PATHS: Record<string, FixedRoute> = {
       sendJson(res, 200, {});
     },
   },
+  // The repeating quick action (docs/SPEC.md, Assistant, Autopilot): the user's alone, with the
+  // app's token like every route here; no tool of the Assistant's reaches it.
   '/assistant/repeat': {
     GET: ({ res, services }) => sendJson(res, 200, services.repeat.state()),
     POST: async ({ req, res, services }) => {

@@ -44,11 +44,12 @@ import {
 import { withDaemonError } from './daemonError';
 import { timedOutCards } from './expiredCards';
 import type { GitApi } from './GitPanel';
-import { saveQueue } from './inOrder';
+import { latestOnce, saveQueue } from './inOrder';
 import { PhonePair } from './PhonePair';
 import { Popout } from './Popout';
 import { flightsPushed } from './pendingClose';
 import { onPhone, phoneToken } from './phone';
+import { settingsSync } from './settingsSync';
 import { useBoard } from './store';
 import { Tooltips } from './Tooltips';
 import { setUiTraceSender, traceUi } from './uiTrace';
@@ -129,30 +130,21 @@ function App() {
         useBoard.setState({ unavailableHotkeys: unavailable });
       };
       void applyGlobal(settings);
-      // Saves go one at a time, in the order they were made, so the daemon ends with the latest.
-      const settingsSaves = saveQueue();
       const layoutSaves = saveQueue();
-      // The settings the daemon last accepted: a refused save puts the board back to them.
-      let acceptedSettings = settings;
-      const saveSettings = (next: Settings) => {
-        if (onPhone) return Promise.reject(new Error('Settings are changed at the PC.'));
-        useBoard.setState({ settings: next });
-        void applyGlobal(next);
-        return settingsSaves(() => putSettings(conn, next)).then(
-          () => {
-            acceptedSettings = next;
-          },
-          (err: unknown) => {
-            console.error('could not save settings:', err);
-            // Unless a later change has replaced it, so the board never shows what was not saved.
-            if (useBoard.getState().settings === next) {
-              useBoard.setState({ settings: acceptedSettings });
-              void applyGlobal(acceptedSettings);
-            }
-            throw new Error(`Could not save the settings: ${errorText(err)}`);
-          },
-        );
-      };
+      // Saves go one at a time, in order; the daemon's push of a save made elsewhere is shown too.
+      const settings$ = settingsSync({
+        initial: settings,
+        put: (next) => putSettings(conn, next),
+        show: (next) => {
+          useBoard.setState({ settings: next });
+          void applyGlobal(next);
+        },
+        shown: () => useBoard.getState().settings,
+      });
+      const saveSettings = (next: Settings) =>
+        onPhone
+          ? Promise.reject(new Error('Settings are changed at the PC.'))
+          : settings$.save(next);
       const resume: Resume = {
         one: async (id) => {
           let flight: FlightInfo;
@@ -191,7 +183,8 @@ function App() {
       };
       client = new DaemonClient(
         openSocket(conn),
-        (flights) => useBoard.setState((s) => flightsPushed(s, flights)),
+        // A burst of pushes (one per flight) is one store update, and one render (#421).
+        latestOnce((flights: FlightInfo[]) => useBoard.setState((s) => flightsPushed(s, flights))),
         (flightId) =>
           useBoard.setState((s) => ({
             gitTicks: { ...s.gitTicks, [flightId]: (s.gitTicks[flightId] ?? 0) + 1 },
@@ -200,7 +193,7 @@ function App() {
         () => {
           if (!cancelled) useBoard.setState({ disconnected: true });
         },
-        undefined,
+        (pushed) => settings$.pushed(pushed),
         (resumeUnsaved) => useBoard.setState({ resumeUnsaved }),
         {
           onBoardNotes: (id, notes) =>

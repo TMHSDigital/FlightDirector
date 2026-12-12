@@ -3,7 +3,7 @@
 // with the URL after `--`, only the https and ssh transports (GIT_ALLOW_PROTOCOL, which covers
 // submodules and redirects too), no submodules, no terminal prompts, and the hooks of no repo run.
 // Credentials stay with git's own credential helper or ssh agent: the daemon never sees one.
-import { type ChildProcess, execFile, spawn } from 'node:child_process';
+import { type ChildProcess, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdir, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
@@ -16,7 +16,7 @@ import {
   MAX_GITHUB_REPOS,
 } from '@fd/shared';
 import { RequestError } from './errors.js';
-import { flightEnv } from './flight-env.js';
+import { type RunGh, runGh } from './gh.js';
 import { NO_REPO_HOOKS } from './git.js';
 
 /** The last progress step git printed ("Receiving objects:  45% (12/27)"), or nulls. */
@@ -80,7 +80,7 @@ export function cloneEnv(base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessE
   };
 }
 
-export const spawnGit: SpawnClone = (args, cwd) =>
+export const spawnClone: SpawnClone = (args, cwd) =>
   spawn('git', [...args], {
     cwd,
     windowsHide: true,
@@ -106,9 +106,9 @@ export class CloneService {
   readonly #spawn: SpawnClone;
   readonly #onDone: (folder: string) => Promise<void>;
 
-  constructor(onDone: (folder: string) => Promise<void>, spawnClone: SpawnClone = spawnGit) {
+  constructor(onDone: (folder: string) => Promise<void>, start: SpawnClone = spawnClone) {
     this.#onDone = onDone;
-    this.#spawn = spawnClone;
+    this.#spawn = start;
   }
 
   /** Start a clone; throws RequestError for a bad request, a missing parent, or a taken name. */
@@ -226,40 +226,28 @@ export function parseGitHubRepos(json: string): GitHubRepo[] {
  * The repositories the user can reach on GitHub (their own, their organizations', and those they
  * collaborate on), most recently pushed first, through one fixed read-only `gh api` call.
  */
-export function readGitHubRepos(): Promise<GitHubRepoList> {
-  return new Promise((resolve) => {
-    execFile(
-      'gh',
-      [
-        'api',
-        `user/repos?per_page=${MAX_GITHUB_REPOS}&sort=pushed&affiliation=owner,collaborator,organization_member`,
-      ],
-      {
-        encoding: 'utf8',
-        timeout: 20_000,
-        maxBuffer: 8 * 1024 * 1024,
-        windowsHide: true,
-        env: { ...flightEnv(process.env), GH_PROMPT_DISABLED: '1' },
-      },
-      (err, stdout, stderr) => {
-        if (err) {
-          const missing = (err as NodeJS.ErrnoException).code === 'ENOENT';
-          resolve({
-            repos: [],
-            error: missing
-              ? 'The GitHub CLI (gh) was not found. Paste a URL instead.'
-              : /auth login|not logged in/i.test(String(stderr))
-                ? 'The GitHub CLI is not signed in (gh auth login). Paste a URL instead.'
-                : 'Could not list your GitHub repositories. Paste a URL instead.',
-          });
-          return;
-        }
-        try {
-          resolve({ repos: parseGitHubRepos(stdout), error: null });
-        } catch {
-          resolve({ repos: [], error: 'Could not read the list of your GitHub repositories.' });
-        }
-      },
-    );
-  });
+export async function readGitHubRepos(run: RunGh = runGh): Promise<GitHubRepoList> {
+  const { err, stdout, stderr } = await run(
+    [
+      'api',
+      `user/repos?per_page=${MAX_GITHUB_REPOS}&sort=pushed&affiliation=owner,collaborator,organization_member`,
+    ],
+    { timeout: 20_000, maxBuffer: 8 * 1024 * 1024 },
+  );
+  if (err) {
+    const missing = (err as NodeJS.ErrnoException).code === 'ENOENT';
+    return {
+      repos: [],
+      error: missing
+        ? 'The GitHub CLI (gh) was not found. Paste a URL instead.'
+        : /auth login|not logged in/i.test(stderr)
+          ? 'The GitHub CLI is not signed in (gh auth login). Paste a URL instead.'
+          : 'Could not list your GitHub repositories. Paste a URL instead.',
+    };
+  }
+  try {
+    return { repos: parseGitHubRepos(stdout), error: null };
+  } catch {
+    return { repos: [], error: 'Could not read the list of your GitHub repositories.' };
+  }
 }

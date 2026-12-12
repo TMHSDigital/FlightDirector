@@ -21,12 +21,23 @@ export function parseMergeTree(stdout: string): string[] {
   return capFiles([...new Set(stdout.split('\0').slice(1).filter(Boolean))]);
 }
 
-/** Runs merge-tree for real. Exit 0 is a clean merge, 1 a conflict; anything else is an error. */
+/** The empty tree: attributes read from it select no merge driver. */
+const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
+
+/**
+ * Runs merge-tree for real. Exit 0 is a clean merge, 1 a conflict; anything else is an error.
+ * Attributes come from the empty tree, so a `merge=` attribute never selects a merge driver the
+ * repo's own config names: git's built-in merge decides.
+ */
 export const runMergeTree: MergeTree = async (repo, a, b) => {
   const { err, stdout, stderr } = await spawnGit(
     repo,
     ['merge-tree', '--write-tree', '--name-only', '--no-messages', '-z', a, b],
-    { timeout: 15_000, maxBuffer: 8 * 1024 * 1024, env: { GIT_OPTIONAL_LOCKS: '0' } },
+    {
+      timeout: 15_000,
+      maxBuffer: 8 * 1024 * 1024,
+      env: { GIT_OPTIONAL_LOCKS: '0', GIT_ATTR_SOURCE: EMPTY_TREE },
+    },
   );
   if (!err) return [];
   if (err.code === 1) return parseMergeTree(stdout);

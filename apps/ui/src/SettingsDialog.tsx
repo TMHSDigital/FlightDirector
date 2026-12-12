@@ -557,7 +557,13 @@ export function SettingsDialog({
               </div>
             </div>
 
-            <section id="settings-updates" role="tabpanel" hidden={page !== 'updates'}>
+            <section
+              id="settings-updates"
+              role="tabpanel"
+              hidden={page !== 'updates'}
+              // Restart to update quits the app and stops every flight: the user's alone, as Quit is.
+              data-assistant-protected
+            >
               <h3>Updates</h3>
               {update && !update.canInstall && (
                 <p className="muted">Running from the repo; updates apply to the installed app.</p>

@@ -44,11 +44,16 @@ export function unsavedCount(raw: unknown): number | null {
 
 /**
  * What to ask before Quit or Update stops the flights and closes the board, or null when nothing
- * would be lost: flights that are working, and file tabs with unsaved edits.
+ * would be lost: flights that are working, and file tabs with unsaved edits. `working` is null
+ * when the daemon did not say: it asks then too, rather than stop flights it could not see.
  */
-export function stopQuestion(working: number, unsaved: number): string | null {
-  const flights = `${working} flight${working === 1 ? ' is' : 's are'} still working`;
+export function stopQuestion(working: number | null, unsaved: number): string | null {
+  const flights =
+    working === null
+      ? 'FlightDirector could not tell whether flights are still working'
+      : `${working} flight${working === 1 ? ' is' : 's are'} still working`;
   const files = `${unsaved} file${unsaved === 1 ? ' has' : 's have'} unsaved changes`;
+  if (working === null) return unsaved > 0 ? `${flights}, and ${files}.` : `${flights}.`;
   if (working > 0 && unsaved > 0) return `${flights}, and ${files}.`;
   if (working > 0) return `${flights}.`;
   if (unsaved > 0) return `${files}.`;

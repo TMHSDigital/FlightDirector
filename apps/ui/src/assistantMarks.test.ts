@@ -26,6 +26,7 @@ describe('protected controls', () => {
     ['SettingsDialog.tsx', /<section\s+id="settings-hotkeys"/, 'Settings, Hotkeys'],
     ['SettingsDialog.tsx', /<section\s+id="settings-assistant"/, 'Settings, Assistant'],
     ['SettingsDialog.tsx', /<section\s+id="settings-phone"/, 'Settings, Phone'],
+    ['SettingsDialog.tsx', /<section\s+id="settings-updates"/, 'Settings, Updates'],
     ['PhoneSettings.tsx', /<div className="phone-settings"/, 'phone access and pairing'],
     ['LoggingSettings.tsx', /<div className="logging-settings"/, 'detailed logging'],
     ['AssistantLevelSettings.tsx', /<div className="assistant-level"/, 'the level and the warning'],

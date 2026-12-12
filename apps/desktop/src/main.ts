@@ -194,7 +194,8 @@ app
      */
     const confirmStop = async (action: string, detail: string): Promise<boolean> => {
       const flights = await daemonFlights(connection);
-      const working = flights?.filter((f) => f.status === 'working').length ?? 0;
+      // No list from the daemon: ask rather than stop flights it could not see.
+      const working = flights ? flights.filter((f) => f.status === 'working').length : null;
       const message = stopQuestion(working, unsaved);
       if (!message) return true;
       // Quit from the tray can come while the board is hidden, and a dialog on a hidden window
@@ -364,6 +365,7 @@ app
         quitting = true;
         app.quit();
       },
+      () => windowControl?.driving() ?? false,
     );
     // The app's own windows, and nothing else on the desktop: the board, and each pop-out.
     const appWindows = () => {

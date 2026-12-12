@@ -60,11 +60,19 @@ describe('protected controls', () => {
       ['Popout.tsx', 1],
     ] as const) {
       const text = source(file);
-      const all = text.match(/className="board-notice board-assistant-note"/g)?.length;
+      const all = text.match(/className="board-notice board-assistant-note[^"]*"/g)?.length;
       const marked = text.match(
-        /className="board-notice board-assistant-note"\s+role="status"\s+data-assistant-protected/g,
+        /className="board-notice board-assistant-note[^"]*"\s+role="status"\s+data-assistant-protected/g,
       )?.length;
       expect([file, all, marked]).toEqual([file, notes, notes]);
+    }
+  });
+
+  it('shows the banner out of the page flow, so it never moves a control (#430)', () => {
+    const css = readFileSync(path.join(dir, 'styles', 'assistant.css'), 'utf8');
+    expect(css).toMatch(/\.board-driving \{[^}]*position: fixed;/);
+    for (const file of ['BoardNotices.tsx', 'Popout.tsx']) {
+      expect(source(file)).toContain('board-notice board-assistant-note board-driving');
     }
   });
 

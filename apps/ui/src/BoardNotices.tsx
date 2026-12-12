@@ -74,7 +74,11 @@ export function BoardNotices({
         </p>
       )}
       {driving && (
-        <p className="board-notice board-assistant-note" role="status" data-assistant-protected>
+        <p
+          className="board-notice board-assistant-note board-driving"
+          role="status"
+          data-assistant-protected
+        >
           <span>The Assistant is using the app.</span>
           <button
             type="button"

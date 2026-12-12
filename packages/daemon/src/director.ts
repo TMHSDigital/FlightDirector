@@ -14,10 +14,13 @@ import {
   type MissionPlan as MissionPlanType,
   memberBranch,
   memberBrief,
+  memberKey,
+  memberLabel,
   OwnedPath,
   ownedKey,
   planOwners,
   planProblem,
+  sameMemberName,
   settingUp,
 } from '@fd/shared';
 import { z } from 'zod';
@@ -281,8 +284,6 @@ class RetryTimer {
 }
 
 const live = (f: FlightInfo) => f.exit === null;
-const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
-const flightName = (f: FlightInfo) => f.name ?? f.id;
 
 /**
  * A note as it is typed to a Director: marked as FlightDirector's, with any further lines of it
@@ -434,7 +435,7 @@ export class MemberOutbox {
         if (f && missionId && this.#missions.get(missionId)) {
           this.#inbox.tell(
             missionId,
-            `The note held for ${flightName(f)} was never typed: it ended first.`,
+            `The note held for ${memberLabel(f)} was never typed: it ended first.`,
           );
         }
         for (const then of note.waiting) then(false);
@@ -448,7 +449,7 @@ export class MemberOutbox {
       this.#held.delete(flightId);
       void this.#missions.log(missionId, {
         kind: 'director',
-        member: flightName(f),
+        member: memberLabel(f),
         text: 'Its turn ended, so the held note was sent.',
       });
       for (const then of note.waiting) then(true);
@@ -476,7 +477,7 @@ const isResult = (v: unknown): v is ToolResult =>
 /** A plan member's running flight, if it has one. */
 function memberFlight(mission: MissionRecord, flights: readonly FlightInfo[], name: string) {
   const { members } = missionFlights(mission.id, flights);
-  return members.filter((m) => sameName(flightName(m), name)).find(live) ?? null;
+  return members.filter((m) => sameMemberName(memberLabel(m), name)).find(live) ?? null;
 }
 
 /** A member that is no longer to start once its worktree is made: the reason is the message. */
@@ -518,7 +519,7 @@ async function startMember(
           );
         }
         // As the plan has it now: a new plan may keep the name with another task or files (#373).
-        const current = now.plan.members.find((m) => sameName(m.name, member.name));
+        const current = now.plan.members.find((m) => sameMemberName(m.name, member.name));
         if (!current) throw new MemberRefused(`${member.name} is no longer in the approved plan.`);
         // Branched from the Director's branch, which is also what its conflicts and branch
         // changes are measured against (the worktree's base).
@@ -612,7 +613,7 @@ export async function callDirectorTool(
       if (!mission.plan || !mission.approved) {
         return error('The plan is not approved yet. Wait for the user to approve it in the app.');
       }
-      const member = mission.plan.members.find((m) => sameName(m.name, name));
+      const member = mission.plan.members.find((m) => sameMemberName(m.name, name));
       if (!member) {
         return error(
           `${name || 'That member'} is not in the approved plan (${mission.plan.members.map((m) => m.name).join(', ')}).`,
@@ -620,7 +621,7 @@ export async function callDirectorTool(
       }
       // Members being started count too: a model often sends several start_member calls at once,
       // and each waits on git before its flight exists.
-      const key = member.name.toLowerCase();
+      const key = memberKey(member.name);
       const pending = s.crew.starting.get(mission.id) ?? new Set<string>();
       if (memberFlight(mission, flights, member.name) || pending.has(key)) {
         return error(`${member.name} is already running.`);
@@ -659,17 +660,17 @@ export async function callDirectorTool(
       const how = s.outbox.send(f, text);
       if (how === 'full') {
         return error(
-          `The note held for ${flightName(f)} has no room for more (${MAX_HELD_NOTE} characters at most). Send this once it has finished its turn.`,
+          `The note held for ${memberLabel(f)} has no room for more (${MAX_HELD_NOTE} characters at most). Send this once it has finished its turn.`,
         );
       }
       await s.missions.log(mission.id, {
         kind: 'director',
-        member: flightName(f),
+        member: memberLabel(f),
         text: `${how === 'sent' ? 'Sent' : 'Held until its turn ends'}: ${text}`,
       });
-      if (how === 'sent') return ok(`Sent to ${flightName(f)}.`);
+      if (how === 'sent') return ok(`Sent to ${memberLabel(f)}.`);
       return ok(
-        `held until ${flightName(f)} finishes its turn${how === 'joined' ? ', with the note already held for it' : ''}`,
+        `held until ${memberLabel(f)} finishes its turn${how === 'joined' ? ', with the note already held for it' : ''}`,
       );
     }
 
@@ -679,11 +680,11 @@ export async function callDirectorTool(
     case 'member_report': {
       const name = str('name');
       const mine = missionFlights(mission.id, flights).members.filter((m) =>
-        sameName(flightName(m), name),
+        sameMemberName(memberLabel(m), name),
       );
       if (mine.length === 0) {
         return error(
-          mission.plan?.members.some((m) => sameName(m.name, name))
+          mission.plan?.members.some((m) => sameMemberName(m.name, name))
             ? `${name} has not been started, so it has no report.`
             : `${name || 'That member'} is not a member of this mission.`,
         );
@@ -701,10 +702,12 @@ export async function callDirectorTool(
       const parsed = OwnedPath.safeParse(str('path'));
       if (!parsed.success) return error('path must be repo-relative, without .. or a drive.');
       const to = str('member');
-      if (to && !mission.plan?.members.some((m) => sameName(m.name, to))) {
+      if (to && !mission.plan?.members.some((m) => sameMemberName(m.name, to))) {
         return error(`${to} is not in the plan.`);
       }
-      const member = to ? mission.plan?.members.find((m) => sameName(m.name, to))?.name : undefined;
+      const member = to
+        ? mission.plan?.members.find((m) => sameMemberName(m.name, to))?.name
+        : undefined;
       const key = ownedKey(parsed.data);
       // Answered here: the record would refuse one more, and a thrown error is no tool answer.
       const others = mission.owners.filter((o) => ownedKey(o.path) !== key).length;
@@ -736,7 +739,7 @@ export async function callDirectorTool(
         );
         if (how === 'full') continue;
         told.push(
-          `${flightName(f)} was refused ${list} earlier and ${how === 'sent' ? 'has been told' : 'is told when its turn ends'} that it can retry.`,
+          `${memberLabel(f)} was refused ${list} earlier and ${how === 'sent' ? 'has been told' : 'is told when its turn ends'} that it can retry.`,
         );
       }
       return ok([text, ...told].join(' '));
@@ -753,17 +756,17 @@ export async function callDirectorTool(
         leftOut: [
           ...new Set([
             ...(r.leftOut ?? []),
-            f.worktree?.branch ?? memberBranch(r.name, flightName(f)),
+            f.worktree?.branch ?? memberBranch(r.name, memberLabel(f)),
           ]),
         ].slice(-200),
       }));
       s.registry.stop(f.id);
       await s.missions.log(mission.id, {
         kind: 'member',
-        member: flightName(f),
+        member: memberLabel(f),
         text: 'Stopped by the Director.',
       });
-      return ok(`${flightName(f)} stopped. Its branch and worktree stay.`);
+      return ok(`${memberLabel(f)} stopped. Its branch and worktree stay.`);
     }
 
     case 'land': {
@@ -857,7 +860,7 @@ async function crewStatus(
   const overlaps = constellationOverlaps(flights);
   const landing = landingBranch(mission.name);
   const nameOf = (id: string | null) =>
-    id === null ? landing : flightName(flights.find((f) => f.id === id) ?? ({ id } as FlightInfo));
+    id === null ? landing : memberLabel(flights.find((f) => f.id === id) ?? ({ id } as FlightInfo));
   const count = async (cwd: string, args: string[], lines: boolean) => {
     try {
       const out = (await s.runGit(cwd, args)).trim();
@@ -869,7 +872,7 @@ async function crewStatus(
   const plan: MissionPlanType['members'] = mission.plan?.members ?? [];
   const rows = await Promise.all(
     plan.map(async (m) => {
-      const f = members.filter((x) => sameName(flightName(x), m.name)).at(-1);
+      const f = members.filter((x) => sameMemberName(memberLabel(x), m.name)).at(-1);
       const branch = memberBranch(mission.name, m.name);
       const commits = await count(
         mission.repo,
@@ -880,7 +883,7 @@ async function crewStatus(
       return {
         name: m.name,
         task: m.task,
-        owns: mission.owners.filter((o) => sameName(o.member, m.name)).map((o) => o.path),
+        owns: mission.owners.filter((o) => sameMemberName(o.member, m.name)).map((o) => o.path),
         status: f ? (f.exit ? (f.stopped ? 'stopped' : 'exited') : running) : 'not started',
         branch,
         commitsNotInYourBranch: commits,
@@ -954,7 +957,7 @@ export async function cleanupMission(s: DirectorServices, missionId: string): Pr
   const members = [
     ...new Set([
       ...(mission.plan?.members.map((m) => m.name) ?? []),
-      ...missionFlights(missionId, mine()).members.map(flightName),
+      ...missionFlights(missionId, mine()).members.map(memberLabel),
       ...fromGit.filter((b) => b !== landing).map((b) => b.slice(prefix.length)),
     ]),
   ];
@@ -972,7 +975,7 @@ export async function cleanupMission(s: DirectorServices, missionId: string): Pr
   for (const w of worktrees) {
     if (directorRuns && w.branch === landing) continue;
     const flights = mine().filter((f) => f.worktree && samePath(f.worktree.path, w.path));
-    const name = flights[0] ? flightName(flights[0]) : w.branch;
+    const name = flights[0] ? memberLabel(flights[0]) : w.branch;
     if (flights.some(live)) {
       kept.push(`${name}'s worktree (its flight is still running)`);
       retry = true;
@@ -1164,8 +1167,8 @@ export function wireDirectorNotes(
       const mission = missions.get(missionId);
       if (!mission || missionEnded(mission)) continue;
       const how = f.stopped ? 'was stopped' : `exited (code ${f.exit.exitCode})`;
-      inbox.tell(missionId, `${flightName(f)} ${how}.`);
-      void missions.log(missionId, { kind: 'member', member: flightName(f), text: `It ${how}.` });
+      inbox.tell(missionId, `${memberLabel(f)} ${how}.`);
+      void missions.log(missionId, { kind: 'member', member: memberLabel(f), text: `It ${how}.` });
     }
   });
   // A member's turn that ended on an API error (a usage limit, an outage) sends StopFailure, not
@@ -1178,11 +1181,11 @@ export function wireDirectorNotes(
     const why = turnErrorText(payload.error, payload.error_details);
     inbox.tell(
       missionId,
-      `${flightName(f)}'s turn ended on an API error, not finished: ${why}. It is waiting; send_member it again when the error has passed.`,
+      `${memberLabel(f)}'s turn ended on an API error, not finished: ${why}. It is waiting; send_member it again when the error has passed.`,
     );
     void missions.log(missionId, {
       kind: 'member',
-      member: flightName(f),
+      member: memberLabel(f),
       text: `Its turn ended on an API error: ${why}`,
     });
   });
@@ -1193,7 +1196,7 @@ export function wireDirectorNotes(
     if (!f || f.role === 'director' || !missionId || !missions.get(missionId)) return;
     const message = payload.last_assistant_message?.trim() ?? '';
     if (message) reports.set(f.id, message.slice(0, MAX_KEPT_REPORT));
-    const said = turnReport(message, flightName(f));
+    const said = turnReport(message, memberLabel(f));
     const short = message.replace(/\s+/g, ' ').slice(0, MAX_LOGGED_REPORT);
     // A note held for it is typed first (once this Stop has made it done), so the Director
     // hears of the turn knowing the member is already on the next one.
@@ -1203,11 +1206,11 @@ export function wireDirectorNotes(
         : outbox.held(f.id) !== undefined
           ? ' (the note held for it is not typed yet)'
           : '';
-      inbox.tell(missionId, `${flightName(f)} finished a turn${then}${said ? `: ${said}` : '.'}`);
+      inbox.tell(missionId, `${memberLabel(f)} finished a turn${then}${said ? `: ${said}` : '.'}`);
     });
     void missions.log(missionId, {
       kind: 'member',
-      member: flightName(f),
+      member: memberLabel(f),
       text: `Finished a turn${short ? `: ${short}` : '.'}`,
     });
   });

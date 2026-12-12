@@ -7,6 +7,8 @@ import {
   globMatches,
   MISSION_TEMPLATES,
   memberBrief,
+  memberKey,
+  memberLabel,
   missionName,
   missionTemplates,
   ownedKey,
@@ -14,6 +16,7 @@ import {
   ownsPath,
   planOwners,
   planProblem,
+  sameMemberName,
 } from './mission.js';
 import {
   CreateMissionRequest,
@@ -410,5 +413,18 @@ describe('goal templates and standing instructions', () => {
     expect(directorBrief({ name: 'R', base: 'main', goal: 'g', cap: 3 })).not.toContain(
       'every mission',
     );
+  });
+});
+
+describe('member names', () => {
+  it('match with any case and surrounding spaces', () => {
+    expect(memberKey('  API ')).toBe('api');
+    expect(sameMemberName('api', ' API')).toBe(true);
+    expect(sameMemberName('api', 'api-2')).toBe(false);
+  });
+
+  it('label a flight by its name, else its id', () => {
+    expect(memberLabel({ id: 'f1', name: 'api' })).toBe('api');
+    expect(memberLabel({ id: 'f1', name: null })).toBe('f1');
   });
 });

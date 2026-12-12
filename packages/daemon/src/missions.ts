@@ -16,6 +16,8 @@ import {
   MissionLogEntry,
   type MissionPhase,
   MissionPlan,
+  memberKey,
+  memberLabel,
   OwnedPath,
   type PermissionCard,
   type RepoMissionDefaults,
@@ -142,13 +144,13 @@ export function missionPhase(r: MissionRecord, flights: readonly FlightInfo[]): 
 export function startedMembers(members: readonly FlightInfo[]): MissionInfo['started'] {
   const byName = new Map<string, FlightInfo>();
   for (const m of members) {
-    const key = (m.name ?? m.id).toLowerCase();
+    const key = memberKey(memberLabel(m));
     const known = byName.get(key);
     if (!known || live(m) || !live(known)) byName.set(key, m);
   }
   return [...byName.values()]
     .slice(-MAX_MEMBER_CAP * 4)
-    .map((m) => ({ name: m.name ?? m.id, flightId: m.id }));
+    .map((m) => ({ name: memberLabel(m), flightId: m.id }));
 }
 
 /**

@@ -3,7 +3,7 @@
 // worktrees and branches are cleaned up. Fixed argument arrays, never a push, never a force.
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { errorText, type FlightInfo, landingBranch, memberBranch } from '@fd/shared';
+import { errorText, type FlightInfo, landingBranch, memberBranch, memberLabel } from '@fd/shared';
 import { execGit, execGitWrite, type GitExec } from './git.js';
 import { type MissionRecord, missionFlights } from './missions.js';
 import { type ListedWorktree, parseWorktreeList } from './worktrees.js';
@@ -106,7 +106,7 @@ export class LandingService {
   async land(mission: MissionRecord, flights: readonly FlightInfo[]): Promise<LandResult> {
     const refuse = (reason: string): LandResult => ({ landed: false, reason });
     const { director, members } = missionFlights(mission.id, flights);
-    const working = members.filter(busy).map((m) => m.name ?? m.id);
+    const working = members.filter(busy).map(memberLabel);
     if (working.length) {
       return refuse(
         `${working.join(', ')} ${working.length === 1 ? 'is' : 'are'} still working. Land once every member is done, or stop_member the ones you are leaving out.`,

@@ -9,11 +9,13 @@ import {
   type FlightInfo,
   type HookPayload,
   MAX_FLIGHT_CARDS,
+  memberLabel,
   PERMISSION_HOLD_MS,
   type PermissionAnswer,
   type PermissionCard,
 } from '@fd/shared';
 import { z } from 'zod';
+import { flightRoot } from './flights.js';
 import { isGitPath } from './path-list.js';
 import { EDIT_TOOLS, insideRoot, readings } from './touched.js';
 import { trace } from './trace.js';
@@ -340,10 +342,6 @@ export function ruleWords(command: string): string[] | null {
     : [first, sub];
 }
 
-/** Where a flight works: its worktree, or its folder when it has none. */
-export const flightRoot = (flight: FlightInfo): string =>
-  flight.worktree && !flight.worktreeRemoved ? flight.worktree.path : flight.cwd;
-
 /**
  * Whether an edit call writes a file inside `root` (the worktree of the flight that asks): every
  * path it names, in every way it can be read, is a file under `root` and not in `.git`, as written
@@ -497,7 +495,7 @@ export class PermissionDesk {
     const card: PermissionCard = {
       id,
       flightId: flight.id,
-      member: flight.name ?? flight.id,
+      member: memberLabel(flight),
       tool,
       summary,
       ...(description ? { description } : {}),

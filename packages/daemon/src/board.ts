@@ -111,6 +111,8 @@ const DIRECTOR_TOOL_NAMES: ReadonlySet<string> = new Set(DIRECTOR_TOOLS.map((t) 
 
 type Json = Record<string, unknown>;
 
+// Not memberLabel: a launch's constellation has flights that may have no name, and for those
+// the branch says more than the id.
 const name = (f: FlightInfo) => f.name ?? f.worktree?.branch ?? f.id;
 
 function members(ctx: Context): FlightInfo[] {

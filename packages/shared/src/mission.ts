@@ -2,8 +2,23 @@
 // default name, and the briefs the Director and its members start with. Pure, so the daemon and
 // the UI agree and it can be tested.
 import { landingBranch, memberBranch } from './constellation.js';
-import type { MissionPlan, PlanMember } from './protocol.js';
+import type { FlightInfo, MissionPlan, PlanMember } from './protocol.js';
 import { trimChars } from './trim.js';
+
+/** A member's name as a key: names match with any case and surrounding spaces. */
+export function memberKey(name: string): string {
+  return name.trim().toLowerCase();
+}
+
+/** Whether two names are the same member's (see memberKey). */
+export function sameMemberName(a: string, b: string): boolean {
+  return memberKey(a) === memberKey(b);
+}
+
+/** A mission flight's name as the Director, its log, and its cards give it: its name, else its id. */
+export function memberLabel(f: Pick<FlightInfo, 'name' | 'id'>): string {
+  return f.name ?? f.id;
+}
 
 /**
  * A path as ownership compares it: forward slashes, no "." parts ("./src/./x" is "src/x"), no

@@ -246,6 +246,10 @@ export const PROMPT_IN_FLIGHT_MS = 5000;
  */
 export const PROMPTABLE: readonly FlightStatus[] = ['idle', 'done'];
 
+/** Where a flight works: its worktree, or its folder when it has none. */
+export const flightRoot = (flight: FlightInfo): string =>
+  flight.worktree && !flight.worktreeRemoved ? flight.worktree.path : flight.cwd;
+
 /** How long a flight may run without any hook event before it is flagged hooksMissing. */
 export const HOOKS_MISSING_MS = 20_000;
 
@@ -521,7 +525,7 @@ export class FlightRegistry {
       }
       if (this.#typePrompt(flight)) changed = true;
     }
-    const file = touchedFile(flight.info.worktree?.path ?? flight.info.cwd, payload);
+    const file = touchedFile(flightRoot(flight.info), payload);
     const touched = file === null ? null : addTouched(flight.info.touched ?? [], file);
     if (touched) {
       flight.info.touched = touched;

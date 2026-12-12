@@ -23,6 +23,7 @@ import { handleMcp, serveMcp } from '../board.js';
 import { abandonMission, callDirectorTool, type DirectorInbox } from '../director.js';
 import { createFlight, resumeOffer, startExitedAgain, startFlight } from '../flight-start.js';
 import type { FlightRegistry } from '../flights.js';
+import { flightRoot } from '../flights.js';
 import {
   HOOK_HEAD,
   hookEventInHead,
@@ -35,7 +36,7 @@ import {
 import { missionList, startMission } from '../mission-start.js';
 import { type MissionService, missionEnded, missionRules } from '../missions.js';
 import { denyAnswer, type RefusedEdits, refusedEdit } from '../ownership.js';
-import { flightRoot, type PermissionDesk, permissionSummary } from '../permissions.js';
+import { type PermissionDesk, permissionSummary } from '../permissions.js';
 import { ASK_TOOL } from '../status.js';
 import { trace } from '../trace.js';
 import { saveSettings } from './app.js';

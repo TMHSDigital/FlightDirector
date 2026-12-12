@@ -9,7 +9,7 @@ import type {
   MissionLogEntry,
   Overlap,
 } from '@fd/shared';
-import { MAX_MISSIONS_COLLAPSED, settingUp } from '@fd/shared';
+import { MAX_MISSIONS_COLLAPSED, sameMemberName, settingUp } from '@fd/shared';
 
 export interface FlightGroup {
   /** The constellation, or null for the flights that belong to none. */
@@ -237,9 +237,10 @@ export const SETTING_UP_TITLE =
 
 /** The mission view's crew: every plan member, with the newest flight started for it. */
 export function crewRows(mission: MissionInfo, flights: readonly FlightInfo[]): CrewRow[] {
-  const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
   return (mission.plan?.members ?? []).map((m) => {
-    const ids = mission.started.filter((s) => sameName(s.name, m.name)).map((s) => s.flightId);
+    const ids = mission.started
+      .filter((s) => sameMemberName(s.name, m.name))
+      .map((s) => s.flightId);
     const flight = [...flights].reverse().find((f) => ids.includes(f.id)) ?? null;
     const state = !flight
       ? // A member that started and has no flight left was closed: it did start.
@@ -258,7 +259,7 @@ export function crewRows(mission: MissionInfo, flights: readonly FlightInfo[]): 
     return {
       name: m.name,
       task: m.task,
-      owns: mission.owners.filter((o) => sameName(o.member, m.name)).map((o) => o.path),
+      owns: mission.owners.filter((o) => sameMemberName(o.member, m.name)).map((o) => o.path),
       flight,
       state,
     };

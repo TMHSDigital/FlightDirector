@@ -2,7 +2,8 @@
 // another member owns is refused before it happens, through the member's PreToolUse hook, with a
 // reason the agent reads.
 import path from 'node:path';
-import { type FlightInfo, type HookPayload, ownerOf } from '@fd/shared';
+import { type FlightInfo, type HookPayload, ownerOf, sameMemberName } from '@fd/shared';
+import { flightRoot } from './flights.js';
 import type { MissionRecord } from './missions.js';
 import { EDIT_TOOLS, editTarget, insideRoot, readings, realPath } from './touched.js';
 
@@ -31,12 +32,11 @@ export function refusedEdit(
 ): RefusedEdit | null {
   if (payload.hook_event_name !== 'PreToolUse' || me.role === 'director' || !mission) return null;
   if (me.constellation?.id !== mission.id) return null;
-  const root = me.worktree && !me.worktreeRemoved ? me.worktree.path : me.cwd;
+  const root = flightRoot(me);
   const file = editTarget(root, payload);
   if (!file) return outsideEdit(root, payload, guarded);
   const owner = ownerOf(file, mission.owners);
-  const myName = (me.name ?? '').trim().toLowerCase();
-  if (!owner || owner.trim().toLowerCase() === myName) return null;
+  if (!owner || sameMemberName(owner, me.name ?? '')) return null;
   return {
     file,
     owner,
@@ -70,8 +70,6 @@ function outsideEdit(
   return null;
 }
 
-const sameMember = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
-
 /** Refused edits remembered per mission; older ones are forgotten. */
 export const MAX_REFUSED = 200;
 
@@ -84,7 +82,7 @@ export class RefusedEdits {
 
   add(missionId: string, member: string, file: string): void {
     const list = (this.#byMission.get(missionId) ?? []).filter(
-      (r) => !(sameMember(r.member, member) && r.file === file),
+      (r) => !(sameMemberName(r.member, member) && r.file === file),
     );
     this.#byMission.set(missionId, [...list, { member, file }].slice(-MAX_REFUSED));
   }
@@ -98,7 +96,7 @@ export class RefusedEdits {
     const still: { member: string; file: string }[] = [];
     for (const r of this.#byMission.get(missionId) ?? []) {
       const owner = ownerOf(r.file, owners);
-      if (owner && !sameMember(owner, r.member)) still.push(r);
+      if (owner && !sameMemberName(owner, r.member)) still.push(r);
       else open.set(r.member, [...(open.get(r.member) ?? []), r.file]);
     }
     if (still.length > 0) this.#byMission.set(missionId, still);

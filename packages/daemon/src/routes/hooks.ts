@@ -338,7 +338,7 @@ function assistantActs(services: Services): AssistantActServices {
         startFlight(services, cwd, { ...options, startedBy: 'assistant' }),
       ),
     prompt: (flightId, text) => {
-      const { sent, skipped } = registry.promptFlights([flightId], text);
+      const { sent, skipped } = registry.promptFlights([flightId], text, false, true);
       return { sent: sent.length > 0, status: skipped[0]?.status ?? null };
     },
     stop: (flightId) => registry.stop(flightId),

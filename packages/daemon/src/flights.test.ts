@@ -1276,6 +1276,34 @@ describe('launch options', () => {
     expect(registry.info(id).queued).toBeUndefined();
   });
 
+  it('has one rule for typing: what FlightDirector types also waits while the user types (#426)', () => {
+    const pty = new FakePty();
+    let now = 1_000_000;
+    const registry = new FlightRegistry(
+      () => pty,
+      () => true,
+      () => now,
+      () => {},
+      false,
+      (fn) => fn(),
+    );
+    const pastes = () => pty.writes.filter((w) => w.startsWith('\u001b[200~'));
+    const id = registry.create(CWD).id;
+    registry.hook(id, { hook_event_name: 'SessionStart' });
+    // The user is typing in the tile: FlightDirector's own prompt is skipped, the user's is not.
+    registry.input(id, 'half a prompt');
+    expect(registry.promptFlights([id], 'from the Assistant', false, true).skipped).toEqual([
+      { id, status: 'working' },
+    ]);
+    expect(pastes()).toEqual([]);
+    expect(registry.promptFlights([id], 'from the app').sent).toEqual([id]);
+    // A prompt just typed is not taken yet: everyone waits.
+    expect(registry.promptFlights([id], 'again').sent).toEqual([]);
+    now += 60_000;
+    registry.input(id, '\r');
+    expect(registry.promptFlights([id], 'later', false, true).sent).toEqual([id]);
+  });
+
   it('types a queued prompt when a turn ends with no Stop, never into a waiting question (#416)', () => {
     const pty = new FakePty();
     const registry = new FlightRegistry(

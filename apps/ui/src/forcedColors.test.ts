@@ -3,7 +3,11 @@ import path from 'node:path';
 import { FlightStatus } from '@fd/shared';
 import { describe, expect, it } from 'vitest';
 
-const css = readFileSync(path.join(import.meta.dirname, 'styles.css'), 'utf8');
+// styles.css imports one file per part of the app (#330): read them all, in that order.
+const css = readFileSync(path.join(import.meta.dirname, 'styles.css'), 'utf8').replace(
+  /@import ["']([^"']+)["'];/g,
+  (_, file: string) => readFileSync(path.join(import.meta.dirname, file), 'utf8'),
+);
 
 // Windows Contrast themes drop the backgrounds and shadows a status dot is drawn with (#348).
 describe('status dots in forced colors', () => {

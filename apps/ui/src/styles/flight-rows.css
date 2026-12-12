@@ -1,0 +1,852 @@
+/* A flight's buttons and menu, the list view, missions and their cards in the sidebar, and a
+  Director's plan. */
+
+/* A flight's buttons (#147, #199): the action used most and a "more" button for its menu, at the
+   row's right edge, over the end of its text only, so nothing else is covered while the pointer
+   crosses the list. Shown once the pointer has rested on the row (.hovering, set by FlightRow
+   after a short delay, so a quick click never hits a button it could not see), while focus is in
+   them, or while the menu is open. They are not tab stops (#205): the list is one, and the row's
+   menu has every action. */
+.row-quick {
+  position: absolute;
+  z-index: 2;
+  top: 3px;
+  right: 6px;
+  display: flex;
+  gap: 4px;
+  padding: 2px 2px 2px 8px;
+  border-radius: 4px;
+  background: var(--surface-2);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 90ms ease-in;
+}
+
+.flight-item.hovering > .row-quick,
+.row-quick:has(:focus-visible),
+.row-quick:has([aria-expanded="true"]) {
+  opacity: 1;
+  pointer-events: auto;
+  transition: opacity 150ms ease-out;
+}
+
+.row-more {
+  padding: 2px 6px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* Renaming a flight takes its whole row, with the flight's accent at its left edge. */
+.row-rename {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  left: 0;
+  right: 0;
+  min-height: 100%;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 8px 5px 12px;
+  border-left: 2px solid var(--flight-color, var(--line-strong));
+  background: var(--surface-2);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+}
+
+.row-action {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-h-sm);
+  padding: 0 var(--control-pad-sm);
+  border-radius: var(--radius);
+  font-size: 12px;
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--line-strong);
+  font-family: inherit;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.row-action:hover,
+.row-action:focus-visible {
+  background: var(--surface-3);
+  border-color: var(--control-border-hover);
+}
+
+/* The list view's Stop, Close, and Remove worktree: set apart at the right end, without red (red
+   means needs you). */
+.row-actions-end {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-left: auto;
+  padding-left: 8px;
+  border-left: 1px solid var(--line-strong);
+}
+
+.row-actions-end:empty {
+  display: none;
+}
+
+/* A row's menu (Menu.tsx, #199): drawn on the page, above the sidebar and the tiles. The actions
+   that end or remove something are its last group, without red (red means needs you). */
+.menu {
+  position: fixed;
+  z-index: 200;
+  min-width: 168px;
+  max-height: calc(100vh - 8px);
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: 4px;
+  background: var(--surface-1);
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+
+.menu-group {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--line-strong);
+}
+
+.menu [role="menuitem"] {
+  display: block;
+  width: 100%;
+  padding: 5px 10px;
+  background: none;
+  border: none;
+  border-radius: 4px;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  min-height: 0;
+  font-weight: inherit;
+}
+
+.menu [role="menuitem"]:focus {
+  background: var(--surface-3);
+  color: var(--text);
+  outline: none;
+}
+
+.menu [role="menuitem"]:focus-visible {
+  outline: 1px solid var(--fd-select);
+  outline-offset: -1px;
+}
+
+.rename {
+  display: flex;
+  flex: 1;
+  gap: 4px;
+  min-width: 0;
+}
+
+.row-rename .rename input {
+  flex: 1;
+  min-width: 0;
+}
+
+.rename input {
+  width: 14ch;
+  padding: 1px 6px;
+  font: inherit;
+  font-size: 11px;
+}
+
+.switcher-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding-top: 12vh;
+  background: rgba(0, 0, 0, 0.55);
+  /* The board stays recognisable but no longer competes with the dialog (#285). */
+  backdrop-filter: blur(3px);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .switcher-backdrop {
+    background: rgba(0, 0, 0, 0.75);
+    backdrop-filter: none;
+  }
+}
+
+.switcher {
+  width: min(560px, 90vw);
+  background: var(--surface-1);
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.6);
+  overflow: hidden;
+  /* Focusable so focus can be kept inside it; the box itself needs no ring. */
+  outline: none;
+}
+
+.switcher input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 12px 16px;
+  background: var(--surface-1);
+  color: var(--text);
+  border: none;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  font: inherit;
+  font-size: 14px;
+  outline: none;
+}
+
+.switcher ul {
+  list-style: none;
+  margin: 0;
+  padding: 6px;
+  max-height: 50vh;
+  overflow-y: auto;
+}
+
+/* Compact rows, a neutral selection with a light edge. */
+.switcher li button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 10px;
+  background: none;
+  border: none;
+  border-radius: var(--radius);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.switcher li button.selected {
+  background: var(--surface-3);
+  box-shadow: inset 2px 0 0 var(--fd-select);
+}
+
+/* A long flight name gives way before it pushes the status off the row. */
+.switcher .name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.switcher .path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.switcher .status {
+  flex: none;
+  color: var(--text-3);
+  font-size: 11px;
+}
+
+.switcher .none {
+  padding: 8px 12px;
+  color: var(--text-3);
+}
+
+.dock-hidden {
+  display: none;
+}
+
+.list-view {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  container-type: inline-size;
+}
+
+.list-view table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.list-view th {
+  position: sticky;
+  top: 0;
+  padding: 6px 10px;
+  background: var(--surface-1);
+  color: var(--text-3);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.list-view td {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+
+.list-view .tick {
+  width: 1px;
+  padding-right: 0;
+}
+
+/* One follow-up prompt for the ticked flights. */
+.prompt-box {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.prompt-box textarea {
+  flex: 1;
+  min-width: 200px;
+  resize: vertical;
+  font: inherit;
+}
+
+.prompt-hold {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.prompt-report {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.list-view tr.row-needs-you {
+  background: rgba(255, 59, 48, 0.1);
+}
+
+.list-name {
+  padding: 0;
+  background: none;
+  border: none;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.list-constellation {
+  padding-left: 22px;
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.list-name:hover {
+  text-decoration: underline;
+}
+
+.list-view .since {
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+/* What a flight is doing (#197): the tool its turn is on, and the turn under it. */
+.list-view .activity {
+  white-space: nowrap;
+}
+
+.list-view .activity .tool {
+  max-width: 22ch;
+  overflow: hidden;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  text-overflow: ellipsis;
+}
+
+.list-view .activity .turn {
+  color: var(--text-3);
+  font-size: 11px;
+}
+
+.list-view .folder {
+  max-width: 0;
+  width: 40%;
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.list-view .notice {
+  margin-top: 2px;
+  color: var(--red-text);
+  font-size: 11px;
+}
+
+/* Hooks are not reaching the daemon. Amber, not red: red is only for needs-you. */
+.flight-row .hooks-missing,
+.list-view .hooks-missing {
+  margin-top: 2px;
+  color: var(--amber);
+  font-size: 11px;
+}
+
+/* A constellation member edited a file another member also edited, or would conflict: a warning,
+   so amber. It wraps, since the file name is the point. */
+.flight-row .overlap,
+.list-view .overlap {
+  display: block;
+  margin-top: 2px;
+  color: var(--amber);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+/* The Flight Director's row: a quiet label, not a status color. */
+/* A member whose work is in the landing branch: done, so quiet. */
+.flight-row .merged,
+.flight-row .queued,
+.list-view .merged {
+  display: block;
+  margin-top: 2px;
+  color: var(--text-3);
+  font-size: 11px;
+}
+
+/* Where a mission is, under its heading (docs/SPEC.md, Flight Director). */
+.mission-phase {
+  padding: 0 14px 2px;
+  color: var(--text-2);
+  font-size: 11px;
+}
+
+.mission-phase.phase-approval {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.mission-phase.phase-landed {
+  color: var(--green);
+}
+
+/* What a mission waits on the user for, beyond its cards: "needs you", so red. */
+.mission-controls {
+  padding: 0 14px;
+  font-size: 11px;
+}
+
+.mission-panel .mission-controls {
+  padding: 0;
+  font-size: 12px;
+}
+
+.mission-controls:empty {
+  display: none;
+}
+
+.mission-controls .row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 0 6px;
+}
+
+.mission-blocked {
+  margin: 2px 0 4px;
+  padding-left: 6px;
+  border-left: 2px solid var(--red);
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+.mission-blocked strong {
+  color: var(--text);
+}
+
+.mission-note {
+  margin: 2px 0 4px;
+  color: var(--text-3);
+}
+
+/* Permissions a mission's flights wait on: "needs you", so red, as everywhere. */
+.permission-cards {
+  margin: 4px 14px 6px;
+  padding: 0;
+  list-style: none;
+}
+
+/* A card that timed out while its flight still asks in the tile (#249). Still needs you, so red. */
+.permission-expired {
+  margin: 2px 12px 10px;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.permission-expired li {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--line-strong);
+  border-left: 3px solid var(--red);
+  border-radius: var(--radius);
+}
+
+.permission-expired li + li {
+  margin-top: 6px;
+}
+
+.permission-expired strong {
+  color: var(--text);
+}
+
+.permission-card {
+  padding: 8px 10px;
+  border: 1px solid var(--line-strong);
+  border-left: 3px solid var(--red);
+  border-radius: var(--radius);
+  background: var(--surface-1);
+  font-size: 12px;
+}
+
+.permission-card + .permission-card {
+  margin-top: 6px;
+}
+
+.permission-who {
+  color: var(--text-2);
+}
+
+.permission-who strong {
+  color: var(--text);
+}
+
+.permission-what {
+  display: block;
+  margin: 4px 0;
+  padding: 3px 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--surface-0);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  /* The whole command, wrapped: what is approved must be readable without hovering. */
+  max-height: 9.5em;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.permission-like {
+  margin: 4px 0 0;
+  color: var(--text-3);
+  font-size: 11px;
+}
+
+.permission-why {
+  margin: 0 0 6px;
+  color: var(--text-3);
+}
+
+.permission-card .row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* The cards of flights in no mission, above the part of the sidebar that scrolls, so every
+   flight's prompt is answered in one place. It scrolls by itself when there are many. */
+.flight-permissions {
+  flex: none;
+  max-height: 30%;
+  overflow-y: auto;
+  border-bottom: 1px solid var(--line);
+}
+
+.flight-permissions .section-label {
+  padding-top: 8px;
+  color: var(--red-text);
+}
+
+.flight-permissions .permission-cards {
+  margin: 2px 12px 10px;
+}
+
+/* The flight that asks: click to go to its tile. */
+.permission-flight {
+  padding: 0;
+  background: none;
+  border: none;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.permission-flight:hover,
+.permission-flight:focus-visible {
+  text-decoration: underline;
+}
+
+/* On the collapsed rail: how many of those cards wait in the flight list. */
+.rail-permissions {
+  flex: none;
+  min-width: 20px;
+  height: 20px;
+  margin-top: 6px;
+  padding: 0 5px;
+  border: none;
+  border-radius: 10px;
+  background: var(--red);
+  color: var(--fd-on-primary);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 20px;
+  cursor: pointer;
+}
+
+.permission-card input {
+  flex: 1;
+  min-width: 0;
+}
+
+/* A Director's plan, waiting for the user: the one thing on the mission to act on. */
+.plan-card {
+  margin: 4px 14px 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--line-strong);
+  border-left: 3px solid var(--fd-primary);
+  border-radius: var(--radius);
+  background: var(--surface-1);
+  font-size: 12px;
+}
+
+.plan-title {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.plan-summary {
+  margin: 4px 0 0;
+  color: var(--text-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* The whole plan, scrolled when long: what is approved must be readable without hovering. */
+.plan-members {
+  max-height: 40vh;
+  margin: 6px 0 8px;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.plan-members li + li {
+  margin-top: 4px;
+}
+
+.plan-member {
+  display: block;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+.plan-member strong {
+  color: var(--text);
+}
+
+.plan-owns {
+  display: block;
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.plan-card .row {
+  display: flex;
+  gap: 6px;
+}
+
+.plan-change textarea {
+  box-sizing: border-box;
+  width: 100%;
+  margin-bottom: 6px;
+}
+
+.constellation-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  padding: 0 14px 2px;
+  color: var(--text-3);
+  font-size: 11px;
+}
+
+.constellation-status .warn {
+  color: var(--amber);
+}
+
+.constellation-notes-toggle {
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.constellation-notes-toggle:hover,
+.constellation-notes-toggle:focus-visible {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+.constellation-notes {
+  max-height: 220px;
+  margin: 2px 14px 4px;
+  padding: 6px 8px;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-1);
+  font-size: 11px;
+}
+
+.constellation-notes li + li {
+  margin-top: 6px;
+}
+
+.constellation-notes .who {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.constellation-notes .when {
+  margin-left: 6px;
+  color: var(--text-3);
+}
+
+.constellation-notes p {
+  margin: 1px 0 0;
+  color: var(--text-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.constellation-notes .empty {
+  color: var(--text-3);
+}
+
+/* What a finished flight's last message began with. Not red: red is only for needs-you. */
+.list-view .summary {
+  max-width: 48ch;
+  margin-top: 2px;
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.list-view .muted-tag {
+  margin-left: 6px;
+  color: var(--text-3);
+  font-size: 11px;
+}
+
+.list-view .actions {
+  white-space: nowrap;
+  text-align: right;
+}
+
+/* In the table the actions stay one plain line; the end group is only set apart by its order. */
+.list-view .row-actions-end {
+  display: inline;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.list-view .actions button {
+  margin-left: 4px;
+}
+
+/* Narrow (a small window, or the side panel open): the lowest-priority columns go first, and a
+   row's buttons wrap, so the table fits without scrolling sideways (#241). */
+@container (max-width: 1100px) {
+  .list-view .folder,
+  .list-view .since {
+    display: none;
+  }
+
+  .list-view .actions {
+    white-space: normal;
+  }
+
+  .list-view .summary {
+    max-width: 28ch;
+  }
+}
+
+@container (max-width: 480px) {
+  .list-view .activity {
+    display: none;
+  }
+
+  .list-view .summary {
+    max-width: 18ch;
+  }
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.sidebar-link {
+  margin: 0 8px 4px;
+  padding: 2px 0;
+  background: none;
+  border: none;
+  color: var(--text-3);
+  font: inherit;
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sidebar-link:hover {
+  color: var(--text-2);
+  text-decoration: underline;
+}

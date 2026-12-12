@@ -1,0 +1,377 @@
+/* Settings, Phone, and the phone page. */
+
+/* Settings, Phone (docs/SPEC.md, Phone access). */
+.phone-settings h4 {
+  margin: 16px 0 6px;
+}
+
+.phone-command {
+  margin: 6px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--ground);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  overflow-x: auto;
+  user-select: all;
+}
+
+.phone-devices {
+  margin: 6px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.phone-devices li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.phone-devices li .muted {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.phone-device-name {
+  flex: none;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.phone-pairing {
+  margin: 8px 0;
+  padding: 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+}
+
+.phone-qr {
+  display: block;
+  width: 220px;
+  height: 220px;
+  border-radius: var(--radius);
+}
+
+/* The phone page (docs/SPEC.md, Phone access): this build on a narrow screen. One screen at a
+   time (the flight list, one terminal, the Files and Git panel), with a bar at the foot. */
+.phone-pair {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 420px;
+  margin: 0 auto;
+  padding: 48px 20px;
+}
+
+.phone-pair h1 {
+  margin: 0 0 8px;
+  font-size: 18px;
+}
+
+.phone-pair form,
+.phone-pair label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.phone-pair form {
+  gap: 14px;
+}
+
+.phone-pair input {
+  height: 40px;
+  padding: 0 10px;
+}
+
+.phone-pair button {
+  height: 44px;
+}
+
+.phone-pair-note {
+  margin: 0;
+  color: var(--text-2);
+  line-height: 1.45;
+}
+
+.phone-nav {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 5;
+  display: flex;
+  height: calc(48px + env(safe-area-inset-bottom));
+  padding-bottom: env(safe-area-inset-bottom);
+  border-top: 1px solid var(--line-strong);
+  background: var(--surface-1);
+}
+
+.phone-nav button {
+  flex: 1;
+  border: none;
+  border-radius: 0;
+  background: none;
+  color: var(--text-3);
+  font: inherit;
+  font-size: 13px;
+}
+
+.phone-nav button.current {
+  box-shadow: inset 0 2px 0 var(--fd-select);
+  color: var(--text);
+}
+
+/* How many things wait on the user: red, as "needs you" is everywhere. */
+.phone-nav-count {
+  display: inline-block;
+  min-width: 16px;
+  margin-left: 6px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: #ff3b30;
+  color: #fff;
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.phone-keys {
+  flex: none;
+  padding: 6px 8px;
+  border-top: 1px solid var(--line);
+  background: var(--surface-1);
+}
+
+.phone-keys form {
+  display: flex;
+  gap: 6px;
+}
+
+.phone-keys input {
+  flex: 1;
+  min-width: 0;
+  height: 38px;
+  padding: 0 10px;
+}
+
+.phone-keys-row {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.phone-keys-row button {
+  flex: 1;
+  min-width: 0;
+  padding: 0 2px;
+}
+
+html.phone,
+html.phone body {
+  overscroll-behavior: none;
+  -webkit-text-size-adjust: 100%;
+}
+
+/* A field under 16px makes a phone's browser zoom the page when it takes focus. */
+html.phone input,
+html.phone textarea,
+html.phone select {
+  font-size: 16px;
+}
+
+html.phone button {
+  min-height: 34px;
+}
+
+html.phone .board {
+  box-sizing: border-box;
+  height: 100dvh;
+  padding-bottom: calc(48px + env(safe-area-inset-bottom));
+}
+
+html.phone .board:not(.phone-list) > .flight-list,
+html.phone .board:not(.phone-main) > .main,
+html.phone .board:not(.phone-panel) > .git-panel,
+html.phone .board > .flight-rail {
+  display: none;
+}
+
+html.phone .board > .flight-list,
+html.phone .board > .git-panel {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  border: none;
+}
+
+/* What belongs to the PC: resizing by the mouse, collapsing to the rail, starting a flight with
+   a folder picker, board layouts, and Settings. */
+html.phone .sidebar-resize,
+html.phone .git-resize,
+html.phone .section-resize,
+html.phone .sidebar-collapse,
+html.phone .new-flight,
+html.phone .sidebar-controls,
+html.phone .sidebar-footer .sidebar-link {
+  display: none;
+}
+
+/* The Assistant at the top of the first screen: as tall as what it says, not half the screen. */
+html.phone .flight-list > .assistant-list {
+  flex: none;
+  height: auto;
+  max-height: 55dvh;
+  margin: 8px;
+}
+
+html.phone .flight-list > .assistant-list > .assistant-reply {
+  flex: 0 1 auto;
+  max-height: 30dvh;
+}
+
+html.phone .assistant-list-head,
+html.phone .assistant-list .quick-actions {
+  flex-wrap: wrap;
+}
+
+/* Dialogs take the screen. */
+html.phone .dialog,
+html.phone [role="dialog"] {
+  box-sizing: border-box;
+  width: 100vw;
+  max-width: 100vw;
+  max-height: 100dvh;
+  border-radius: 0;
+}
+
+/* The first screen scrolls as one page: its sections and flights do not each scroll in a strip. */
+html.phone .flight-list > .sidebar-middle {
+  flex: none;
+  min-height: 0;
+  max-height: none;
+}
+
+html.phone .flight-list > .sidebar-middle > .sidebar-scroll {
+  flex: none;
+  overflow: visible;
+}
+
+/* The note about the Assistant points at Settings and a row, which are the PC's. */
+html.phone .board-assistant-note {
+  display: none;
+}
+
+/* A control that needs the PC (a folder picker, saving a launch): not on the phone page. */
+html.phone [data-pc-only] {
+  display: none;
+}
+
+/* A phone's tile that shows the size a tile at the PC set: all its columns, scrolled sideways
+   when they do not fit, and its rows scrolled when the PC's tile is taller. */
+.tile.following {
+  overflow: auto;
+}
+
+/* Touch: no zoom on a double tap, no grey flash on a tap, and the page itself never scrolls or
+   bounces, so the screen's own lists do. */
+html.phone {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html.phone body {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+}
+
+/* As tall as what shows: with the phone's keyboard up, the line being typed stays above it. */
+html.phone .board {
+  height: var(--phone-h, 100dvh);
+}
+
+html.phone.phone-typing .board {
+  padding-bottom: 0;
+}
+
+html.phone.phone-typing .phone-nav {
+  display: none;
+}
+
+/* A finger does not hover: a row's Stop and its menu always show, and a row is tall enough to
+   hit. */
+html.phone .flight-item > .row-quick {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+html.phone .flight-row {
+  min-height: 48px;
+}
+
+html.phone .row-quick button,
+html.phone .phone-keys button,
+html.phone .assistant-list button {
+  min-height: 40px;
+  min-width: 40px;
+}
+
+html.phone .menu [role="menuitem"] {
+  min-height: 44px;
+}
+
+html.phone .board-start {
+  display: none;
+}
+
+/* Settings, Phone: this is new and little tried. */
+.phone-unstable {
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--amber);
+  border-radius: var(--radius);
+  color: var(--text);
+}
+
+/* On a phone a row keeps only its menu at its end: Stop is in it, and the row's text has the room. */
+html.phone .row-quick > button:not(.row-more) {
+  display: none;
+}
+
+/* The quick action strip's group buttons open a menu: a small caret says so. */
+.quick-actions button[aria-haspopup="menu"]::after {
+  margin-left: 6px;
+  border-top: 4px solid currentColor;
+  border-right: 3px solid transparent;
+  border-left: 3px solid transparent;
+  content: "";
+  display: inline-block;
+  vertical-align: 2px;
+}
+
+.quick-actions .repeat-open {
+  margin-left: auto;
+}
+
+.quick-actions-bar {
+  flex: none;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-1);
+}
+
+.quick-actions-bar > .quick-actions {
+  border-bottom: none;
+}
+
+.quick-actions-bar > .repeat-line,
+.quick-actions-bar > .repeat-form {
+  padding: 0 8px 6px;
+}

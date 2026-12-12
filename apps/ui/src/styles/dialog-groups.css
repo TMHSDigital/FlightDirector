@@ -1,0 +1,29 @@
+/* Groups and steps within a dialog page. */
+
+/* ---- Dialogs ---- */
+
+/* Settings, About has several groups on one page: space them apart. */
+#settings-about h3:not(:first-child) {
+  margin-top: 20px;
+}
+
+.settings h3 {
+  margin: 0 0 8px;
+  color: var(--text-3);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* A step within a guide topic (Missions: Start, Approve, ...). */
+.settings h4 {
+  margin: 12px 0 2px;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.settings h3 + h4 {
+  margin-top: 0;
+}

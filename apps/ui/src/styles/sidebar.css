@@ -1,0 +1,544 @@
+/* The sidebar: the flight list's heading, groups, drag and select, and its foot. */
+
+/* ---- Sidebar ---- */
+
+.brand-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  /* The same inset as the buttons under it, so the mark and Launch share a left edge, and the
+     collapse button and Mission a right one. */
+  padding: 12px 12px 10px;
+}
+
+.brand-bar .sidebar-collapse {
+  margin-left: auto;
+}
+
+.brand-bar img {
+  width: 34px;
+  height: auto;
+}
+
+.brand-bar .wordmark {
+  font-size: 13px;
+  letter-spacing: 0.18em;
+}
+
+.section-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 14px 4px;
+  color: var(--text-3);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.section-label .count {
+  color: var(--text-3);
+  font-weight: 400;
+}
+
+/* The flight list's heading (#203): its sort and filter button at the right, a chip per status
+   under it, and the filter box while it is open. */
+.flights-title {
+  margin-right: auto;
+}
+
+.flight-sort {
+  padding: 1px 2px;
+  background: var(--surface-1);
+  color: var(--text-2);
+  font-size: 11px;
+  font-weight: 400;
+  border-radius: 4px;
+}
+
+.flight-filter-open {
+  display: flex;
+  align-items: center;
+  padding: 2px 6px;
+}
+
+.flight-filter-open[aria-expanded="true"] {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+.status-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+  padding: 2px 14px 6px;
+  border: none;
+}
+
+.status-chip {
+  padding: 1px 7px;
+  background: none;
+  color: var(--text-2);
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.status-chip.on {
+  background: var(--surface-3);
+  color: var(--text);
+  border-color: var(--fd-select-quiet);
+}
+
+/* Red is for needs you, here too. */
+.status-chip.chip-needs-you {
+  color: var(--red-text);
+  font-weight: 600;
+}
+
+.flight-filter {
+  padding: 0 14px 6px;
+}
+
+.flight-filter input {
+  width: 100%;
+  padding: 3px 8px;
+  font-size: 12px;
+}
+
+/* Ended flights that are in no mission, under their own heading. */
+.ended-group .section-toggle {
+  padding: 8px 14px 2px;
+  font-weight: 600;
+}
+
+.ended-group .count {
+  font-weight: 400;
+}
+
+.flights-none {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  padding: 2px 14px 8px;
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+/* After .sidebar-link, which it also is. */
+.flights-none .sidebar-link {
+  margin: 0;
+  padding: 0;
+}
+
+.flight-list ul.flights {
+  flex: 1;
+  padding: 2px 0 8px;
+}
+
+/* A constellation's members, grouped under its name and base (docs/SPEC.md, Constellation). */
+.flight-list li.constellation {
+  margin: 4px 0;
+}
+
+.constellation-head {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 4px 14px 2px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.constellation-name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.constellation-base {
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.constellation-head .count {
+  margin-left: auto;
+  color: var(--text-3);
+}
+
+/* A mission's disclosure arrow (#202). Collapsed, its heading is the whole group: one line with
+   its name, phase, and how many flights need you; the phase is cut when the sidebar is narrow. */
+.mission-toggle {
+  flex: none;
+  padding: 0 2px;
+  border: none;
+  background: none;
+  color: var(--text-3);
+  font: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.mission-toggle::before {
+  content: "\25BE";
+}
+
+.mission-toggle[aria-expanded="false"]::before {
+  content: "\25B8";
+}
+
+.mission-toggle:hover,
+.mission-toggle:focus-visible {
+  color: var(--text);
+}
+
+.constellation-head.collapsed {
+  padding-bottom: 4px;
+}
+
+.constellation-head .collapsed-phase {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-2);
+  font-size: 11px;
+}
+
+.constellation-head .collapsed-phase.phase-landed {
+  color: var(--green);
+}
+
+/* A collapsed mission with a flight that needs you: red, as that flight's row would be. */
+.constellation-head.needs-you {
+  background: rgba(255, 59, 48, 0.12);
+}
+
+.constellation-head .collapsed-needs {
+  color: var(--red-text);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.constellation-head .row-more {
+  flex: none;
+  min-height: 0;
+  align-self: center;
+}
+
+/* After .sidebar-link, which it also is. Shown while the heading is pointed at or holds focus, as
+   a flight row's actions are: the rest of the time the mission's name and phase have its room
+   (at the default width it left the name about eight characters and the phase none). The "more"
+   menu beside it has Close mission too. */
+.constellation-head .mission-close {
+  display: none;
+  flex: none;
+  margin: 0;
+  padding: 0;
+}
+
+.constellation-head:hover .mission-close,
+.constellation-head:focus-within .mission-close {
+  display: inline;
+}
+
+.flight-list li.constellation > ul {
+  margin-left: 14px;
+  border-left: 1px solid var(--line-strong);
+}
+
+/* After the base button styles, which they override. The shown marker is a quiet edge; the
+   status dot and accent carry the color. */
+.flight-row.shown {
+  border-left-color: var(--line-strong);
+}
+
+.flight-row:hover {
+  background: var(--surface-2);
+  border-left-color: var(--text-3);
+}
+
+/* The row the arrow keys are on: its ring is drawn inside, where the list's edge cannot cut it. */
+.flight-row:focus-visible {
+  outline-offset: -2px;
+}
+
+.flight-item:has(.flight-row.shown) .flight-row:hover {
+  border-left-color: var(--text-3);
+}
+
+/* After .sidebar-link, which it also is. */
+/* Clear exited and Clear finished, under the flight list's scrolling part (#283). */
+.list-clear {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 12px;
+  padding: 4px 14px 6px;
+}
+
+.clear-exited {
+  margin: 0;
+}
+
+/* A question asked in place of the action it is about (InlineConfirm, #207): "Stop? Yes No" on a
+   flight's row, on a mission's heading, and in the list view. No red: red means needs you. */
+.confirm-inline {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.confirm-question {
+  margin-right: 2px;
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* On a row it shows without the pointer, for as long as it asks. */
+.row-quick.asking {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.constellation-head .confirm-inline {
+  margin-left: auto;
+}
+
+.constellation-head .confirm-inline .row-action {
+  min-height: 0;
+}
+
+/* A flight selected to act on with others (#206): a mark down its left edge and a lighter ground.
+   Never red, and a row that needs you keeps its own red ground. */
+.flight-item.selected > .flight-row {
+  box-shadow: inset 3px 0 0 var(--fd-select);
+}
+
+.flight-item.selected > .flight-row:not(.row-needs-you) {
+  background: var(--surface-3);
+}
+
+/* Dragging a flight's row (#208). A grip in the row's left margin shows with its buttons, once
+   the pointer has rested on it: the row can be dragged to a tile, or up and down the list. */
+.row-grip {
+  position: absolute;
+  top: 10px;
+  left: 5px;
+  display: flex;
+  color: var(--text-3);
+  opacity: 0;
+  cursor: grab;
+  transition: opacity 90ms ease-in;
+}
+
+.flight-item.hovering .row-grip {
+  opacity: 1;
+}
+
+/* What the drag carries: the row's status dot and name. Drawn off screen for the browser to
+   copy (dragImage.ts). */
+.drag-chip {
+  position: fixed;
+  top: -100px;
+  left: 0;
+  max-width: 240px;
+  padding: 4px 10px 4px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.drag-chip .name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Where a dragged row would land in the list: a line above or below the row under the pointer. */
+.flight-item.drop-before::before,
+.flight-item.drop-after::after {
+  content: "";
+  position: absolute;
+  z-index: 3;
+  right: 6px;
+  left: 6px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--fd-select);
+  pointer-events: none;
+}
+
+.flight-item.drop-before::before {
+  top: -1px;
+}
+
+.flight-item.drop-after::after {
+  bottom: -1px;
+}
+
+/* The selection bar (BulkBar, #206), below the part that scrolls like the Undo line under it. Its
+   buttons wrap, so it fits the narrowest sidebar. */
+.bulk-bar {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 12px 8px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+}
+
+.bulk-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  color: var(--text);
+}
+
+/* After .sidebar-link, which it also is. */
+.bulk-head .sidebar-link {
+  margin: 0;
+  padding: 0;
+}
+
+.bulk-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+/* After .prompt-box, which is laid out for the list view's width. */
+.bulk-bar .prompt-box {
+  padding: 0;
+  border-bottom: none;
+  gap: 6px;
+}
+
+.bulk-bar .prompt-box textarea {
+  flex-basis: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  max-height: 30vh;
+}
+
+/* The foot of the flight list (ListFoot, #207): the Undo line after a Close, and what could not
+   be done. Below the part that scrolls, which gives up the room, so the controls under it stay. */
+.list-foot {
+  flex: none;
+  max-height: 30vh;
+  overflow-y: auto;
+}
+
+.list-foot-line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  padding: 6px 12px;
+  border-top: 1px solid var(--line);
+  color: var(--text);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.list-foot-line > span {
+  flex: 1;
+  min-width: 0;
+}
+
+/* After .sidebar-link, which it also is. */
+.list-foot-line .sidebar-link {
+  flex: none;
+  margin: 0;
+  padding: 0;
+  color: var(--text);
+  text-decoration: underline;
+}
+
+.sidebar-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--line);
+}
+
+.control-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.control-label {
+  flex: 0 0 40px;
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+/* A segmented control: one bordered strip, the active segment lit. */
+.seg {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.seg button {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 0;
+  background: var(--surface-1);
+  color: var(--text-2);
+  border: none;
+  border-radius: 0;
+  font-size: 12px;
+}
+
+.seg button + button {
+  border-left: 1px solid var(--line-strong);
+}
+
+.seg button.on {
+  background: var(--surface-3);
+  color: var(--text);
+  box-shadow: inset 0 -2px 0 var(--fd-select);
+}
+
+.sidebar-controls .layouts {
+  padding: 0;
+  border: none;
+}
+
+.sidebar-controls .layouts select,
+.sidebar-controls .layouts input {
+  padding: 3px 6px;
+  background: var(--surface-1);
+  font-size: 12px;
+}
+
+.sidebar-controls .layouts button {
+  padding: 3px 8px;
+  background: var(--surface-2);
+  border-color: var(--line-strong);
+  font-size: 12px;
+}

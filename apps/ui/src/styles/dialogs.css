@@ -1,0 +1,501 @@
+/* Dialogs: the Launch dialog and Mission form, and the paged guide and Settings. */
+
+/* The heading, with Close, stays in reach while the dialog scrolls. */
+.settings > .hotkeys-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface-1);
+}
+
+/* Launch dialog */
+
+.settings.launch {
+  width: min(760px, 94vw);
+  max-height: 88vh;
+  overflow-y: auto;
+  outline: none;
+}
+
+/* Flights or Constellation: a two-way switch, so the mode is never a missed checkbox. */
+.launch-mode {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--surface-0);
+}
+
+.settings .launch-mode button {
+  padding: 4px 14px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.settings .launch-mode button:hover {
+  color: var(--text);
+}
+
+.settings .launch-mode button.on {
+  background: var(--surface-3);
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* The Mission form's Advanced section: closed until asked for. */
+.launch-advanced > summary {
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.launch-advanced[open] > summary {
+  margin-bottom: 8px;
+}
+
+.launch-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.crew-rows {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.crew-rows li {
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+}
+
+.crew-rows textarea {
+  width: 100%;
+  margin-top: 4px;
+}
+
+.crew-rows .crew-owns {
+  flex: 1;
+  min-width: 0;
+}
+
+/* What to do next, for the mode and the rows so far (launchTip). */
+.launch-tip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  margin: 10px 0 12px;
+  padding: 7px 10px;
+  border-left: 2px solid var(--line-strong);
+  background: var(--surface-0);
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.link-button {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--blue);
+  font: inherit;
+  cursor: pointer;
+}
+
+.settings .link-button {
+  padding: 0;
+  border: none;
+  background: none;
+}
+
+.link-button:hover,
+.link-button:focus-visible {
+  text-decoration: underline;
+}
+
+.launch .row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.launch .spacer {
+  flex: 1;
+}
+
+.launch-rows {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+}
+
+.launch-rows li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+}
+
+.launch-chrome {
+  margin-top: 8px;
+}
+
+.launch-wt {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.launch .launch-own {
+  flex: none;
+  padding: 1px 8px;
+  font-size: 12px;
+}
+
+.launch .launch-own.on {
+  border-color: var(--fd-select);
+  color: var(--fd-select);
+}
+
+.launch .launch-issue {
+  flex: none;
+  max-width: 160px;
+  font-size: 12px;
+}
+
+.launch-own-prompt {
+  display: flex;
+  flex-basis: 100%;
+  flex-direction: column;
+  gap: 4px;
+  padding: 2px 0 4px 44px;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.launch-own-prompt textarea {
+  resize: vertical;
+  font: inherit;
+}
+
+.launch-wt-fields {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 0 4px 44px;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.launch-wt-fields label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.launch-wt-fields input {
+  width: 170px;
+}
+
+.launch .swatch {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.launch-name {
+  flex: none;
+  width: 160px;
+}
+
+.launch-path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.launch .remove {
+  flex: none;
+  min-height: var(--control-h-sm);
+  padding: 0 var(--control-pad-sm);
+  border-radius: var(--radius);
+  font-size: 12px;
+}
+
+/* "Saved launches" or "Saved missions", then the picker (#245). */
+.launch-pick {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.launch-field {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 160px;
+  margin-top: 8px;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.launch-field textarea {
+  resize: vertical;
+  font: inherit;
+}
+
+.launch-save-name {
+  width: 200px;
+}
+
+.settings section {
+  padding: 12px 16px 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.settings section:last-child {
+  border-bottom: none;
+}
+
+.settings p {
+  margin: 4px 0;
+}
+
+.settings .muted {
+  color: var(--text-3);
+}
+
+.settings .source {
+  overflow: hidden;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings .row {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+/* Buttons at the right of a dialog's heading: ? and Close. */
+.head-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.settings .help-button {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 50%;
+  font-weight: 600;
+}
+
+/* Paged dialogs (the guide and Settings): a list of pages down the left and one page beside it.
+   The dialog is as tall as its tallest page (or its list of pages), up to min(700px, 86vh), so
+   short pages sit in a shorter box and moving between pages does not jump (#285); a page scrolls
+   only when it is longer than the dialog. */
+.settings.paged {
+  display: flex;
+  flex-direction: column;
+  width: min(880px, 94vw);
+  height: auto;
+  max-height: min(700px, 86vh);
+  overflow: hidden;
+}
+
+.paged-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.page-nav {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 2px;
+  width: 184px;
+  padding: 10px 8px;
+  overflow-y: auto;
+  border-right: 1px solid var(--line);
+}
+
+.page-tab {
+  padding: 7px 10px;
+  background: none;
+  color: var(--text-2);
+  border: none;
+  border-radius: var(--radius);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.page-tab:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+/* The page that shows: a neutral selection, the Live mark down its left (docs/BRAND.md). */
+.page-tab[aria-selected="true"] {
+  background: var(--surface-3);
+  color: var(--text);
+  box-shadow: inset 2px 0 0 var(--fd-select);
+}
+
+.page {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* Every page in one cell: the box is as tall as the tallest, and the hidden ones are not seen. */
+.page > section {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+
+.page > section[hidden] {
+  display: block;
+  visibility: hidden;
+}
+
+/* One page at a time: its section has no rule above it. */
+.page > section {
+  border-bottom: none;
+}
+
+/* A page that is not shown: some of its parts set their own display, which would beat hidden. */
+.page [hidden] {
+  display: none;
+}
+
+.settings.help ul {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.settings.help li + li {
+  margin-top: 4px;
+}
+
+.settings.help p {
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* The guide's one link out (the support page) reads as a link among its text. */
+.settings.help .link-button {
+  color: var(--blue);
+}
+
+.settings.help strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.settings.help code {
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--surface-0);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.settings.help ul.help-statuses {
+  padding-left: 0;
+  list-style: none;
+}
+
+.help-statuses li {
+  display: grid;
+  grid-template-columns: 14px 80px 1fr;
+  align-items: baseline;
+}
+
+.help-hotkeys {
+  width: 100%;
+  border-collapse: collapse;
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+.help-hotkeys td {
+  padding: 4px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.help-hotkeys .binding {
+  padding-left: 12px;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.worktree-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+
+.worktree-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+}
+
+.worktree-list .source {
+  flex: 1;
+  min-width: 0;
+}
+
+.update-ready {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 6px 0;
+  padding: 8px;
+  background: rgba(78, 148, 206, 0.12);
+  border-radius: 4px;
+}

@@ -1,0 +1,471 @@
+/* The Assistant: its panel, tab, asks, quick actions, and Full. */
+
+/* The Assistant (docs/SPEC.md, Assistant): its row is pinned above the flight list and does not
+   scroll with it; its mark is neutral (red is only for needs you). */
+.assistant-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  color: var(--text-2);
+}
+
+.fd-tab .assistant-mark {
+  margin: 0 4px 0 0;
+}
+
+/* The Assistant's tab, set like its panel above the flight list: its name like the wordmark, and
+   in Full an amber line across the top, an amber mark, and the word. */
+.fd-tab.assistant .assistant-mark {
+  color: var(--text);
+}
+
+.fd-tab.assistant .assistant-mark svg {
+  width: 13px;
+  height: auto;
+}
+
+.dock .fd-tab.assistant .dv-default-tab-content {
+  font-family: var(--fd-wordmark);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.dock .dv-tab:has(.fd-tab.assistant[data-level="full"]) {
+  box-shadow: inset 0 2px 0 var(--amber);
+}
+
+.fd-tab.assistant[data-level="full"] .assistant-mark {
+  color: var(--amber);
+}
+
+.assistant-tab-full,
+.assistant-list .assistant-full-mark {
+  flex: none;
+  margin-right: 6px;
+  padding: 1px 5px 0;
+  border: none;
+  border-radius: 2px;
+  background: var(--amber);
+  color: #0a0b0d;
+  font-family: var(--fd-wordmark);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: default;
+}
+
+.assistant-list .assistant-full-mark {
+  margin-right: 0;
+}
+
+.assistant-list[data-level="full"] {
+  border-color: var(--amber);
+}
+
+.assistant-list-head .list-name {
+  font-family: var(--fd-wordmark);
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.assistant-list-head .list-name .assistant-mark {
+  color: var(--text);
+}
+
+.assistant-list[data-level="full"] .list-name .assistant-mark {
+  color: var(--amber);
+}
+
+/* The Assistant's panel: a raised piece of the frame above the flight list, not a row in it. */
+.assistant-row {
+  flex: none;
+  margin: 8px 8px 6px;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+
+.assistant-row[data-shown] {
+  border-color: var(--fd-select-quiet);
+}
+
+/* Full: the rim and a strip across the top, in amber. Never red, which is only "needs you". */
+.assistant-row[data-level="full"] {
+  border-color: var(--amber);
+}
+
+.assistant-row[data-level="full"][data-shown] {
+  box-shadow: inset 2px 0 0 var(--fd-select);
+}
+
+.assistant-full-strip {
+  padding: 2px 10px 1px;
+  background: var(--amber);
+  color: #0a0b0d;
+  font-family: var(--fd-wordmark);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: default;
+}
+
+.assistant-line {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-right: 6px;
+}
+
+.assistant-open,
+.assistant-idle {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 8px 4px 8px 10px;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.assistant-open {
+  cursor: pointer;
+}
+
+/* Hovering its name lifts the whole panel's rim, not a patch behind the name. */
+.assistant-open:hover {
+  background: none;
+}
+
+.assistant-row:has(.assistant-open:hover):not([data-level="full"], [data-shown]) {
+  border-color: var(--control-border-hover);
+}
+
+.assistant-open:hover .name {
+  color: #fff;
+}
+
+.assistant-open .row-top,
+.assistant-idle .row-top {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.assistant-row .assistant-mark {
+  color: var(--text);
+}
+
+.assistant-row .assistant-mark svg {
+  width: 14px;
+  height: auto;
+}
+
+.assistant-row[data-level="full"] .assistant-mark {
+  color: var(--amber);
+}
+
+.assistant-row .name {
+  color: var(--text);
+  font-family: var(--fd-wordmark);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.assistant-row .detail {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--text-3);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.assistant-row .detail-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.assistant-row .detail .status-dot {
+  margin-right: 0;
+}
+
+.assistant-action {
+  flex: none;
+  height: var(--control-h-sm);
+  padding: 0 var(--control-pad-sm);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.assistant-action:hover {
+  border-color: var(--control-border-hover);
+  color: var(--text);
+}
+
+.assistant-action:not(.icon) {
+  margin-right: 4px;
+}
+
+.assistant-action.icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-h-sm);
+  padding: 0;
+  border-color: transparent;
+  color: var(--text-3);
+}
+
+.assistant-action.icon:hover {
+  border-color: transparent;
+  background: rgb(255 255 255 / 8%);
+  color: var(--text);
+}
+
+.board-assistant-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* The Assistant's asks sit under its row like permission cards; its quick actions are a strip
+   above its terminal. */
+.assistant-asks {
+  padding: 0 10px 8px;
+}
+
+.assistant-ask-what {
+  margin: 4px 0;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.assistant-tile {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.assistant-tile .tile-wrap {
+  flex: 1;
+  min-height: 0;
+  height: auto;
+}
+
+.quick-actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-1);
+}
+
+.quick-actions button {
+  height: var(--control-h-sm);
+  padding: 0 var(--control-pad-sm);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.quick-actions button:hover {
+  border-color: var(--control-border-hover);
+  color: var(--text);
+}
+
+.assistant-ask-details {
+  margin: 4px 0;
+  padding-left: 16px;
+  color: var(--text-2);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.assistant-ask-says {
+  color: var(--text-3);
+}
+
+/* Full: the Assistant acts as the user. Amber, a caution; red stays "needs you". */
+.assistant-full-mark {
+  flex: none;
+  padding: 0 5px;
+  border: 1px solid var(--amber);
+  border-radius: 3px;
+  color: var(--amber);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.assistant-full-confirm {
+  margin: 8px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--amber);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+
+.assistant-full-on {
+  color: var(--amber);
+}
+
+.assistant-log {
+  max-height: 260px;
+  margin: 8px 0;
+  padding-left: 20px;
+  overflow: auto;
+  color: var(--text-2);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.assistant-log time,
+.assistant-log-outcome {
+  color: var(--text-3);
+}
+
+.flight-row .started-by {
+  flex: none;
+  color: var(--text-3);
+}
+
+/* The Assistant on the collapsed rail: first, apart from the flights, with its mark by its dot. */
+.rail-assistant {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  margin-bottom: 6px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+}
+
+/* The Assistant at the top of the list view: above the table, with a box to ask it something. */
+.assistant-list {
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface-1);
+}
+
+.assistant-list-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.assistant-list-head .list-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text);
+}
+
+.assistant-list-status {
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.assistant-list-actions {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.assistant-list .notice {
+  margin: 6px 0 0;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+/* While it runs it is half the window tall until the user drags the divider under it, and its
+   reply takes the room the rest leaves. */
+.assistant-list[data-running] {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  height: 50vh;
+  margin-bottom: 0;
+  overflow: auto;
+}
+
+.assistant-list[data-running] > * {
+  flex: none;
+}
+
+.assistant-list[data-running] > .assistant-reply {
+  flex: 1 1 0;
+  min-height: 2.9em;
+  max-height: none;
+}
+
+/* Its reply, whole, as it wrote it; a long one scrolls in place. */
+.assistant-reply {
+  max-height: 14em;
+  margin: 8px 0 0;
+  overflow: auto;
+  color: var(--text);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.assistant-reply.working {
+  color: var(--text-3);
+}
+
+.assistant-reply.turn-error {
+  color: var(--amber);
+}
+
+.assistant-ask {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.assistant-ask input {
+  flex: 1;
+  min-width: 0;
+}
+
+.assistant-list .quick-actions {
+  margin-top: 8px;
+  padding: 0;
+  border: none;
+  background: none;
+}
+
+.assistant-list .assistant-asks {
+  padding: 8px 0 0;
+}

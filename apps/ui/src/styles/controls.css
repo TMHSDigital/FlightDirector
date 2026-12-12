@@ -1,0 +1,132 @@
+/* Base controls (docs/BRAND.md): fields, buttons, and scrollbars. */
+
+/* ---- Polish (docs/BRAND.md): base controls ---- */
+
+/* Every native control gets the dark treatment, so no white field can appear anywhere. */
+:where(input, select, textarea) {
+  box-sizing: border-box;
+  padding: 5px 8px;
+  background: var(--surface-0);
+  color: var(--text);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  font: inherit;
+}
+
+:where(input, select, textarea)::placeholder {
+  color: var(--text-3);
+}
+
+:where(input, select, textarea):focus {
+  border-color: var(--fd-select-quiet);
+  outline: none;
+}
+
+:where(button) {
+  padding: 4px 10px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  font: inherit;
+  cursor: pointer;
+}
+
+:where(button):hover:not(:disabled) {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+:where(button):disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* Command buttons: a button with no class of its own, or one marked primary, quiet, or small.
+   Buttons that are rows or tabs (a flight's row, a file in the Git view, a menu item) keep their
+   own class and layout. One height, radius, and weight everywhere; the label is full strength,
+   and hover, pressed, and focus each show. */
+:where(button:not([class]), button.primary, button.quiet, button.small) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: var(--control-h);
+  padding: 0 var(--control-pad);
+  color: var(--text);
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
+  transition:
+    background-color 80ms ease-out,
+    border-color 80ms ease-out,
+    color 80ms ease-out;
+}
+
+:where(button:not([class]), button.primary, button.quiet, button.small):hover:not(:disabled) {
+  border-color: var(--control-border-hover);
+}
+
+:where(button:not([class]), button.small):active:not(:disabled) {
+  background: var(--surface-1);
+}
+
+/* The one action a place is for: Live on dark (docs/BRAND.md). */
+:where(button.primary) {
+  background: var(--fd-primary);
+  color: var(--fd-on-primary);
+  border-color: var(--fd-primary);
+  font-weight: 600;
+}
+
+:where(button.primary):hover:not(:disabled) {
+  background: var(--fd-primary-hover);
+  color: var(--fd-on-primary);
+  border-color: var(--fd-primary-hover);
+}
+
+:where(button.primary):active:not(:disabled) {
+  background: var(--fd-primary-active);
+  border-color: var(--fd-primary-active);
+}
+
+/* Beside a primary or secondary action, the one that backs out: no fill or border at rest. */
+:where(button.quiet) {
+  background: transparent;
+  color: var(--text-2);
+  border-color: transparent;
+}
+
+:where(button.quiet):hover:not(:disabled) {
+  background: var(--surface-2);
+  color: var(--text);
+  border-color: transparent;
+}
+
+:where(button.quiet):active:not(:disabled) {
+  background: var(--surface-1);
+}
+
+/* Inside rows, cards, and toolbars. */
+:where(button.small) {
+  min-height: var(--control-h-sm);
+  padding: 0 var(--control-pad-sm);
+  font-size: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :where(button) {
+    transition: none;
+  }
+}
+
+:where(button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+/* Quiet scrollbars that match the surfaces. */
+* {
+  scrollbar-color: var(--line-strong) transparent;
+  scrollbar-width: thin;
+}

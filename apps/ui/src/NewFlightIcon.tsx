@@ -1,7 +1,7 @@
 /**
  * The + Flight button's icon: one screen of the brand's wall of screens (a framed screen with
  * lines of text, docs/BRAND.md) with a plus on its corner, in the button's own color. The plus
- * sits in a small cutout the button's fill shows through (styles.css, .new-flight-badge).
+ * sits in a small cutout the button's fill shows through (styles/mission.css, .new-flight-badge).
  */
 export function NewFlightIcon() {
   return (

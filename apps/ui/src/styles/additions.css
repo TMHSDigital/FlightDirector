@@ -1,0 +1,163 @@
+/* Later additions: a repeating quick action, detailed logging, Find in files, and Send feedback. */
+
+/* Setting a quick action to repeat: which, how often, and where. */
+.repeat-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 0;
+}
+
+.repeat-form select,
+.repeat-form input {
+  height: var(--control-h-sm);
+  font-size: 12px;
+}
+
+.repeat-form input {
+  width: 110px;
+}
+
+.repeat-form .error {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+/* What repeats: quiet text, amber only while paused (a caution; red is only for needs you). */
+.repeat-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--text-3);
+  font-size: 11px;
+}
+
+.repeat-line.paused .repeat-text {
+  color: var(--amber);
+}
+
+.repeat-line .repeat-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.repeat-line button {
+  height: 20px;
+  padding: 0 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-2);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.assistant-row > .repeat-line {
+  padding: 0 10px 8px;
+}
+
+.assistant-list > .repeat-line {
+  margin-top: 6px;
+}
+
+/* Detailed logging is on: a quiet word in the flight list's foot, amber as a caution. */
+.sidebar-link.logging-on {
+  color: var(--amber);
+}
+
+.logging-settings {
+  margin-bottom: 16px;
+}
+
+.logging-settings label.row {
+  align-items: flex-start;
+  gap: 8px;
+}
+
+/* Find in files (#347), under Go to file in the Files view. */
+.find-in-files .find-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 8px;
+}
+
+.find-in-files .find-row input[type="search"] {
+  flex: 1;
+  min-width: 0;
+}
+
+.find-in-files .find-row label {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.find-hits .find-file {
+  padding: 4px 8px 0;
+  color: var(--text-2);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.find-hits .find-line {
+  flex: none;
+  min-width: 3ch;
+  margin-right: 6px;
+  color: var(--text-3);
+  text-align: right;
+}
+
+.find-hits .find-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Send feedback (#396). */
+.settings.feedback {
+  width: min(560px, 92vw);
+}
+
+.feedback-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 16px 16px;
+}
+
+.feedback-kinds {
+  display: flex;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.feedback-kinds legend {
+  float: left;
+  margin-right: 8px;
+  color: var(--text-2);
+}
+
+.feedback-preview {
+  margin: 0;
+  padding: 6px 8px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 12px;
+  white-space: pre-wrap;
+}
+
+.feedback-actions {
+  display: flex;
+  justify-content: flex-end;
+}

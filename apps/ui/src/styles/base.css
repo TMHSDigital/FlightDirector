@@ -1,0 +1,68 @@
+/* Brand tokens (docs/BRAND.md) and the page itself. */
+
+/* Brand (docs/BRAND.md): Ops Black. Primary actions are light on dark; selection is neutral;
+   red is kept for "needs you". Status colors (working, done) keep their own meaning. */
+:root {
+  color-scheme: dark;
+  /* Surfaces, darkest first: the ground (terminals, editors), panels, raised (dialogs, inputs),
+     and pressed or selected. */
+  --surface-0: #0f1114;
+  --surface-1: #14171b;
+  --surface-2: #1b1f24;
+  --surface-3: #242930;
+  --line: #22272d;
+  --line-strong: #2f353d;
+  /* The board is a wall of screens (docs/BRAND.md): tiles sit on the ground, each in a bezel. */
+  --ground: #0a0b0d;
+  --bezel: #2c3138;
+  --bezel-active: #6b737d;
+  --tile-gap: 6px;
+  --tile-radius: 6px;
+  --text: #e6e9ec;
+  --text-2: #aeb5bd;
+  --text-3: #7c848e;
+  /* Status. Red is only for "needs you" (docs/BRAND.md). */
+  --red: #ff3b30;
+  --red-text: #ff7b72;
+  --green: #3fb950;
+  --blue: #4e94ce;
+  --amber: #e3b341;
+  --purple: #a371f7;
+  /* Actions and selection. */
+  --fd-primary: #e9ecef;
+  --fd-primary-hover: #ffffff;
+  --fd-on-primary: #0a0b0d;
+  --fd-select: #e9ecef;
+  --fd-select-quiet: #8b939e;
+  --focus: rgba(233, 236, 239, 0.55);
+  --radius: 5px;
+  /* Command buttons (the :where(button) base): two heights, one radius, one padding each. */
+  --control-h: 28px;
+  --control-h-sm: 24px;
+  --control-pad: 12px;
+  --control-pad-sm: 8px;
+  --control-border-hover: #3e454e;
+  --fd-primary-active: #d3d8dc;
+  --font-ui: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Cascadia Mono", Consolas, monospace;
+  --fd-wordmark: Bahnschrift, "Segoe UI", sans-serif;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  background: var(--surface-0);
+  color: var(--text-2);
+  font-family: var(--font-ui);
+  font-size: 13px;
+}
+
+.app-status {
+  padding: 16px;
+}
+
+.app-status p {
+  margin: 0 0 12px;
+}

@@ -1,0 +1,607 @@
+/* The mission view and history, mission settings and templates, Show in tile, Review all, +
+  Flight, and Clone. */
+
+/* The mission view (MissionPanel.tsx): a mission at a glance, in a tile beside the flights. */
+.mission-panel {
+  container: mission-panel / inline-size;
+  height: 100%;
+  box-sizing: border-box;
+  overflow-y: auto;
+  padding: 14px 16px 24px;
+  background: var(--surface-1);
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+.mission-panel header h2 {
+  margin: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mission-goal {
+  margin: 4px 0 6px;
+  color: var(--text);
+  white-space: pre-wrap;
+}
+
+.mission-panel .mission-phase {
+  padding: 0;
+  font-size: 12px;
+}
+
+.mission-panel section {
+  margin-top: 16px;
+}
+
+.mission-panel h3 {
+  margin: 0 0 6px;
+  color: var(--text-3);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.mission-panel .plan-card,
+.mission-panel .permission-cards {
+  margin: 12px 0 0;
+}
+
+.mission-crew {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mission-crew li {
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+}
+
+.mission-crew button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  min-height: 0;
+  justify-content: flex-start;
+  font-weight: inherit;
+}
+
+.mission-crew button:disabled {
+  cursor: default;
+}
+
+.mission-crew button:enabled:hover strong,
+.mission-crew button:focus-visible strong {
+  text-decoration: underline;
+}
+
+.crew-state {
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.crew-task {
+  margin: 2px 0 0;
+}
+
+.crew-owns {
+  margin: 2px 0 0;
+  overflow: hidden;
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The log's heading, with the filter by kind at its right. */
+.mission-panel .log-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* Mission history: a past mission's name, and the day it ended. */
+.mission-history .history-how {
+  flex: none;
+  color: var(--text-3);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.mission-log {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+}
+
+.mission-log li {
+  display: grid;
+  grid-template-columns: auto 72px 1fr;
+  gap: 8px;
+  padding: 3px 0;
+  border-top: 1px solid var(--line);
+}
+
+.log-when {
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.log-kind {
+  color: var(--text-3);
+}
+
+.log-text {
+  overflow-wrap: anywhere;
+}
+
+.log-text strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* A narrow mission view: time and kind on one small line, the message the whole width under it. */
+@container mission-panel (max-width: 460px) {
+  .mission-log li {
+    grid-template-columns: auto 1fr;
+    gap: 0 8px;
+  }
+
+  .mission-log .log-text {
+    grid-column: 1 / -1;
+  }
+
+  .mission-log .log-when,
+  .mission-log .log-kind {
+    font-size: 11px;
+  }
+}
+
+/* Refusals and permissions are what the user may want to find again. */
+.log-refused .log-kind {
+  color: var(--amber);
+}
+
+.log-permission .log-kind {
+  color: var(--text);
+}
+
+.log-landing .log-kind {
+  color: var(--green);
+}
+
+/* The mission's name opens its view. */
+.constellation-head .mission-open {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.constellation-head .mission-open:hover,
+.constellation-head .mission-open:focus-visible {
+  text-decoration: underline;
+}
+
+/* Settings, Missions: three short fields in a row. */
+.mission-defaults label {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+/* The Mission form's goal templates: one click fills the goal. */
+.mission-templates {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0 4px;
+  font-size: 12px;
+}
+
+.mission-templates button {
+  padding: 2px 9px;
+  border-radius: 999px;
+  min-height: var(--control-h-sm);
+  font-weight: 400;
+}
+
+.mission-filled {
+  margin: 4px 0 0;
+  font-size: 11px;
+}
+
+/* Settings, Missions: standing instructions and the templates. */
+.mission-templates-settings {
+  margin-top: 10px;
+}
+
+.mission-templates-settings h4 {
+  margin: 12px 0 2px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.settings-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.template-list {
+  margin: 6px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.template-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+}
+
+.template-builtin {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
+
+.template-name {
+  flex: none;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.template-goal {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.template-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+/* A mission's plan waits for you: a pointer to the mission view, where it is reviewed (#255). */
+.plan-ready {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 4px 14px 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+/* Show in tile... (#260): each tile numbered over a dimmed board, to click or press its number. */
+.tile-picker {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgba(0, 0, 0, 0.35);
+}
+
+.tile-picker-tip {
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  z-index: 1;
+  margin: 0;
+  padding: 6px 12px;
+  transform: translateX(-50%);
+  background: var(--surface-3);
+  color: var(--text);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  font-size: 13px;
+}
+
+.tile-picker-tile {
+  position: fixed;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.04);
+  border: 2px dashed var(--line-strong);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.tile-picker-tile:hover,
+.tile-picker-tile:focus-visible {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: var(--text-2);
+  outline: none;
+}
+
+.tile-picker-number {
+  min-width: 56px;
+  padding: 6px 14px;
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  font-size: 28px;
+  font-weight: 600;
+}
+
+/* The Flight Director's mark on its row and its tab (#257): neutral, never a status color. */
+.director-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  margin-left: 6px;
+  color: var(--text-2);
+}
+
+.fd-tab .director-mark {
+  margin: 0 4px 0 0;
+}
+
+/* The Director's tile, while it is the tab in front: a Live line across the top of its header,
+   flat, so it is found at a glance on a full board (#257). */
+.dock .dv-groupview:has(.dv-tab.dv-active-tab .fd-tab.director) .dv-tabs-and-actions-container {
+  box-shadow: inset 0 2px 0 #e9ecef;
+}
+
+/* Review all (#262): every diff of a flight's changes in one tab. */
+.git-sections .review-all {
+  margin: 2px 14px 6px;
+  font-size: 12px;
+}
+
+.review {
+  height: 100%;
+  overflow-y: auto;
+  padding: 8px 12px 24px;
+  font-size: 12px;
+}
+
+.review-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 6px;
+  color: var(--text-2);
+}
+
+.review-index {
+  margin: 0 0 12px;
+  padding-left: 22px;
+  columns: 2 240px;
+}
+
+.review-index .link-button {
+  max-width: 100%;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.review section {
+  margin-bottom: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.review-file {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 10px;
+  background: var(--surface-2);
+  color: var(--text);
+  border: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.review-file .dir {
+  margin-left: auto;
+  color: var(--text-3);
+}
+
+.review-diff {
+  height: 420px;
+}
+
+/* Comments on a file's lines, and the box to add one, under its diff (#301). */
+.review-comments {
+  margin: 4px 12px;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+}
+
+.review-comments li {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 2px 0;
+}
+
+.review-comment-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 12px 10px;
+}
+
+.review-comment-row input {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+.review-send {
+  margin-left: auto;
+}
+
+/* + Flight (NewFlightIcon): a screen from the brand mark with a plus, then "Flight". The badge
+   behind the plus takes the button's fill, so the plus stands clear of the screen's corner. */
+.new-flight-icon {
+  flex: none;
+  margin-left: -2px;
+}
+
+/* In the sidebar head + Flight is the icon alone (its name in the tooltip and for screen
+   readers): a square beside Launch and Mission, which take the rest of the row. */
+.add-flight-row .new-flight.icon-only {
+  flex: none;
+  width: var(--control-h);
+  padding: 0;
+}
+
+.new-flight.icon-only .new-flight-icon {
+  margin: 0;
+}
+
+.new-flight-badge {
+  fill: var(--fd-primary);
+}
+
+.new-flight:hover:not(:disabled) .new-flight-badge {
+  fill: var(--fd-primary-hover);
+}
+
+.new-flight:active:not(:disabled) .new-flight-badge {
+  fill: var(--fd-primary-active);
+}
+
+/* Clone a repo... in the Launch dialog (CloneForm, #102). */
+.clone-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 0 4px;
+  padding: 12px;
+  background: var(--surface-0);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+}
+
+.clone-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--text);
+}
+
+.clone-form .launch-field {
+  margin-top: 0;
+}
+
+.clone-repos {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.clone-repos ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.clone-repo {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--control-h-sm);
+  padding: 0 8px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.clone-repo:hover:not(:disabled),
+.clone-repo.on {
+  background: var(--surface-3);
+  color: var(--text);
+  border-color: var(--control-border-hover);
+}
+
+.clone-repo .tag {
+  color: var(--text-3);
+  font-size: 11px;
+}
+
+.clone-where {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.clone-where > .launch-field {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.clone-name {
+  flex: 0 1 200px;
+}
+
+.clone-progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.clone-progress progress {
+  flex: 1;
+  height: 6px;
+  accent-color: var(--fd-primary);
+}
+
+.clone-actions {
+  display: flex;
+  gap: 6px;
+}

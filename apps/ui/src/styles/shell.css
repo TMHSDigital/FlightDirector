@@ -1,0 +1,1092 @@
+/* The board: the sidebar and its flight rows, tiles, the empty board, saved launches, status
+  dots, a flight's accent, and the resume banner. */
+
+.board {
+  display: flex;
+  height: 100%;
+}
+
+.flight-list {
+  position: relative;
+  box-sizing: border-box;
+  flex: none;
+  width: 232px;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-1);
+  border-right: 1px solid var(--line);
+  min-height: 0;
+  /* Only when the head and foot do not fit the window together: the foot stays reachable. */
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+/* Collapsed, the rail takes its place; display above would otherwise show it still. */
+.flight-list[hidden] {
+  display: none;
+}
+
+/* The handle on the sidebar's right edge, as .git-resize is on the side panel's left. */
+.sidebar-resize {
+  outline: none;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: -3px;
+  width: 6px;
+  cursor: col-resize;
+  z-index: 2;
+}
+
+.sidebar-resize:hover,
+.sidebar-resize:focus-visible,
+.sidebar-resize.dragging {
+  background: var(--fd-select-quiet);
+}
+
+/* Collapses the sidebar to the rail (beside Launch), or shows it again (at the rail's top). The
+   .add-flight selectors outrank that row's own button styles. */
+.sidebar-collapse,
+.add-flight .sidebar-collapse {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  color: var(--text-3);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.add-flight .sidebar-collapse {
+  height: auto;
+}
+
+.sidebar-collapse:hover,
+.sidebar-collapse:focus-visible,
+.add-flight .sidebar-collapse:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+/* The collapsed sidebar: a rail of status dots, one per flight. */
+.flight-rail {
+  box-sizing: border-box;
+  flex: none;
+  width: 36px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 0;
+  padding-top: 10px;
+  background: var(--surface-1);
+  border-right: 1px solid var(--line);
+}
+
+.rail {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  margin: 6px 0 0;
+  padding: 0 0 6px;
+  overflow-y: auto;
+  list-style: none;
+  scrollbar-width: none;
+}
+
+.rail-flight {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 24px;
+  padding: 0;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.rail-flight:hover {
+  background: var(--surface-2);
+}
+
+.rail-flight .status-dot {
+  width: 10px;
+  height: 10px;
+  margin: 0;
+}
+
+/* Between the sidebar's fixed head (+ Flight, Launch) and foot (Layout, Panel, Settings): the
+   only part that scrolls, with a thin shadow at an edge while there is more past it. */
+.sidebar-middle {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* Saved launches, Recent, and Mission history: as tall as they are, up to a third of the sidebar,
+   and less when the flights need it: they shrink and scroll first (#241, #243). */
+.sidebar-middle.sidebar-sections {
+  flex: 0 1 auto;
+  max-height: 33%;
+}
+
+/* Dragged to a height (SectionResize): that height, still giving way to the flights' own room. */
+.sidebar-middle.sidebar-sections.sized {
+  max-height: none;
+}
+
+/* The divider under a section the user can resize: unseen at rest, like the sidebar's edge, and
+   a line while the pointer or focus is on it. */
+.section-resize {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  height: 7px;
+  margin: -3px 0;
+  outline: none;
+  cursor: row-resize;
+}
+
+.section-resize::after {
+  position: absolute;
+  top: 3px;
+  right: 0;
+  left: 0;
+  height: 1px;
+  background: transparent;
+  content: "";
+}
+
+.section-resize:hover::after,
+.section-resize:focus-visible::after,
+.section-resize.dragging::after {
+  top: 2px;
+  height: 3px;
+  background: var(--fd-select-quiet);
+}
+
+/* A block sized by its divider scrolls inside the height it was given. */
+.resizable.sized {
+  overflow: auto;
+}
+
+/* Under the Assistant in the list view: where its 12px gap to the table was. */
+.list-view > .section-resize {
+  height: 12px;
+  margin: 0;
+}
+
+.list-view > .section-resize::after {
+  top: 5px;
+}
+
+.list-view > .section-resize:hover::after,
+.list-view > .section-resize:focus-visible::after,
+.list-view > .section-resize.dragging::after {
+  top: 4px;
+}
+
+/* Room for the list's heading and about four rows, so the sections above give way first (#243). */
+.sidebar-middle.sidebar-flights {
+  flex: 1 1 0;
+  min-height: min(260px, 40vh);
+}
+
+.sidebar-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.sidebar-scroll-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+.sidebar-middle::before,
+.sidebar-middle::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 1;
+  height: 8px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease-out;
+}
+
+.sidebar-middle::before {
+  top: 0;
+  background: linear-gradient(rgba(0, 0, 0, 0.45), transparent);
+}
+
+.sidebar-middle::after {
+  bottom: 0;
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.45));
+}
+
+.sidebar-middle.more-above::before,
+.sidebar-middle.more-below::after {
+  opacity: 1;
+}
+
+.flight-list ul {
+  flex: 1;
+  list-style: none;
+  margin: 0;
+  padding: 4px 0;
+}
+
+.flight-row {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: 7px 14px;
+  background: none;
+  border: none;
+  border-left: 2px solid transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* A row is two lines whatever the sidebar's width (#204): the name, the worktree's branch, and
+   where the flight is; then its status, the time in it, and what it asks or last said. Each part
+   is cut with an ellipsis rather than wrapped, the branch before the name. */
+.flight-row .row-top,
+.flight-row .meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.flight-row .name {
+  flex: 0 1 auto;
+  min-width: 0;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Beside the name, never cut: the name and the branch give way first. */
+.flight-row .branch {
+  flex: 0 1000 auto;
+  min-width: 3ch;
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.flight-row .placement {
+  flex: none;
+  display: inline-flex;
+  margin-left: auto;
+  color: var(--text-3);
+}
+
+.flight-row .meta {
+  color: var(--text-3);
+  font-size: 11px;
+}
+
+.flight-row .status-text {
+  flex: none;
+}
+
+.flight-row .detail {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A turn that ended on an API error (a usage limit): amber, like a crash, never red (#300). */
+.flight-row .detail.turn-error,
+.list-view .summary.turn-error {
+  color: var(--amber);
+}
+
+.dock {
+  box-sizing: border-box;
+  min-height: 0;
+  flex: 1;
+  min-width: 0;
+  padding: var(--tile-gap);
+  background: var(--ground);
+}
+
+.tile-wrap {
+  position: relative;
+  height: 100%;
+}
+
+.tile {
+  box-sizing: border-box;
+  height: 100%;
+  overflow: hidden;
+  padding: 6px 8px;
+  background: var(--surface-0);
+}
+
+/* What a remounted tile last drew, over its new terminal until that has drawn the snapshot. */
+.tile-cover {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* Find in a tile's scrollback, over the tile's top right corner. */
+.find-bar {
+  position: absolute;
+  top: 6px;
+  right: 18px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  background: var(--surface-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  font-size: 12px;
+}
+
+.find-bar input[type="text"] {
+  width: 160px;
+  padding: 2px 6px;
+  background: var(--surface-0);
+  color: var(--text);
+  border: 1px solid var(--line-strong);
+  border-radius: 3px;
+  font: inherit;
+}
+
+.find-bar label {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--text-2);
+}
+
+.find-bar button {
+  min-height: var(--control-h-sm);
+  padding: 0 var(--control-pad-sm);
+  border-radius: var(--radius);
+  font-size: 12px;
+  background: var(--surface-3);
+  color: var(--text);
+  border: 1px solid var(--line-strong);
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.find-bar .find-missed {
+  color: var(--text-3);
+}
+
+.empty {
+  margin: 0;
+  padding: 16px;
+  color: var(--text-3);
+}
+
+/* An empty tile, with the flights that are in no tile to pick from (#197). */
+.empty-tile {
+  height: 100%;
+  overflow: auto;
+}
+
+.empty-tile ul {
+  margin: 0;
+  padding: 0 16px 12px;
+  list-style: none;
+}
+
+.empty-tile li {
+  padding: 3px 0;
+}
+
+.empty-tile .list-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* The empty board: the mark and wordmark, quiet, with what to do next. */
+.board-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  height: 100%;
+  color: var(--text-3);
+  text-align: center;
+}
+
+.board-empty img {
+  width: 132px;
+  height: auto;
+  opacity: 0.9;
+}
+
+.wordmark {
+  font-family: var(--fd-wordmark);
+  font-stretch: semi-condensed;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  color: #e9ecef;
+}
+
+.board-empty .wordmark {
+  font-size: 22px;
+}
+
+/* The ways to start, each a button with a line on what it does (#244). */
+.board-start {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px 12px;
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+  font-size: 13px;
+}
+
+.board-start li {
+  display: contents;
+}
+
+.board-start button {
+  min-width: 96px;
+}
+
+/* Programs the daemon did not find at start: a warning, so amber; the optional one stays quiet. */
+.board-empty .preflight {
+  max-width: 560px;
+  padding: 0 16px;
+  text-align: left;
+  font-size: 12px;
+}
+
+.board-empty .preflight ul {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--amber);
+}
+
+.board-empty .preflight li + li {
+  margin-top: 6px;
+}
+
+.board-empty .preflight li.optional {
+  color: var(--text-3);
+}
+
+.board-empty .preflight p {
+  margin: 8px 0 0;
+}
+
+/* Settings: the brand line above the sections. */
+.settings-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 12px 4px;
+}
+
+.settings-brand img {
+  width: 64px;
+  height: auto;
+}
+
+.settings-brand .wordmark {
+  font-size: 15px;
+}
+
+.settings-brand .version {
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.layouts {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.layouts-row {
+  display: flex;
+  gap: 4px;
+}
+
+.layouts select,
+.layouts input {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 4px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  border: 1px solid var(--line-strong);
+  border-radius: 3px;
+  font: inherit;
+}
+
+.layouts button {
+  padding: 3px 8px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  border: 1px solid var(--line-strong);
+  border-radius: 3px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.layouts button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.add-flight {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 0 12px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.add-flight .error {
+  flex-basis: 100%;
+}
+
+/* Saved launches under Launch, each one click to start. */
+.saved-launches {
+  padding: 8px 12px 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.saved-launch-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.saved-launch-list button {
+  max-width: 100%;
+  padding: 3px 8px;
+  overflow: hidden;
+  background: var(--surface-2);
+  color: var(--text-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  font: inherit;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  min-height: var(--control-h-sm);
+  font-weight: 400;
+}
+
+.saved-launch-list button:hover:not(:disabled) {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+.saved-launch-list button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.launch-recent {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin: 6px 0;
+}
+
+.launch-empty {
+  margin: 8px 0;
+  font-size: 12px;
+}
+
+.launch-recent button {
+  max-width: 200px;
+  padding: 2px 8px;
+  overflow: hidden;
+  background: var(--surface-2);
+  color: var(--text-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  font: inherit;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  min-height: var(--control-h-sm);
+  font-weight: 400;
+}
+
+.launch-recent button:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+.recent-folders {
+  padding: 8px 12px 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.section-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  background: none;
+  border: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+.section-toggle::before {
+  content: "\25BE";
+  font-size: 10px;
+}
+
+.section-toggle[aria-expanded="false"]::before {
+  content: "\25B8";
+}
+
+.recent-folders .sidebar-link {
+  margin: 2px 0 0;
+}
+
+.recent-folders ul {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.recent-folders li {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* As wide as the name, so the actions shown over the row's end never take a click meant for it. */
+.recent-start {
+  flex: 0 1 auto;
+  min-width: 0;
+  padding: 3px 0;
+  overflow: hidden;
+  background: none;
+  color: var(--text-2);
+  border: 0;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.recent-start:hover:not(:disabled) {
+  color: var(--text);
+}
+
+.recent-start:disabled {
+  cursor: default;
+}
+
+.recent-folders li.gone .recent-start {
+  color: var(--text-3);
+  text-decoration: line-through;
+}
+
+/*
+ * Recent rows show their actions on hover or focus, like a flight's, over the end of the name, so
+ * the name has the whole row until then. Still focusable while hidden: Tab reaches them.
+ */
+.recent-actions {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-left: 6px;
+  background: var(--surface-1);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease-out;
+}
+
+/* A folder that is gone keeps Remove in the row, beside its struck-through name. */
+.recent-folders li.gone .recent-actions {
+  position: static;
+  padding-left: 0;
+}
+
+.recent-folders .row-action {
+  min-height: 0;
+  padding: 1px 6px;
+}
+
+.recent-folders li:hover .recent-actions,
+.recent-folders li:focus-within .recent-actions,
+.recent-folders li.gone .recent-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.add-flight-row {
+  display: flex;
+  flex-basis: 100%;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* Launch and Mission are the same width, with + Flight a square between them. */
+.add-flight-row button {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0 4px;
+}
+
+/* Amber, like a crashed flight's dot: red is only for needs-you (docs/BRAND.md). */
+.error {
+  margin: 6px 0 0;
+  color: var(--amber);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+/* Status. needs-you is the only state meant to grab attention. */
+
+.status-dot {
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+  vertical-align: middle;
+  background: var(--text-3);
+}
+
+.status-starting {
+  background: var(--text-3);
+}
+
+.status-working {
+  background: var(--blue);
+  animation: status-pulse 1.6s ease-in-out infinite;
+}
+
+.status-needs-you {
+  background: var(--red);
+  box-shadow: 0 0 0 2px rgba(255, 59, 48, 0.35);
+}
+
+.status-done {
+  background: var(--green);
+}
+
+.status-idle {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--text-3);
+}
+
+/* A ring with a slash: as readable as idle's ring (WCAG 3:1 for graphics), and a different shape. */
+.status-exited {
+  background: linear-gradient(
+    135deg,
+    transparent calc(50% - 0.75px),
+    var(--text-3) calc(50% - 0.75px) calc(50% + 0.75px),
+    transparent calc(50% + 0.75px)
+  );
+  box-shadow: inset 0 0 0 1px var(--text-3);
+}
+
+.status-error {
+  background: var(--amber);
+}
+
+@keyframes status-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .status-working {
+    animation: none;
+  }
+}
+
+/* Windows Contrast themes (forced colors) drop backgrounds and box-shadows, which is all a dot is
+   drawn with, so every status would vanish (#348). There each is a shape in the theme's own
+   colors instead, and needs you is the one in the highlight color. */
+@media (forced-colors: active) {
+  .status-dot {
+    forced-color-adjust: none;
+    box-sizing: border-box;
+    box-shadow: none;
+    animation: none;
+    background: CanvasText;
+  }
+  .status-starting {
+    background: GrayText;
+  }
+  /* A square, in the highlight color, with a ring of it around. */
+  .status-needs-you {
+    border-radius: 0;
+    background: Highlight;
+    outline: 2px solid Highlight;
+    outline-offset: 1px;
+  }
+  /* A ring with a dot in it. */
+  .status-done {
+    background: radial-gradient(circle, CanvasText 0 1.5px, Canvas 2px);
+    border: 1px solid CanvasText;
+  }
+  .status-idle {
+    background: Canvas;
+    border: 1px solid CanvasText;
+  }
+  .status-exited {
+    background: linear-gradient(
+      135deg,
+      Canvas calc(50% - 0.75px),
+      CanvasText calc(50% - 0.75px) calc(50% + 0.75px),
+      Canvas calc(50% + 0.75px)
+    );
+    border: 1px solid CanvasText;
+  }
+  /* A triangle. */
+  .status-error {
+    border-radius: 0;
+    clip-path: polygon(50% 0, 100% 100%, 0 100%);
+  }
+  .status-chip.chip-needs-you {
+    border-color: Highlight;
+  }
+}
+
+.flight-row.row-needs-you {
+  background: rgba(255, 59, 48, 0.12);
+}
+
+.flight-row.row-needs-you .meta {
+  color: var(--red-text);
+}
+
+/* What it asks is the thing to read, so it is brighter than a finished run's last message. */
+.flight-row.row-needs-you .detail {
+  color: var(--text-2);
+}
+
+.flight-row.row-done .meta {
+  color: var(--green);
+}
+
+/* A flight's accent color: a stripe at its tab's left edge, and a short bar before its name in
+   lists. */
+.fd-tab.accented {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.accent {
+  display: inline-block;
+  flex: none;
+  width: 3px;
+  height: 12px;
+  margin-right: 6px;
+  border-radius: 1px;
+  vertical-align: -1px;
+}
+
+.fd-tab {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  padding-left: 10px;
+}
+
+.main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.board-notice {
+  margin: 0;
+  padding: 8px 12px;
+  background: var(--surface-1);
+  color: var(--text);
+  border-bottom: 1px solid var(--line);
+}
+
+.board-disconnected,
+.board-daemon-error {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.board-disconnected > span,
+.board-daemon-error > span {
+  flex: 1;
+  min-width: 0;
+}
+
+/* A warning, so amber; red is only for a flight that needs you. */
+.board-daemon-error {
+  border-left: 3px solid var(--amber);
+}
+
+.board-daemon-error .reason {
+  display: block;
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Flights to resume (ResumeBanner): a card on the board's ground, narrow enough that each
+   flight's actions sit beside its name. */
+.resume {
+  padding: 12px 12px 0;
+  background: var(--ground);
+}
+
+.resume-card {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 14px 16px 10px;
+  background: var(--surface-1);
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+}
+
+.resume-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px 16px;
+  margin-bottom: 10px;
+}
+
+.resume-text {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+
+.resume-text h2 {
+  margin: 0;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.resume-text p {
+  margin: 3px 0 0;
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.resume-actions {
+  display: flex;
+  flex: none;
+  gap: 6px;
+}
+
+.resume ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+
+.resume li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 4px 4px 4px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.resume li:last-child {
+  border-bottom: none;
+}
+
+/* The flight's own color, as on its row in the flight list. */
+.resume li .accent {
+  flex: none;
+  width: 3px;
+  height: 16px;
+  background: var(--accent, var(--line-strong));
+  border-radius: 2px;
+}
+
+/* A long flight name gives way before it pushes Resume and Dismiss out of the card. */
+.resume li .name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.resume li .path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.resume li .gone {
+  flex: none;
+  padding: 2px 8px;
+  color: var(--text-2);
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  font-size: 11px;
+}
+
+.resume .error {
+  margin: 8px 0 0;
+}

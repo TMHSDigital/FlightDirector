@@ -226,7 +226,7 @@ const QUIET = new Set<string>(['done', 'idle', 'exited']);
 
 /**
  * The right end of a tile's header: the shown flight's status in words. A quiet status dims the
- * tile (styles.css) until it is focused or hovered.
+ * tile (styles/tiles.css) until it is focused or hovered.
  */
 export function TileStatus({ activePanel }: IDockviewHeaderActionsProps) {
   const flightId =

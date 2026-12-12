@@ -1,0 +1,171 @@
+/* Tiles: dockview in the app's surfaces, and the app's tooltips. */
+
+/* ---- Tiles: dockview in the app's surfaces ---- */
+
+.dockview-theme-dark {
+  --dv-group-view-background-color: var(--surface-0);
+  --dv-tabs-and-actions-container-background-color: var(--surface-1);
+  --dv-activegroup-visiblepanel-tab-background-color: var(--surface-0);
+  --dv-activegroup-hiddenpanel-tab-background-color: var(--surface-1);
+  --dv-inactivegroup-visiblepanel-tab-background-color: var(--surface-0);
+  --dv-inactivegroup-hiddenpanel-tab-background-color: var(--surface-1);
+  --dv-activegroup-visiblepanel-tab-color: var(--text);
+  --dv-activegroup-hiddenpanel-tab-color: var(--text-3);
+  --dv-inactivegroup-visiblepanel-tab-color: var(--text-2);
+  --dv-inactivegroup-hiddenpanel-tab-color: var(--text-3);
+  --dv-tab-divider-color: var(--line);
+  --dv-separator-border: transparent;
+  --dv-paneview-header-border-color: var(--line);
+  --dv-drag-over-background-color: rgba(233, 236, 239, 0.16);
+  --dv-drag-over-border-color: var(--fd-select-quiet);
+}
+
+/* Each tile is a screen in a bezel; the gaps between them are the ground (dockview's gap). */
+.dock .dv-groupview {
+  box-sizing: border-box;
+  overflow: hidden;
+  border: 1px solid var(--bezel);
+  border-radius: var(--tile-radius);
+}
+
+.dock .dv-groupview.dv-active-group {
+  border-color: var(--bezel-active);
+}
+
+/* While a flight's row is dragged (#208), every tile's bezel lights up, dashed, as a place to
+   drop it. The tile under the pointer shows dockview's own overlay: the whole tile, or the edge
+   it would split at. */
+.board.dragging-flight .dock .dv-groupview {
+  border-style: dashed;
+  border-color: var(--fd-select);
+}
+
+/* A screen with a flight that needs you is framed in red, like the flagged screen in the mark.
+   The dots an empty tile lists are other flights', so they frame nothing. */
+.dock .dv-groupview:has(.status-needs-you:not(.empty-tile *)) {
+  border-color: var(--red);
+  box-shadow: inset 0 0 0 1px var(--red);
+}
+
+.dock .dv-tabs-and-actions-container {
+  border-bottom: 1px solid var(--line);
+  container: tile-header / inline-size;
+}
+
+/*
+ * A tile's tabs shrink, cutting their names short, before any goes into dockview's overflow list:
+ * a narrow tile's only tab used to hide there, leaving the header without the flight's name, and
+ * the chevron now shows only when a tile has more tabs than fit at their narrowest (#276).
+ */
+.dock .dv-tab {
+  flex-shrink: 1;
+  min-width: 64px;
+  overflow: hidden;
+}
+
+.dock .fd-tab,
+.dock .dv-default-tab {
+  min-width: 0;
+}
+
+.dock .dv-default-tab-content {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dock .dv-default-tab-action {
+  flex: none;
+}
+
+/* In a narrow tile the status in words gives way to the name; the tab's dot still shows it. */
+@container tile-header (max-width: 200px) {
+  .dock .tile-status {
+    display: none;
+  }
+}
+
+/* The shown flight's status, at the right end of its tile's header. */
+.tile-status {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  padding: 0 10px;
+  color: var(--text-3);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.tile-status-needs-you {
+  color: var(--red-text);
+}
+
+/* Tiles whose flight is done, idle, or exited recede until focused or hovered, so the eye goes
+   to what is moving and what needs you. */
+.dock .dv-groupview .tile {
+  transition: opacity 120ms ease-out;
+}
+
+.dock .dv-groupview:not(.dv-active-group):not(:hover):has(.tile-status.quiet) .tile {
+  opacity: 0.55;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dock .dv-groupview .tile {
+    transition: none;
+  }
+}
+
+/* The app's tooltips (Tooltips.tsx): every title, styled and quicker than the native one. Hidden
+   until placed, since its size is measured first. */
+.fd-tooltip {
+  position: fixed;
+  z-index: 10000;
+  left: 0;
+  top: 0;
+  width: max-content;
+  max-width: 320px;
+  padding: 6px 9px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface-3);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.fd-tooltip.placed {
+  visibility: visible;
+  animation: fd-tooltip-in 90ms ease-out;
+}
+
+@keyframes fd-tooltip-in {
+  from {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+}
+
+.fd-tooltip.above.placed {
+  animation-name: fd-tooltip-in-above;
+}
+
+@keyframes fd-tooltip-in-above {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fd-tooltip.placed {
+    animation: none;
+  }
+}

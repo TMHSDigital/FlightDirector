@@ -10,17 +10,19 @@ import {
   callDirectorTool,
   DIRECTOR_INPUTS,
   type DirectorServices,
-  MAX_TURN_REPORT,
-  type MemberReports,
   toolArguments,
-  turnReport,
-  wireDirectorNotes,
 } from './director.js';
 import { DirectorInbox, MAX_HELD_NOTE, MAX_QUEUED_NOTES, MemberOutbox } from './director-mail.js';
 import type { CreateOptions, FlightRegistry } from './flights.js';
 import { GitService, runGit } from './git.js';
 import { LandingService, type LandResult } from './landing.js';
 import { SettingsStore } from './layouts.js';
+import {
+  MAX_TURN_REPORT,
+  type MemberReports,
+  turnReport,
+  wireDirectorNotes,
+} from './member-reports.js';
 import { abandonMission } from './mission-cleanup.js';
 import { startMission } from './mission-start.js';
 import { MissionService } from './missions.js';

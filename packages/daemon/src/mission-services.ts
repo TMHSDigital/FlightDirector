@@ -2,18 +2,14 @@
 // them and disposes them on shutdown, and the HTTP routes, the MCP board, and the WebSocket use
 // them (#303).
 import { NoteBoard } from './board.js';
-import {
-  CrewState,
-  type DirectorServices,
-  type MemberReports,
-  wireDirectorNotes,
-} from './director.js';
+import { CrewState, type DirectorServices } from './director.js';
 import { DirectorInbox, MemberOutbox } from './director-mail.js';
 import { startFlight } from './flight-start.js';
 import type { FlightRegistry } from './flights.js';
 import { type RunGit, runGit } from './git.js';
 import { LandingService } from './landing.js';
 import type { SettingsStore } from './layouts.js';
+import { type MemberReports, wireDirectorNotes } from './member-reports.js';
 import { wireMissionCleanup } from './mission-cleanup.js';
 import { MissionService } from './missions.js';
 import { RefusedEdits } from './ownership.js';

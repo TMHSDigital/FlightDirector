@@ -8,7 +8,6 @@ import {
   errorText,
   type FlightInfo,
   type FlightRecord,
-  type HookPayload,
   landingBranch,
   MissionPlan,
   type MissionPlan as MissionPlanType,
@@ -25,11 +24,12 @@ import {
 } from '@fd/shared';
 import { z } from 'zod';
 import type { NoteBoard } from './board.js';
-import { type DirectorInbox, MAX_HELD_NOTE, type MemberOutbox } from './director-mail.js';
-import { type CreateOptions, type FlightRegistry, turnErrorText } from './flights.js';
+import { MAX_HELD_NOTE, type MemberOutbox } from './director-mail.js';
+import type { CreateOptions, FlightRegistry } from './flights.js';
 import type { RunGit } from './git.js';
 import type { LandingService } from './landing.js';
 import type { SettingsStore } from './layouts.js';
+import type { MemberReports } from './member-reports.js';
 import {
   MAX_OWNERS,
   type MissionRecord,
@@ -699,99 +699,4 @@ async function crewStatus(
       .filter((n) => n.from !== me.id)
       .map((n) => ({ from: n.name, text: n.text, at: new Date(n.at).toISOString() })),
   };
-}
-
-/** How much of a member's last message the Director is typed when its turn ends, in characters. */
-export const MAX_TURN_REPORT = 4000;
-/** How much of it the mission log line the user sees carries. */
-export const MAX_LOGGED_REPORT = 300;
-/** How much of it is kept for member_report. */
-export const MAX_KEPT_REPORT = 100_000;
-
-/** Each member flight's last message, by flight id, kept in memory for member_report. */
-export type MemberReports = Map<string, string>;
-
-/**
- * A member's last message as the Director is typed it: on one line, at most `max` characters,
- * and when it is cut, how much is missing and where to read it all.
- */
-export function turnReport(message: string, member: string, max = MAX_TURN_REPORT): string {
-  const line = message.trim().replace(/\s+/g, ' ');
-  if (line.length <= max) return line;
-  return `${line.slice(0, max)} [cut here: ${line.length - max} more characters; member_report("${member}") returns it all]`;
-}
-
-/**
- * Tells a mission's Director what happens to its crew: a member finishing a turn (with its last
- * message, cut only when it is very long), or ending (exited, stopped, or crashed).
- */
-export function wireDirectorNotes(
-  registry: FlightRegistry,
-  missions: MissionService,
-  inbox: DirectorInbox,
-  outbox: MemberOutbox,
-  reports: MemberReports,
-): void {
-  const ended = new Set<string>();
-  registry.onChange(() => {
-    const flights = registry.list();
-    // A closed flight's report goes with it.
-    for (const id of reports.keys()) {
-      if (!flights.some((f) => f.id === id)) reports.delete(id);
-    }
-    for (const f of flights) {
-      const missionId = f.constellation?.id;
-      if (!f.exit || ended.has(f.id) || f.role === 'director' || !missionId) continue;
-      ended.add(f.id);
-      // A landed mission's crew is stopped by its cleanup, which logs that itself.
-      const mission = missions.get(missionId);
-      if (!mission || missionEnded(mission)) continue;
-      const how = f.stopped ? 'was stopped' : `exited (code ${f.exit.exitCode})`;
-      inbox.tell(missionId, `${memberLabel(f)} ${how}.`);
-      void missions.log(missionId, { kind: 'member', member: memberLabel(f), text: `It ${how}.` });
-    }
-  });
-  // A member's turn that ended on an API error (a usage limit, an outage) sends StopFailure, not
-  // Stop: the Director hears why, so the crew does not seem to stall for no reason (#300).
-  registry.onHook((flightId: string, payload: HookPayload) => {
-    if (payload.hook_event_name !== 'StopFailure') return;
-    const f = registry.find(flightId);
-    const missionId = f?.constellation?.id;
-    if (!f || f.role === 'director' || !missionId || !missions.get(missionId)) return;
-    const why = turnErrorText(payload.error, payload.error_details);
-    inbox.tell(
-      missionId,
-      `${memberLabel(f)}'s turn ended on an API error, not finished: ${why}. It is waiting; send_member it again when the error has passed.`,
-    );
-    void missions.log(missionId, {
-      kind: 'member',
-      member: memberLabel(f),
-      text: `Its turn ended on an API error: ${why}`,
-    });
-  });
-  registry.onHook((flightId: string, payload: HookPayload) => {
-    if (payload.hook_event_name !== 'Stop') return;
-    const f = registry.find(flightId);
-    const missionId = f?.constellation?.id;
-    if (!f || f.role === 'director' || !missionId || !missions.get(missionId)) return;
-    const message = payload.last_assistant_message?.trim() ?? '';
-    if (message) reports.set(f.id, message.slice(0, MAX_KEPT_REPORT));
-    const said = turnReport(message, memberLabel(f));
-    const short = message.replace(/\s+/g, ' ').slice(0, MAX_LOGGED_REPORT);
-    // A note held for it is typed first (once this Stop has made it done), so the Director
-    // hears of the turn knowing the member is already on the next one.
-    outbox.after(f.id, (typed) => {
-      const then = typed
-        ? ' and was then given the note held for it, so it is working again'
-        : outbox.held(f.id) !== undefined
-          ? ' (the note held for it is not typed yet)'
-          : '';
-      inbox.tell(missionId, `${memberLabel(f)} finished a turn${then}${said ? `: ${said}` : '.'}`);
-    });
-    void missions.log(missionId, {
-      kind: 'member',
-      member: memberLabel(f),
-      text: `Finished a turn${short ? `: ${short}` : '.'}`,
-    });
-  });
 }

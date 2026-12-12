@@ -4,6 +4,10 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+### Fixed
+
+- **The Assistant can answer a plain flight's permission card.** Its `list_cards` tool dropped each card's id, but `answer_card` needs exactly that id, so in Full a card from a flight in no mission could not be answered (#414).
+
 ## 1.15.3 (2026-12-12)
 
 ### Fixed

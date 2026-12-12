@@ -302,6 +302,7 @@ export async function callAssistantTool(
     case 'list_cards':
       return ok({
         cards: cards().map((c) => ({
+          id: c.id,
           flight: c.flightId,
           from: c.member,
           tool: c.tool,

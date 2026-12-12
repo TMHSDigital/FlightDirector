@@ -179,6 +179,7 @@ describe('the Assistant tools', () => {
     expect((await run('mission_detail', { mission: MISSION_ID }, s)).json.name).toBe('Refunds');
     const { json } = await run('list_cards', {}, s);
     expect(json.cards.map((c: { flight: string }) => c.flight).sort()).toEqual(['a', 'b']);
+    expect(json.cards.map((c: { id: string }) => c.id).sort()).toEqual(['1', '3']);
     expect(json.cards[0]).toMatchObject({ tool: 'Bash', wants: 'pnpm test' });
     expect((await run('get_settings')).json).toEqual({ toastOnDone: true });
     expect((await run('list_launches')).json).toEqual({ launches: [] });

@@ -29,17 +29,25 @@ export interface KeyEventLike {
 
 /**
  * What a key press in a tile does with the clipboard: 'copy' the selection, 'paste' clipboard
- * text, or 'send' the key to Claude as usual. Ctrl+C (or Ctrl+Shift+C) copies only while text is
- * selected, like Windows Terminal; with nothing selected it still interrupts Claude. Ctrl+Shift+V
- * pastes text. Ctrl+V goes to Claude, which reads it to paste images.
+ * text, 'pasteOrSend' (paste the text, or send the key to Claude when the clipboard has none), or
+ * 'send' the key to Claude as usual. Ctrl+C (or Ctrl+Shift+C) copies only while text is selected,
+ * like Windows Terminal; with nothing selected it still interrupts Claude. Ctrl+Shift+V pastes
+ * text. Ctrl+V pastes text as in Windows Terminal; with an image on the clipboard and no text it
+ * still reaches Claude, for a Claude Code that pastes images with it (Alt+V always reaches it).
  */
-export function clipboardAction(e: KeyEventLike, hasSelection: boolean): 'copy' | 'paste' | 'send' {
+export function clipboardAction(
+  e: KeyEventLike,
+  hasSelection: boolean,
+): 'copy' | 'paste' | 'pasteOrSend' | 'send' {
   if (e.type !== 'keydown' || !e.ctrlKey || e.altKey || e.metaKey) return 'send';
   const key = e.key.toLowerCase();
   if (key === 'c' && hasSelection) return 'copy';
-  if (key === 'v' && e.shiftKey) return 'paste';
+  if (key === 'v') return e.shiftKey ? 'paste' : 'pasteOrSend';
   return 'send';
 }
+
+/** What Ctrl+V is to a terminal: the byte a tile sends Claude when it has no text to paste. */
+export const CTRL_V = '\u0016';
 
 /**
  * Dropped files' paths as typed into a terminal, as Windows Terminal does: one after another,

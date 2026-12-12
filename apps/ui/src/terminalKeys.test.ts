@@ -60,15 +60,16 @@ describe('clipboardAction', () => {
     expect(clipboardAction(key({}), false)).toBe('send');
   });
 
-  it('pastes text on Ctrl+Shift+V', () => {
+  it('pastes text on Ctrl+Shift+V, and on Ctrl+V unless the clipboard has none', () => {
     expect(clipboardAction(key({ key: 'V', shiftKey: true }), false)).toBe('paste');
+    expect(clipboardAction(key({ key: 'v' }), true)).toBe('pasteOrSend');
   });
 
-  it('sends everything else to Claude, including Ctrl+V for image paste', () => {
+  it('sends everything else to Claude, Alt+V (image paste on Windows) included', () => {
     expect(clipboardAction(key({ type: 'keyup' }), true)).toBe('send');
     expect(clipboardAction(key({ ctrlKey: false }), true)).toBe('send');
     expect(clipboardAction(key({ altKey: true }), true)).toBe('send');
-    expect(clipboardAction(key({ key: 'v' }), true)).toBe('send');
+    expect(clipboardAction(key({ key: 'v', altKey: true, ctrlKey: false }), false)).toBe('send');
   });
 });
 

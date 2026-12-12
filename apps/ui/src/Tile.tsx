@@ -11,6 +11,7 @@ import { currentFontSize, EDITOR_FONT } from './editorFont';
 import { onPhone } from './phone';
 import { useBoard } from './store';
 import {
+  CTRL_V,
   clipboardAction,
   droppedPaths,
   GITHUB_LINK,
@@ -162,20 +163,27 @@ export function Tile({
       cover = null;
     };
     const coverTimer = setTimeout(uncover, COVER_MAX_MS);
-    // Ctrl+C with text selected copies it instead of interrupting Claude; Ctrl+Shift+V pastes text.
+    // Copy the selection, or paste the clipboard's text, as Windows Terminal does.
+    const copySelection = () => {
+      void navigator.clipboard.writeText(t.getSelection()).catch(() => {});
+      t.clearSelection();
+    };
+    /** Paste the clipboard's text; with none (an image, say), `orElse` instead. */
+    const pasteClipboard = (orElse?: () => void) => {
+      void navigator.clipboard.readText().then(
+        (text) => (text ? t.paste(pasteText(text)) : orElse?.()),
+        () => orElse?.(),
+      );
+    };
+    // Ctrl+C with text selected copies it instead of interrupting Claude; Ctrl+V and Ctrl+Shift+V
+    // paste text, and Ctrl+V with no text on the clipboard still reaches Claude.
     t.attachCustomKeyEventHandler((e) => {
       const action = clipboardAction(e, t.hasSelection());
       if (action === 'send') return true;
       e.preventDefault();
-      if (action === 'copy') {
-        void navigator.clipboard.writeText(t.getSelection()).catch(() => {});
-        t.clearSelection();
-      } else {
-        void navigator.clipboard.readText().then(
-          (text) => t.paste(pasteText(text)),
-          () => {},
-        );
-      }
+      if (action === 'copy') copySelection();
+      else if (action === 'paste') pasteClipboard();
+      else pasteClipboard(() => client.input(flightId, CTRL_V));
       return false;
     });
 
@@ -220,6 +228,16 @@ export function Tile({
       t.paste(pasteText(text));
     };
     el.addEventListener('paste', onPaste, true);
+    // Right-click copies the selection, or pastes when there is none, as in Windows Terminal. A
+    // long press on a phone is left to the phone.
+    const onContextMenu = (e: MouseEvent) => {
+      if ((e as PointerEvent).pointerType === 'touch') return;
+      e.preventDefault();
+      if (t.hasSelection()) copySelection();
+      else pasteClipboard();
+      t.focus();
+    };
+    el.addEventListener('contextmenu', onContextMenu);
     // Files dropped from Explorer type their quoted paths, as in Windows Terminal (#302). A
     // flight dragged from the list is dockview's to place, so only a drag of files is taken.
     const filesOnly = (e: DragEvent) =>
@@ -243,6 +261,7 @@ export function Tile({
 
     return () => {
       el.removeEventListener('paste', onPaste, true);
+      el.removeEventListener('contextmenu', onContextMenu);
       el.removeEventListener('dragover', onDragOver);
       el.removeEventListener('drop', onDrop);
       rememberScreen(flightId, serializer.serialize({ scrollback: TILE_SCROLLBACK }));

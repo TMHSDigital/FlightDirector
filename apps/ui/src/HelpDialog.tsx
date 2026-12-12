@@ -385,8 +385,9 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                   <li>
                     In a tile, select text and press <code>Ctrl+C</code> to copy it. With nothing
                     selected, <code>Ctrl+C</code> goes to Claude (it interrupts). Paste text with{' '}
-                    <code>Ctrl+Shift+V</code>; <code>Ctrl+V</code> goes to Claude, which uses it to
-                    paste images.
+                    <code>Ctrl+V</code> or <code>Ctrl+Shift+V</code>, or right-click (with text
+                    selected, right-click copies it), as in Windows Terminal. Paste an image with{' '}
+                    <code>Alt+V</code>, Claude Code's image paste on Windows.
                   </li>
                   <li>
                     <code>{hotkeys.findInTile}</code> finds text in the focused tile's scrollback:

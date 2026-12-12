@@ -18,6 +18,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ### Fixed
 
+- **`Ctrl+V` and right-click paste in a tile.** Only `Ctrl+Shift+V` pasted text: `Ctrl+V` went to Claude Code, which on Windows pastes images with `Alt+V` instead, and right-click did nothing. Now `Ctrl+V` pastes the clipboard's text (with only an image on it, the key still goes to Claude), and right-click copies the selection or pastes, as in Windows Terminal.
 - **The Assistant is told it can start a flight on a GitHub issue.** Its start_launch tool took an issue for each flight, but the tool's description never said so (#343).
 - **The Launch dialog knows `C:\repo\.` is `C:\repo`.** A folder written with a `.` or `..` part was added as a second row, or offered again from Recent (#360).
 - **A folder given in its short 8.3 form (`C:\Users\JANEDO~1\...`) matches git's paths.** Worktree checks could miss that a running flight used a worktree, and a mission's cleanup could remove nothing, when a folder reached the app in that form. Short names are now written out long where the daemon takes folders in; a junction is kept as it is (#337).

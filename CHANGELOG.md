@@ -4,6 +4,17 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+### Fixed
+
+- **git and gh come from PATH only.** The daemon looked for them in a repo's own folder first, the way Windows does for a program started by name.
+- **A repo's own merge drivers, signature programs, and submodules stay out of the daemon's git runs.** The Git panel, the landing watch, and conflict prediction no longer check a commit's signature, look inside a submodule, or use a merge driver the repo's config names.
+- **"Allow like this" is no longer offered for programs that can run another or write anywhere from their own arguments,** such as `sed`, `awk`, `find`, `tar`, `cp`, `tee`, `Set-Content`, and git's `rebase`, `bisect`, `submodule`, `config`, and `clone`, nor for a git command with `--output`, `--upload-pack`, or git grep's `-O`. A saved rule for one covers nothing.
+- **The repeating quick action's Limited window lasts until you send the Assistant something.** It used to end with the turn's last hook; now it lasts until you press Enter in its tile or send it a prompt, and the repeat waits 30 seconds after you do.
+- **In Full, the Assistant asks before a start that reaches FlightDirector's own data folder,** as in Limited, also for a worktree folder there, and before moving the worktree folder there.
+- **In Full, the Assistant types only into a flight that is idle or done,** never one waiting on you, and never a command, as in Limited.
+- **Restart to update is yours alone.** The Updates page is out of reach of the Assistant's window control, as Quit is, and each click of its double-click is checked. Quit and Update ask first when the daemon does not say whether flights are working.
+- **The SessionStart hook reaches the daemon behind a proxy.** It went to `HTTP_PROXY` when one was set, so a launch's first prompt was never typed; flights now skip any proxy for 127.0.0.1.
+
 ## 1.15.2 (2026-12-11)
 
 ### Added

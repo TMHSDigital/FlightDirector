@@ -44,7 +44,7 @@ import {
 import { withDaemonError } from './daemonError';
 import { timedOutCards } from './expiredCards';
 import type { GitApi } from './GitPanel';
-import { saveQueue } from './inOrder';
+import { latestOnce, saveQueue } from './inOrder';
 import { PhonePair } from './PhonePair';
 import { Popout } from './Popout';
 import { flightsPushed } from './pendingClose';
@@ -183,7 +183,8 @@ function App() {
       };
       client = new DaemonClient(
         openSocket(conn),
-        (flights) => useBoard.setState((s) => flightsPushed(s, flights)),
+        // A burst of pushes (one per flight) is one store update, and one render (#421).
+        latestOnce((flights: FlightInfo[]) => useBoard.setState((s) => flightsPushed(s, flights))),
         (flightId) =>
           useBoard.setState((s) => ({
             gitTicks: { ...s.gitTicks, [flightId]: (s.gitTicks[flightId] ?? 0) + 1 },

@@ -1,6 +1,7 @@
 import type { GitPanelState } from '@fd/shared';
 import {
   type CSSProperties,
+  memo,
   type PointerEvent as ReactPointerEvent,
   useEffect,
   useState,
@@ -38,7 +39,7 @@ export function useWindowWidth(): number {
  * handle on its left edge. It follows the focused flight unless pinned to one (#261); its header
  * names the flight with its color, status, and branch, and picking another there pins to it.
  */
-export function SidePanel({
+export const SidePanel = memo(function SidePanel({
   state,
   onChange,
   flightId,
@@ -212,4 +213,4 @@ export function SidePanel({
       </div>
     </aside>
   );
-}
+});

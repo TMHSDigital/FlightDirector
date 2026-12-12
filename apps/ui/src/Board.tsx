@@ -1,7 +1,6 @@
 import {
   assistantEnabled,
   type CreateMissionRequest,
-  constellationOverlaps,
   type DiffSpec,
   errorText,
   type FlightInfo,
@@ -10,6 +9,7 @@ import {
   type HotkeyAction,
   type LayoutsState,
   type MissionPlan,
+  overlapsMemo,
   type QuickAction,
   quickActions,
   resolveHotkeys,
@@ -495,6 +495,25 @@ export function Board({
     [api],
   );
 
+  // The same function on every render, so the side panel is not drawn again for another flight's
+  // push (#421). The flights are read when it is called.
+  const flightsNow = useRef(flights);
+  flightsNow.current = flights;
+  const onReview = useCallback(
+    (flightId: string, which: 'branch' | 'changes') => {
+      const f = flightsNow.current.find((x) => x.id === flightId);
+      if (api && f) {
+        openReview(
+          api,
+          flightId,
+          which,
+          `${flightLabel(f)}: ${which === 'branch' ? 'branch changes' : 'changes'}`,
+        );
+      }
+    },
+    [api],
+  );
+
   // File links in a tile (#345): a path is a link only when it is one of the flight's own files,
   // by the same list Go to file reads (cached a little while per flight).
   const fileLists = useRef(new Map<string, { at: number; list: Promise<FileLinkList | null> }>());
@@ -835,9 +854,10 @@ export function Board({
   );
   const [askingFinished, setAskingFinished] = useState(false);
 
+  const [overlapsOf] = useState(overlapsMemo);
   const exited = flights.filter((f) => f.exit !== null);
   // Files two members of one constellation both edited (docs/SPEC.md, Constellation, step 2).
-  const overlaps = constellationOverlaps(flights);
+  const overlaps = overlapsOf(flights);
   const nameOf = (id: string) => {
     const f = flights.find((x) => x.id === id);
     return f ? flightLabel(f) : id;
@@ -1423,17 +1443,7 @@ export function Board({
                         onPin={side.pin}
                         git={git}
                         onOpenDiff={onOpenDiff}
-                        onReview={(flightId, which) => {
-                          const f = flights.find((x) => x.id === flightId);
-                          if (api && f) {
-                            openReview(
-                              api,
-                              flightId,
-                              which,
-                              `${flightLabel(f)}: ${which === 'branch' ? 'branch changes' : 'changes'}`,
-                            );
-                          }
-                        }}
+                        onReview={onReview}
                         onOpenFile={onOpenFile}
                       />
                     )}

@@ -74,7 +74,15 @@ try {
         await cdp.waitFor(expression, label, 60000);
       } catch (err) {
         const seen = JSON.stringify(await cdp.js('window.__seen').catch(() => null));
-        throw new Error(`${err.message} Statuses seen: ${seen}`);
+        // What each tile showed, last lines first, so a failed tile check says what was there.
+        const tiles = JSON.stringify(
+          await cdp
+            .js(
+              `Object.fromEntries(Object.entries(window.__tileText).map(([tab, lines]) => [tab, [...lines].filter((l) => l.trim()).slice(-12)]))`,
+            )
+            .catch(() => null),
+        );
+        throw new Error(`${err.message} Statuses seen: ${seen} Tiles: ${tiles}`);
       }
       console.log(`ok  ${label}`);
     };

@@ -1,10 +1,9 @@
-import type { FlightInfo } from '@fd/shared';
+import { type FlightInfo, promptable } from '@fd/shared';
 import { describe, expect, it } from 'vitest';
 import {
   bulkActions,
   bulkStopConfirm,
   keepShown,
-  promptable,
   rowFlights,
   selectRange,
   toggleSelected,

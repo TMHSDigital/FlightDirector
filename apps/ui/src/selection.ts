@@ -1,7 +1,7 @@
 // Selecting several flights in the flight list and acting on them together (docs/SPEC.md,
 // Layouts; #206), kept pure so it can be tested. The selection is the UI's own: the daemon never
 // hears of it. It only ever holds rows that show, so nothing hidden is acted on.
-import type { FlightInfo } from '@fd/shared';
+import { type FlightInfo, promptable } from '@fd/shared';
 import { flightOfRow, type ListRow } from './flightList';
 import { flightLabel } from './layout';
 import { finished, flightActionGroups } from './rowActions';
@@ -43,10 +43,6 @@ export function keepShown(
   const kept = [...selected].filter((id) => shown.has(id));
   return kept.length === selected.size ? selected : new Set(kept);
 }
-
-/** Flights a follow-up prompt reaches: Claude is waiting for the next prompt. */
-export const promptable = (f: FlightInfo): boolean =>
-  !f.exit && (f.status === 'idle' || f.status === 'done');
 
 export type BulkId = 'stop' | 'stopClose' | 'close' | 'mute' | 'unmute' | 'show' | 'prompt';
 

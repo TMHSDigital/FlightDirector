@@ -17,6 +17,7 @@ import {
   MAX_ASSISTANT_REPLY,
   MAX_CONFLICTS,
   MAX_QUEUED_PROMPT,
+  PROMPTABLE,
   type SearchHit,
   type ServerMessage,
   SessionId,
@@ -239,12 +240,6 @@ export const PROMPT_ENTER_DELAY_MS = 300;
  * flight still shows idle or done in that time, so a second prompt would be typed on top of it.
  */
 export const PROMPT_IN_FLIGHT_MS = 5000;
-
-/**
- * The statuses a follow-up prompt may be typed into: Claude is waiting for the next prompt. Never
- * needs-you (it could answer a permission prompt or question), working, or starting.
- */
-export const PROMPTABLE: readonly FlightStatus[] = ['idle', 'done'];
 
 /** Where a flight works: its worktree, or its folder when it has none. */
 export const flightRoot = (flight: FlightInfo): string =>

@@ -1,4 +1,4 @@
-import { type DiffSpec, errorText, type GitSummary } from '@fd/shared';
+import { type DiffSpec, errorText, type GitSummary, promptable } from '@fd/shared';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { PromptContext } from './boardContext';
 import DiffPanel from './DiffPanel';
@@ -131,7 +131,10 @@ export default function ReviewPanel({
 }) {
   const tick = useLiveTick(params.flightId);
   const prompt = useContext(PromptContext);
-  const status = useBoard((s) => s.flights.find((f) => f.id === params.flightId)?.status);
+  const canSend = useBoard((s) => {
+    const f = s.flights.find((x) => x.id === params.flightId);
+    return f !== undefined && promptable(f);
+  });
   // Review comments, in this tab only until sent (#301).
   const [comments, setComments] = useState<ReviewComment[]>([]);
   const [sendNote, setSendNote] = useState<string | null>(null);
@@ -167,7 +170,6 @@ export default function ReviewPanel({
       : summary.totals.staged + summary.totals.unstaged;
   const shown = open ?? new Set(items.slice(0, OPEN_AT_FIRST).map((i) => i.key));
   const closed = items.filter((i) => !shown.has(i.key));
-  const canSend = status === 'idle' || status === 'done';
   const send = async () => {
     if (!prompt || comments.length === 0) return;
     setSendNote(null);

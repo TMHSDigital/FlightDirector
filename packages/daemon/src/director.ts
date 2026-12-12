@@ -18,6 +18,7 @@ import {
   memberLabel,
   OwnedPath,
   ownedKey,
+  PROMPTABLE,
   planOwners,
   planProblem,
   sameMemberName,
@@ -25,7 +26,7 @@ import {
 } from '@fd/shared';
 import { z } from 'zod';
 import type { NoteBoard } from './board.js';
-import { type CreateOptions, type FlightRegistry, PROMPTABLE, turnErrorText } from './flights.js';
+import { type CreateOptions, type FlightRegistry, turnErrorText } from './flights.js';
 import type { RunGit } from './git.js';
 import type { LandingService } from './landing.js';
 import type { SettingsStore } from './layouts.js';

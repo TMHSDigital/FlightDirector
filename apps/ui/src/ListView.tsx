@@ -4,6 +4,7 @@ import {
   type FlightInfo,
   type Overlap,
   type PromptFlightsResponse,
+  promptable,
 } from '@fd/shared';
 import type { DockviewApi } from 'dockview-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -23,7 +24,6 @@ import {
   StatusDot,
   showsSessionStartMissing,
 } from './StatusDot';
-import { promptable } from './selection';
 import { useBoard } from './store';
 import { flightActivity, relativeTime, useNow } from './time';
 

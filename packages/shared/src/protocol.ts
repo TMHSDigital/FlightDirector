@@ -625,6 +625,17 @@ export const FlightStatus = z.enum([
 ]);
 export type FlightStatus = z.infer<typeof FlightStatus>;
 
+/**
+ * The statuses a follow-up prompt may be typed into: Claude is waiting for the next prompt. Never
+ * needs-you (it could answer a permission prompt or question), working, or starting.
+ */
+export const PROMPTABLE: readonly FlightStatus[] = ['idle', 'done'];
+
+/** Whether a follow-up prompt reaches this flight now: it runs, and waits for the next prompt. */
+export function promptable(f: Pick<FlightInfo, 'exit' | 'status'>): boolean {
+  return !f.exit && PROMPTABLE.includes(f.status);
+}
+
 /** The most characters of a tool's name a hook payload and a flight carry. */
 export const MAX_TOOL_NAME = 128;
 

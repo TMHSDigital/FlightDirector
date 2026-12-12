@@ -3,8 +3,8 @@
 // limit is not refused: it is put to the user as an "Assistant asks" card (assistant-asks.ts).
 // Pure, so each limit has a test that fails if it is removed.
 import path from 'node:path';
-import type { FlightStatus, PERMISSION_MODES } from '@fd/shared';
-import { cleanPrompt, PROMPTABLE } from './flights.js';
+import { type FlightStatus, type PERMISSION_MODES, PROMPTABLE } from '@fd/shared';
+import { cleanPrompt } from './flights.js';
 import { isInside, samePath } from './path-list.js';
 
 export type PermissionMode = (typeof PERMISSION_MODES)[number];

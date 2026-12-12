@@ -50,7 +50,13 @@ const SECRET =
   /token|secret|password|authorization|cookie|^code$|pairing|credential|apikey|api_key/i;
 /** Keys whose value is what the user or Claude wrote: written as its length unless content is on. */
 const CONTENT =
-  /^(text|prompt|data|output|input|body|goal|message|reply|summary|answer|command|content|stderr|stdout|notice|why)$/i;
+  /^(text|prompt|data|output|input|body|goal|message|reply|summary|answer|command|content|stderr|stdout|notice|why|changes|what|query|reason|like|task|instructions)$/i;
+/**
+ * Keys whose whole value is written by a model or the user, whatever its own keys are called: a
+ * tool call's arguments (#431). Every string under one is written as its length unless content
+ * is on, so a new tool's free-text argument is never written by accident.
+ */
+const CONTENT_TREE = /^args$/i;
 /** A long run of hex or base64-ish characters: a token in a value that is not named as one. */
 const TOKEN_LIKE = /\b[0-9a-f]{32,}\b|\b[A-Za-z0-9_-]{40,}\b/g;
 
@@ -62,22 +68,32 @@ const MAX_DEPTH = 3;
  * What may go into a trace line: secrets out, what was written cut to its length unless `content`,
  * strings cut to 300 characters, and values no deeper than 3 levels or wider than 20 items.
  */
-export function redactTraceData(value: unknown, content: boolean, depth = 0, key = ''): unknown {
+export function redactTraceData(
+  value: unknown,
+  content: boolean,
+  depth = 0,
+  key = '',
+  /** Inside a CONTENT_TREE value: every string is content. */
+  written = false,
+): unknown {
   if (key && SECRET.test(key)) return '[redacted]';
+  const all = written || (key !== '' && CONTENT_TREE.test(key));
   if (typeof value === 'string') {
-    if (key && CONTENT.test(key) && !content) return `[${value.length} chars]`;
+    if ((all || (key && CONTENT.test(key))) && !content) return `[${value.length} chars]`;
     const cut = value.length > MAX_STRING ? `${value.slice(0, MAX_STRING)}...` : value;
     return cut.replace(TOKEN_LIKE, '[hex]');
   }
   if (value === null || typeof value !== 'object') return value;
   if (depth >= MAX_DEPTH) return '[...]';
   if (Array.isArray(value)) {
-    const items = value.slice(0, MAX_ITEMS).map((v) => redactTraceData(v, content, depth + 1));
+    const items = value
+      .slice(0, MAX_ITEMS)
+      .map((v) => redactTraceData(v, content, depth + 1, '', all));
     return value.length > MAX_ITEMS ? [...items, `[+${value.length - MAX_ITEMS}]`] : items;
   }
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(value).slice(0, MAX_ITEMS)) {
-    out[k] = redactTraceData(v, content, depth + 1, k);
+    out[k] = redactTraceData(v, content, depth + 1, k, all);
   }
   return out;
 }

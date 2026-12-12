@@ -685,6 +685,45 @@ describe('Assistant asks (#393)', () => {
   });
 });
 
+describe('start again and resume refusals (#433)', () => {
+  it('refuses a running flight, one with no conversation to resume, and the Assistant', async () => {
+    const f = registry.create(previous.cwd);
+    expect((await call('POST', `/flights/${f.id}/restart`)).status).toBe(409);
+    expect((await call('POST', `/flights/${f.id}/resume`)).status).toBe(409);
+    registry.stop(f.id);
+    await vi.waitFor(() => expect(registry.info(f.id).exit).not.toBeNull());
+    // Exited, but it never had a conversation: Resume is refused, Start again is not.
+    expect((await call('POST', `/flights/${f.id}/resume`)).status).toBe(409);
+    expect((await call('POST', `/flights/${f.id}/restart`)).status).toBe(201);
+    const assistant = await (await call('POST', '/assistant/start')).json();
+    expect((await call('POST', `/flights/${assistant.id}/restart`)).status).toBe(409);
+    expect((await call('POST', '/resumable/nobody/resume')).status).toBe(404);
+  });
+});
+
+describe('continue and queued prompt routes (#433)', () => {
+  it('takes a continue time within two days, cancels it, and empties a queue', async () => {
+    const f = registry.create(previous.cwd);
+    registry.hook(f.id, { hook_event_name: 'SessionStart', session_id: SESSION });
+    registry.hook(f.id, { hook_event_name: 'UserPromptSubmit' });
+    const at = Date.now() + 3_600_000;
+    const set = await call('POST', `/flights/${f.id}/continue`, { at });
+    expect(set.status).toBe(200);
+    expect((await set.json()).continueAt).toBe(at);
+    for (const bad of [Date.now() - 2 * 60_000, Date.now() + 3 * 24 * 3_600_000]) {
+      expect((await call('POST', `/flights/${f.id}/continue`, { at: bad })).status).toBe(400);
+    }
+    const cancelled = await call('DELETE', `/flights/${f.id}/continue`);
+    expect((await cancelled.json()).continueAt).toBeUndefined();
+    // A queued follow-up, then Cancel.
+    await call('POST', '/prompt', { flightIds: [f.id], prompt: 'later', hold: true });
+    expect(registry.info(f.id).queued).toBe(true);
+    expect((await call('DELETE', `/flights/${f.id}/queued`)).status).toBe(200);
+    expect(registry.info(f.id).queued).toBeUndefined();
+    expect((await call('DELETE', '/flights/nobody/queued')).status).toBe(404);
+  });
+});
+
 describe('sign-in API (#335)', () => {
   it('serves the sign-in as last read', async () => {
     expect(await (await call('GET', '/sign-in')).json()).toEqual(SIGN_IN_UNKNOWN);

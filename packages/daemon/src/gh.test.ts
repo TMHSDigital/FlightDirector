@@ -52,6 +52,15 @@ describe('the gh the daemon runs', () => {
     ]);
   });
 
+  it('keeps a label with a space as one word, caps the limit, and reads bad JSON as none', async () => {
+    const { run, calls } = fakeGh('not json');
+    expect(await readIssues('C:\\repo', { label: 'bug fix', limit: 10_000 }, run)).toEqual([]);
+    const args = calls[0]?.args ?? [];
+    expect(args).toContain('--label=bug fix');
+    expect(Number(args[args.indexOf('--limit') + 1])).toBeLessThan(10_000);
+    expect(await readIssueDetail('C:\\repo', 42, run)).toBeNull();
+  });
+
   it('reads one issue, and the PR of the branch', async () => {
     const issue = fakeGh('{"number":3,"title":"Refunds","state":"OPEN"}');
     expect((await readIssueDetail('C:\\repo', 3, issue.run))?.number).toBe(3);

@@ -332,6 +332,11 @@ async function tour(cdp, demo) {
       await click(button('2'), 'layout 2');
       await click("document.querySelector('.mission-open')", 'the mission name');
       await waitFor("!!document.querySelector('.mission-panel .mission-log')", 'the mission view');
+      // The side panel's Git view has to finish reading the focused member's worktree.
+      await waitFor(
+        "![...document.querySelectorAll('.git-note')].some((p) => p.textContent === 'Reading the repository...')",
+        'the Git view',
+      );
       mark('The mission view: the goal, the crew, and the log');
       await still('mission-view');
       await beat(3000);

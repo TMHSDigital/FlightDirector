@@ -1,7 +1,7 @@
 // Read-only git queries for the git panel (docs/SPEC.md, Git panel). Every command is a fixed
 // argument array run with execFile, never a shell string. Commands never take the index lock
 // (GIT_OPTIONAL_LOCKS=0), so the panel cannot get in the way of Claude running git.
-import { execFile } from 'node:child_process';
+import { type ExecFileException, execFile } from 'node:child_process';
 import { readFile, realpath, stat } from 'node:fs/promises';
 import { devNull } from 'node:os';
 import path from 'node:path';
@@ -122,34 +122,52 @@ export function repoGitEnv(cwd: string): Promise<Record<string, string>> {
 }
 
 /**
- * A git runner: resolves with stdout, rejects on a non-zero exit or a timeout with a GitError
- * carrying git's own message. `env` is added to the daemon's environment on every run.
+ * Runs git once as the daemon runs every git command: an argument array (no shell), the repo's own
+ * hooks, fsmonitor, and filter drivers off (repoGitEnv), no prompt, the C locale, and `env` on top.
+ * Resolves with git's error (null on exit 0) and output; never rejects.
+ */
+export async function spawnGit(
+  cwd: string,
+  args: string[],
+  options: { timeout: number; maxBuffer: number; env?: Record<string, string> },
+): Promise<{ err: ExecFileException | null; stdout: string; stderr: string }> {
+  const overrides = await repoGitEnv(cwd);
+  return new Promise((resolve) => {
+    execFile(
+      'git',
+      args,
+      {
+        cwd,
+        env: {
+          ...process.env,
+          ...overrides,
+          GIT_TERMINAL_PROMPT: '0',
+          LC_ALL: 'C',
+          ...options.env,
+        },
+        encoding: 'utf8',
+        maxBuffer: options.maxBuffer,
+        timeout: options.timeout,
+        windowsHide: true,
+      },
+      (err, stdout, stderr) => resolve({ err, stdout: String(stdout), stderr: String(stderr) }),
+    );
+  });
+}
+
+/**
+ * A git runner (see spawnGit): resolves with stdout, rejects on a non-zero exit or a timeout with
+ * a GitError carrying git's own message. `env` is added on every run.
  */
 export function makeGitRunner(options: {
   timeout: number;
   maxBuffer: number;
-  env: Record<string, string>;
+  env?: Record<string, string>;
 }): RunGit {
   return async (cwd, args) => {
-    const overrides = await repoGitEnv(cwd);
-    return new Promise((resolve, reject) => {
-      execFile(
-        'git',
-        args,
-        {
-          cwd,
-          env: { ...process.env, ...overrides, ...options.env },
-          encoding: 'utf8',
-          maxBuffer: options.maxBuffer,
-          timeout: options.timeout,
-          windowsHide: true,
-        },
-        (err, stdout, stderr) => {
-          if (!err) resolve(stdout);
-          else reject(new GitError(String(stderr).trim() || err.message));
-        },
-      );
-    });
+    const { err, stdout, stderr } = await spawnGit(cwd, args, options);
+    if (err) throw new GitError(stderr.trim() || err.message);
+    return stdout;
   };
 }
 
@@ -157,7 +175,7 @@ export function makeGitRunner(options: {
 export const runGit: RunGit = makeGitRunner({
   timeout: 15_000,
   maxBuffer: 32 * 1024 * 1024,
-  env: { GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C' },
+  env: { GIT_OPTIONAL_LOCKS: '0' },
 });
 
 const MAX_COMMITS = 50;
@@ -520,26 +538,13 @@ export type GitExec = (
  */
 export function gitExec(timeout: number): GitExec {
   return async (cwd, args) => {
-    const overrides = await repoGitEnv(cwd);
-    return new Promise((resolve, reject) => {
-      execFile(
-        'git',
-        args,
-        {
-          cwd,
-          env: { ...process.env, ...overrides, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C' },
-          encoding: 'utf8',
-          maxBuffer: 8 * 1024 * 1024,
-          timeout,
-          windowsHide: true,
-        },
-        (err, stdout, stderr) => {
-          if (!err) resolve({ code: 0, stdout, stderr });
-          else if (typeof err.code === 'number') resolve({ code: err.code, stdout, stderr });
-          else reject(new GitError(String(stderr).trim() || err.message));
-        },
-      );
+    const { err, stdout, stderr } = await spawnGit(cwd, args, {
+      timeout,
+      maxBuffer: 8 * 1024 * 1024,
     });
+    if (!err) return { code: 0, stdout, stderr };
+    if (typeof err.code === 'number') return { code: err.code, stdout, stderr };
+    throw new GitError(stderr.trim() || err.message);
   };
 }
 

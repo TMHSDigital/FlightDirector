@@ -17,7 +17,6 @@ import { longPath, PathListStore, pathKey, relativeBelow, samePath } from './pat
 export const runGitWrite: RunGit = makeGitRunner({
   timeout: 300_000,
   maxBuffer: 8 * 1024 * 1024,
-  env: { GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C' },
 });
 
 /** A flight name as one safe folder name: Windows-reserved characters and trailing dots go. */

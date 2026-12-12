@@ -1,7 +1,6 @@
 // Conflict prediction for constellations (docs/SPEC.md, Constellation, step 3): which files would
 // conflict if two members' branches, or a member's branch and the base, were merged today. Uses
 // `git merge-tree --write-tree`, which touches no ref, index, or working tree.
-import { execFile } from 'node:child_process';
 import {
   capFiles,
   type FlightConflict,
@@ -9,7 +8,7 @@ import {
   type HookPayload,
   landingBranch,
 } from '@fd/shared';
-import { GitError, type RunGit, repoGitEnv } from './git.js';
+import { GitError, type RunGit, spawnGit } from './git.js';
 
 /** The files a merge would conflict on: none means it merges cleanly. */
 export type MergeTree = (repo: string, a: string, b: string) => Promise<string[]>;
@@ -24,32 +23,14 @@ export function parseMergeTree(stdout: string): string[] {
 
 /** Runs merge-tree for real. Exit 0 is a clean merge, 1 a conflict; anything else is an error. */
 export const runMergeTree: MergeTree = async (repo, a, b) => {
-  const overrides = await repoGitEnv(repo);
-  return new Promise((resolve, reject) => {
-    execFile(
-      'git',
-      ['merge-tree', '--write-tree', '--name-only', '--no-messages', '-z', a, b],
-      {
-        cwd: repo,
-        env: {
-          ...process.env,
-          ...overrides,
-          GIT_OPTIONAL_LOCKS: '0',
-          GIT_TERMINAL_PROMPT: '0',
-          LC_ALL: 'C',
-        },
-        encoding: 'utf8',
-        maxBuffer: 8 * 1024 * 1024,
-        timeout: 15_000,
-        windowsHide: true,
-      },
-      (err, stdout, stderr) => {
-        if (!err) resolve([]);
-        else if (err.code === 1) resolve(parseMergeTree(stdout));
-        else reject(new GitError(String(stderr).trim() || err.message));
-      },
-    );
-  });
+  const { err, stdout, stderr } = await spawnGit(
+    repo,
+    ['merge-tree', '--write-tree', '--name-only', '--no-messages', '-z', a, b],
+    { timeout: 15_000, maxBuffer: 8 * 1024 * 1024, env: { GIT_OPTIONAL_LOCKS: '0' } },
+  );
+  if (!err) return [];
+  if (err.code === 1) return parseMergeTree(stdout);
+  throw new GitError(stderr.trim() || err.message);
 };
 
 /** Resolves a branch to its commit id, or null if it does not exist. */

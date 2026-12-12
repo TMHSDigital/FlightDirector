@@ -9,6 +9,7 @@ import {
   type AssistantRepeat,
   assistantEnabled,
   type FlightInfo,
+  type FlightStatus,
   fillQuickAction,
   type MissionInfo,
   type QuickAction,
@@ -71,6 +72,8 @@ export class RepeatService {
    * something themselves or it exits. Not ended by its hooks: it can post those itself.
    */
   #limited = false;
+  /** The Assistant's status at the last look, to tell how it came to rest. */
+  #lastStatus: FlightStatus | null = null;
   /** When the user last sent the Assistant something: its status says so only once Claude takes it. */
   #userAt: number | null = null;
   /** Paused on a StopFailure whose error text the registry has not set yet. */
@@ -268,6 +271,21 @@ export class RepeatService {
       this.#turnAt = null;
       this.#turnSeen = false;
       this.#limited = false;
+      this.#changed();
+    }
+    // A turn ended with Esc sends no Stop: it comes to rest from working a minute later, and the
+    // repeat's turn is over for its schedule (#417). From needs-you it may be a question that has
+    // waited a minute, still open. The Limited window stays until the user acts either way.
+    const was = this.#lastStatus;
+    this.#lastStatus = me?.status ?? null;
+    if (
+      this.#turnAt !== null &&
+      this.#turnSeen &&
+      was === 'working' &&
+      (me?.status === 'idle' || me?.status === 'done')
+    ) {
+      this.#turnAt = null;
+      this.#turnSeen = false;
       this.#changed();
     }
     if (this.#errorPending && me?.turnError) {

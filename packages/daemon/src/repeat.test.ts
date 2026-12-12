@@ -310,10 +310,17 @@ describe('a turn the repeat started', () => {
     work('a', 'done');
     await repeat.tick();
     assistant('working');
-    // A minute of waiting on a question: idle_prompt shows it as done, but the turn is not over.
+    // It asks a question; a minute of waiting: idle_prompt shows it as done, but the turn is not over.
+    assistant('needs-you', {}, { hooks: false });
     now += 2 * MIN;
     assistant('done', {}, { hooks: false });
     expect(repeat.inRepeatTurn()).toBe(true);
+    // Nor does the repeat type into it.
+    now += 15 * MIN;
+    work('a', 'working');
+    work('a', 'done');
+    await repeat.tick();
+    expect(typed).toHaveLength(1);
     // The user answers "approve it": the turn goes on, still at Limited.
     assistant('working', {}, { hooks: false });
     expect(repeat.inRepeatTurn()).toBe(true);
@@ -321,6 +328,21 @@ describe('a turn the repeat started', () => {
     expect(repeat.inRepeatTurn()).toBe(true);
     repeat.userActed('me');
     expect(repeat.inRepeatTurn()).toBe(false);
+  });
+
+  it('ends its turn for the schedule when Esc ends it with no Stop, and stays Limited (#417)', async () => {
+    await repeat.set({ action: 'today', minutes: 15 });
+    await repeat.tick();
+    expect(typed).toHaveLength(1);
+    assistant('working');
+    // Esc: no Stop; a minute later idle_prompt shows it as done.
+    now += MIN;
+    assistant('done', {}, { hooks: false });
+    expect(repeat.inRepeatTurn()).toBe(true);
+    now += 15 * MIN;
+    await repeat.tick();
+    expect(typed).toHaveLength(2);
+    expect(repeat.state().paused).toBeNull();
   });
 
   it('stays Limited however long the prompt takes to start a turn: it never fails open', async () => {

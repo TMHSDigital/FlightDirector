@@ -4,6 +4,7 @@ import { currentFontSize, EDITOR_FONT, useEditorFontSize } from './editorFont';
 import type { GitApi } from './GitPanel';
 import { useLiveTick } from './liveTick';
 import { languageFor, monaco } from './monaco';
+import { useBoard } from './store';
 
 export interface DiffParams {
   flightId: string;
@@ -27,12 +28,18 @@ export default function DiffPanel({
   onEdit,
   refreshKey,
   onSelect,
+  showViewBar = true,
 }: {
   git: GitApi;
   params: DiffParams;
   visible: boolean;
   /** Open this file in the editor; only for a file in the working tree. */
   onEdit?: () => void;
+  /**
+   * The Inline / Side by side and Hide unchanged toggles on the bar (#445). Off inside Review,
+   * where every file would repeat the same two; those diffs follow the saved view all the same.
+   */
+  showViewBar?: boolean;
   /**
    * What says the diff changed, in place of every repo change: a branch diff (base..HEAD) changes
    * only with HEAD, so Review passes HEAD's commit for it.
@@ -46,6 +53,10 @@ export default function DiffPanel({
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<monaco.editor.IStandaloneDiffEditor | null>(null);
   const tick = useLiveTick(params.flightId);
+  // How diffs show, remembered in layouts.json (#445): side by side, every line, until changed.
+  const sideBySide = useBoard((s) => s.layouts.diffSideBySide ?? true);
+  const hideUnchanged = useBoard((s) => s.layouts.diffHideUnchanged ?? false);
+  const patchLayouts = useBoard((s) => s.patchLayouts);
   const [diff, setDiff] = useState<DiffResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   /** The repo change the diff was last fetched for, so it is not fetched again until the next. */
@@ -76,12 +87,14 @@ export default function DiffPanel({
   useEffect(() => {
     const el = host.current;
     if (!el) return;
+    const view = useBoard.getState().layouts;
     const ed = monaco.editor.createDiffEditor(el, {
       readOnly: true,
       originalEditable: false,
       automaticLayout: true,
       theme: 'fd-dark',
-      renderSideBySide: true,
+      renderSideBySide: view.diffSideBySide ?? true,
+      hideUnchangedRegions: { enabled: view.diffHideUnchanged ?? false },
       minimap: { enabled: false },
       scrollBeyondLastLine: false,
       fontFamily: EDITOR_FONT,
@@ -118,6 +131,14 @@ export default function DiffPanel({
   // The font size setting applies here as in the tiles, live.
   useEditorFontSize(editor);
 
+  // The diff view toggles apply here as well, live, in every diff showing at once.
+  useEffect(() => {
+    editor.current?.updateOptions({
+      renderSideBySide: sideBySide,
+      hideUnchangedRegions: { enabled: hideUnchanged },
+    });
+  }, [sideBySide, hideUnchanged]);
+
   useEffect(() => {
     const ed = editor.current;
     if (!ed || !diff || !('text' in diff.original) || !('text' in diff.modified)) return;
@@ -143,11 +164,47 @@ export default function DiffPanel({
   const note = error ?? (diff ? (why(diff.original) ?? why(diff.modified)) : null);
   return (
     <div className="diff">
-      {onEdit && (
+      {(onEdit || showViewBar) && (
         <div className="editor-bar">
-          <button type="button" onClick={onEdit} title="Open this file in the editor">
-            Edit file
-          </button>
+          {onEdit && (
+            <button type="button" onClick={onEdit} title="Open this file in the editor">
+              Edit file
+            </button>
+          )}
+          {showViewBar && (
+            <>
+              <fieldset className="seg">
+                <legend className="sr-only">Diff view</legend>
+                <button
+                  type="button"
+                  className={sideBySide ? 'on' : ''}
+                  aria-pressed={sideBySide}
+                  title="Show the two versions side by side"
+                  onClick={() => patchLayouts({ diffSideBySide: true })}
+                >
+                  Side by side
+                </button>
+                <button
+                  type="button"
+                  className={sideBySide ? '' : 'on'}
+                  aria-pressed={!sideBySide}
+                  title="Show the changed lines in one column"
+                  onClick={() => patchLayouts({ diffSideBySide: false })}
+                >
+                  Inline
+                </button>
+              </fieldset>
+              <button
+                type="button"
+                className={hideUnchanged ? 'on' : ''}
+                aria-pressed={hideUnchanged}
+                title="Hide the lines that did not change"
+                onClick={() => patchLayouts({ diffHideUnchanged: !hideUnchanged })}
+              >
+                Hide unchanged
+              </button>
+            </>
+          )}
         </div>
       )}
       {note && (

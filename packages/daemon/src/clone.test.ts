@@ -98,7 +98,7 @@ describe('the clone environment (#342)', () => {
       expect(NO_REPO_HOOKS[key]).toBeDefined();
       expect(env[key]).toBe(NO_REPO_HOOKS[key]);
     }
-    expect(env.GIT_CONFIG_COUNT).toBe('2');
+    expect(env.GIT_CONFIG_COUNT).toBe(NO_REPO_HOOKS.GIT_CONFIG_COUNT);
     expect(env.GIT_CONFIG_KEY_0).toBe('core.fsmonitor');
     expect(env.GIT_CONFIG_KEY_1).toBe('core.hooksPath');
   });

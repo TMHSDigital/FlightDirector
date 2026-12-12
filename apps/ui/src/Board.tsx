@@ -164,6 +164,9 @@ function keepAssistantTile(api: DockviewApi, rebuild: () => void): void {
   if (assistant && had && !api.getPanel(assistant.id)) showFlight(api, assistant);
 }
 
+/** Each line asked for by Find in files or a tile link, numbered (FilePanel applies each once). */
+let goToSeq = 0;
+
 export function Board({
   client,
   saveLayouts,
@@ -488,8 +491,8 @@ export function Board({
       openFile(api, `${flightId}:${path}`, name, { flightId, path });
       // The tab is one per file, so the line goes to it apart from its params (#347).
       if (line !== undefined) {
-        const seq = (useBoard.getState().fileGoTo?.seq ?? 0) + 1;
-        useBoard.setState({ fileGoTo: { flightId, path, line, seq } });
+        // Counted here, not from the store: an applied ask is cleared there.
+        useBoard.setState({ fileGoTo: { flightId, path, line, seq: ++goToSeq } });
       }
     },
     [api],

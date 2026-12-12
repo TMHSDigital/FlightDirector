@@ -171,12 +171,12 @@ export function formFromRequest(req: CreateMissionRequest, nextKey: () => number
 }
 
 /**
- * A new mission's form like a past one (#362): its goal and options, and its crew only when the
- * user wrote that crew (a mission planned by its Director is planned again).
+ * A new mission's form like a past one (#362): its goal and options, and its crew when it has one
+ * (the daemon gives the crew only when the user wrote it; a mission planned by its Director is
+ * planned again).
  */
 export function formLikePast(req: CreateMissionRequest, nextKey: () => number): MissionForm {
-  const { crew, ...rest } = req;
-  return formFromRequest(req.goal === CREW_GOAL && crew ? req : rest, nextKey);
+  return formFromRequest(req, nextKey);
 }
 
 /** What the user writes out in a mission form: the goal, the instructions, and each member's task. */

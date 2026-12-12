@@ -43,6 +43,8 @@ export const MissionRecord = z.object({
   testCommand: z.string().max(500).optional(),
   instructions: z.string().max(4000).optional(),
   plan: MissionPlan.nullable(),
+  /** The user wrote the crew when starting it (the Director did not plan it), for a mission like it. */
+  crewWritten: z.boolean().optional(),
   approved: z.boolean(),
   owners: z.array(z.object({ path: OwnedPath, member: z.string().min(1).max(80) })).max(MAX_OWNERS),
   createdAt: z.number(),
@@ -237,7 +239,8 @@ export function missionAgain(r: MissionRecord): CreateMissionRequest {
     cap: r.cap,
     ...(r.testCommand ? { testCommand: r.testCommand } : {}),
     ...(r.instructions ? { instructions: r.instructions } : {}),
-    ...(r.plan?.members.length ? { crew: r.plan } : {}),
+    // Only a crew the user wrote: a mission its Director planned is planned again.
+    ...(r.crewWritten && r.plan?.members.length ? { crew: r.plan } : {}),
   };
 }
 

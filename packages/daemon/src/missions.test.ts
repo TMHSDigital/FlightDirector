@@ -22,6 +22,7 @@ import {
   MAX_LOG_READ,
   type MissionRecord,
   MissionService,
+  missionAgain,
   missionEnded,
   missionFlightsKey,
   missionInfo,
@@ -76,6 +77,16 @@ const record = (over: Partial<MissionRecord> = {}): MissionRecord => ({
 });
 
 const plan = { summary: '', members: [{ name: 'api', task: 'Endpoint.', owns: ['src/api'] }] };
+
+describe('missionAgain (#429)', () => {
+  it('gives the crew only when the user wrote it, whatever the goal', () => {
+    expect(missionAgain(record({ plan, crewWritten: true, goal: 'Add refunds.' })).crew).toEqual(
+      plan,
+    );
+    // Its Director planned it: the next one is planned again.
+    expect(missionAgain(record({ plan, goal: 'Add refunds.' })).crew).toBeUndefined();
+  });
+});
 
 describe('missionFlightsKey (#292)', () => {
   it('changes only with what the missions are made of', () => {

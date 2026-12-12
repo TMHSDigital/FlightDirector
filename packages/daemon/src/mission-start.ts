@@ -173,6 +173,7 @@ async function startNamed(
     ...(body.testCommand ? { testCommand: body.testCommand } : {}),
     ...(body.instructions ? { instructions: body.instructions } : {}),
     plan: body.crew ?? null,
+    ...(body.crew ? { crewWritten: true } : {}),
     approved: body.crew !== undefined,
     owners: body.crew ? planOwners(body.crew) : [],
     createdAt: Date.now(),

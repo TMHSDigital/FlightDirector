@@ -259,7 +259,9 @@ describe('formLikePast (#362)', () => {
   };
 
   it('fills in the goal and options, and lets the Director plan again', () => {
-    const f = formLikePast(past, () => 1);
+    // The daemon gives no crew for a mission its Director planned.
+    const { crew: _planned, ...planned } = past;
+    const f = formLikePast(planned, () => 1);
     expect(f).toMatchObject({
       repo: past.repo,
       goal: 'Add refunds.',
@@ -274,9 +276,12 @@ describe('formLikePast (#362)', () => {
     });
   });
 
-  it('keeps a crew the user wrote', () => {
+  it('keeps a crew the user wrote, with a goal of its own or none (#429)', () => {
     const f = formLikePast({ ...past, goal: CREW_GOAL }, () => 7);
     expect(f.writeCrew).toBe(true);
     expect(f.crew).toEqual([{ key: 7, name: 'api', task: 'Endpoint.', owns: 'src/api' }]);
+    const withGoal = formLikePast(past, () => 8);
+    expect(withGoal).toMatchObject({ goal: 'Add refunds.', writeCrew: true });
+    expect(withGoal.crew).toHaveLength(1);
   });
 });

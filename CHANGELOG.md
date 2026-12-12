@@ -4,6 +4,8 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+## 1.15.2 (2026-12-11)
+
 ### Added
 
 - **A reminder before a missed permission card closes.** When a flight's card is still unanswered two minutes before it times out, Houston raises one more toast, "api still needs you", while the app is not in front (#349).

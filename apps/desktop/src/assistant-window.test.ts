@@ -118,6 +118,36 @@ describe('window control in Electron main', () => {
     expect(t.driving).toEqual([]);
   });
 
+  it('double-clicks with each click checked: never a second one on what the first put there', async () => {
+    const t = setup();
+    expect((await t.run('window_click', { id: 1, double: true })).ok).toBe(true);
+    expect(t.inputs.map((e) => [e.type, e.clickCount])).toEqual([
+      ['mouseMove', undefined],
+      ['mouseDown', 1],
+      ['mouseUp', 1],
+      ['mouseDown', 2],
+      ['mouseUp', 2],
+    ]);
+    // The first click puts a protected control under the point.
+    const moved = setup();
+    const { ask, input } = moved.page;
+    let clicked = false;
+    moved.page.input = (event) => {
+      if (event.type === 'mouseUp') clicked = true;
+      input(event);
+    };
+    moved.page.ask = async (expression) => {
+      const answer = await ask(expression);
+      return clicked && expression.includes('.at(')
+        ? { ...(answer as Spot), name: 'Stop', protected: true }
+        : answer;
+    };
+    const answer = await moved.run('window_click', { id: 1, double: true });
+    expect(answer.ok).toBe(false);
+    expect(answer.text).toMatch(/Stop is not the Assistant's to use/);
+    expect(moved.inputs.filter((e) => e.type === 'mouseDown')).toHaveLength(1);
+  });
+
   it('refuses typing and keys while a protected control has the keyboard', async () => {
     // Tab can reach it; Enter or Space on it must not work.
     const t = setup({ focus: { name: 'Stop', protected: true, none: false } });

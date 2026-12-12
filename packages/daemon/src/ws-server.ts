@@ -125,6 +125,10 @@ export function attachWebSocket(
         try {
           if (!QUIET.has(msg.type)) granted.acted?.(msg.type);
           handleClientMessage(registry, missions, sub, msg);
+          // Enter in a tile, or a launch's prompt sent by hand: the user's own.
+          if ((msg.type === 'input' && /[\r\n]/.test(msg.data)) || msg.type === 'send-prompt') {
+            services.repeat.userActed(msg.flightId);
+          }
           if (msg.type === 'detach') gate.forget(msg.flightId);
           // The board says so while flights are not being saved for resume.
           if (msg.type === 'subscribe-flights' && resume.unsaved()) {

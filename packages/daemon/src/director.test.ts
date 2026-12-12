@@ -63,12 +63,14 @@ function fakeRegistry() {
     },
     hasDraft: (id: string) => drafts.has(id),
     drafts,
-    promptFlights: (ids: string[], text: string) => {
+    // The registry's rule (#426): what FlightDirector types also waits for a first prompt and a draft.
+    promptFlights: (ids: string[], text: string, _hold = false, auto = false) => {
       const sent: string[] = [];
       const skipped: { id: string; status: FlightInfo['status'] | null }[] = [];
       for (const id of ids) {
         const f = flights.find((x) => x.id === id);
-        if (f && !f.exit && (f.status === 'idle' || f.status === 'done')) {
+        const waits = auto && (f?.promptPending || drafts.has(id));
+        if (f && !f.exit && (f.status === 'idle' || f.status === 'done') && !waits) {
           prompts.push({ id, text });
           sent.push(id);
         } else skipped.push({ id, status: f?.status ?? null });

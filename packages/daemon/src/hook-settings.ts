@@ -63,9 +63,11 @@ const PERMISSION_TIMEOUT = 600;
 
 // SessionStart does not deliver http hooks, so it posts its stdin with curl. Claude Code runs
 // command hooks in Git Bash on Windows; curl ships with Git for Windows and with Windows 10+.
-// Everything comes from the flight's environment, and the hook always exits 0.
+// Everything comes from the flight's environment, and the hook always exits 0. No proxy: the
+// daemon is on this machine, and the request carries the flight's token.
 const SESSION_START_COMMAND =
-  'curl -s -m 2 -X POST -H "Authorization: Bearer $FD_TOKEN" ' +
+  "curl -s -m 2 --noproxy '*' -X POST -H " +
+  '"Authorization: Bearer $FD_TOKEN" ' +
   '-H "Content-Type: application/json" --data-binary @- ' +
   '"$FD_DAEMON_URL/hooks/$FD_FLIGHT_ID" >/dev/null 2>&1; exit 0';
 

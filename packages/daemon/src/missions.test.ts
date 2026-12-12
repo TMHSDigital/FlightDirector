@@ -22,6 +22,7 @@ import {
   MAX_LOG_READ,
   type MissionRecord,
   MissionService,
+  missionAgain,
   missionEnded,
   missionFlightsKey,
   missionInfo,
@@ -76,6 +77,16 @@ const record = (over: Partial<MissionRecord> = {}): MissionRecord => ({
 });
 
 const plan = { summary: '', members: [{ name: 'api', task: 'Endpoint.', owns: ['src/api'] }] };
+
+describe('missionAgain (#429)', () => {
+  it('gives the crew only when the user wrote it, whatever the goal', () => {
+    expect(missionAgain(record({ plan, crewWritten: true, goal: 'Add refunds.' })).crew).toEqual(
+      plan,
+    );
+    // Its Director planned it: the next one is planned again.
+    expect(missionAgain(record({ plan, goal: 'Add refunds.' })).crew).toBeUndefined();
+  });
+});
 
 describe('missionFlightsKey (#292)', () => {
   it('changes only with what the missions are made of', () => {
@@ -640,6 +651,18 @@ describe('startMission', () => {
     flights.splice(0, flights.length);
     const third = await startMission(s, { repo, goal: 'Three.', name: 'Again' }, create);
     expect(third.mission.name).toBe('Again 3');
+  });
+
+  it('takes the next free name while an ended mission of that name is not cleaned up (#419)', async () => {
+    const { s, create, flights } = services();
+    const first = await startMission(s, { repo, goal: 'One.', name: 'Held' }, create);
+    // Abandoned, its branches gone, but its cleanup never finished (a folder held open).
+    await s.missions.update(first.mission.id, (r) => ({ ...r, abandonedAt: 1 }));
+    flights.splice(0, flights.length);
+    git(repo, 'worktree', 'remove', '--force', first.director.cwd);
+    git(repo, 'branch', '-D', 'constellation/held/landing');
+    const second = await startMission(s, { repo, goal: 'Two.', name: 'Held' }, create);
+    expect(second.mission.name).toBe('Held 2');
   });
 
   it("takes the next free name when only a member's branch is left", async () => {

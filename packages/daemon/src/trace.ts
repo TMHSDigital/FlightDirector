@@ -12,6 +12,7 @@ import {
   redactTraceData,
   type TraceAt,
   type TraceLevel,
+  type TraceProc,
   traceLevelOn,
   type WindowTraceEvent,
 } from '@fd/shared';
@@ -21,7 +22,7 @@ export interface TraceLine {
   t: number;
   seq: number;
   lvl: TraceAt;
-  proc: string;
+  proc: TraceProc;
   c: string;
   e: string;
   id?: Record<string, string>;
@@ -126,7 +127,7 @@ export class Tracer {
 
   emit(
     at: TraceAt,
-    proc: string,
+    proc: TraceProc,
     c: string,
     e: string,
     id: Record<string, string>,

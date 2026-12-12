@@ -120,6 +120,8 @@ export default function FilePanel({
     if (!asked || asked.seq === goneTo.current || !ed?.getModel()) return;
     if (asked.flightId !== params.flightId || asked.path !== params.path) return;
     goneTo.current = asked.seq;
+    // Asked once: opening this file again later starts at the top, not at this line (#429).
+    useBoard.setState((s) => (s.fileGoTo?.seq === asked.seq ? { fileGoTo: null } : {}));
     ed.setPosition({ lineNumber: asked.line, column: 1 });
     ed.revealLineInCenter(asked.line);
     ed.focus();

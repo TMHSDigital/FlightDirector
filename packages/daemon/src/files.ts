@@ -1,5 +1,5 @@
 // The Files view (docs/SPEC.md, Files view): the flight's folder as a tree, plus the editor's reads
-// and saves, the daemon's only file writes. The root is the flight's repo, or its folder outside a
+// and saves, the daemon's only writes to a flight's files. The root is the flight's repo, or its folder outside a
 // repo. Every path is checked to stay inside that root after links are resolved, so a symlink or
 // junction can never lead the panel elsewhere.
 
@@ -21,13 +21,13 @@ import { errorText, FIND_LINE, MAX_FIND_HITS } from '@fd/shared';
 import { RequestError } from './errors.js';
 import {
   checkRelative,
-  execGit,
-  type GitExec,
+  GitError,
   type GitService,
   MAX_DIFF_BYTES,
   type RunGit,
   resolveInside,
   runGit,
+  spawnGit,
   toText,
 } from './git.js';
 import { parseStatus } from './git-parse.js';
@@ -195,12 +195,35 @@ export function parseGrep(out: string): { hits: FileHits['hits']; truncated: boo
   return { hits, truncated };
 }
 
+/** A git grep run: its exit code and output, and whether the output was cut at the buffer. */
+export type GrepExec = (
+  cwd: string,
+  args: string[],
+) => Promise<{ code: number; stdout: string; stderr: string; cut?: boolean }>;
+
+/**
+ * Find in files' git grep (#420). Exit 1 is no match. Output past `maxBuffer` is not an error:
+ * git is stopped, and the whole records before the cut are kept, since only the first
+ * MAX_FIND_HITS are shown anyway.
+ */
+export function grepExec(maxBuffer = 8 * 1024 * 1024): GrepExec {
+  return async (cwd, args) => {
+    const { err, stdout, stderr } = await spawnGit(cwd, args, { timeout: 30_000, maxBuffer });
+    if (!err) return { code: 0, stdout, stderr };
+    if (err.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') {
+      return { code: 0, stdout: stdout.slice(0, stdout.lastIndexOf('\n') + 1), stderr, cut: true };
+    }
+    if (typeof err.code === 'number') return { code: err.code, stdout, stderr };
+    throw new GitError(stderr.trim() || err.message);
+  };
+}
+
 export class FileService {
   readonly #git: GitService;
   readonly #run: RunGit;
   readonly #now: () => number;
   readonly #write: WriteBytes;
-  readonly #grep: GitExec;
+  readonly #grep: GrepExec;
   /** Each repo root's latest status run, shared for STATUS_REUSE_MS after it started. */
   readonly #statuses = new Map<
     string,
@@ -217,7 +240,7 @@ export class FileService {
     now: () => number = Date.now,
     write: WriteBytes = writeFile,
     /** Find in files' git grep, which exits 1 for no match: with its exit code. */
-    grep: GitExec = execGit,
+    grep: GrepExec = grepExec(),
   ) {
     this.#git = git;
     this.#run = run;
@@ -372,7 +395,7 @@ export class FileService {
     // 1 is no match; anything above is git's own failure.
     if (r.code > 1) throw new Error(r.stderr.trim() || 'git grep failed');
     const { hits, truncated } = parseGrep(r.stdout);
-    return { root, hits, truncated, repo: true };
+    return { root, hits, truncated: truncated || r.cut === true, repo: true };
   }
 
   /**

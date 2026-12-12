@@ -519,6 +519,45 @@ describe('Assistant asks (#393)', () => {
     expect(await theirs.json()).toEqual({});
   });
 
+  it('keeps a turn the repeat started at Limited, through hooks its own token posts', async () => {
+    const assistant = await (await call('POST', '/assistant/start')).json();
+    const own = hookTokens.get(assistant.id) as string;
+    const hook = (hook_event_name: string) =>
+      call('POST', `/hooks/${assistant.id}`, { hook_event_name }, own);
+    const tool = (name: string, args: object) =>
+      call(
+        'POST',
+        `/mcp/${assistant.id}`,
+        { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } },
+        own,
+      ).then(async (res) => (await res.json()).result as { isError?: boolean });
+    const fontSize = { settings: { terminalFontSize: 16 } };
+    await hook('SessionStart');
+    expect((await call('POST', '/assistant/level', { level: 'full' })).status).toBe(200);
+    expect((await tool('set_settings', fontSize)).isError).toBeUndefined();
+    // The repeat types to it: from then on it is at Limited.
+    expect((await call('POST', '/assistant/repeat', { action: 'today', minutes: 15 })).status).toBe(
+      200,
+    );
+    await vi.waitFor(
+      async () => {
+        const log = (await (await call('GET', '/assistant/log')).json()) as { text: string }[];
+        expect(log.some((l) => l.text.startsWith('Typed'))).toBe(true);
+      },
+      { timeout: 5000 },
+    );
+    await hook('UserPromptSubmit');
+    expect((await tool('set_settings', fontSize)).isError).toBe(true);
+    // A Stop posted with its own token, in the middle of the turn, does not end it.
+    await hook('Stop');
+    expect((await tool('set_settings', fontSize)).isError).toBe(true);
+    // The user sends it a prompt from the app: the turns from here on are theirs, at Full.
+    expect(
+      (await call('POST', '/prompt', { flightIds: [assistant.id], prompt: 'hi' })).status,
+    ).toBe(200);
+    expect((await tool('set_settings', fontSize)).isError).toBeUndefined();
+  });
+
   it('answers a permission card for the user only in Full, and never its own', async () => {
     const assistant = await (await call('POST', '/assistant/start')).json();
     const own = hookTokens.get(assistant.id) as string;
@@ -577,7 +616,17 @@ describe('Assistant asks (#393)', () => {
     const mine = asking(assistant.id, 'dir');
     const ownCard = await cardOf(assistant.id);
     expect((await tool('answer_card', { card: ownCard, decision: 'allow' })).isError).toBe(true);
-    expect((await tool('answer_card', { card, decision: 'allow' })).isError).toBeUndefined();
+    // As the app's route: a card of a flight in no mission has no Allow like this (#435).
+    expect((await tool('answer_card', { card, decision: 'allow-mission' })).isError).toBe(true);
+    // The id answer_card takes is the one list_cards gives.
+    const listed = await tool('list_cards', {});
+    const fromList = (
+      JSON.parse(listed.content[0]?.text ?? '{}') as { cards: { id: string; flight: string }[] }
+    ).cards.find((c) => c.flight === api.id);
+    expect(fromList?.id).toBe(card);
+    expect(
+      (await tool('answer_card', { card: fromList?.id ?? '', decision: 'allow' })).isError,
+    ).toBeUndefined();
     expect((await held).hookSpecificOutput.decision.behavior).toBe('allow');
     // Its own card still waits on the user, who answers it in the app.
     const cards = (await (await call('GET', '/permissions')).json()) as { id: string }[];
@@ -633,6 +682,45 @@ describe('Assistant asks (#393)', () => {
     asks.answer(asks.cards()[0]?.id as string, false);
     await vi.waitFor(() => expect(latest()?.asks).toEqual([]));
     socket.ws.close();
+  });
+});
+
+describe('start again and resume refusals (#433)', () => {
+  it('refuses a running flight, one with no conversation to resume, and the Assistant', async () => {
+    const f = registry.create(previous.cwd);
+    expect((await call('POST', `/flights/${f.id}/restart`)).status).toBe(409);
+    expect((await call('POST', `/flights/${f.id}/resume`)).status).toBe(409);
+    registry.stop(f.id);
+    await vi.waitFor(() => expect(registry.info(f.id).exit).not.toBeNull());
+    // Exited, but it never had a conversation: Resume is refused, Start again is not.
+    expect((await call('POST', `/flights/${f.id}/resume`)).status).toBe(409);
+    expect((await call('POST', `/flights/${f.id}/restart`)).status).toBe(201);
+    const assistant = await (await call('POST', '/assistant/start')).json();
+    expect((await call('POST', `/flights/${assistant.id}/restart`)).status).toBe(409);
+    expect((await call('POST', '/resumable/nobody/resume')).status).toBe(404);
+  });
+});
+
+describe('continue and queued prompt routes (#433)', () => {
+  it('takes a continue time within two days, cancels it, and empties a queue', async () => {
+    const f = registry.create(previous.cwd);
+    registry.hook(f.id, { hook_event_name: 'SessionStart', session_id: SESSION });
+    registry.hook(f.id, { hook_event_name: 'UserPromptSubmit' });
+    const at = Date.now() + 3_600_000;
+    const set = await call('POST', `/flights/${f.id}/continue`, { at });
+    expect(set.status).toBe(200);
+    expect((await set.json()).continueAt).toBe(at);
+    for (const bad of [Date.now() - 2 * 60_000, Date.now() + 3 * 24 * 3_600_000]) {
+      expect((await call('POST', `/flights/${f.id}/continue`, { at: bad })).status).toBe(400);
+    }
+    const cancelled = await call('DELETE', `/flights/${f.id}/continue`);
+    expect((await cancelled.json()).continueAt).toBeUndefined();
+    // A queued follow-up, then Cancel.
+    await call('POST', '/prompt', { flightIds: [f.id], prompt: 'later', hold: true });
+    expect(registry.info(f.id).queued).toBe(true);
+    expect((await call('DELETE', `/flights/${f.id}/queued`)).status).toBe(200);
+    expect(registry.info(f.id).queued).toBeUndefined();
+    expect((await call('DELETE', '/flights/nobody/queued')).status).toBe(404);
   });
 });
 

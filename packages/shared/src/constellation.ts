@@ -147,3 +147,34 @@ export function constellationOverlaps(flights: readonly Member[]): Map<string, O
   }
   return out;
 }
+
+/**
+ * constellationOverlaps, worked out again only when a flight's edited files or its tree changed
+ * (#421): every flight push gives a new list, though few change what they touched. Each caller
+ * (a component) keeps its own.
+ */
+export function overlapsMemo(): (flights: readonly Member[]) => Map<string, Overlap[]> {
+  let last: {
+    keys: (string | null)[];
+    touched: (readonly string[] | undefined)[];
+    out: Map<string, Overlap[]>;
+  } | null = null;
+  const same = (a: readonly string[] | undefined, b: readonly string[] | undefined) =>
+    a === b ||
+    (a !== undefined && b !== undefined && a.length === b.length && a.every((x, i) => x === b[i]));
+  return (flights) => {
+    const keys = flights.flatMap((f) => [f.id, sharedTree(f)]);
+    const touched = flights.map((f) => f.touched);
+    if (
+      last &&
+      last.keys.length === keys.length &&
+      last.keys.every((k, i) => k === keys[i]) &&
+      last.touched.every((t, i) => same(t, touched[i]))
+    ) {
+      return last.out;
+    }
+    const out = constellationOverlaps(flights);
+    last = { keys, touched, out };
+    return out;
+  };
+}

@@ -16,6 +16,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { changelogSection } from './release-notes.mjs';
 import { releaseVersion } from './release-version.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -68,6 +69,15 @@ const tagged = spawnSync('git', ['rev-parse', '-q', '--verify', `refs/tags/${tag
 if (tagged.status === 0) {
   console.error(
     `Cannot release: the tag ${tag} already exists. Delete it (git tag -d ${tag}) or release a higher version.`,
+  );
+  process.exit(1);
+}
+
+// The release notes come from CHANGELOG.md's section for this version: without one the Release
+// workflow would stop after the tag is pushed (#422).
+if (!changelogSection(readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8'), next.version)) {
+  console.error(
+    `Cannot release: CHANGELOG.md has no "## ${next.version} (date)" section. Move the Unreleased entries under it, commit, then release.`,
   );
   process.exit(1);
 }

@@ -64,6 +64,45 @@ describe('what a trace line may hold', () => {
     expect(redactTraceData({ token: 't' }, true)).toEqual({ token: '[redacted]' });
   });
 
+  it("writes a tool call's arguments as lengths, whatever they are called (#431)", () => {
+    const call = {
+      role: 'assistant',
+      args: {
+        changes: 'add a docs member',
+        what: 'open the repo',
+        query: 'refund',
+        reason: 'not now',
+        newTool: { note: 'free text' },
+        list: ['one', 'two'],
+        flight: 'f1',
+        limit: 5,
+      },
+    };
+    expect(redactTraceData(call, false)).toEqual({
+      role: 'assistant',
+      args: {
+        changes: '[17 chars]',
+        what: '[13 chars]',
+        query: '[6 chars]',
+        reason: '[7 chars]',
+        newTool: { note: '[9 chars]' },
+        list: ['[3 chars]', '[3 chars]'],
+        flight: '[2 chars]',
+        limit: 5,
+      },
+    });
+    expect(redactTraceData(call, true)).toEqual(call);
+    // A card's rule text quotes the command, and a tile's typing is its length.
+    expect(redactTraceData({ like: 'every plain sed command' }, false)).toEqual({
+      like: '[23 chars]',
+    });
+    expect(redactTraceData({ type: 'input', flightId: 'f1', data: 'ls\r' }, false)).toEqual({
+      type: 'input',
+      flightId: 'f1',
+      data: '[3 chars]',
+    });
+  });
+
   it('keeps it small: long strings and deep or wide values are cut', () => {
     const out = redactTraceData(
       { long: 'x'.repeat(1000), deep: { a: { b: { c: { d: 1 } } } }, list: Array(100).fill(1) },

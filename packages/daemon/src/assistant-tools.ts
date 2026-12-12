@@ -238,9 +238,10 @@ export async function callAssistantTool(
   const flights = s.flights().filter((f) => f.id !== me.id && !f.signIn);
   const missions = s.missions();
   const cards = () =>
-    [...s.flightCards(), ...missions.flatMap((m) => m.permissions)].filter(
-      (c) => c.flightId !== me.id,
-    );
+    [
+      ...s.flightCards().map((c) => ({ ...c, mission: undefined as string | undefined })),
+      ...missions.flatMap((m) => m.permissions.map((c) => ({ ...c, mission: m.id }))),
+    ].filter((c) => c.flightId !== me.id);
   switch (name) {
     case 'app_status': {
       const input = checked.data as z.infer<typeof ASSISTANT_INPUTS.app_status>;
@@ -301,7 +302,10 @@ export async function callAssistantTool(
     }
     case 'list_cards':
       return ok({
+        // The id is what answer_card takes; a mission's card says which mission.
         cards: cards().map((c) => ({
+          id: c.id,
+          ...(c.mission ? { mission: c.mission } : {}),
           flight: c.flightId,
           from: c.member,
           tool: c.tool,

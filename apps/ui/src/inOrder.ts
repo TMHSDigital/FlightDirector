@@ -28,3 +28,25 @@ export function latestOnly<K>(): (key: K) => () => boolean {
     return () => latest.get(key) === mine;
   };
 }
+
+/**
+ * Calls that come in a burst become one (#421): `fn` runs once, on the next turn of the event
+ * loop, with the latest value. Flight pushes arrive one message per flight; each would otherwise
+ * be a store update and a whole Board render.
+ */
+export function latestOnce<T>(
+  fn: (value: T) => void,
+  later: (run: () => void) => void = (run) => setTimeout(run, 0),
+): (value: T) => void {
+  let pending: { value: T } | null = null;
+  return (value) => {
+    const first = pending === null;
+    pending = { value };
+    if (!first) return;
+    later(() => {
+      const last = pending;
+      pending = null;
+      if (last) fn(last.value);
+    });
+  };
+}

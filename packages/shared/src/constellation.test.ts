@@ -5,6 +5,7 @@ import {
   constellationOverlaps,
   landingBranch,
   memberBranch,
+  overlapsMemo,
   settingUp,
 } from './constellation.js';
 import { BranchName, FlightWorktree, MAX_TOUCHED } from './protocol.js';
@@ -85,6 +86,24 @@ describe('capFiles', () => {
 
 const c1 = { id: 'c1' };
 const c2 = { id: 'c2' };
+
+describe('overlapsMemo (#421)', () => {
+  it('works the overlaps out again only when edited files or a tree changed', () => {
+    const overlapsOf = overlapsMemo();
+    const shop = 'D:\\shop';
+    const list = (bTouched: string[], status = 'working') => [
+      { id: 'a', cwd: shop, touched: ['x.ts'], status },
+      { id: 'b', cwd: shop, touched: bTouched, status },
+    ];
+    const first = overlapsOf(list(['x.ts']));
+    expect(first.get('a')).toEqual([{ file: 'x.ts', with: ['b'] }]);
+    // A new list, new objects, the same files: the same answer, not worked out again.
+    expect(overlapsOf(list(['x.ts'], 'done'))).toBe(first);
+    const next = overlapsOf(list(['y.ts']));
+    expect(next).not.toBe(first);
+    expect(next.size).toBe(0);
+  });
+});
 
 describe('constellationOverlaps', () => {
   it('warns flights in no mission that edit the same file in one folder or worktree (#346)', () => {

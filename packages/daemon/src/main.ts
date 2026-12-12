@@ -14,6 +14,7 @@ import {
   wireConflictWatch,
 } from './conflicts.js';
 import { ErrorLog, toolVersion } from './diagnostics.js';
+import { lookUpProgramsOnPathOnly } from './exe-lookup.js';
 import { FileService } from './files.js';
 import { FlightRegistry } from './flights.js';
 import { GitService, runGit } from './git.js';
@@ -40,6 +41,8 @@ import { WorktreeRepoStore, WorktreeService } from './worktrees.js';
 // Electron main passes its userData folder. Without it, layouts, flights, settings, and launches
 // are kept in memory only, and hook settings files go to the temp folder.
 const dataDir = process.env.FD_DATA_DIR;
+// Before anything is started: git and gh run with a repo as their working folder.
+lookUpProgramsOnPathOnly();
 const startedAt = Date.now();
 // Kept from the first line on, so the diagnostics report has what went wrong while starting too.
 const errors = new ErrorLog();

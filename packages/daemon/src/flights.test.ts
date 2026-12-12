@@ -1276,6 +1276,70 @@ describe('launch options', () => {
     expect(registry.info(id).queued).toBeUndefined();
   });
 
+  it('has one rule for typing: what FlightDirector types also waits while the user types (#426)', () => {
+    const pty = new FakePty();
+    let now = 1_000_000;
+    const registry = new FlightRegistry(
+      () => pty,
+      () => true,
+      () => now,
+      () => {},
+      false,
+      (fn) => fn(),
+    );
+    const pastes = () => pty.writes.filter((w) => w.startsWith('\u001b[200~'));
+    const id = registry.create(CWD).id;
+    registry.hook(id, { hook_event_name: 'SessionStart' });
+    // The user is typing in the tile: FlightDirector's own prompt is skipped, the user's is not.
+    registry.input(id, 'half a prompt');
+    expect(registry.promptFlights([id], 'from the Assistant', false, true).skipped).toEqual([
+      { id, status: 'working' },
+    ]);
+    expect(pastes()).toEqual([]);
+    expect(registry.promptFlights([id], 'from the app').sent).toEqual([id]);
+    // A prompt just typed is not taken yet: everyone waits.
+    expect(registry.promptFlights([id], 'again').sent).toEqual([]);
+    now += 60_000;
+    registry.input(id, '\r');
+    expect(registry.promptFlights([id], 'later', false, true).sent).toEqual([id]);
+  });
+
+  it('types a queued prompt when a turn ends with no Stop, never into a waiting question (#416)', () => {
+    const pty = new FakePty();
+    const registry = new FlightRegistry(
+      () => pty,
+      () => true,
+      Date.now,
+      () => {},
+      false,
+      (fn) => fn(),
+    );
+    const pastes = () => pty.writes.filter((w) => w.startsWith('\u001b[200~'));
+    const idle = { hook_event_name: 'Notification', notification_type: 'idle_prompt' } as const;
+    const id = registry.create(CWD).id;
+    // Queued while starting: typed once the flight is idle.
+    registry.promptFlights([id], 'first', true);
+    registry.hook(id, { hook_event_name: 'SessionStart' });
+    expect(pastes()).toEqual(['\u001b[200~first\u001b[201~']);
+    // A turn ended with Esc sends no Stop; a minute later it shows as done, and the prompt goes in.
+    registry.hook(id, { hook_event_name: 'UserPromptSubmit' });
+    registry.promptFlights([id], 'second', true);
+    registry.hook(id, idle);
+    expect(pastes().at(-1)).toBe('\u001b[200~second\u001b[201~');
+    expect(registry.info(id).queued).toBeUndefined();
+    // A question that has waited a minute also shows as done: nothing is typed into it.
+    registry.hook(id, { hook_event_name: 'UserPromptSubmit' });
+    registry.promptFlights([id], 'third', true);
+    registry.hook(id, { hook_event_name: 'PreToolUse', tool_name: 'AskUserQuestion' });
+    registry.hook(id, idle);
+    expect(registry.info(id).status).toBe('done');
+    expect(pastes()).toHaveLength(2);
+    // The user's next prompt takes the queued one with it, rather than being refused as working.
+    expect(registry.promptFlights([id], 'fourth').sent).toEqual([id]);
+    expect(pastes().at(-1)).toBe('\u001b[200~third\n\nfourth\u001b[201~');
+    expect(registry.info(id).queued).toBeUndefined();
+  });
+
   it('keeps a usage limit with its reset time, and types continue at the time asked (#363)', () => {
     const pty = new FakePty();
     let now = new Date(2026, 11, 11, 13, 0).getTime();

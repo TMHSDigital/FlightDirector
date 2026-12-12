@@ -12,6 +12,7 @@ import { onPhone } from './phone';
 import { useBoard } from './store';
 import {
   CTRL_V,
+  cellColumns,
   clipboardAction,
   droppedPaths,
   GITHUB_LINK,
@@ -75,6 +76,9 @@ export function Tile({
       fontSize: currentFontSize(),
       scrollback: TILE_SCROLLBACK,
       theme: { background: '#0f1114' },
+      // An OSC 8 link in a flight's output goes where every link out goes: Electron main opens
+      // only GitHub's, and nothing else. Never xterm's own confirm dialog.
+      linkHandler: { activate: (_event, uri) => window.fd.openExternal(uri) },
     });
     const fit = new FitAddon();
     t.loadAddon(fit);
@@ -93,12 +97,14 @@ export function Tile({
     // it is one of the flight's own files (#345). Checked first, so other words are no links.
     const fileLinks = t.registerLinkProvider({
       provideLinks(y, callback) {
-        const text = t.buffer.active.getLine(y - 1)?.translateToString(true) ?? '';
+        const line = t.buffer.active.getLine(y - 1);
+        const text = line?.translateToString(true) ?? '';
         const mentions = pathMentions(text);
         if (mentions.length === 0) {
           callback(undefined);
           return;
         }
+        const cols = line ? cellColumns(line) : [];
         const { fileLink, openFileAt } = useBoard.getState();
         void Promise.all(mentions.map((m) => fileLink(flightId, m.path))).then((targets) => {
           const links = mentions.flatMap((m, i) => {
@@ -106,7 +112,11 @@ export function Tile({
             if (!target) return [];
             return [
               {
-                range: { start: { x: m.start + 1, y }, end: { x: m.end + 1, y } },
+                // A wide character before the path takes two cells but one character.
+                range: {
+                  start: { x: (cols[m.start] ?? m.start) + 1, y },
+                  end: { x: (cols[m.end] ?? m.end) + 1, y },
+                },
                 text: text.slice(m.start, m.end + 1),
                 activate: () => openFileAt(flightId, target, m.line),
               },

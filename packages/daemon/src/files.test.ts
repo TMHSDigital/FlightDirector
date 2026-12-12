@@ -11,9 +11,10 @@ import {
 } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { FIND_LINE } from '@fd/shared';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { RequestError } from './errors.js';
-import { decorate, FileService, parseGrep, type WriteBytes, walkFiles } from './files.js';
+import { decorate, FileService, grepExec, parseGrep, type WriteBytes, walkFiles } from './files.js';
 import { GitService, type RunGit, runGit } from './git.js';
 
 describe('decorate', () => {
@@ -81,6 +82,29 @@ afterAll(() => {
 
 describe('FileService', () => {
   const files = new FileService(new GitService());
+
+  it('shows the first hits when git grep prints more than the buffer, a long line included (#420)', async () => {
+    const big = mkdtempSync(path.join(os.tmpdir(), 'fd find big '));
+    try {
+      execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: big });
+      writeFileSync(path.join(big, 'many.txt'), 'the line\n'.repeat(2000));
+      writeFileSync(path.join(big, 'wide.txt'), `${'the '.repeat(50_000)}\n`);
+      // 20 hits a file, 9 bytes each, and one 200 KB line: far past a 4 KB buffer.
+      const small = new FileService(
+        new GitService(),
+        undefined,
+        undefined,
+        undefined,
+        grepExec(4096),
+      );
+      const found = await small.find(big, 'the', false);
+      expect(found.truncated).toBe(true);
+      expect(found.hits.length).toBeGreaterThan(0);
+      expect(found.hits.every((h) => h.text.length <= FIND_LINE + 3)).toBe(true);
+    } finally {
+      rmSync(big, { recursive: true, force: true });
+    }
+  });
 
   it('finds text in tracked and untracked files, not ignored or binary ones (#347)', async () => {
     const found = await files.find(repo, 'EXPORT const', false);

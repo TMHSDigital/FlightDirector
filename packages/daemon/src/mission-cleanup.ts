@@ -2,6 +2,7 @@
 // removing its worktrees and merged branches, the passes that retry, and abandoning a mission.
 // Split out of director.ts (#398).
 import {
+  branchSlug,
   errorText,
   type FlightInfo,
   type FlightRecord,
@@ -41,6 +42,19 @@ function directorStays(s: DirectorServices, mission: MissionRecord): boolean {
 export async function cleanupMission(s: DirectorServices, missionId: string): Promise<boolean> {
   const mission = s.missions.get(missionId);
   if (!mission || !missionEnded(mission)) return true;
+  // A later mission of the same name in this repo owns these branch names now: this record's
+  // cleanup goes by name, so it stops here and touches nothing of the other's (#419).
+  const slug = branchSlug(mission.name, 'group');
+  const later = s.missions
+    .list()
+    .some(
+      (r) =>
+        r.id !== mission.id &&
+        r.createdAt > mission.createdAt &&
+        samePath(r.repo, mission.repo) &&
+        branchSlug(r.name, 'group') === slug,
+    );
+  if (later) return true;
   const mine = () => s.registry.list().filter((f) => f.constellation?.id === missionId);
   const keepsDirector = mission.landedAt !== null;
   const going = () => mine().filter((f) => live(f) && !(keepsDirector && f.role === 'director'));

@@ -1,9 +1,8 @@
 // The current branch's pull request for the git panel, read with the GitHub CLI (a fixed,
 // read-only `gh pr view` query; docs/SPEC.md, Git panel).
-import { execFile } from 'node:child_process';
 import { type CheckState, PrInfo } from '@fd/shared';
 import { z } from 'zod';
-import { flightEnv } from './flight-env.js';
+import { type RunGh, runGh } from './gh.js';
 
 const FIELDS = 'number,title,url,state,isDraft,reviewDecision,statusCheckRollup';
 const TTL_MS = 30_000;
@@ -61,28 +60,17 @@ export function parsePr(json: string): PrInfo {
 }
 
 /** The PR for the branch checked out in `root`, or null (no PR, no gh, not signed in, offline). */
-export function readPr(root: string): Promise<PrInfo | null> {
-  return new Promise((resolve) => {
-    execFile(
-      'gh',
-      ['pr', 'view', '--json', FIELDS],
-      {
-        cwd: root,
-        encoding: 'utf8',
-        timeout: 15_000,
-        windowsHide: true,
-        env: { ...flightEnv(process.env), GH_PROMPT_DISABLED: '1' },
-      },
-      (err, stdout) => {
-        if (err) return resolve(null);
-        try {
-          resolve(parsePr(stdout));
-        } catch {
-          resolve(null);
-        }
-      },
-    );
+export async function readPr(root: string, run: RunGh = runGh): Promise<PrInfo | null> {
+  const { err, stdout } = await run(['pr', 'view', '--json', FIELDS], {
+    cwd: root,
+    timeout: 15_000,
   });
+  if (err) return null;
+  try {
+    return parsePr(stdout);
+  } catch {
+    return null;
+  }
 }
 
 /** gh goes over the network, so results are reused for 30 seconds per repo. */

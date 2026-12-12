@@ -180,6 +180,13 @@ describe('the Assistant tools', () => {
     const { json } = await run('list_cards', {}, s);
     expect(json.cards.map((c: { flight: string }) => c.flight).sort()).toEqual(['a', 'b']);
     expect(json.cards[0]).toMatchObject({ tool: 'Bash', wants: 'pnpm test' });
+    // Each with the id answer_card takes, and a mission's with its mission.
+    const byFlight = Object.fromEntries(
+      json.cards.map((c: { flight: string }) => [c.flight, c]),
+    ) as Record<string, { id: string; mission?: string }>;
+    expect(byFlight.b).toMatchObject({ id: '3' });
+    expect(byFlight.b?.mission).toBeUndefined();
+    expect(byFlight.a).toMatchObject({ id: '1', mission: MISSION_ID });
     expect((await run('get_settings')).json).toEqual({ toastOnDone: true });
     expect((await run('list_launches')).json).toEqual({ launches: [] });
   });

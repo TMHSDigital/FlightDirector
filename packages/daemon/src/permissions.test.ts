@@ -127,6 +127,48 @@ describe('what a permission is for', () => {
     expect(matchesRule(ls, 'Bash', { command: 'ls x src' })).toBe(false);
   });
 
+  it('makes no rule for a program that can run another or write anywhere from its arguments', () => {
+    for (const command of [
+      'sed -n 1,40p README.md',
+      "sed -n '1e echo hi' s.txt",
+      'awk NR==1 file',
+      'find . -name x',
+      'tar -xf a.tar',
+      'rsync -a src dst',
+      'ssh host',
+      'tee out.txt',
+      'cp a b',
+      'git rebase main',
+      'git bisect run x',
+      'git submodule foreach x',
+      'git config core.pager x',
+      'git clone https://example.com/r',
+      'git difftool HEAD',
+      'git grep -Oecho foo',
+      "git grep -q -O'echo hi' foo -- README.md",
+      'git fetch --upload-pack=x origin',
+      'git log --output=C:\\x.txt',
+    ]) {
+      expect(ruleFor('Bash', { command }), command).toBeNull();
+    }
+    for (const command of ['Copy-Item a b', 'Set-Content x y', 'Out-File x', 'iwr -OutFile x u']) {
+      expect(ruleFor('PowerShell', { command }), command).toBeNull();
+    }
+    // An ordinary git grep or git log still gets a rule, and it never covers the forms above.
+    const grep = ruleFor('Bash', { command: 'git grep foo' });
+    if (!grep) throw new Error('no rule');
+    expect(grep).toEqual({ tool: 'Bash', words: ['git', 'grep'] });
+    expect(matchesRule(grep, 'Bash', { command: 'git grep -n bar' })).toBe(true);
+    expect(matchesRule(grep, 'Bash', { command: "git grep -O'echo hi' foo" })).toBe(false);
+    const log = ruleFor('Bash', { command: 'git log --oneline' });
+    if (!log) throw new Error('no rule');
+    expect(matchesRule(log, 'Bash', { command: 'git log --output=x' })).toBe(false);
+    // A rule of that kind kept from before is not one the daemon would make, so covers nothing.
+    expect(matchesRule({ tool: 'Bash', words: ['sed'] }, 'Bash', { command: 'sed -n 1p x' })).toBe(
+      false,
+    );
+  });
+
   it('treats a PowerShell call as a shell command, never as the whole tool', () => {
     const rule = ruleFor('PowerShell', { command: 'Get-ChildItem src' });
     if (!rule) throw new Error('no rule');

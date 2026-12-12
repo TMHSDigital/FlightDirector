@@ -8,6 +8,41 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 - **Save running flights as a launch.** A flight's row menu and the selection bar have **Save as launch...**: Launch opens filled in with those flights as rows (their folders, names, colors, and worktree branches, with the shared options from the first of them), ready to name and save. The Assistant, a mission's Director and members, and the sign-in flight are left out (#443).
 
+## 1.15.4 (2026-12-12)
+
+### Changed
+
+- **A paired phone can use Find in files, Continue at..., and Cancel queued prompt.** They were shown on the phone but refused there (#427).
+- **The Assistant's "using the app" banner is a pill at the bottom of the window.** Above the board it moved every control as it showed and hid (#430).
+
+### Fixed
+
+- **The Assistant in Full can answer a flight's permission card.** Its list of cards left out the id it needs (#414).
+- **A setting changed from a pop-out or by the Assistant is not undone by the board.** The board now shows settings saved elsewhere (#415).
+- **A queued follow-up is typed after a turn ended with Esc.** It waited for a Stop that never came, and the flight then refused prompts (#416).
+- **An Esc during the repeating quick action's turn no longer stops the repeat** (#417).
+- **A mission whose members committed nothing is not reported landed** (#418).
+- **Cleaning up an old mission never touches a newer one of the same name.** The new one takes the next free name while the old one's cleanup is unfinished (#419).
+- **Find in files shows the first hits in a large repo** instead of an error (#420).
+- **Fewer full redraws with many flights.** Flight updates that arrive together are one redraw, and the overlap warnings are not worked out again when nothing changed (#421).
+- **File links in a tile land on the right text after Chinese, Japanese, or other wide characters; GitHub links work in a pop-out; a terminal hyperlink no longer opens a browser dialog** (#428).
+- **Continue at... keeps the date of a reset more than a day away; Start a mission like this keeps a crew you wrote; a file opened again does not jump back to an old Find in files line** (#429).
+- **Detailed logging writes no free-text tool argument while Include content is off** (#431).
+- **`FlightDirector.cmd` installs dependencies on every run,** so a pull that changed them needs nothing more (#438).
+
+## 1.15.3 (2026-12-12)
+
+### Fixed
+
+- **git and gh come from PATH only.** The daemon looked for them in a repo's own folder first, the way Windows does for a program started by name.
+- **A repo's own merge drivers, signature programs, and submodules stay out of the daemon's git runs.** The Git panel, the landing watch, and conflict prediction no longer check a commit's signature, look inside a submodule, or use a merge driver the repo's config names.
+- **"Allow like this" is no longer offered for programs that can run another or write anywhere from their own arguments,** such as `sed`, `awk`, `find`, `tar`, `cp`, `tee`, `Set-Content`, and git's `rebase`, `bisect`, `submodule`, `config`, and `clone`, nor for a git command with `--output`, `--upload-pack`, or git grep's `-O`. A saved rule for one covers nothing.
+- **The repeating quick action's Limited window lasts until you send the Assistant something.** It used to end with the turn's last hook; now it lasts until you press Enter in its tile or send it a prompt, and the repeat waits 30 seconds after you do.
+- **In Full, the Assistant asks before a start that reaches FlightDirector's own data folder,** as in Limited, also for a worktree folder there, and before moving the worktree folder there.
+- **In Full, the Assistant types only into a flight that is idle or done,** never one waiting on you, and never a command, as in Limited.
+- **Restart to update is yours alone.** The Updates page is out of reach of the Assistant's window control, as Quit is, and each click of its double-click is checked. Quit and Update ask first when the daemon does not say whether flights are working.
+- **The SessionStart hook reaches the daemon behind a proxy.** It went to `HTTP_PROXY` when one was set, so a launch's first prompt was never typed; flights now skip any proxy for 127.0.0.1.
+
 ## 1.15.2 (2026-12-11)
 
 ### Added

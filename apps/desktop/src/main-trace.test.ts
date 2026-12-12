@@ -23,15 +23,23 @@ describe("Electron main's trace events", () => {
     ]);
   });
 
-  it('keeps at most 2000 waiting, dropping the oldest, and never throws when the daemon is gone', async () => {
+  it('keeps at most 2000 waiting while the daemon is gone, and sends them once it is back (#429)', async () => {
+    let down = true;
     const t = new MainTrace(async (events) => {
+      if (down) throw new Error('ECONNREFUSED');
       sent.push(events);
-      throw new Error('ECONNREFUSED');
     });
     for (let i = 0; i < 2100; i++) t.event('x', `e${i}`);
     await t.flush();
+    expect(sent).toEqual([]);
+    // The crash event, while it is still down.
+    t.event('daemon', 'exited unexpectedly');
+    await vi.advanceTimersByTimeAsync(2000);
+    down = false;
+    await vi.advanceTimersByTimeAsync(2000);
     const all = sent.flat() as { e: string }[];
     expect(all).toHaveLength(2000);
-    expect(all[0]?.e).toBe('e100');
+    expect(all[0]?.e).toBe('e101');
+    expect(all.at(-1)?.e).toBe('exited unexpectedly');
   });
 });

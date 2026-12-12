@@ -593,6 +593,7 @@ export class FlightRegistry {
       changed = true;
     }
     flight.waiting = nextWaiting(flight.waiting, payload);
+    const before = flight.info.status;
     if (this.#transition(flight, { type: 'hook', payload })) changed = true;
     // The turn, its tool, and the count of turns, for the list view.
     if (
@@ -637,8 +638,15 @@ export class FlightRegistry {
         changed = true;
       }
     }
-    // A prompt the user queued for the end of this turn goes in now, or is dropped (#344).
-    if ((event === 'Stop' || event === 'StopFailure') && this.#flushQueued(flight)) changed = true;
+    // A prompt the user queued for the end of this turn goes in now, or is dropped (#344): on
+    // its Stop, or when a turn that sent none (ended with Esc, or a start with no first prompt)
+    // comes to rest (#416). Never from needs-you: a question that has waited a minute also
+    // shows as done, and the prompt would answer it.
+    const rested =
+      (before === 'working' || before === 'starting') && PROMPTABLE.includes(flight.info.status);
+    if ((event === 'Stop' || event === 'StopFailure' || rested) && this.#flushQueued(flight)) {
+      changed = true;
+    }
     // Most events (tool calls in a busy turn) change nothing; only push real changes.
     if (changed) this.#pushList(flight);
   }
@@ -695,6 +703,12 @@ export class FlightRegistry {
     prompt: string,
     /** Hold it for a running flight that cannot take it now, to type when its turn ends. */
     hold = false,
+    /**
+     * Typed by FlightDirector itself (the Assistant, the repeat, a Director's mail), not by the
+     * user: a flight whose first prompt is still waiting, or that the user is typing in, is
+     * skipped too (see #readiness).
+     */
+    auto = false,
   ): { sent: string[]; skipped: { id: string; status: FlightStatus | null }[]; queued?: string[] } {
     const sent: string[] = [];
     const queued: string[] = [];
@@ -702,9 +716,12 @@ export class FlightRegistry {
     for (const id of new Set(flightIds)) {
       const flight = this.#flights.get(id);
       const promptable = flight && !flight.info.exit && PROMPTABLE.includes(flight.info.status);
-      if (promptable && flight.promptUntil <= this.#now() && !flight.queued) {
-        trace.debug('flights', 'prompt typed', { flightId: id }, () => ({ prompt }));
-        this.#paste(id, prompt);
+      if (flight && this.#readiness(flight, auto) === 'now') {
+        // One still queued from a turn that never said it ended goes in first, with this one.
+        const text = flight.queued ? `${flight.queued}\n\n${prompt}` : prompt;
+        if (this.#dropQueued(flight)) queued.push(id);
+        trace.debug('flights', 'prompt typed', { flightId: id }, () => ({ prompt: text }));
+        this.#paste(id, text);
         sent.push(id);
       } else if (hold && flight && !flight.info.exit && this.#queue(flight, prompt)) {
         queued.push(id);
@@ -712,8 +729,10 @@ export class FlightRegistry {
         skipped.push({ id, status: flight ? (promptable ? 'working' : flight.info.status) : null });
       }
     }
+    // A queue a typed prompt took along changed too, though nothing is held for it now.
     if (queued.length) this.#pushList(...queued.map((id) => this.#get(id)));
-    return { sent, skipped, ...(hold ? { queued } : {}) };
+    const held = queued.filter((id) => !sent.includes(id));
+    return { sent, skipped, ...(hold ? { queued: held } : {}) };
   }
 
   /** Hold `prompt` for the end of the flight's turn, after any already held. False when full. */
@@ -743,16 +762,13 @@ export class FlightRegistry {
         if (this.#dropContinue(flight)) this.#pushList(flight);
         return;
       }
-      const ready =
-        PROMPTABLE.includes(flight.info.status) &&
-        !flight.info.promptPending &&
-        flight.promptUntil <= this.#now();
-      if (ready && this.hasDraft(flightId)) {
+      const ready = this.#readiness(flight, true);
+      if (ready === 'wait' && this.hasDraft(flightId)) {
         this.#later(fire, 1000);
         return;
       }
       this.#dropContinue(flight);
-      if (ready) {
+      if (ready === 'now') {
         trace.debug('flights', 'continue typed', { flightId }, () => ({ prompt }));
         this.#paste(flightId, prompt);
       }
@@ -796,8 +812,9 @@ export class FlightRegistry {
   #flushQueued(flight: Flight): boolean {
     if (flight.queued === undefined) return false;
     if (flight.info.exit || flight.info.turnError) return this.#dropQueued(flight);
-    if (!PROMPTABLE.includes(flight.info.status) || flight.info.promptPending) return false;
-    if (flight.promptUntil > this.#now() || this.hasDraft(flight.info.id)) {
+    const ready = this.#readiness(flight, true);
+    if (ready === 'never') return false;
+    if (ready === 'wait') {
       this.#later(() => {
         if (this.#flushQueued(flight)) this.#pushList(flight);
       }, 1000);
@@ -807,18 +824,6 @@ export class FlightRegistry {
     this.#dropQueued(flight);
     trace.debug('flights', 'queued prompt typed', { flightId: flight.info.id }, () => ({ prompt }));
     this.#paste(flight.info.id, prompt);
-    return true;
-  }
-
-  /**
-   * Type a prompt into a running flight whatever its status, as one paste and then Enter: only
-   * for the Assistant acting as the user in Full (docs/SPEC.md, Assistant), who may answer a
-   * flight that is waiting. Returns whether the flight was there and running.
-   */
-  typePrompt(flightId: string, prompt: string): boolean {
-    const flight = this.#flights.get(flightId);
-    if (!flight || flight.info.exit) return false;
-    this.#paste(flightId, prompt);
     return true;
   }
 
@@ -1124,6 +1129,21 @@ export class FlightRegistry {
     flight.info.promptPending = false;
     this.#paste(flight.info.id, prompt);
     return true;
+  }
+
+  /**
+   * Whether a prompt can be typed into the flight: 'now'; 'wait' a moment (a prompt it was just
+   * sent is not taken yet, or, for one FlightDirector types itself, the user is typing in its
+   * tile); or 'never' until its status changes (exited, not idle or done, or, for one
+   * FlightDirector types, its first prompt still waits to be sent). The one rule for every
+   * caller (#426): the user's prompt, the queue, continue, the Assistant, the repeat, and mail.
+   */
+  #readiness(flight: Flight, auto: boolean): 'now' | 'wait' | 'never' {
+    if (flight.info.exit || !PROMPTABLE.includes(flight.info.status)) return 'never';
+    if (auto && flight.info.promptPending) return 'never';
+    if (flight.promptUntil > this.#now()) return 'wait';
+    if (auto && this.hasDraft(flight.info.id)) return 'wait';
+    return 'now';
   }
 
   /** Type a prompt as one paste, then Enter a moment later so Claude has taken the paste in. */

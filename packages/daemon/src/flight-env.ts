@@ -24,11 +24,27 @@ const STRIP = new Set(
   ].map((k) => k.toUpperCase()),
 );
 
-/** The environment a flight's claude process starts with. Keys compare case-insensitively. */
+/** Hosts a flight reaches the daemon on: never through a proxy the user's environment names. */
+const LOOPBACK = ['127.0.0.1', 'localhost'];
+
+/**
+ * The environment a flight's claude process starts with. Keys compare case-insensitively. Its
+ * NO_PROXY (whatever its case, the user's entries kept) also names the loopback hosts, so the
+ * hooks and the board reach the daemon directly, with the flight's token, even behind a proxy.
+ */
 export function flightEnv(env: Record<string, string | undefined>): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [key, value] of Object.entries(env)) {
     if (value !== undefined && !STRIP.has(key.toUpperCase())) out[key] = value;
+  }
+  const keys = Object.keys(out).filter((k) => k.toUpperCase() === 'NO_PROXY');
+  for (const key of keys.length ? keys : ['NO_PROXY']) {
+    const have = (out[key] ?? '')
+      .split(',')
+      .map((h) => h.trim())
+      .filter(Boolean);
+    const missing = LOOPBACK.filter((h) => !have.some((x) => x.toLowerCase() === h));
+    out[key] = [...have, ...missing].join(',');
   }
   return out;
 }

@@ -1,8 +1,8 @@
 import {
-  constellationOverlaps,
   errorText,
   type FlightInfo,
   type Overlap,
+  overlapsMemo,
   type PromptFlightsResponse,
   promptable,
 } from '@fd/shared';
@@ -212,7 +212,8 @@ export function ListView({
   const hasEditor = useHasEditor();
   const rows = rankFlights(flights, '');
   // The same constellation warnings as the sidebar rows, so a merge here is never blind.
-  const overlaps = constellationOverlaps(flights);
+  const [overlapsOf] = useState(overlapsMemo);
+  const overlaps = overlapsOf(flights);
   const nameOf = (id: string) => {
     const f = flights.find((x) => x.id === id);
     return f ? flightLabel(f) : id;

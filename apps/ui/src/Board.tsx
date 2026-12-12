@@ -1,7 +1,6 @@
 import {
   assistantEnabled,
   type CreateMissionRequest,
-  constellationOverlaps,
   type DiffSpec,
   errorText,
   type FlightInfo,
@@ -10,6 +9,7 @@ import {
   type HotkeyAction,
   type LayoutsState,
   type MissionPlan,
+  overlapsMemo,
   type QuickAction,
   quickActions,
   resolveHotkeys,
@@ -163,6 +163,9 @@ function keepAssistantTile(api: DockviewApi, rebuild: () => void): void {
   rebuild();
   if (assistant && had && !api.getPanel(assistant.id)) showFlight(api, assistant);
 }
+
+/** Each line asked for by Find in files or a tile link, numbered (FilePanel applies each once). */
+let goToSeq = 0;
 
 export function Board({
   client,
@@ -498,8 +501,27 @@ export function Board({
       openFile(api, `${flightId}:${path}`, name, { flightId, path });
       // The tab is one per file, so the line goes to it apart from its params (#347).
       if (line !== undefined) {
-        const seq = (useBoard.getState().fileGoTo?.seq ?? 0) + 1;
-        useBoard.setState({ fileGoTo: { flightId, path, line, seq } });
+        // Counted here, not from the store: an applied ask is cleared there.
+        useBoard.setState({ fileGoTo: { flightId, path, line, seq: ++goToSeq } });
+      }
+    },
+    [api],
+  );
+
+  // The same function on every render, so the side panel is not drawn again for another flight's
+  // push (#421). The flights are read when it is called.
+  const flightsNow = useRef(flights);
+  flightsNow.current = flights;
+  const onReview = useCallback(
+    (flightId: string, which: 'branch' | 'changes') => {
+      const f = flightsNow.current.find((x) => x.id === flightId);
+      if (api && f) {
+        openReview(
+          api,
+          flightId,
+          which,
+          `${flightLabel(f)}: ${which === 'branch' ? 'branch changes' : 'changes'}`,
+        );
       }
     },
     [api],
@@ -847,9 +869,10 @@ export function Board({
   );
   const [askingFinished, setAskingFinished] = useState(false);
 
+  const [overlapsOf] = useState(overlapsMemo);
   const exited = flights.filter((f) => f.exit !== null);
   // Files two members of one constellation both edited (docs/SPEC.md, Constellation, step 2).
-  const overlaps = constellationOverlaps(flights);
+  const overlaps = overlapsOf(flights);
   const nameOf = (id: string) => {
     const f = flights.find((x) => x.id === id);
     return f ? flightLabel(f) : id;
@@ -1438,17 +1461,7 @@ export function Board({
                         onPin={side.pin}
                         git={git}
                         onOpenDiff={onOpenDiff}
-                        onReview={(flightId, which) => {
-                          const f = flights.find((x) => x.id === flightId);
-                          if (api && f) {
-                            openReview(
-                              api,
-                              flightId,
-                              which,
-                              `${flightLabel(f)}: ${which === 'branch' ? 'branch changes' : 'changes'}`,
-                            );
-                          }
-                        }}
+                        onReview={onReview}
                         onOpenFile={onOpenFile}
                       />
                     )}

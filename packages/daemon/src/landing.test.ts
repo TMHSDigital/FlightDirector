@@ -244,6 +244,19 @@ describe('LandingService', () => {
     });
   });
 
+  it('does not count a member branch that never moved as landed work (#418)', async () => {
+    // The Director merged nothing; a member started and committed nothing.
+    git(director, 'reset', '-q', '--hard', 'main');
+    git(repo, 'branch', '-D', 'constellation/refunds/api');
+    git(repo, 'branch', 'constellation/refunds/web', 'main');
+    const before = git(repo, 'rev-parse', 'main');
+    expect(await new LandingService().land(m(), crew())).toMatchObject({
+      landed: false,
+      reason: expect.stringMatching(/nothing that is not in main/),
+    });
+    expect(git(repo, 'rev-parse', 'main')).toBe(before);
+  });
+
   it('moves the base with the write runner, and says so plainly when git is stopped mid-way (#375)', async () => {
     const before = git(repo, 'rev-parse', 'main');
     const killed: GitExec = async () => {

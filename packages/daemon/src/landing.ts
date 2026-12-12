@@ -53,6 +53,16 @@ export class LandingService {
     return r.code === 0;
   }
 
+  /**
+   * Whether a branch has moved from the commit it was made at (its oldest reflog entry): a
+   * member that committed nothing has not. With no reflog to read, it counts as moved.
+   */
+  async #moved(cwd: string, branch: string, at: string): Promise<boolean> {
+    const r = await this.#git(cwd, ['reflog', 'show', '--format=%H', `refs/heads/${branch}`]);
+    const start = r.code === 0 ? r.stdout.trim().split(/\r?\n/).at(-1)?.trim() : undefined;
+    return !start || start !== at;
+  }
+
   async #worktrees(repo: string): Promise<ListedWorktree[]> {
     return parseWorktreeList(await this.#ok(repo, ['worktree', 'list', '--porcelain']));
   }
@@ -152,9 +162,11 @@ export class LandingService {
     // landed nothing, even when its branch is still the base's commit.
     let merged = false;
     for (const [branch, name] of branches) {
-      if (!(await this.#has(repo, `refs/heads/${branch}`))) continue;
+      const at = await this.#has(repo, `refs/heads/${branch}`);
+      if (!at) continue;
       if (await this.#ancestor(repo, `refs/heads/${branch}`, tip)) {
-        merged = true;
+        // A member branch that never moved holds no work, though it is in the tip (#418).
+        if (await this.#moved(repo, branch, at)) merged = true;
         continue;
       }
       const flight = members

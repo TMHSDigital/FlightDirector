@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -24,5 +25,13 @@ describe.runIf(process.platform === 'win32')('FlightDirector.cmd', () => {
     expect(out).toMatch(/pnpm was not found on PATH/);
     expect(out).toMatch(/npm install -g corepack/);
     expect(run.status).toBe(1);
+  });
+
+  it('installs from the lockfile on every run, not only when node_modules is missing (#438)', () => {
+    const text = readFileSync(path.join(root, 'FlightDirector.cmd'), 'utf8');
+    expect(text).toMatch(/^call pnpm install --frozen-lockfile\r?$/m);
+    expect(text).not.toMatch(/if not exist node_modules/);
+    // Before the build.
+    expect(text.indexOf('pnpm install')).toBeLessThan(text.indexOf('pnpm build'));
   });
 });

@@ -501,14 +501,17 @@ describe('cleanupMission', () => {
       },
     ];
     const { s } = services(missions, [], pending);
-    const { cleanup } = wireMissionCleanup(s, 10);
+    const { cleanup, cleanupEnded } = wireMissionCleanup(s, 10);
     await cleanup(ID);
     expect(existsSync(director)).toBe(true);
     expect(git(repo, 'branch', '--list', 'constellation/*')).toContain('landing');
     expect(missions.get(ID)?.cleanedAt).toBeUndefined();
-    // The offer is dismissed: the rest goes.
+    // The offer is dismissed, and its route asks for another pass: the rest goes.
     pending.length = 0;
-    await cleanup(ID);
+    cleanupEnded();
+    await vi.waitFor(() => expect(missions.get(ID)?.cleanedAt).toEqual(expect.any(Number)), {
+      timeout: 20_000,
+    });
     expect(existsSync(director)).toBe(false);
     expect(git(repo, 'branch', '--list', 'constellation/*')).toBe('');
     expect(missions.get(ID)?.cleanedAt).toEqual(expect.any(Number));

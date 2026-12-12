@@ -1027,7 +1027,11 @@ export const CLEANUP_RETRY_MS = 15_000;
 export function wireMissionCleanup(
   s: DirectorServices,
   retryMs = CLEANUP_RETRY_MS,
-): { cleanup: (missionId: string) => Promise<void> } {
+): {
+  cleanup: (missionId: string) => Promise<void>;
+  /** A pass over every mission that is over and not yet cleaned up. */
+  cleanupEnded: () => void;
+} {
   const running = new Map<string, Promise<void>>();
   const tries = new Map<string, number>();
   const run = (missionId: string): Promise<void> => {
@@ -1075,10 +1079,13 @@ export function wireMissionCleanup(
       directorRan.set(m.id, runs);
     }
   });
-  for (const m of s.missions.list()) {
-    if (missionEnded(m) && m.cleanedAt === undefined) void run(m.id);
-  }
-  return { cleanup: run };
+  const cleanupEnded = () => {
+    for (const m of s.missions.list()) {
+      if (missionEnded(m) && m.cleanedAt === undefined) void run(m.id);
+    }
+  };
+  cleanupEnded();
+  return { cleanup: run, cleanupEnded };
 }
 
 /**

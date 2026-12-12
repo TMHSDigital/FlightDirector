@@ -238,16 +238,6 @@ export async function handleMissionLog(
   sendJson(res, 200, await services.missions.readLog(id));
 }
 
-/**
- * A dismissed offer may have been a landed mission's Director, whose worktree and branch were
- * kept for it: cleanup of every mission that is over and not yet cleaned up gets another pass.
- */
-export function cleanupEnded({ missions, cleanup }: Services): void {
-  for (const m of missions.list()) {
-    if (missionEnded(m) && m.cleanedAt === undefined) void cleanup(m.id);
-  }
-}
-
 /** Routes with a mission or card id in their path. */
 export const MISSION_ROUTES: Route[] = [
   { pattern: /^\/missions\/([^/]+)\/(approve|change)$/, takes: post, handle: handlePlan },

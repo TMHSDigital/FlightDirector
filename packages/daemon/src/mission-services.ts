@@ -53,6 +53,11 @@ export interface MissionServices {
   director: DirectorServices;
   /** Cleans up a mission that is over (see wireMissionCleanup). */
   cleanup: (missionId: string) => Promise<void>;
+  /**
+   * Another cleanup pass over every mission that is over and not yet cleaned up: a dismissed
+   * offer may have been a landed mission's Director, whose worktree and branch were kept for it.
+   */
+  cleanupEnded: () => void;
   /** Stops the inbox's and outbox's retries, on shutdown. */
   dispose(): void;
 }
@@ -96,7 +101,7 @@ export function createMissionServices(base: MissionBase): MissionServices {
     // A member starts as any flight does (#305).
     create: (cwd, options) => startFlight({ registry, recent }, cwd, options),
   };
-  const { cleanup } = wireMissionCleanup(director);
+  const { cleanup, cleanupEnded } = wireMissionCleanup(director);
   return {
     notes,
     missions,
@@ -109,6 +114,7 @@ export function createMissionServices(base: MissionBase): MissionServices {
     crew,
     director,
     cleanup,
+    cleanupEnded,
     dispose: () => {
       inbox.dispose();
       outbox.dispose();

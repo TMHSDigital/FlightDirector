@@ -22,7 +22,6 @@ import {
 import { FlightError, type FlightRegistry, UnknownFlightError } from '../flights.js';
 import { readJson, sendJson } from '../http-body.js';
 import { restartOptions, resumeOptions } from '../resume.js';
-import { cleanupEnded } from './missions.js';
 import type { Call, FixedRoute, Route, Services } from './types.js';
 
 /** Start again on an exited sign-in while another sign-in runs. */
@@ -91,7 +90,7 @@ export async function handleResumable(
   }
   if (!match[2] && req.method === 'DELETE') {
     await resume.dismiss(id);
-    cleanupEnded(services);
+    services.cleanupEnded();
     sendJson(res, 200, await resumeOffers(services));
     return;
   }
@@ -239,7 +238,7 @@ export const FLIGHT_PATHS: Record<string, FixedRoute> = {
     GET: async ({ res, services }) => sendJson(res, 200, await resumeOffers(services)),
     DELETE: async ({ res, services }) => {
       await services.resume.dismiss();
-      cleanupEnded(services);
+      services.cleanupEnded();
       sendJson(res, 200, []);
     },
   },

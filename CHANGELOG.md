@@ -4,6 +4,8 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+## 1.15.3 (2026-12-12)
+
 ### Fixed
 
 - **git and gh come from PATH only.** The daemon looked for them in a repo's own folder first, the way Windows does for a program started by name.

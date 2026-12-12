@@ -55,6 +55,14 @@ describe('samePath', () => {
     expect(samePath('D:\\Work\\My Repo', 'd:/work/my repo/')).toBe(true);
     expect(samePath('D:\\work\\api', 'D:\\work\\api2')).toBe(false);
   });
+
+  it('folds "." and ".." parts, as the daemon does (#360)', () => {
+    expect(samePath('C:\\repo\\.', 'C:\\repo')).toBe(true);
+    expect(samePath('C:\\a\\..\\repo', 'c:/repo')).toBe(true);
+    expect(samePath('C:\\..', 'C:\\')).toBe(true);
+    expect(samePath('\\\\server\\share\\x', '//server/share/x/')).toBe(true);
+    expect(samePath('C:\\a\\..\\repo', 'C:\\a\\repo')).toBe(false);
+  });
 });
 
 const row = (over: Partial<Row>): Row => ({

@@ -11,9 +11,23 @@ import {
   usesChrome,
 } from '@fd/shared';
 
-/** Whether two Windows folder paths are the same folder: any case, either slash, no trailing one. */
+/**
+ * Whether two Windows folder paths are the same folder: any case, either slash, no trailing one,
+ * and "." and ".." parts folded, as the daemon compares them.
+ */
 export function samePath(a: string, b: string): boolean {
-  const norm = (p: string) => p.replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase();
+  const norm = (p: string) => {
+    const lead = (p.match(/^[\\/]+/)?.[0] ?? '').replace(/\//g, '\\');
+    const parts: string[] = [];
+    for (const part of p.slice(lead.length).split(/[\\/]+/)) {
+      if (part === '' || part === '.') continue;
+      // Never above the drive: "C:\.." is "C:\".
+      if (part === '..') {
+        if (parts.length > 1) parts.pop();
+      } else parts.push(part);
+    }
+    return (lead + parts.join('\\')).toLowerCase();
+  };
   return norm(a) === norm(b);
 }
 

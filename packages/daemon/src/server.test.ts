@@ -616,7 +616,15 @@ describe('Assistant asks (#393)', () => {
     const mine = asking(assistant.id, 'dir');
     const ownCard = await cardOf(assistant.id);
     expect((await tool('answer_card', { card: ownCard, decision: 'allow' })).isError).toBe(true);
-    expect((await tool('answer_card', { card, decision: 'allow' })).isError).toBeUndefined();
+    // The id answer_card takes is the one list_cards gives.
+    const listed = await tool('list_cards', {});
+    const fromList = (
+      JSON.parse(listed.content[0]?.text ?? '{}') as { cards: { id: string; flight: string }[] }
+    ).cards.find((c) => c.flight === api.id);
+    expect(fromList?.id).toBe(card);
+    expect(
+      (await tool('answer_card', { card: fromList?.id ?? '', decision: 'allow' })).isError,
+    ).toBeUndefined();
     expect((await held).hookSpecificOutput.decision.behavior).toBe('allow');
     // Its own card still waits on the user, who answers it in the app.
     const cards = (await (await call('GET', '/permissions')).json()) as { id: string }[];

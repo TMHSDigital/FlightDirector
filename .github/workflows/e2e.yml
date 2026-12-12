@@ -1,5 +1,6 @@
-# pnpm e2e: the built app with the stand-in claude, on Windows. Two flights from a saved launch
-# reach done, one through needs-you answered on its card. Every push to main, nightly, or by hand.
+# pnpm e2e: the built app with the stand-in claude, on Windows. Three flights from a saved launch
+# reach done; two stop for a permission, one allowed and one denied on its card, and each tile shows
+# its answer. Every push to main, nightly, or by hand.
 name: E2E
 
 on:

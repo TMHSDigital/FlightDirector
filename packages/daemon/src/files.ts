@@ -1,5 +1,5 @@
 // The Files view (docs/SPEC.md, Files view): the flight's folder as a tree, plus the editor's reads
-// and saves, the daemon's only file writes. The root is the flight's repo, or its folder outside a
+// and saves, the daemon's only writes to a flight's files. The root is the flight's repo, or its folder outside a
 // repo. Every path is checked to stay inside that root after links are resolved, so a symlink or
 // junction can never lead the panel elsewhere.
 

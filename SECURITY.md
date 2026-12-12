@@ -23,14 +23,15 @@ The rules FlightDirector keeps are in the README's [Security model](README.md#se
 - phone access (Settings, Phone, off by default; reached only through Tailscale Serve): pairing a phone without the one-time code and your Allow at the PC, using a phone's token with another tailnet login, getting in through Funnel or without Tailscale's login header, or a paired phone reaching a route outside its fixed list (saving settings, the Assistant's level, cloning, pairing phones, and so on);
 - getting the daemon to run a command, write a file, or move a git ref it should not;
 - a flight or a mission agent approving its own permission, or starting flights outside an approved plan;
-- the Assistant doing in Limited what only Full allows, answering one of its own permission cards or one of its "Assistant asks" cards, or changing its own level, its own on/off switch, or the hotkeys (in any level);
+- the Assistant doing in Limited what only Full allows, answering one of its own permission cards or one of its "Assistant asks" cards, or changing its own level, its own on/off switch, the hotkeys, or detailed logging (in any level);
+- a click or key from the Assistant's window control that lands on a protected control (its own row, tile, and cards, Settings' Assistant, Hotkeys, Phone, and Updates pages, the warning before Full);
 - the page reaching Node, opening a link that is not an `https://github.com` link or the one fixed donation link, or getting an installer run that did not come from a release of this repository.
 
 Out of scope: what Claude Code itself does inside a flight with the permissions you grant it, and problems that need an attacker who already controls your Windows account.
 
 ### The Assistant's Full level
 
-The Assistant is off the "only you approve" rule in one case, by your own choice. In **Full** ("act as me", Settings, Assistant, off by default and behind a warning you must tick) it answers permission cards, approves mission plans, asks a Director to land, abandons missions, closes flights, removes worktrees, and changes settings for you, without asking. That is as dangerous as it sounds: anything the Assistant reads (a README, an issue, a flight's output, a web page) can steer it, and in Full a successful injection acts with your authority in every repo the app reaches. What Full does once you have turned it on is not a vulnerability. These are:
+The Assistant is off the "only you approve" rule in one case, by your own choice. In **Full** ("act as me", Settings, Assistant, off by default and behind a warning you must tick) it answers permission cards, approves mission plans, asks a Director to land, abandons missions, closes flights, removes worktrees, changes settings, and uses the mouse and keyboard in FlightDirector's own window for you, without asking. That is as dangerous as it sounds: anything the Assistant reads (a README, an issue, a flight's output, a web page) can steer it, and in Full a successful injection acts with your authority in every repo the app reaches. What Full does once you have turned it on is not a vulnerability. These are:
 
 - any way for the Assistant to turn Full on, or to keep it on after you turned it off;
 - an action of the Assistant's that is missing from the Assistant log (`assistant-log.jsonl`, shown in Settings, Assistant);

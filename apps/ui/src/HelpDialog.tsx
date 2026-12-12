@@ -335,6 +335,12 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                     when you point at it.
                   </li>
                   <li>
+                    A flight a usage limit stopped has <strong>Continue at...</strong>: at the time
+                    the limit resets, the app types continue into it. When two flights in one folder
+                    edit the same file, their rows say <strong>Also edited by</strong> the other, in
+                    amber.
+                  </li>
+                  <li>
                     By keyboard: <code>{hotkeys.flightList}</code> moves focus to the flight list.
                     Up and Down move between rows, Home and End go to the ends, and Enter shows the
                     flight. Left and Right collapse and expand a mission or the Ended group. On a
@@ -406,6 +412,11 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                     its line.
                   </li>
                   <li>
+                    A file path a flight prints in its tile, such as <code>src/app.ts:42</code>, is
+                    a link when it is one of the flight's files: click it to open the file at that
+                    line.
+                  </li>
+                  <li>
                     <strong>Git</strong> shows the branch, uncommitted changes, what the branch
                     changed since its base, recent commits, and the pull request if there is one.
                     Click a file for a read-only diff; a diff of a file in the working tree has{' '}
@@ -421,7 +432,9 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                   <li>
                     The list view shows every flight as a row, most urgent first, with the
                     permission message when one is blocked. Tick flights and write one prompt above
-                    the table to send it to each one that is idle or done.
+                    the table to send it to each one that is idle or done. With{' '}
+                    <strong>Send when it finishes</strong> ticked, a flight still working gets it
+                    when its turn ends; its row menu has <strong>Cancel queued prompt</strong>.
                   </li>
                   <li>
                     The switcher finds a flight by typing part of its name or folder. Type{' '}
@@ -480,7 +493,8 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                     <strong>Logs</strong>: <strong>Detailed logging</strong> (off unless you turn it
                     on: a step-by-step record of what the app does, for finding a bug, kept on this
                     PC), the logs folder, <strong>Copy diagnostics</strong> (a report for a bug,
-                    with paths, names, and tokens removed), and the support page.
+                    with paths, names, and tokens removed), <strong>Send feedback</strong>, and the
+                    support page.
                   </li>
                   <li>
                     <strong>About</strong>: the licence, third-party notices, the changelog,

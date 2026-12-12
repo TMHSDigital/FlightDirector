@@ -3,6 +3,7 @@
 // so they cannot drift.
 import type { FlightInfo, MissionInfo } from '@fd/shared';
 import { missionOver } from './constellation';
+import { savableAsLaunch } from './launchForm';
 import { flightLabel } from './layout';
 import type { MenuItem } from './menuMath';
 import { onPhone } from './phone';
@@ -15,6 +16,7 @@ export type FlightActionId =
   | 'popOut'
   | 'place'
   | 'rename'
+  | 'saveAsLaunch'
   | 'mute'
   | 'cancelQueued'
   | 'continueAt'
@@ -117,6 +119,14 @@ export function flightActionGroups(
       id: 'rename',
       label: 'Rename',
       title: 'Give this flight its own name; it is kept when the flight resumes',
+    });
+  }
+  // Save as launch... (#443): at the PC only, as saving a launch is; a phone cannot save one.
+  if (!at.inMission && savableAsLaunch(flight) && !onPhone) {
+    own.push({
+      id: 'saveAsLaunch',
+      label: 'Save as launch...',
+      title: 'Open Launch filled in with this flight, ready to save as a launch',
     });
   }
   // Stopped on the usage limit: go on once it resets (#363).

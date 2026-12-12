@@ -46,12 +46,18 @@ describe('flightEnv', () => {
 // Every other claude process, and every gh, starts from the same environment as a flight, so a
 // hook token the daemon inherited reaches none of them (#357).
 describe('the claude and gh the daemon runs', () => {
-  it.each(['sign-in.ts', 'issues.ts', 'pr.ts', 'clone.ts'])(
-    '%s starts them with flightEnv',
+  it.each(['sign-in.ts', 'gh.ts'])('%s starts them with flightEnv', (file) => {
+    const source = readFileSync(path.join(import.meta.dirname, file), 'utf8');
+    expect(source).toContain('...flightEnv(process.env)');
+    expect(source).not.toMatch(/env: \{ \.\.\.process\.env/);
+  });
+
+  it.each(['issues.ts', 'pr.ts', 'clone.ts', 'diagnostics.ts'])(
+    '%s starts gh only through runGh (#425)',
     (file) => {
       const source = readFileSync(path.join(import.meta.dirname, file), 'utf8');
-      expect(source).toContain('...flightEnv(process.env)');
-      expect(source).not.toMatch(/env: \{ \.\.\.process\.env/);
+      expect(source).toContain('runGh');
+      expect(source).not.toMatch(/execFile\(\s*'gh'/);
     },
   );
 });

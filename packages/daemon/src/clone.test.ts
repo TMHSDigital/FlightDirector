@@ -14,7 +14,7 @@ import {
   cloneProgress,
   parseGitHubRepos,
   type SpawnClone,
-  spawnGit,
+  spawnClone,
 } from './clone.js';
 import { RequestError } from './errors.js';
 import { NO_REPO_HOOKS } from './git.js';
@@ -119,7 +119,7 @@ describe('the clone environment (#342)', () => {
         );
       git(['add', '.']);
       git(['commit', '--quiet', '-m', 'first']);
-      const child = spawnGit(['clone', '--', pathToFileURL(source).href, target], work);
+      const child = spawnClone(['clone', '--', pathToFileURL(source).href, target], work);
       let stderr = '';
       child.stderr?.setEncoding('utf8');
       child.stderr?.on('data', (chunk: string) => {

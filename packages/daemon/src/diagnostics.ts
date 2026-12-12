@@ -18,6 +18,7 @@ import {
   ToolName,
   timeLeft,
 } from '@fd/shared';
+import { runGh } from './gh.js';
 import type { TraceLine } from './trace.js';
 
 /** The kinds of name the report replaces, each by its own placeholder (`<repo>`, `<branch>`). */
@@ -249,7 +250,11 @@ export function parseToolVersion(stdout: string): string | null {
  * never run for this (CLAUDE.md, no arbitrary command execution), so the report only says whether
  * they were found.
  */
-export function toolVersion(tool: 'git' | 'gh'): Promise<string | null> {
+export async function toolVersion(tool: 'git' | 'gh'): Promise<string | null> {
+  if (tool === 'gh') {
+    const { err, stdout } = await runGh(['--version'], { timeout: 5_000 });
+    return err ? null : parseToolVersion(stdout);
+  }
   return new Promise((resolve) => {
     execFile(
       tool,

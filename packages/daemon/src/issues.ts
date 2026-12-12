@@ -2,9 +2,8 @@
 // (#332) and the Assistant's list_issues, and one issue for its issue_detail. Fixed, read-only
 // `gh issue list` and `gh issue view` queries, as argument arrays (docs/SPEC.md, Launches, and
 // Assistant).
-import { execFile } from 'node:child_process';
 import { type IssueList, MAX_ISSUES } from '@fd/shared';
-import { flightEnv } from './flight-env.js';
+import { type RunGh, runGh } from './gh.js';
 
 export type Issue = IssueList['issues'][number];
 
@@ -71,21 +70,9 @@ export function parseIssueDetail(json: string): IssueDetail | null {
   };
 }
 
-function gh(root: string, args: string[]): Promise<string | null> {
-  return new Promise((resolve) => {
-    execFile(
-      'gh',
-      args,
-      {
-        cwd: root,
-        encoding: 'utf8',
-        timeout: 15_000,
-        windowsHide: true,
-        env: { ...flightEnv(process.env), GH_PROMPT_DISABLED: '1' },
-      },
-      (err, stdout) => resolve(err ? null : stdout),
-    );
-  });
+async function gh(run: RunGh, root: string, args: string[]): Promise<string | null> {
+  const { err, stdout } = await run(args, { cwd: root, timeout: 15_000 });
+  return err ? null : stdout;
 }
 
 /**
@@ -93,9 +80,13 @@ function gh(root: string, args: string[]): Promise<string | null> {
  * offline. With a query (the Assistant's), each carries its labels. A label goes as
  * `--label=<label>`, so it is never read as another option.
  */
-export async function readIssues(root: string, query?: IssueQuery): Promise<Issue[]> {
+export async function readIssues(
+  root: string,
+  query?: IssueQuery,
+  run: RunGh = runGh,
+): Promise<Issue[]> {
   const limit = Math.min(query?.limit ?? MAX_ISSUES, MAX_ISSUE_ROWS);
-  const out = await gh(root, [
+  const out = await gh(run, root, [
     'issue',
     'list',
     '--state',
@@ -115,8 +106,12 @@ export async function readIssues(root: string, query?: IssueQuery): Promise<Issu
 }
 
 /** One issue of the repo at `root`, or null when gh cannot read it. */
-export async function readIssueDetail(root: string, issue: number): Promise<IssueDetail | null> {
-  const out = await gh(root, [
+export async function readIssueDetail(
+  root: string,
+  issue: number,
+  run: RunGh = runGh,
+): Promise<IssueDetail | null> {
+  const out = await gh(run, root, [
     'issue',
     'view',
     String(issue),

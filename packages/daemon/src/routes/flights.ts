@@ -223,6 +223,7 @@ export const FLIGHT_PATHS: Record<string, FixedRoute> = {
     POST: async ({ req, res, services }) => {
       const body = await readJson(req, res, PromptFlightsRequest);
       if (!body) return;
+      for (const id of body.flightIds) services.repeat.userActed(id);
       sendJson(
         res,
         200,

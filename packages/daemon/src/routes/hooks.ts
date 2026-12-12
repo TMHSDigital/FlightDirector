@@ -307,7 +307,7 @@ function assistantActs(services: Services): AssistantActServices {
     log: (entry) => services.assistantLog.add(entry),
     // Its row says the Assistant started it.
     startFlight: (body) => createFlight(services, body, { startedBy: 'assistant' }),
-    // A turn the repeat started runs at Limited until it ends, whatever the level (repeat.ts).
+    // A turn the repeat started runs at Limited until the user acts, whatever the level (repeat.ts).
     level: () => (services.repeat.inRepeatTurn() ? 'limited' : services.assistant.level()),
     typeAnyway: (flightId, text) => registry.typePrompt(flightId, text),
     missions: () => missionList(services),

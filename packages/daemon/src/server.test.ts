@@ -519,6 +519,45 @@ describe('Assistant asks (#393)', () => {
     expect(await theirs.json()).toEqual({});
   });
 
+  it('keeps a turn the repeat started at Limited, through hooks its own token posts', async () => {
+    const assistant = await (await call('POST', '/assistant/start')).json();
+    const own = hookTokens.get(assistant.id) as string;
+    const hook = (hook_event_name: string) =>
+      call('POST', `/hooks/${assistant.id}`, { hook_event_name }, own);
+    const tool = (name: string, args: object) =>
+      call(
+        'POST',
+        `/mcp/${assistant.id}`,
+        { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } },
+        own,
+      ).then(async (res) => (await res.json()).result as { isError?: boolean });
+    const fontSize = { settings: { terminalFontSize: 16 } };
+    await hook('SessionStart');
+    expect((await call('POST', '/assistant/level', { level: 'full' })).status).toBe(200);
+    expect((await tool('set_settings', fontSize)).isError).toBeUndefined();
+    // The repeat types to it: from then on it is at Limited.
+    expect((await call('POST', '/assistant/repeat', { action: 'today', minutes: 15 })).status).toBe(
+      200,
+    );
+    await vi.waitFor(
+      async () => {
+        const log = (await (await call('GET', '/assistant/log')).json()) as { text: string }[];
+        expect(log.some((l) => l.text.startsWith('Typed'))).toBe(true);
+      },
+      { timeout: 5000 },
+    );
+    await hook('UserPromptSubmit');
+    expect((await tool('set_settings', fontSize)).isError).toBe(true);
+    // A Stop posted with its own token, in the middle of the turn, does not end it.
+    await hook('Stop');
+    expect((await tool('set_settings', fontSize)).isError).toBe(true);
+    // The user sends it a prompt from the app: the turns from here on are theirs, at Full.
+    expect(
+      (await call('POST', '/prompt', { flightIds: [assistant.id], prompt: 'hi' })).status,
+    ).toBe(200);
+    expect((await tool('set_settings', fontSize)).isError).toBeUndefined();
+  });
+
   it('answers a permission card for the user only in Full, and never its own', async () => {
     const assistant = await (await call('POST', '/assistant/start')).json();
     const own = hookTokens.get(assistant.id) as string;

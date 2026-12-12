@@ -2,8 +2,9 @@
 // actions, typed to it every N minutes through the app's own prompt path. Only the user sets,
 // changes, keeps, or stops it (its routes carry the app's token; no tool of the Assistant's reaches
 // it). It fires only when the Assistant is free and, for a check, only when something needs it;
-// a turn it started runs at Limited until that turn ends. settings.json only records it: every
-// run starts with it off, and one saved there waits for the user's Keep or Stop.
+// a turn it started runs at Limited until the user sends the Assistant something. settings.json
+// only records it: every run starts with it off, and one saved there waits for the user's Keep or
+// Stop.
 import {
   type AssistantRepeat,
   assistantEnabled,
@@ -21,6 +22,9 @@ import { RequestError } from './errors.js';
 
 /** How often the repeat looks whether it is due. */
 export const TICK_MS = 60_000;
+
+/** How long after the user sent the Assistant something the repeat does not type to it. */
+export const USER_SENT_MS = 30_000;
 
 export interface RepeatDeps {
   flights: () => FlightInfo[];
@@ -62,6 +66,13 @@ export class RepeatService {
   /** When the repeat's own turn started; null when no such turn is open. */
   #turnAt: number | null = null;
   #turnSeen = false;
+  /**
+   * The Assistant acts at Limited since the repeat last typed to it, until the user sends it
+   * something themselves or it exits. Not ended by its hooks: it can post those itself.
+   */
+  #limited = false;
+  /** When the user last sent the Assistant something: its status says so only once Claude takes it. */
+  #userAt: number | null = null;
   /** Paused on a StopFailure whose error text the registry has not set yet. */
   #errorPending = false;
   #lastSkip: string | null = null;
@@ -195,13 +206,27 @@ export class RepeatService {
   }
 
   /**
-   * Whether the Assistant's turn now is one the repeat started: it runs at Limited until it ends.
-   * It ends only on the Assistant's own Stop or StopFailure after the prompt was taken, or when the
-   * Assistant exits: never on a status (a question that waits a minute shows as done), never on a
-   * timer, and never because the user stopped the repeat. Until then it fails closed.
+   * Whether the Assistant acts at Limited because the repeat typed to it: from the repeat's prompt
+   * until the user sends the Assistant something themselves (userActed) or it exits. Never on a
+   * hook (the Assistant holds its own hook token and could post a Stop), a status, a timer, or the
+   * user stopping the repeat. Until then it fails closed, also for a prompt of the user's that the
+   * repeat's own typed past.
    */
   inRepeatTurn(): boolean {
-    return this.#turnAt !== null;
+    return this.#limited;
+  }
+
+  /**
+   * The user sent a flight something from the app, a tile, or a phone (Enter, or a prompt): for
+   * the Assistant, the turns from here on are the user's, at their level.
+   */
+  userActed(flightId: string): void {
+    const me = assistantOf(this.#deps.flights());
+    if (!me || me.id !== flightId) return;
+    this.#userAt = this.#now();
+    if (!this.#limited) return;
+    this.#limited = false;
+    this.#changed();
   }
 
   /** A hook of any flight's, before the registry applies it: the Assistant's start and end its turns. */
@@ -239,9 +264,10 @@ export class RepeatService {
   /** Called whenever the flights change: an exit ends the repeat's turn, and an error says what it was. */
   flightsChanged(): void {
     const me = assistantOf(this.#deps.flights());
-    if (this.#turnAt !== null && (!me || me.exit)) {
+    if ((this.#turnAt !== null || this.#limited) && (!me || me.exit)) {
       this.#turnAt = null;
       this.#turnSeen = false;
+      this.#limited = false;
       this.#changed();
     }
     if (this.#errorPending && me?.turnError) {
@@ -284,9 +310,10 @@ export class RepeatService {
         ? `the Assistant is ${me.status}`
         : this.#deps.asksWaiting() > 0
           ? 'the Assistant waits on your answer to a card'
-          : this.#deps.hasDraft(me.id)
+          : this.#deps.hasDraft(me.id) ||
+              (this.#userAt !== null && now - this.#userAt < USER_SENT_MS)
             ? 'you are typing to the Assistant'
-            : this.inRepeatTurn()
+            : this.#turnAt !== null
               ? 'its last check is still running'
               : null;
     if (busy) return void this.#skip(busy);
@@ -308,6 +335,7 @@ export class RepeatService {
       return void this.#skip('the Assistant did not take the prompt');
     this.#turnAt = now;
     this.#turnSeen = false;
+    this.#limited = true;
     this.#lastAt = now;
     this.#nextAt = now + repeat.minutes * 60_000;
     this.#cursor = this.#deps.journal.cursor();

@@ -283,7 +283,7 @@ describe('firing', () => {
 });
 
 describe('a turn the repeat started', () => {
-  it('runs at Limited until it ends, questions answered in it included', async () => {
+  it('runs at Limited until the user sends the Assistant something, questions answered in it included', async () => {
     await repeat.set({ action: 'needs-me', minutes: 15 });
     work('a', 'done');
     expect(repeat.inRepeatTurn()).toBe(false);
@@ -299,10 +299,13 @@ describe('a turn the repeat started', () => {
     assistant('working');
     now += 1000;
     assistant('done');
+    // Its own Stop is no proof: the Assistant holds its hook token and could post one itself.
+    expect(repeat.inRepeatTurn()).toBe(true);
+    repeat.userActed('me');
     expect(repeat.inRepeatTurn()).toBe(false);
   });
 
-  it('stays Limited while a question waits, whatever its status says, until the turn stops', async () => {
+  it('stays Limited while a question waits, whatever its status says', async () => {
     await repeat.set({ action: 'needs-me', minutes: 15 });
     work('a', 'done');
     await repeat.tick();
@@ -315,6 +318,8 @@ describe('a turn the repeat started', () => {
     assistant('working', {}, { hooks: false });
     expect(repeat.inRepeatTurn()).toBe(true);
     assistant('done');
+    expect(repeat.inRepeatTurn()).toBe(true);
+    repeat.userActed('me');
     expect(repeat.inRepeatTurn()).toBe(false);
   });
 
@@ -337,6 +342,8 @@ describe('a turn the repeat started', () => {
     await repeat.stop();
     expect(repeat.inRepeatTurn()).toBe(true);
     assistant('done');
+    expect(repeat.inRepeatTurn()).toBe(true);
+    repeat.userActed('me');
     expect(repeat.inRepeatTurn()).toBe(false);
   });
 
@@ -354,6 +361,33 @@ describe('a turn the repeat started', () => {
     await repeat.tick();
     repeat.hook('a', { hook_event_name: 'UserPromptSubmit' });
     repeat.hook('a', { hook_event_name: 'Stop' });
+    expect(repeat.inRepeatTurn()).toBe(true);
+    // Nor what the user sends another flight.
+    repeat.userActed('a');
+    expect(repeat.inRepeatTurn()).toBe(true);
+  });
+
+  it('stays Limited through hooks posted in the middle of its turn', async () => {
+    await repeat.set({ action: 'needs-me', minutes: 15 });
+    work('a', 'done');
+    await repeat.tick();
+    repeat.hook('me', { hook_event_name: 'UserPromptSubmit' });
+    repeat.hook('me', { hook_event_name: 'Stop' });
+    repeat.hook('me', { hook_event_name: 'UserPromptSubmit' });
+    repeat.hook('me', { hook_event_name: 'StopFailure' });
+    expect(repeat.inRepeatTurn()).toBe(true);
+  });
+
+  it('never types just after the user sent the Assistant something, so their turn is theirs', async () => {
+    await repeat.set({ action: 'needs-me', minutes: 15 });
+    work('a', 'done');
+    // Enter in the Assistant's tile: its status says idle until Claude takes the prompt.
+    repeat.userActed('me');
+    await repeat.tick();
+    expect(typed).toHaveLength(0);
+    now += MIN;
+    await repeat.tick();
+    expect(typed).toHaveLength(1);
     expect(repeat.inRepeatTurn()).toBe(true);
   });
 

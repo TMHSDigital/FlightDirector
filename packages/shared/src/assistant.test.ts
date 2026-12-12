@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ASSISTANT_QUICK_ACTIONS, fillQuickAction, quickActions } from './assistant.js';
-import { Settings } from './hotkeys.js';
 import { AssistantAnswer, AssistantAsk, ServerMessage } from './protocol.js';
+import { Settings } from './settings.js';
 
 describe('quick actions', () => {
   it('starts with the built-in ones in their groups, each with its own id', () => {

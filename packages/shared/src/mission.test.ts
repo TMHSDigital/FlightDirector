@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Settings } from './hotkeys.js';
+import { MAX_MEMBER_CAP } from './limits.js';
 import {
   AFTER_LANDING,
   braceAlternatives,
@@ -18,13 +18,8 @@ import {
   planProblem,
   sameMemberName,
 } from './mission.js';
-import {
-  CreateMissionRequest,
-  MAX_MEMBER_CAP,
-  MissionPlan,
-  OwnedPath,
-  SavedLaunch,
-} from './protocol.js';
+import { CreateMissionRequest, MissionPlan, OwnedPath, SavedLaunch } from './protocol.js';
+import { Settings } from './settings.js';
 
 describe('ownership', () => {
   it('matches files, folders, and globs, in any case and with either slash', () => {
@@ -319,7 +314,7 @@ describe('saved missions and mission defaults', () => {
 
   it('checks mission defaults in Settings', () => {
     expect(Settings.safeParse({ missionDefaults: { cap: 4, mode: 'auto' } }).success).toBe(true);
-    // The schema's own limit is the member cap (it cannot import it: protocol.ts imports hotkeys.ts).
+    // The schema's own limit is the member cap.
     expect(Settings.safeParse({ missionDefaults: { cap: MAX_MEMBER_CAP } }).success).toBe(true);
     expect(Settings.safeParse({ missionDefaults: { cap: MAX_MEMBER_CAP + 1 } }).success).toBe(
       false,

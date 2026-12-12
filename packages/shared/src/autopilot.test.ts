@@ -5,12 +5,6 @@ import {
   quickActionByKey,
   repeatRefusal,
 } from './assistant.js';
-import {
-  AssistantRepeat,
-  MAX_QUICK_ACTION_PROMPT,
-  QUICK_ACTION_GROUPS,
-  Settings,
-} from './hotkeys.js';
 import { MISSION_TEMPLATES } from './mission.js';
 import {
   CreateFlightRequest,
@@ -19,6 +13,12 @@ import {
   RepeatState,
   ServerMessage,
 } from './protocol.js';
+import {
+  AssistantRepeat,
+  MAX_QUICK_ACTION_PROMPT,
+  QUICK_ACTION_GROUPS,
+  Settings,
+} from './settings.js';
 
 describe("a flight's issue", () => {
   it('is read from an issue branch, as Launch names them', () => {

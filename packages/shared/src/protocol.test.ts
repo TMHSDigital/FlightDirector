@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { MAX_MEMBER_CAP } from './limits.js';
 import {
   ClientMessage,
   CreateFlightRequest,
@@ -10,7 +11,6 @@ import {
   HookPayload,
   HoustonState,
   LayoutsState,
-  MAX_MEMBER_CAP,
   OwnedPath,
   parseMessage,
   RemoveWorktreeRequest,

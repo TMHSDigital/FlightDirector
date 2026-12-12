@@ -1,6 +1,6 @@
 // The Assistant's quick actions (docs/SPEC.md, Assistant): saved prompts the user starts with one
 // click. Built-in ones can be hidden and the user adds their own, as with mission templates.
-import type { QuickActionGroup, Settings } from './hotkeys.js';
+import type { QuickActionGroup, Settings } from './settings.js';
 
 export interface QuickAction {
   /** A built-in one's id; the user's own have none. */

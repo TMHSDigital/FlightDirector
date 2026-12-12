@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  assistantEnabled,
   Binding,
   bindingFromEvent,
   bindingProblem,
@@ -10,9 +9,8 @@ import {
   HotkeyAction,
   matchesBinding,
   resolveHotkeys,
-  Settings,
-  terminalFontSize,
 } from './hotkeys.js';
+import { assistantEnabled, Settings, terminalFontSize } from './settings.js';
 
 const key = (
   code: string,

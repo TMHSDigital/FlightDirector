@@ -1,11 +1,6 @@
 import { z } from 'zod';
-import {
-  ABSOLUTE_PATH,
-  ASSISTANT_LEVELS,
-  AssistantRepeat,
-  PERMISSION_MODES,
-  Settings,
-} from './hotkeys.js';
+import { ABSOLUTE_PATH, MAX_MEMBER_CAP, PERMISSION_MODES } from './limits.js';
+import { ASSISTANT_LEVELS, AssistantRepeat, Settings } from './settings.js';
 import { SignInState } from './sign-in.js';
 
 // Daemon startup: the single JSON line the daemon prints on stdout once it is listening.
@@ -376,10 +371,6 @@ export const MAX_ASSISTANT_ASKS = 20;
 
 export const AssistantAnswer = z.object({ allow: z.boolean() });
 export type AssistantAnswer = z.infer<typeof AssistantAnswer>;
-
-/** How many members a mission may run, by default and at most. */
-export const DEFAULT_MEMBER_CAP = 6;
-export const MAX_MEMBER_CAP = 12;
 
 /** A repo-relative file, folder, or glob a member owns, with forward slashes. */
 export const OwnedPath = z

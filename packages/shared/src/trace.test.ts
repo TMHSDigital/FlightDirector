@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Settings } from './hotkeys.js';
+import { Settings } from './settings.js';
 import { redactTraceData, TraceBatch, traceLevelOn } from './trace.js';
 
 describe('trace levels', () => {

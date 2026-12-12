@@ -3,7 +3,7 @@
 // https and ssh transports. These checks run in the page (to say what is wrong as it is typed) and
 // again in the daemon, which never trusts the page.
 import { z } from 'zod';
-import { ABSOLUTE_PATH } from './hotkeys.js';
+import { ABSOLUTE_PATH } from './limits.js';
 import { trimChars } from './trim.js';
 
 /** An scp-like ssh address: user@host:path, as GitHub, GitLab, and others give it. */

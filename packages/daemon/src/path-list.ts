@@ -15,12 +15,17 @@ export function samePath(a: string, b: string): boolean {
 
 /**
  * Whether `child` is `folder` or inside it. A name like "..notes.md" is inside; only a ".."
- * segment leads out. The one containment check: git.ts's inside and worktrees.ts's insidePath
- * call it.
+ * segment leads out. The one containment check. Also right for a drive root such as D:\.
  */
 export function isInside(child: string, folder: string): boolean {
-  const rel = path.relative(folder, child);
-  return rel === '' || (rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel));
+  return relativeBelow(folder, child) !== null;
+}
+
+/** `p` relative to `folder`: '' for `folder` itself, null when it is not inside (see isInside). */
+export function relativeBelow(folder: string, p: string): string | null {
+  const rel = path.relative(folder, p);
+  const out = rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel);
+  return out ? null : rel;
 }
 
 const alnum = (s: string) => s.replace(/[^A-Za-z0-9]/g, '').toUpperCase();

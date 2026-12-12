@@ -14,11 +14,11 @@ import {
   UnknownFlightError,
 } from './flights.js';
 import { missionEnded } from './missions.js';
-import { longPath } from './path-list.js';
+import { isInside, longPath } from './path-list.js';
 import { recentFolder } from './recent.js';
 import { restartOptions, resumeOptions } from './resume.js';
 import type { Services } from './routes/types.js';
-import { insidePath, startInWorktree } from './worktrees.js';
+import { startInWorktree } from './worktrees.js';
 
 /**
  * Start a flight and put its folder at the top of Recent. The folder check is awaited, so two
@@ -96,8 +96,7 @@ export async function resumeRefusal(
   }
   // Plain flights may share a folder; a worktree is one flight's own.
   const running =
-    record.worktree &&
-    registry.list().find((f) => f.exit === null && insidePath(f.cwd, record.cwd));
+    record.worktree && registry.list().find((f) => f.exit === null && isInside(f.cwd, record.cwd));
   if (running)
     return `${running.name ?? 'another flight'} is running in this flight's worktree now`;
   return null;
@@ -154,7 +153,7 @@ export async function createFlight(
       // A worktree that was already there is reused only for a flight starting again in it, never
       // beside one still running there: two rows whose names make the same folder (api and api.)
       // would edit each other's files (#379).
-      const there = (p: string | undefined) => p !== undefined && insidePath(p, made.cwd);
+      const there = (p: string | undefined) => p !== undefined && isInside(p, made.cwd);
       const running = services.registry
         .list()
         .find((f) => f.exit === null && (there(f.cwd) || there(f.worktree?.path)));

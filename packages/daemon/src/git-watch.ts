@@ -5,7 +5,7 @@ import { watch as fsWatch } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { FlightRegistry } from './flights.js';
-import { insidePath } from './worktrees.js';
+import { isInside } from './path-list.js';
 
 export interface WatcherLike {
   close(): void;
@@ -170,7 +170,7 @@ export class GitWatch {
   #skipped(root: string, rel: string): boolean {
     if (isIgnored(rel)) return true;
     const full = path.join(root, rel);
-    return this.#skip.some((dir) => insidePath(full, dir));
+    return this.#skip.some((dir) => isInside(full, dir));
   }
 
   /** Start watching a flight's repo. Folders outside any repo are not watched. */

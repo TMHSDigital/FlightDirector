@@ -24,7 +24,6 @@ import {
   execGit,
   type GitExec,
   type GitService,
-  inside,
   MAX_DIFF_BYTES,
   type RunGit,
   resolveInside,
@@ -32,7 +31,7 @@ import {
   toText,
 } from './git.js';
 import { parseStatus } from './git-parse.js';
-import { isGitPath } from './path-list.js';
+import { isGitPath, isInside } from './path-list.js';
 
 /** Which status a folder shows when it holds several kinds of change: the most serious. */
 const RANK: Record<ChangeKind, number> = {
@@ -329,7 +328,7 @@ export class FileService {
       if (d.isSymbolicLink()) {
         try {
           const target = await realpath(full);
-          kind = !inside(rootReal, target)
+          kind = !isInside(target, rootReal)
             ? 'outside'
             : (await stat(target)).isDirectory()
               ? 'dir'

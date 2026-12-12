@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { MAX_RECENT_FOLDERS } from '@fd/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { isGitPath, isInside, longPath, pathKey, samePath } from './path-list.js';
+import { isGitPath, isInside, longPath, pathKey, relativeBelow, samePath } from './path-list.js';
 import { RecentStore } from './recent.js';
 import { WorktreeRepoStore } from './worktrees.js';
 
@@ -75,6 +75,25 @@ describe('isInside', () => {
     ] as const) {
       expect(isInside(child, root)).toBe(expected);
     }
+  });
+});
+
+describe('relativeBelow', () => {
+  it("gives the path below the folder, '' for the folder, and null outside it", () => {
+    const drive = path.parse(process.cwd()).root;
+    const root = path.join(drive, 'a');
+    for (const [p, expected] of [
+      [root, ''],
+      [path.join(root, 'b', 'c.ts'), path.join('b', 'c.ts')],
+      [path.join(root, '..notes.md'), '..notes.md'],
+      [path.join(drive, 'ab'), null],
+      [path.join(root, '..', 'x'), null],
+      [drive, null],
+    ] as const) {
+      expect(relativeBelow(root, p), p).toBe(expected);
+    }
+    // A drive root holds everything on its drive.
+    expect(relativeBelow(drive, path.join(drive, 'x', 'y'))).toBe(path.join('x', 'y'));
   });
 });
 

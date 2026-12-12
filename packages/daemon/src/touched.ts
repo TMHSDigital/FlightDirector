@@ -4,6 +4,7 @@
 import { realpathSync } from 'node:fs';
 import path from 'node:path';
 import { type HookPayload, MAX_TOUCHED } from '@fd/shared';
+import { relativeBelow } from './path-list.js';
 
 /** The tools that write a file, and where each puts its path. */
 export const EDIT_TOOLS = new Set(['Edit', 'MultiEdit', 'Write', 'NotebookEdit']);
@@ -43,9 +44,8 @@ export function realPath(target: string): string | null {
   }
 }
 
-/** `rel` if it names something below its base (not the base itself, nor anything outside). */
-const below = (rel: string) =>
-  rel && rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel) ? rel : null;
+/** `p` relative to `root` if it is below it (not `root` itself, nor anything outside). */
+const below = (root: string, p: string) => relativeBelow(root, p) || null;
 
 /**
  * Where `reading` (a path as an edit tool reported it) is inside `root`, relative to it: null
@@ -55,12 +55,12 @@ const below = (rel: string) =>
  * path as written decides.
  */
 export function insideRoot(root: string, reading: string): string | null {
-  const written = below(path.relative(root, path.resolve(root, reading)));
+  const written = below(root, path.resolve(root, reading));
   if (!written) return null;
   const realRoot = realPath(root);
   if (!realRoot) return written;
   const realTarget = realPath(path.resolve(root, reading));
-  return realTarget ? below(path.relative(realRoot, realTarget)) : null;
+  return realTarget ? below(realRoot, realTarget) : null;
 }
 
 /**

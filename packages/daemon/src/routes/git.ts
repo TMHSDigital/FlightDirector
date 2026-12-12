@@ -18,7 +18,8 @@ import {
 import { RequestError } from '../errors.js';
 import type { FileService } from '../files.js';
 import { MAX_SAVE_BODY, readJson, sendJson } from '../http-body.js';
-import { GIT_CONCURRENCY, insidePath, mapLimit } from '../worktrees.js';
+import { isInside } from '../path-list.js';
+import { GIT_CONCURRENCY, mapLimit } from '../worktrees.js';
 import { flightOr404 } from './flights.js';
 import type { Call, DaemonServices, FixedRoute, Route } from './types.js';
 
@@ -154,7 +155,7 @@ export async function listLaunchWorktrees(
   }
   return listed.map((w) => ({
     ...w,
-    inUse: live.some((f) => f.exit === null && insidePath(f.cwd, w.path)),
+    inUse: live.some((f) => f.exit === null && isInside(f.cwd, w.path)),
   }));
 }
 
@@ -206,7 +207,7 @@ export async function takeWorktreeOut(
   force: boolean,
 ): Promise<{ error: string; changes?: number } | null> {
   const { registry, worktrees } = services;
-  const within = (p: string | undefined) => p !== undefined && insidePath(p, target.path);
+  const within = (p: string | undefined) => p !== undefined && isInside(p, target.path);
   const running = registry
     .list()
     .find((f) => f.exit === null && (within(f.cwd) || within(f.worktree?.path)));

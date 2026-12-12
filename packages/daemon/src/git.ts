@@ -472,11 +472,6 @@ function checkSha(sha: string): void {
   if (!/^[0-9a-f]{7,40}$/i.test(sha)) throw new GitError(`not a commit id: ${sha}`);
 }
 
-/** Whether `candidate` is `rootReal` or inside it. Also right for a drive root such as D:\. */
-export function inside(rootReal: string, candidate: string): boolean {
-  return isInside(candidate, rootReal);
-}
-
 /**
  * The real path of `rel` under `root`, with every link resolved, or null if it does not exist.
  * A RequestError if it leads outside the root, so a symlink or junction can never lead elsewhere.
@@ -492,7 +487,7 @@ export async function resolveInside(root: string, rel: string): Promise<string |
   } catch {
     return null;
   }
-  if (!inside(rootReal, real)) throw new RequestError(`outside the folder: ${rel}`);
+  if (!isInside(real, rootReal)) throw new RequestError(`outside the folder: ${rel}`);
   return real;
 }
 

@@ -5,9 +5,9 @@ import path from 'node:path';
 import { BranchName } from '@fd/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { GitError, GitService } from './git.js';
+import { isInside } from './path-list.js';
 import {
   folderName,
-  insidePath,
   inWorktreeFolder,
   mapLimit,
   parseWorktreeList,
@@ -103,11 +103,11 @@ describe('worktree helpers', () => {
 
   it('tells whether a path is inside a folder', () => {
     const tree = path.join('D:', 'work', '.flights', 'My Repo', 'api');
-    expect(insidePath(tree, tree)).toBe(true);
-    expect(insidePath(path.join(tree, 'packages', 'web'), tree)).toBe(true);
-    expect(insidePath(`${tree} two`, tree)).toBe(false);
-    expect(insidePath(path.join('D:', 'work'), tree)).toBe(false);
-    expect(insidePath(path.join(tree, '..', '..api'), tree)).toBe(false);
+    expect(isInside(tree, tree)).toBe(true);
+    expect(isInside(path.join(tree, 'packages', 'web'), tree)).toBe(true);
+    expect(isInside(`${tree} two`, tree)).toBe(false);
+    expect(isInside(path.join('D:', 'work'), tree)).toBe(false);
+    expect(isInside(path.join(tree, '..', '..api'), tree)).toBe(false);
   });
 
   it('parses git worktree list', () => {

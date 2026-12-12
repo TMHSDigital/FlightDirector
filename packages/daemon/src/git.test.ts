@@ -14,13 +14,13 @@ import {
   execGit,
   GitError,
   GitService,
-  inside,
   MAX_LISTED_CHANGES,
   noRepoCommands,
   ROOT_REUSE_MS,
   type RunGit,
   repoFilterDrivers,
 } from './git.js';
+import { isInside } from './path-list.js';
 import { runGitWrite } from './worktrees.js';
 
 describe('repo filter drivers', () => {
@@ -358,16 +358,16 @@ describe('GitService', () => {
   });
 });
 
-describe('inside', () => {
+describe('isInside', () => {
   it('works for a drive root and does not match a sibling with the same prefix', () => {
     const driveRoot = path.parse(os.tmpdir()).root;
-    expect(inside(driveRoot, path.join(driveRoot, 'repo', 'a.txt'))).toBe(true);
-    expect(inside(driveRoot, driveRoot)).toBe(true);
+    expect(isInside(path.join(driveRoot, 'repo', 'a.txt'), driveRoot)).toBe(true);
+    expect(isInside(driveRoot, driveRoot)).toBe(true);
     const repoDir = path.join(driveRoot, 'repo');
-    expect(inside(repoDir, path.join(driveRoot, 'repo two', 'a.txt'))).toBe(false);
-    expect(inside(repoDir, path.join(driveRoot, 'other'))).toBe(false);
-    expect(inside(repoDir, path.join(repoDir, '..notes.md'))).toBe(true);
-    expect(inside(repoDir, path.join(repoDir, '..', 'x'))).toBe(false);
+    expect(isInside(path.join(driveRoot, 'repo two', 'a.txt'), repoDir)).toBe(false);
+    expect(isInside(path.join(driveRoot, 'other'), repoDir)).toBe(false);
+    expect(isInside(path.join(repoDir, '..notes.md'), repoDir)).toBe(true);
+    expect(isInside(path.join(repoDir, '..', 'x'), repoDir)).toBe(false);
   });
 });
 

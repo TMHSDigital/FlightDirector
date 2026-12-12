@@ -3,8 +3,7 @@
 import { stat } from 'node:fs/promises';
 import path from 'node:path';
 import { type FlightInfo, MAX_RECENT_FOLDERS, type RecentFolder, RecentFolders } from '@fd/shared';
-import { PathListStore, samePath } from './path-list.js';
-import { insidePath } from './worktrees.js';
+import { isInside, PathListStore, samePath } from './path-list.js';
 
 /**
  * The folder a started flight puts in Recent: its own, or for a worktree flight the same folder
@@ -13,7 +12,7 @@ import { insidePath } from './worktrees.js';
 export function recentFolder(flight: Pick<FlightInfo, 'cwd' | 'worktree'>): string {
   const wt = flight.worktree;
   if (!wt) return flight.cwd;
-  return insidePath(flight.cwd, wt.path)
+  return isInside(flight.cwd, wt.path)
     ? path.join(wt.repo, path.relative(wt.path, flight.cwd))
     : wt.repo;
 }

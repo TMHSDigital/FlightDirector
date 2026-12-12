@@ -8,7 +8,7 @@ import { BranchName, type FlightWorktree, type WorktreeSpec } from '@fd/shared';
 import { z } from 'zod';
 import { RequestError } from './errors.js';
 import { GitError, type GitService, makeGitRunner, type RunGit } from './git.js';
-import { isInside, longPath, PathListStore, pathKey, samePath } from './path-list.js';
+import { longPath, PathListStore, pathKey, relativeBelow, samePath } from './path-list.js';
 
 /**
  * Like runGit, with a longer timeout (adding a worktree checks out a whole tree) and the index
@@ -70,11 +70,6 @@ export function parseWorktreeList(out: string): ListedWorktree[] {
     });
   }
   return list;
-}
-
-/** Whether `p` is `folder` or inside it. */
-export function insidePath(p: string, folder: string): boolean {
-  return isInside(p, folder);
 }
 
 /** A worktree as `WorktreeService.ensure` gives it: where to start, and whether this call made it. */
@@ -420,8 +415,7 @@ export class WorktreeRepoStore extends PathListStore {
  */
 async function subfolder(repo: string, folder: string): Promise<string> {
   const real = (p: string) => realpath(p).catch(() => path.resolve(p));
-  const sub = path.relative(await real(repo), await real(folder));
-  return sub === '..' || sub.startsWith(`..${path.sep}`) || path.isAbsolute(sub) ? '' : sub;
+  return relativeBelow(await real(repo), await real(folder)) ?? '';
 }
 
 async function exists(p: string): Promise<boolean> {

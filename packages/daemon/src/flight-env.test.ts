@@ -19,6 +19,7 @@ describe('flightEnv', () => {
       Path: 'C:\\Windows',
       CLAUDE_CODE_GIT_BASH_PATH: 'C:\\Program Files\\Git\\bin\\bash.exe',
       ANTHROPIC_MODEL: 'x',
+      NO_PROXY: '127.0.0.1,localhost',
     });
   });
 
@@ -29,7 +30,16 @@ describe('flightEnv', () => {
       fd_flight_id: 'f-1',
       FD_DAEMON_URL: 'u',
     });
-    expect(env).toEqual({ Path: 'C:\\Windows' });
+    expect(env).toEqual({ Path: 'C:\\Windows', NO_PROXY: '127.0.0.1,localhost' });
+  });
+
+  it("never sends the daemon's loopback through a proxy, keeping the user's own exceptions", () => {
+    expect(
+      flightEnv({ HTTP_PROXY: 'http://proxy:8080', no_proxy: 'corp.example, LOCALHOST' }),
+    ).toEqual({
+      HTTP_PROXY: 'http://proxy:8080',
+      no_proxy: 'corp.example,LOCALHOST,127.0.0.1',
+    });
   });
 });
 

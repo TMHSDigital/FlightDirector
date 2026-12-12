@@ -54,6 +54,8 @@ describe('hookSettings', () => {
     expect(command?.type).toBe('command');
     const text = command?.type === 'command' ? command.command : '';
     expect(text).toContain('curl');
+    // Straight to the daemon on this machine, never through a proxy.
+    expect(text).toContain("--noproxy '*'");
     expect(text).toContain('$FD_DAEMON_URL/hooks/$FD_FLIGHT_ID');
     expect(text).toContain('Bearer $FD_TOKEN');
     expect(text).toMatch(/exit 0$/);

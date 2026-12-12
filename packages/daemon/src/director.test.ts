@@ -6,7 +6,6 @@ import { AFTER_LANDING, type FlightInfo, type HookPayload } from '@fd/shared';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { NoteBoard } from './board.js';
 import {
-  abandonMission,
   CrewState,
   callDirectorTool,
   DIRECTOR_INPUTS,
@@ -22,6 +21,7 @@ import type { CreateOptions, FlightRegistry } from './flights.js';
 import { GitService, runGit } from './git.js';
 import { LandingService, type LandResult } from './landing.js';
 import { SettingsStore } from './layouts.js';
+import { abandonMission } from './mission-cleanup.js';
 import { startMission } from './mission-start.js';
 import { MissionService } from './missions.js';
 import { RefusedEdits } from './ownership.js';

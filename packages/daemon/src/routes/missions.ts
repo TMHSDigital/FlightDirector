@@ -8,9 +8,9 @@ import {
   type MissionPlan,
   PermissionAnswer,
 } from '@fd/shared';
-import { abandonMission } from '../director.js';
 import { startFlight } from '../flight-start.js';
 import { readJson, sendJson } from '../http-body.js';
+import { abandonMission } from '../mission-cleanup.js';
 import { missionList, startMission } from '../mission-start.js';
 import { missionAgain, missionEnded, repoMissionDefaults } from '../missions.js';
 import { samePath } from '../path-list.js';

@@ -20,7 +20,7 @@ import {
 } from '../assistant-tools.js';
 import { tokensMatch } from '../auth.js';
 import { handleMcp, serveMcp } from '../board.js';
-import { abandonMission, callDirectorTool } from '../director.js';
+import { callDirectorTool } from '../director.js';
 import type { DirectorInbox } from '../director-mail.js';
 import { createFlight, resumeOffer, startExitedAgain, startFlight } from '../flight-start.js';
 import type { FlightRegistry } from '../flights.js';
@@ -34,6 +34,7 @@ import {
   readBodyOrHead,
   sendJson,
 } from '../http-body.js';
+import { abandonMission } from '../mission-cleanup.js';
 import { missionList, startMission } from '../mission-start.js';
 import { type MissionService, missionEnded, missionRules } from '../missions.js';
 import { denyAnswer, type RefusedEdits, refusedEdit } from '../ownership.js';

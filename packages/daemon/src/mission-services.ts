@@ -7,7 +7,6 @@ import {
   type DirectorServices,
   type MemberReports,
   wireDirectorNotes,
-  wireMissionCleanup,
 } from './director.js';
 import { DirectorInbox, MemberOutbox } from './director-mail.js';
 import { startFlight } from './flight-start.js';
@@ -15,6 +14,7 @@ import type { FlightRegistry } from './flights.js';
 import { type RunGit, runGit } from './git.js';
 import { LandingService } from './landing.js';
 import type { SettingsStore } from './layouts.js';
+import { wireMissionCleanup } from './mission-cleanup.js';
 import { MissionService } from './missions.js';
 import { RefusedEdits } from './ownership.js';
 import { PermissionDesk } from './permissions.js';

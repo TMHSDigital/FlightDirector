@@ -4,15 +4,10 @@ import os from 'node:os';
 import path from 'node:path';
 import type { FlightInfo, FlightRecord } from '@fd/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  abandonMission,
-  CrewState,
-  cleanupMission,
-  type DirectorServices,
-  wireMissionCleanup,
-} from './director.js';
+import { CrewState, type DirectorServices } from './director.js';
 import { execGit, type GitExec, GitService } from './git.js';
 import { LandingService } from './landing.js';
+import { abandonMission, cleanupMission, wireMissionCleanup } from './mission-cleanup.js';
 import { type MissionRecord, MissionService } from './missions.js';
 import { WorktreeService } from './worktrees.js';
 

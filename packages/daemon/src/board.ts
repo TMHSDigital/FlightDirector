@@ -87,7 +87,9 @@ const TOOLS = [
 export const BOARD_INPUTS = {
   list_flights: z.object({}),
   what_is_everyone_doing: z.object({}),
-  post_note: z.object({ text: z.string() }),
+  post_note: z.object({
+    text: z.string().trim().max(MAX_NOTE, `A note is at most ${MAX_NOTE} characters`),
+  }),
   read_notes: z.object({ after: z.number().int().min(0).optional() }),
 } satisfies Record<(typeof TOOLS)[number]['name'], z.ZodType>;
 
@@ -174,9 +176,6 @@ function callTool(tool: string, sent: Json, ctx: Context): { text: string; isErr
     case 'post_note': {
       const text = typeof args.text === 'string' ? args.text.trim() : '';
       if (!text) return { text: 'A note needs text.', isError: true };
-      if (text.length > MAX_NOTE) {
-        return { text: `A note is at most ${MAX_NOTE} characters.`, isError: true };
-      }
       const note = ctx.notes.post(c.id, ctx.me.id, name(ctx.me), text, ctx.now);
       // A mission's Director does not poll the notes: each one is typed to it, in full, on one
       // line as turn reports are, so no line of a note can pass for one of FlightDirector's own.

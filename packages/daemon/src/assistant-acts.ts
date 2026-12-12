@@ -187,7 +187,7 @@ export const FULL_TOOLS: ReadonlySet<string> = new Set([
 export const ACT_TOOLS = [
   {
     name: 'start_launch',
-    description: `Start one to ${MAX_LAUNCH_ROWS} flights, as the Launch dialog does: each in a folder, optionally with a name, a first prompt, a model, extra folders (addDirs), and its own git worktree on a branch (worktree.branch, from worktree.base or the checked-out branch). Leave mode unset to use the user's own permission mode, or choose plan. chrome: true lets the flight use Claude in Chrome (the user's own Chrome, with their sign-ins). Any other mode, a whole drive, the user's home folder, or chrome is put to the user as a card first, and starts only if they allow it.`,
+    description: `Start one to ${MAX_LAUNCH_ROWS} flights, as the Launch dialog does: each in a folder, optionally with a name, a first prompt, a model, extra folders (addDirs), its own git worktree on a branch (worktree.branch, from worktree.base or the checked-out branch), and the GitHub issue it works on (issue; no two running flights in a repo take one issue). Leave mode unset to use the user's own permission mode, or choose plan. chrome: true lets the flight use Claude in Chrome (the user's own Chrome, with their sign-ins). Any other mode, a whole drive, the user's home folder, or chrome is put to the user as a card first, and starts only if they allow it.`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -211,6 +211,7 @@ export const ACT_TOOLS = [
                 required: ['branch'],
                 additionalProperties: false,
               },
+              issue: { type: 'integer', minimum: 1 },
             },
             required: ['folder'],
             additionalProperties: false,

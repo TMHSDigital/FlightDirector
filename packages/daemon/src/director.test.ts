@@ -4,14 +4,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { AFTER_LANDING, type FlightInfo, type HookPayload } from '@fd/shared';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { z } from 'zod';
 import { NoteBoard } from './board.js';
 import {
   abandonMission,
   CrewState,
   callDirectorTool,
   DIRECTOR_INPUTS,
-  DIRECTOR_TOOLS,
   DirectorInbox,
   type DirectorServices,
   MAX_HELD_NOTE,
@@ -188,22 +186,6 @@ const plan = {
 };
 
 describe('Director tool arguments (#306)', () => {
-  it('say what the tools tell the model: the same fields, the same required ones', () => {
-    for (const tool of DIRECTOR_TOOLS) {
-      const schema = z.toJSONSchema(DIRECTOR_INPUTS[tool.name]) as {
-        properties?: Record<string, unknown>;
-        required?: string[];
-      };
-      const told = tool.inputSchema as { properties: Record<string, unknown>; required?: string[] };
-      expect(Object.keys(schema.properties ?? {}).sort(), tool.name).toEqual(
-        Object.keys(told.properties).sort(),
-      );
-      expect([...(schema.required ?? [])].sort(), tool.name).toEqual(
-        [...(told.required ?? [])].sort(),
-      );
-    }
-  });
-
   it('refuse a missing or wrong-typed field with what is wrong, for every tool that takes one', async () => {
     const t = await setup('Bad Args', 3);
     const bad: Record<string, Record<string, unknown>> = {

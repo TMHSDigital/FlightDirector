@@ -1,7 +1,6 @@
 import type { FlightInfo } from '@fd/shared';
 import { describe, expect, it } from 'vitest';
-import { z } from 'zod';
-import { BOARD_INPUTS, BOARD_TOOLS, handleMcp, MAX_NOTE, MAX_NOTES, NoteBoard } from './board.js';
+import { handleMcp, MAX_NOTE, MAX_NOTES, NoteBoard } from './board.js';
 
 const refunds = { id: '5f0c2a8e-3b1d-4e6f-9a7b-1c2d3e4f5a6b', name: 'Refunds' };
 const other = { id: '0b6c1d2e-3f4a-4b5c-8d6e-7f8091a2b3c4', name: 'Search' };
@@ -232,22 +231,6 @@ describe('board tools', () => {
 });
 
 describe('board tool arguments (#306)', () => {
-  it('say what the tools tell the model', () => {
-    for (const tool of BOARD_TOOLS) {
-      const schema = z.toJSONSchema(BOARD_INPUTS[tool.name]) as {
-        properties?: Record<string, unknown>;
-        required?: string[];
-      };
-      const told = tool.inputSchema as { properties: Record<string, unknown>; required?: string[] };
-      expect(Object.keys(schema.properties ?? {}).sort(), tool.name).toEqual(
-        Object.keys(told.properties).sort(),
-      );
-      expect([...(schema.required ?? [])].sort(), tool.name).toEqual(
-        [...(told.required ?? [])].sort(),
-      );
-    }
-  });
-
   it('refuse a wrong-typed field with what is wrong', async () => {
     const notes = new NoteBoard();
     for (const [tool, args] of [

@@ -495,7 +495,7 @@ Tooltips on each new control, the guide's topics (a new **Missions** topic repla
 
 ## Assistant (v4)
 
-An app-wide agent the user talks to: one more Claude Code session, always there, that knows what is going on across FlightDirector. The design, with the approaches considered, is in `docs/superpowers/specs/2026-12-09-assistant-design.md` (#391). It shipped in four stages, and the autopilot after them; this section describes what is built.
+An app-wide agent the user talks to: one more Claude Code session, always there, that knows what is going on across FlightDirector. The design, with the approaches considered, is in #391 and in git history (commit 0ac40b6). It shipped in four stages, and the autopilot after them; this section describes what is built.
 
 ### Stage 1: the Assistant flight and its read-only tools (#392)
 
@@ -590,7 +590,7 @@ The Assistant can look at FlightDirector's own window in either level, and in Fu
 
 ### Stage 4: the autopilot, at any scale
 
-Design: `docs/superpowers/specs/2026-12-09-assistant-autopilot-design.md`. The Assistant keeps every flight moving without being watched: what changed is read from a cursor, every idle flight is brought to the user until they decide, decisions about many flights come as a few grouped questions, and one quick action can repeat on its own. Built to cost what changed, not how many flights there are, whether there is 1 or 100.
+The Assistant keeps every flight moving without being watched: what changed is read from a cursor, every idle flight is brought to the user until they decide, decisions about many flights come as a few grouped questions, and one quick action can repeat on its own. Built to cost what changed, not how many flights there are, whether there is 1 or 100.
 
 - **The change journal** (`changes.ts`, in memory, per run). Every change of a flight's status (from comparing each flight with the last look, so the reducer stays the only place status is set), each start, exit, and close, each mission phase, and each new permission card and Assistant ask is an entry with a cursor. Cursors start at the run's start time, so one from an earlier run reads as too old. It keeps the newest 10,000 entries. The Assistant's own flight and the sign-in are left out.
 - **Idle flights.** A flight that is done or idle, running, not the Assistant's or the sign-in, and not in a mission that is still running (planning, approval, working, integrating: its Director decides) is idle. Each has a follow-up state, reset when its status changes (but not from done to idle, which is the user looking at it): open, leave (until it changes), or later with a time. Done becoming idle is not news either: it wakes no check and lists nothing. An idle flight that is open, or whose later has passed, is listed by every check until the user decides.

@@ -142,7 +142,7 @@ cd FlightDirector
 .\FlightDirector.cmd
 ```
 
-Or double-click **`FlightDirector.cmd`** in the repo folder. It installs dependencies on first run, builds (a few seconds), and opens the app. After pulling changes that add dependencies, run `pnpm install` once if the build fails. Click **+ Flight** to start a flight in any folder. Closing the window keeps your flights running in the tray; quit from the tray menu or with `Ctrl+Shift+Q`, and the next start offers to resume them. For a desktop icon, right-click the file and choose **Send to > Desktop (create shortcut)**.
+Or double-click **`FlightDirector.cmd`** in the repo folder. It installs dependencies (again after a pull that changes them), builds (a few seconds), and opens the app. Click **+ Flight** to start a flight in any folder. Closing the window keeps your flights running in the tray; quit from the tray menu or with `Ctrl+Shift+Q`, and the next start offers to resume them. For a desktop icon, right-click the file and choose **Send to > Desktop (create shortcut)**.
 
 </details>
 

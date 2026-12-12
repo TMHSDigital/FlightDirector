@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  cellColumns,
   clipboardAction,
   droppedPaths,
   fileLinkList,
@@ -83,6 +84,36 @@ describe('pasteText (#308)', () => {
     );
     expect(pasteText(`x${String.fromCharCode(0x9b)}y${String.fromCharCode(0x7f)}z`)).toBe('xyz');
     expect(pasteText('plain text, café')).toBe('plain text, café');
+  });
+});
+
+describe('cellColumns (#428)', () => {
+  // A line as xterm keeps it: one cell per narrow character, two (the second empty) per wide one.
+  const line = (text: string) => {
+    const cells: { chars: string; width: number }[] = [];
+    for (const ch of text) {
+      const wide = /[\u3000-\u9fff\uff00-\uffef]/.test(ch);
+      cells.push({ chars: ch, width: wide ? 2 : 1 });
+      if (wide) cells.push({ chars: '', width: 0 });
+    }
+    return {
+      length: cells.length,
+      getCell: (x: number) => {
+        const c = cells[x];
+        return c && { getChars: () => c.chars, getWidth: () => c.width };
+      },
+    };
+  };
+
+  it('puts a path after wide characters in the cells it is drawn in', () => {
+    const text = '修改 src/app.ts:3';
+    const [m] = pathMentions(text);
+    const cols = cellColumns(line(text));
+    expect(m?.start).toBe(3);
+    expect(cols[m?.start ?? 0]).toBe(5);
+    expect(cols[m?.end ?? 0]).toBe(5 + 'src/app.ts:3'.length - 1);
+    // With narrow characters only, a column is the character's index.
+    expect(cellColumns(line('a src/x.ts'))).toEqual([...Array(10).keys()]);
   });
 });
 

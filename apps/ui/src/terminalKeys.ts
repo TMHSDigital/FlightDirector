@@ -124,3 +124,25 @@ export function fileLinkTarget(list: FileLinkList, mentioned: string): string | 
   }
   return list.byKey.get(key) ?? null;
 }
+
+/** The cells of one terminal line, as xterm's IBufferLine gives them. */
+interface CellLine {
+  length: number;
+  getCell(x: number): { getChars(): string; getWidth(): number } | undefined;
+}
+
+/**
+ * For each character of the line's text (translateToString), the column its cell is in: a wide
+ * character (CJK, fullwidth) is one character in two cells, so after one the two differ (#428).
+ */
+export function cellColumns(line: CellLine): number[] {
+  const out: number[] = [];
+  for (let x = 0; x < line.length; x++) {
+    const cell = line.getCell(x);
+    // The second half of a wide character has no text of its own.
+    if (!cell || cell.getWidth() === 0) continue;
+    const chars = cell.getChars() || ' ';
+    for (let i = 0; i < chars.length; i++) out.push(x);
+  }
+  return out;
+}

@@ -253,8 +253,9 @@ app
       });
     // Links out from the page. Only GitHub https URLs, plus the one fixed donation link matched
     // exactly, so a page can never make the app open an arbitrary program, file, or site.
+    // From the main frame of any of the app's own windows: a pop-out tile has GitHub links too.
     ipcMain.on('fd:open-external', (event, raw: unknown) => {
-      if (!fromWindow(event, win.webContents)) return;
+      if (!mayGetConnection(event, BrowserWindow.fromWebContents(event.sender) !== null)) return;
       const url = allowedExternalUrl(raw);
       if (url) void shell.openExternal(url);
     });

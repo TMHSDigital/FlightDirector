@@ -25,8 +25,9 @@ const RESUME = 1024 * 1024;
 const POLL_MS = 250;
 
 /**
- * Messages that carry the whole of something (the flight list, the missions, the cards), so the
- * newest replaces every earlier one: the key that tells which earlier one it replaces.
+ * Messages that carry the whole of something (the flight list, one flight, the missions, the
+ * cards), so the newest replaces every earlier one: the key that tells which earlier one it
+ * replaces.
  */
 function replaces(msg: ServerMessage): string | null {
   switch (msg.type) {
@@ -42,6 +43,8 @@ function replaces(msg: ServerMessage): string | null {
       return msg.type;
     case 'board-notes':
       return `board-notes:${msg.constellationId}`;
+    case 'flight':
+      return `flight:${msg.flight.id}`;
     default:
       return null;
   }
@@ -117,7 +120,14 @@ export function outputGate(
       } else {
         const key = replaces(msg);
         if (key !== null) {
-          if (socket.bufferedAmount > cap) {
+          // The whole list is newer than every flight's own message held before it.
+          if (msg.type === 'flights') {
+            for (const k of held.keys()) if (k.startsWith('flight:')) held.delete(k);
+          }
+          // A flight's own message goes after a list held before it, never ahead of it, or the
+          // list would then bring back what the flight was before.
+          if (socket.bufferedAmount > cap || (msg.type === 'flight' && held.has('flights'))) {
+            // A held list drops every flight message held before it, so one held is after it.
             held.set(key, msg);
             watch();
             return;

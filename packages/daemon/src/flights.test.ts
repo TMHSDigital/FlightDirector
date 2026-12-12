@@ -2,6 +2,8 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   FLIGHT_COLORS,
+  type FlightInfo,
+  FlightInfo as FlightInfoSchema,
   type ServerMessage,
   ServerMessage as ServerMessageSchema,
   TILE_SCROLLBACK,
@@ -83,6 +85,18 @@ function setup() {
 function collector(): Subscriber & { msgs: ServerMessage[] } {
   const msgs: ServerMessage[] = [];
   return { msgs, send: (m) => msgs.push(m) };
+}
+
+/** The flight list as a board has it after these messages: a `flight` replaces its entry. */
+function boardView(msgs: ServerMessage[]): FlightInfo[] {
+  let list: FlightInfo[] = [];
+  for (const msg of msgs) {
+    if (msg.type === 'flights') list = msg.flights;
+    else if (msg.type === 'flight') {
+      list = list.map((f) => (f.id === msg.flight.id ? msg.flight : f));
+    }
+  }
+  return list;
 }
 
 // Headless xterm parses writes asynchronously; give its queue time to drain.
@@ -408,9 +422,12 @@ describe('FlightRegistry', () => {
       exit: { exitCode: 0 },
     });
     // What the board gets passes its schema, after the trip over the socket as JSON.
-    const sent = JSON.parse(JSON.stringify(list.msgs.at(-1)));
-    expect(ServerMessageSchema.safeParse(sent).success).toBe(true);
-    expect(sent.flights.map((f: { id: string }) => f.id)).toEqual([stopped.id, crashed.id]);
+    const sent = list.msgs.map((m) => JSON.parse(JSON.stringify(m)));
+    for (const m of sent) expect(ServerMessageSchema.safeParse(m).success).toBe(true);
+    expect(boardView(sent).map((f) => [f.id, f.exit])).toEqual([
+      [stopped.id, { exitCode: 0 }],
+      [crashed.id, { exitCode: 1 }],
+    ]);
   });
 
   it('repairs a bad exit, or leaves one flight out, so the rest of the list arrives', () => {
@@ -455,7 +472,7 @@ describe('FlightRegistry', () => {
     expect(sub.msgs.map((m) => m.type)).toEqual(['snapshot']);
   });
 
-  it('pushes the flight list on subscribe, on create, and on exit', async () => {
+  it('pushes the whole list on subscribe and on create, and the one flight on exit', async () => {
     const { registry, ptys } = setup();
     const a = registry.create(CWD);
     const sub = collector();
@@ -468,11 +485,15 @@ describe('FlightRegistry', () => {
     ptys[0]?.emitExit(0);
     await vi.waitFor(() =>
       expect(sub.msgs.at(-1)).toEqual({
-        type: 'flights',
-        flights: [{ ...a, exit: { exitCode: 0 }, status: 'exited' }, b],
+        type: 'flight',
+        flight: { ...a, exit: { exitCode: 0 }, status: 'exited' },
       }),
     );
     expect(sub.msgs).toHaveLength(3);
+    expect(boardView(sub.msgs)).toEqual([{ ...a, exit: { exitCode: 0 }, status: 'exited' }, b]);
+
+    registry.remove(a.id);
+    expect(sub.msgs.at(-1)).toEqual({ type: 'flights', flights: [b] });
   });
 
   it('stops pushing the flight list after detachAll', () => {
@@ -705,7 +726,7 @@ describe('FlightRegistry', () => {
     expect(summarize(' \r\n ')).toBeUndefined();
   });
 
-  it('sends one list for a burst of changes, as it is after the last (#340)', async () => {
+  it('sends each flight once for a burst of changes, as it is after the last (#340)', async () => {
     const registry = new FlightRegistry(
       () => new FakePty(),
       () => true,
@@ -726,11 +747,43 @@ describe('FlightRegistry', () => {
     expect(changes.length).toBeGreaterThanOrEqual(3);
     const before = sub.msgs.length;
     await new Promise((r) => setImmediate(r));
-    const lists = sub.msgs.slice(before);
-    expect(lists).toHaveLength(1);
-    const sent = lists[0]?.type === 'flights' ? lists[0].flights : [];
-    expect(sent.find((f) => f.id === a.id)).toMatchObject({ name: 'api', status: 'working' });
-    expect(sent.find((f) => f.id === b.id)).toMatchObject({ status: 'working' });
+    const sent = sub.msgs.slice(before);
+    expect(sent.map((m) => (m.type === 'flight' ? m.flight.id : m.type))).toEqual([a.id, b.id]);
+    const board = boardView(sub.msgs);
+    expect(board.find((f) => f.id === a.id)).toMatchObject({ name: 'api', status: 'working' });
+    expect(board.find((f) => f.id === b.id)).toMatchObject({ status: 'working' });
+  });
+
+  it('checks each flight against the board schema once per change, not on every push (#340)', () => {
+    const { registry } = setup();
+    const a = registry.create(CWD);
+    registry.create(CWD);
+    registry.create(CWD);
+    const sub = collector();
+    registry.subscribeFlights(sub);
+    const checks = vi.spyOn(FlightInfoSchema, 'safeParse');
+    registry.setName(a.id, 'api');
+    expect(checks).toHaveBeenCalledTimes(1);
+    expect(sub.msgs.at(-1)).toMatchObject({ type: 'flight', flight: { id: a.id, name: 'api' } });
+    // A new board gets the whole list, from what was checked already.
+    registry.subscribeFlights(collector());
+    expect(checks).toHaveBeenCalledTimes(1);
+    checks.mockRestore();
+  });
+
+  it('sends the whole list when a changed flight cannot be read, without that flight', () => {
+    const { registry } = setup();
+    const a = registry.create(CWD);
+    const b = registry.create(CWD);
+    const sub = collector();
+    registry.subscribeFlights(sub);
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    // A name the board schema refuses and that cannot be left out: the flight is left out.
+    registry.setName(a.id, 5 as unknown as string);
+    logged.mockRestore();
+    const last = sub.msgs.at(-1);
+    expect(last?.type).toBe('flights');
+    expect(last?.type === 'flights' && last.flights.map((f) => f.id)).toEqual([b.id]);
   });
 
   it('pushes the list only when a hook changes something, and ignores unknown flights', () => {
@@ -768,10 +821,10 @@ describe('FlightRegistry', () => {
     expect(sub.msgs.at(-1)).toMatchObject({ flights: [{ id, status: 'starting' }] });
     registry.hook(id, { hook_event_name: 'UserPromptSubmit' });
     expect(registry.info(id).status).toBe('working');
-    expect(sub.msgs.at(-1)).toMatchObject({ flights: [{ status: 'working' }] });
+    expect(boardView(sub.msgs)).toMatchObject([{ status: 'working' }]);
     ptys[0]?.emitExit(0);
     await vi.waitFor(() => expect(registry.info(id).status).toBe('exited'));
-    expect(sub.msgs.at(-1)).toMatchObject({ flights: [{ status: 'exited' }] });
+    expect(boardView(sub.msgs)).toMatchObject([{ status: 'exited' }]);
     expect(later).toEqual(['change', 'UserPromptSubmit', 'change', 'change']);
     expect(logged).toHaveBeenCalled();
     logged.mockRestore();
@@ -1121,7 +1174,7 @@ describe('launch options', () => {
     registry.subscribeFlights(sub);
     registry.hook(id, { hook_event_name: 'UserPromptSubmit' });
     expect(registry.info(id)).toMatchObject({ promptPending: false, status: 'working' });
-    expect(sub.msgs.at(-1)).toMatchObject({ flights: [{ promptPending: false }] });
+    expect(sub.msgs.at(-1)).toMatchObject({ type: 'flight', flight: { promptPending: false } });
     registry.hook(id, { hook_event_name: 'SessionStart' });
     expect(pty.writes).toEqual([]);
   });
@@ -1365,7 +1418,7 @@ describe("a flight's issue", () => {
     registry.subscribeFlights(sub);
     registry.setIssue(id, 9);
     expect(registry.info(id).issue).toBe(9);
-    expect(sub.msgs.at(-1)).toMatchObject({ type: 'flights' });
+    expect(sub.msgs.at(-1)).toMatchObject({ type: 'flight', flight: { id, issue: 9 } });
     registry.setIssue(id, null);
     expect(registry.info(id).issue).toBeUndefined();
   });

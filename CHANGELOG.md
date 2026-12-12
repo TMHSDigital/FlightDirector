@@ -39,6 +39,10 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - **Reopening Settings during an update download cannot start a second install.** Restart to update was offered again after the dialog was closed and reopened; a second one now says an update is already being installed (#383).
 - **A flight you closed just before Restart to update stays closed.** Its close was still waiting on Undo, and the update quit without sending it, so the updated app offered it for resume; the update now sends those closes first, as Quit does (#350).
 
+### Changed
+
+- **The board keeps up with many flights.** The daemon sends the board one flight that changed instead of the whole list each time, at most once per moment however many change together, and checks each flight only when it has changed (#340).
+
 ## 1.15.1 (2026-12-10)
 
 ### Changed

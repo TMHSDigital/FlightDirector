@@ -74,7 +74,9 @@ export function keepUnchanged(prev: FlightInfo[], next: FlightInfo[]): FlightInf
   let same = prev.length === next.length;
   const kept = next.map((f, i) => {
     const old = before.get(f.id);
-    const keep = old !== undefined && JSON.stringify(old) === JSON.stringify(f) ? old : f;
+    // The client keeps every entry a `flight` message did not replace as it was (#340).
+    const keep =
+      old !== undefined && (old === f || JSON.stringify(old) === JSON.stringify(f)) ? old : f;
     if (keep !== prev[i]) same = false;
     return keep;
   });

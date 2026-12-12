@@ -101,6 +101,8 @@ export class DaemonClient {
   readonly #resizes = new Map<FlightId, ReturnType<typeof setTimeout>>();
   /** Whether the last flight list from the daemon failed the schema and was dropped. */
   #listDropped = false;
+  /** The flight list as last heard: a `flight` message replaces its one entry (#340). */
+  #flights: FlightInfo[] | null = null;
 
   constructor(
     socket: SocketLike,
@@ -131,7 +133,8 @@ export class DaemonClient {
         traceUi('ws', 'schema failure', {}, { type: messageType(String(event.data)) });
         // A dropped flight list leaves every row as it was, which looks like a working board:
         // raise the daemon error notice, once until a list arrives that can be read.
-        if (!this.#listDropped && messageType(String(event.data)) === 'flights') {
+        const type = messageType(String(event.data));
+        if (!this.#listDropped && (type === 'flights' || type === 'flight')) {
           this.#listDropped = true;
           events.onError?.(DROPPED_LIST_ERROR, true);
         }
@@ -139,7 +142,17 @@ export class DaemonClient {
       }
       if (msg.type === 'flights') {
         this.#listDropped = false;
+        this.#flights = msg.flights;
         onFlights(msg.flights);
+      } else if (msg.type === 'flight') {
+        // Only a flight the list has: one added comes in a whole list first.
+        const at = this.#flights?.findIndex((f) => f.id === msg.flight.id) ?? -1;
+        if (this.#flights && at >= 0) {
+          const next = [...this.#flights];
+          next[at] = msg.flight;
+          this.#flights = next;
+          onFlights(next);
+        }
       } else if (msg.type === 'git-changed') onGitChanged(msg.flightId);
       else if (msg.type === 'settings') onSettings(msg.settings);
       else if (msg.type === 'resume-unsaved') onResumeUnsaved(msg.unsaved);

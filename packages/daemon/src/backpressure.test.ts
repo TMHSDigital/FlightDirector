@@ -110,6 +110,31 @@ describe('outputGate', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it('holds the newest of each flight, never ahead of a list held before it (#340)', () => {
+    const socket = fakeSocket();
+    const gate = outputGate(socket, vi.fn(), options);
+    const list = (n: number): ServerMessage =>
+      ({ type: 'flights', flights: [], ...{ n } }) as never;
+    const one = (id: string, n: number): ServerMessage =>
+      ({ type: 'flight', flight: { id }, ...{ n } }) as never;
+    socket.bufferedAmount = 101;
+    gate.send(one('a', 1));
+    // A list replaces every flight's own message held before it.
+    gate.send(list(1));
+    gate.send(one('b', 1));
+    gate.send(one('b', 2));
+    // The client has caught up part way: a flight's message still waits for the list held.
+    socket.bufferedAmount = 50;
+    gate.send(one('a', 2));
+    expect(socket.sent).toEqual([]);
+    socket.bufferedAmount = 0;
+    vi.advanceTimersByTime(50);
+    expect(socket.sent).toEqual([list(1), one('b', 2), one('a', 2)]);
+    // With nothing held, each goes at once.
+    gate.send(one('a', 3));
+    expect(socket.sent.at(-1)).toEqual(one('a', 3));
+  });
+
   it('drops a held list that a newer one sent once the client caught up replaces', () => {
     const socket = fakeSocket();
     const gate = outputGate(socket, vi.fn(), options);

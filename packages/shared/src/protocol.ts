@@ -1323,7 +1323,10 @@ export const ClientMessage = z.discriminatedUnion('type', [
 export type ClientMessage = z.infer<typeof ClientMessage>;
 
 export const ServerMessage = z.discriminatedUnion('type', [
+  // The whole flight list: on subscribing, and when a flight is added or closed.
   z.object({ type: z.literal('flights'), flights: FlightList }),
+  // One flight that changed, in place of its entry in the list (#340).
+  z.object({ type: z.literal('flight'), flight: FlightInfo }),
   // A flight's repo changed; a git panel showing it should refetch.
   z.object({ type: z.literal('git-changed'), flightId: FlightId }),
   z.object({

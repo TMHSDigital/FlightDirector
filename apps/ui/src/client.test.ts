@@ -88,6 +88,43 @@ describe('DaemonClient', () => {
     expect(lists).toEqual([flights]);
   });
 
+  it('puts one changed flight in place in the list it last had, keeping the others (#340)', () => {
+    const { socket, lists } = setup();
+    socket.open();
+    const flight = (id: string, name: string | null = null): FlightInfo => ({
+      id,
+      cwd: 'C:\\x',
+      args: [],
+      pid: 1,
+      exit: null,
+      status: 'idle',
+      statusSince: 0,
+      sessionId: null,
+      hasConversation: false,
+      muted: false,
+      notice: null,
+      name,
+      color: '#4e94ce',
+      worktree: null,
+      stopped: false,
+      crashSeen: false,
+      hooksMissing: false,
+      promptPending: false,
+    });
+    // Before any list, and for a flight the list does not have, there is nothing to change.
+    socket.receive({ type: 'flight', flight: flight('a', 'early') });
+    socket.receive({ type: 'flights', flights: [flight('a'), flight('b')] });
+    socket.receive({ type: 'flight', flight: flight('c', 'unknown') });
+    expect(lists).toHaveLength(1);
+    socket.receive({ type: 'flight', flight: flight('b', 'api') });
+    expect(lists).toHaveLength(2);
+    expect(lists[1]?.map((f) => f.name)).toEqual([null, 'api']);
+    // The flight that did not change is the same object, so nothing showing it renders again.
+    expect(lists[1]?.[0]).toBe(lists[0]?.[0]);
+    socket.receive({ type: 'flight', flight: flight('a', 'web') });
+    expect(lists[2]?.map((f) => f.name)).toEqual(['web', 'api']);
+  });
+
   it('detaches, and a stale detach does not drop a newer handler for the same flight', () => {
     const { socket, client } = setup();
     socket.open();
@@ -172,6 +209,20 @@ describe('DaemonClient', () => {
     socket.onmessage?.(bad as MessageEvent);
     expect(lists).toEqual([[]]);
     expect(seen).toEqual([DROPPED_LIST_ERROR, DROPPED_LIST_ERROR]);
+    logged.mockRestore();
+  });
+
+  it('raises the same notice when it drops one flight it cannot read', () => {
+    const socket = new FakeSocket();
+    const seen: string[] = [];
+    new DaemonClient(socket, () => {}, undefined, undefined, undefined, undefined, {
+      onError: (message) => seen.push(message),
+    });
+    socket.open();
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const bad = { data: JSON.stringify({ type: 'flight', flight: { id: 'a', exit: {} } }) };
+    socket.onmessage?.(bad as MessageEvent);
+    expect(seen).toEqual([DROPPED_LIST_ERROR]);
     logged.mockRestore();
   });
 

@@ -281,6 +281,8 @@ interface Flight {
   subscribers: Set<Subscriber>;
   /** The size each connection showing the flight asked for, the latest ask last. */
   wanted: Map<Subscriber, { cols: number; rows: number }>;
+  /** Counts its changes, so its info is checked against the board schema once per change (#340). */
+  version: number;
 }
 
 /** The smallest size a phone's tile may give a flight's terminal. */
@@ -430,6 +432,7 @@ export class FlightRegistry {
       serializer,
       subscribers: new Set(),
       wanted: new Map(),
+      version: 0,
     };
     this.#flights.set(id, flight);
     trace.info('flights', 'started', { flightId: id }, () => ({
@@ -463,7 +466,7 @@ export class FlightRegistry {
         this.#dropContinue(flight);
         this.#transition(flight, { type: 'exit', exitCode, stopped: flight.info.stopped });
         setActivity(flight.info, turnEnded(flight.info));
-        this.#pushList();
+        this.#pushList(flight);
       });
     });
 
@@ -473,7 +476,7 @@ export class FlightRegistry {
     this.#later(() => {
       if (signIn || flight.hooked || flight.info.exit || !this.#flights.has(id)) return;
       flight.info.hooksMissing = true;
-      this.#pushList();
+      this.#pushList(flight);
     }, HOOKS_MISSING_MS);
 
     this.#pushList();
@@ -629,7 +632,7 @@ export class FlightRegistry {
     // A prompt the user queued for the end of this turn goes in now, or is dropped (#344).
     if ((event === 'Stop' || event === 'StopFailure') && this.#flushQueued(flight)) changed = true;
     // Most events (tool calls in a busy turn) change nothing; only push real changes.
-    if (changed) this.#pushList();
+    if (changed) this.#pushList(flight);
   }
 
   /**
@@ -642,7 +645,7 @@ export class FlightRegistry {
     const flight = this.#flights.get(flightId);
     if (!flight || flight.info.exit) return;
     flight.waiting = withoutCall(flight.waiting, payload);
-    if (this.#transition(flight, { type: 'answered' })) this.#pushList();
+    if (this.#transition(flight, { type: 'answered' })) this.#pushList(flight);
   }
 
   /**
@@ -656,7 +659,7 @@ export class FlightRegistry {
       flight.info.crashSeen = true;
       changed = true;
     }
-    if (changed) this.#pushList();
+    if (changed) this.#pushList(flight);
   }
 
   /**
@@ -671,7 +674,7 @@ export class FlightRegistry {
     flight.typedByHand = true;
     flight.info.promptPending = false;
     this.#paste(flight.info.id, flight.prompt);
-    this.#pushList();
+    this.#pushList(flight);
   }
 
   /**
@@ -701,7 +704,7 @@ export class FlightRegistry {
         skipped.push({ id, status: flight ? (promptable ? 'working' : flight.info.status) : null });
       }
     }
-    if (queued.length) this.#pushList();
+    if (queued.length) this.#pushList(...queued.map((id) => this.#get(id)));
     return { sent, skipped, ...(hold ? { queued } : {}) };
   }
 
@@ -725,11 +728,11 @@ export class FlightRegistry {
     const token = Symbol('continue');
     flight.continueToken = token;
     flight.info.continueAt = at;
-    this.#pushList();
+    this.#pushList(flight);
     const fire = () => {
       if (flight.continueToken !== token) return;
       if (flight.info.exit) {
-        if (this.#dropContinue(flight)) this.#pushList();
+        if (this.#dropContinue(flight)) this.#pushList(flight);
         return;
       }
       const ready =
@@ -745,14 +748,15 @@ export class FlightRegistry {
         trace.debug('flights', 'continue typed', { flightId }, () => ({ prompt }));
         this.#paste(flightId, prompt);
       }
-      this.#pushList();
+      this.#pushList(flight);
     };
     this.#later(fire, Math.max(0, at - this.#now()));
   }
 
   /** Forget a scheduled continue: the user's Cancel. */
   cancelContinue(flightId: string): void {
-    if (this.#dropContinue(this.#get(flightId))) this.#pushList();
+    const flight = this.#get(flightId);
+    if (this.#dropContinue(flight)) this.#pushList(flight);
   }
 
   #dropContinue(flight: Flight): boolean {
@@ -765,7 +769,7 @@ export class FlightRegistry {
   /** Forget the prompt queued for a flight (the user's Cancel, a Stop, an exit). */
   cancelQueued(flightId: string): void {
     const flight = this.#get(flightId);
-    if (this.#dropQueued(flight)) this.#pushList();
+    if (this.#dropQueued(flight)) this.#pushList(flight);
   }
 
   #dropQueued(flight: Flight): boolean {
@@ -787,7 +791,7 @@ export class FlightRegistry {
     if (!PROMPTABLE.includes(flight.info.status) || flight.info.promptPending) return false;
     if (flight.promptUntil > this.#now() || this.hasDraft(flight.info.id)) {
       this.#later(() => {
-        if (this.#flushQueued(flight)) this.#pushList();
+        if (this.#flushQueued(flight)) this.#pushList(flight);
       }, 1000);
       return false;
     }
@@ -816,7 +820,7 @@ export class FlightRegistry {
     if ((flight.info.issue ?? null) === issue) return;
     if (issue === null) delete flight.info.issue;
     else flight.info.issue = issue;
-    this.#pushList();
+    this.#pushList(flight);
   }
 
   /**
@@ -836,7 +840,7 @@ export class FlightRegistry {
     const flight = this.#get(flightId);
     if (flight.info.muted === muted) return;
     flight.info.muted = muted;
-    this.#pushList();
+    this.#pushList(flight);
   }
 
   /** Rename a flight, or with null go back to its folder name. Saved for resume like any name. */
@@ -844,7 +848,7 @@ export class FlightRegistry {
     const flight = this.#get(flightId);
     if (flight.info.name === name) return;
     flight.info.name = name;
-    this.#pushList();
+    this.#pushList(flight);
   }
 
   /**
@@ -863,7 +867,7 @@ export class FlightRegistry {
     else delete flight.info.conflicts;
     if (merged) flight.info.merged = true;
     else delete flight.info.merged;
-    this.#pushList();
+    this.#pushList(flight);
   }
 
   /** The flight's worktree was removed; it no longer has one. */
@@ -872,7 +876,7 @@ export class FlightRegistry {
     if (flight.info.worktree === null) return;
     flight.info.worktree = null;
     flight.info.worktreeRemoved = true;
-    this.#pushList();
+    this.#pushList(flight);
   }
 
   /** One flight's info; throws FlightError for an unknown id. */
@@ -962,7 +966,7 @@ export class FlightRegistry {
 
   subscribeFlights(sub: Subscriber): void {
     this.#listSubscribers.add(sub);
-    sub.send({ type: 'flights', flights: readable(this.list()) });
+    sub.send({ type: 'flights', flights: this.#readableList() });
   }
 
   detachAll(sub: Subscriber): void {
@@ -1063,13 +1067,13 @@ export class FlightRegistry {
     const flight = this.#get(flightId);
     if (flight.info.exit) return;
     flight.info.stopped = true;
-    this.#pushList();
+    this.#pushList(flight);
     try {
       ignoreIfExited(() => flight.pty.kill());
     } catch (err) {
       // Still running, and not stopped by the user: a crash later must show as one.
       flight.info.stopped = false;
-      this.#pushList();
+      this.#pushList(flight);
       // Logged with its stack, and answered as a refusal rather than a 500 (#399).
       console.error(`daemon: could not stop flight ${flightId}:`, err);
       throw new FlightError(`could not stop the flight: ${errorText(err)}`);
@@ -1156,20 +1160,78 @@ export class FlightRegistry {
     this.#changeListeners.add(listener);
   }
 
-  #pushList(): void {
+  /**
+   * Tell the listeners and the boards. With the flights that changed, the boards get each of
+   * those alone (a `flight` message); with none, a flight was added or closed, and they get the
+   * whole list.
+   */
+  #pushList(...changed: Flight[]): void {
+    for (const flight of changed) {
+      flight.version++;
+      this.#changed.add(flight.info.id);
+    }
+    if (changed.length === 0) this.#wholeList = true;
     for (const listener of this.#changeListeners) guarded(listener);
-    // The list goes to the boards once per turn of the event loop, as it is then: a burst of hook
+    // The boards hear once per turn of the event loop, as things are then: a burst of hook
     // changes (a hundred flights' worth) costs one push, not one each (#340).
     if (this.#listPushQueued) return;
     this.#listPushQueued = true;
     this.#soon(() => {
       this.#listPushQueued = false;
+      const whole = this.#wholeList;
+      const ids = [...this.#changed];
+      this.#wholeList = false;
+      this.#changed.clear();
       if (this.#listSubscribers.size === 0) return;
-      const msg: ServerMessage = { type: 'flights', flights: readable(this.list()) };
-      for (const sub of this.#listSubscribers) sub.send(msg);
+      const msgs: ServerMessage[] = [];
+      if (!whole) {
+        for (const id of ids) {
+          const flight = this.#flights.get(id);
+          if (!flight) continue;
+          const sent = this.#readable(flight);
+          // One the board cannot read goes as it does in the whole list: left out of it.
+          if (sent === null) {
+            msgs.length = 0;
+            break;
+          }
+          msgs.push({ type: 'flight', flight: sent });
+        }
+      }
+      if (whole || (ids.length > 0 && msgs.length === 0)) {
+        msgs.length = 0;
+        msgs.push({ type: 'flights', flights: this.#readableList() });
+      }
+      for (const msg of msgs) for (const sub of this.#listSubscribers) sub.send(msg);
     });
   }
   #listPushQueued = false;
+  /** Flights changed since the boards last heard, each to be sent alone. */
+  readonly #changed = new Set<string>();
+  /** A flight was added or closed since the boards last heard: they get the whole list. */
+  #wholeList = false;
+  /** Each flight's info as last sent, checked against the board schema, by its version (#340). */
+  readonly #sent = new Map<string, { version: number; info: FlightInfo | null }>();
+
+  /** The flight's info as the board can read it, or null when it cannot (see readable). */
+  #readable(flight: Flight): FlightInfo | null {
+    const id = flight.info.id;
+    const kept = this.#sent.get(id);
+    if (kept?.version === flight.version) return kept.info;
+    const info = readable([{ ...flight.info }])[0] ?? null;
+    this.#sent.set(id, { version: flight.version, info });
+    return info;
+  }
+
+  /** The flight list as the board can read it, each flight checked only once per change. */
+  #readableList(): FlightInfo[] {
+    for (const id of this.#sent.keys()) if (!this.#flights.has(id)) this.#sent.delete(id);
+    const list: FlightInfo[] = [];
+    for (const flight of this.#flights.values()) {
+      const info = this.#readable(flight);
+      if (info) list.push(info);
+    }
+    return list;
+  }
 
   #get(flightId: string): Flight {
     const flight = this.#flights.get(flightId);

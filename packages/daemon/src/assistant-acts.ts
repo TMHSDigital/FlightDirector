@@ -47,6 +47,7 @@ import {
   MAX_UNASKED_FLIGHTS,
   missionNeedsUser,
   promptRefusal,
+  reachesAppData,
   shortPath,
 } from './assistant-limits.js';
 import { badArguments, type ToolResult } from './director.js';
@@ -810,6 +811,19 @@ export async function callAssistantAct(
     return outcome === 'allow' ? null : notAllowed(outcome);
   };
 
+  /**
+   * Why a start with a worktree needs the user because of where its worktree goes: the worktree
+   * folder setting reaches FlightDirector's own data. Null when it does not, or is not set.
+   */
+  const worktreeRootReason = async (appData: string): Promise<string | null> => {
+    const { worktreeRoot } = await s.settings();
+    if (!worktreeRoot) return null;
+    const real = await s.realPath(worktreeRoot);
+    return reachesAppData(real, appData)
+      ? `its worktree would be in ${shortPath(worktreeRoot)}, which reaches FlightDirector's own data folder`
+      : null;
+  };
+
   /** Why this flight may not move to this issue: another running flight in its repo has it. */
   const issueRefusal = (flight: FlightInfo, issue: number): string | null => {
     const holder = s.issueHolder(flight.worktree?.repo ?? flight.cwd, issue, flight.id);
@@ -872,6 +886,11 @@ export async function callAssistantAct(
         const home = await s.realPath(s.home);
         const appData = await s.realPath(s.appData);
         const reasons: string[] = [];
+        // A start that reaches the app's own data asks in Full too.
+        let dataReached = false;
+        const rootReason = input.flights.some((row) => row.worktree)
+          ? await worktreeRootReason(appData)
+          : null;
         for (const row of input.flights) {
           const real = {
             ...row,
@@ -879,6 +898,16 @@ export async function callAssistantAct(
             addDirs: await Promise.all((row.addDirs ?? []).map((dir) => s.realPath(dir))),
           };
           reasons.push(...launchNeedsUser(real, home, appData));
+          for (const folder of [real.folder, ...real.addDirs]) {
+            if (!reachesAppData(folder, appData)) continue;
+            // Said even when a whole drive or the home folder was said first.
+            reasons.push(`${shortPath(folder)} reaches FlightDirector's own data folder`);
+            dataReached = true;
+          }
+        }
+        if (rootReason) {
+          reasons.push(rootReason);
+          dataReached = true;
         }
         const running = s.flights().filter((f) => !f.exit && !f.signIn && f.id !== me.id).length;
         if (!full && running + input.flights.length > MAX_UNASKED_FLIGHTS) {
@@ -888,10 +917,15 @@ export async function callAssistantAct(
         }
         const count = `${input.flights.length} flight${input.flights.length === 1 ? '' : 's'}`;
         if (reasons.length > 0) {
-          const stop = await needsUser(`Start ${count}`, input.why, [
-            `It asks because ${[...new Set(reasons)].join('; ')}.`,
-            ...input.flights.map((row, i) => `Flight ${i + 1}: ${rowFacts(row)}`),
-          ]);
+          const stop = await needsUser(
+            `Start ${count}`,
+            input.why,
+            [
+              `It asks because ${[...new Set(reasons)].join('; ')}.`,
+              ...input.flights.map((row, i) => `Flight ${i + 1}: ${rowFacts(row)}`),
+            ],
+            dataReached,
+          );
           if (stop) return stop;
         }
         const started: { id: string; name: string; folder: string }[] = [];
@@ -938,26 +972,40 @@ export async function callAssistantAct(
         if (!body.success) return error(badArguments(tool, body.error));
         const what = `Start a mission in ${shortPath(input.repo)}`;
         // Only a mode the Assistant chose is checked: the user's own default is theirs.
+        const appData = await s.realPath(s.appData);
+        const realRepo = await s.realPath(input.repo);
         const reasons = missionNeedsUser(
-          { repo: await s.realPath(input.repo), mode: input.mode },
+          { repo: realRepo, mode: input.mode },
           defaults.mode,
           await s.realPath(s.home),
-          await s.realPath(s.appData),
+          appData,
         );
+        // A mission's flights work in worktrees; one that reaches the app's own data asks in Full too.
+        const rootReason = await worktreeRootReason(appData);
+        if (rootReason) reasons.push(rootReason);
+        const repoReached = reachesAppData(realRepo, appData);
+        const repoReason = `${shortPath(realRepo)} reaches FlightDirector's own data folder`;
+        if (repoReached && !reasons.includes(repoReason)) reasons.push(repoReason);
+        const dataReached = rootReason !== null || repoReached;
         if (reasons.length > 0) {
-          const stop = await needsUser(what, input.why, [
-            `It asks because ${reasons.join('; ')}.`,
+          const stop = await needsUser(
+            what,
+            input.why,
             [
-              used.mode ? `mode ${used.mode}` : 'your own permission mode',
-              used.model ? `model ${used.model}` : null,
-              used.cap ? `at most ${used.cap} members` : null,
-              input.base ? `from ${input.base}` : null,
-              input.name ? `named ${input.name}` : null,
-            ]
-              .filter(Boolean)
-              .join(', '),
-            `Goal: ${clip(input.goal, 300)}`,
-          ]);
+              `It asks because ${reasons.join('; ')}.`,
+              [
+                used.mode ? `mode ${used.mode}` : 'your own permission mode',
+                used.model ? `model ${used.model}` : null,
+                used.cap ? `at most ${used.cap} members` : null,
+                input.base ? `from ${input.base}` : null,
+                input.name ? `named ${input.name}` : null,
+              ]
+                .filter(Boolean)
+                .join(', '),
+              `Goal: ${clip(input.goal, 300)}`,
+            ],
+            dataReached,
+          );
           if (stop) return stop;
         }
         try {
@@ -1219,6 +1267,20 @@ export async function callAssistantAct(
           );
         }
         if (keys.length === 0) return error('set_settings needs at least one setting to change.');
+        // Worktrees would go there: a folder in the app's own data asks, in Full too.
+        const root = input.settings.worktreeRoot;
+        if (typeof root === 'string') {
+          const appData = await s.realPath(s.appData);
+          if (reachesAppData(await s.realPath(root), appData)) {
+            const stop = await needsUser(
+              `Change the worktree folder to ${shortPath(root)}`,
+              'the Assistant asked to change it',
+              [`It asks because ${shortPath(root)} reaches FlightDirector's own data folder.`],
+              true,
+            );
+            if (stop) return stop;
+          }
+        }
         const current = await s.settings();
         const merged: Record<string, unknown> = { ...current };
         for (const key of keys) {

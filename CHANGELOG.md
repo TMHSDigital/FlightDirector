@@ -4,6 +4,10 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+### Fixed
+
+- **`FlightDirector.cmd` installs dependencies after a pull that changes them.** It ran `pnpm install` only when `node_modules` was missing, so after a pull that changed `pnpm-lock.yaml` it built with the old dependencies. It now runs `pnpm install --frozen-lockfile` on every start, which is quick when nothing changed (#438).
+
 ## 1.15.2 (2026-12-11)
 
 ### Added

@@ -12,11 +12,11 @@ if errorlevel 1 (
   exit /b 1
 )
 
-if not exist node_modules (
-  echo Installing dependencies...
-  call pnpm install --frozen-lockfile
-  if errorlevel 1 goto :failed
-)
+rem Install on every start, not only when node_modules is missing: a pull can change
+rem pnpm-lock.yaml (#438). When nothing changed, pnpm only checks and is done in a moment.
+echo Checking dependencies...
+call pnpm install --frozen-lockfile
+if errorlevel 1 goto :failed
 
 echo Building FlightDirector...
 call pnpm build >"%TEMP%\flightdirector-build.log" 2>&1

@@ -197,7 +197,7 @@ When a flight asks for a permission, a card under **Waiting on you** at the top 
 
 ### Phone access
 
-Usable but unstable: it works, but it is awkward by touch and has rough edges. With it on, a phone can watch and type into flights, answer permission cards, approve plans, start and stop flights, and talk to the Assistant. Settings, the Assistant's level, and pairing stay at the PC.
+Usable but unstable: it works, but it is awkward by touch and has rough edges. With it on, a phone can watch and type into flights, answer permission cards, approve plans, start and stop flights and missions (and change or abandon a mission's plan), save files in a flight's folder with the Files view editor, schedule **Continue at...** and cancel queued prompts, and talk to the Assistant at whatever level it runs, Full included, where it acts as you. Settings, the Assistant's level, and pairing stay at the PC. A paired phone is nearly as powerful as sitting at the PC, so remove a lost phone at once (Settings, Phone).
 
 1. Install [Tailscale](https://tailscale.com/) on the PC and on the phone, signed in to the same tailnet.
 2. In **Settings**, **Phone (unstable)**, tick **Turn on phone access**, then **Set up for me**: FlightDirector runs the one `tailscale serve` command that sends your tailnet's https on port 8443 to it (or copy the command and run it yourself).

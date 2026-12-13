@@ -3,8 +3,10 @@
 //   pnpm logs                         the newest run, every event
 //   pnpm logs --flight <id>           one flight's events (any id: --mission, --card, --id)
 //   pnpm logs --c flights             one part of the app (flights, hooks, http, ws, cards, tools...)
-//   pnpm logs --since 10m             from 10 minutes ago (or 2h, or an ISO time)
+//   pnpm logs --since 10m             from 10 minutes ago (or 2h, or a time: local, as printed)
 //   pnpm logs --level info            only events at info (or debug)
+//
+// Times are the PC's local time, in and out (#454).
 //   pnpm logs --run all               every run kept, not only the newest
 //   pnpm logs --dir <folder>          another logs folder; FD_PROFILE=dev reads the dev app's
 //
@@ -26,11 +28,35 @@ export function parseArgs(argv) {
   return out;
 }
 
-/** "10m", "2h", or a date, as ms since epoch. */
+/**
+ * "10m", "2h", or a date, as ms since epoch. A date with no zone is local time, as the timeline
+ * prints it; NaN when it is none of these.
+ */
 export function sinceMs(text, now = Date.now()) {
   const m = /^(\d+)([mh])$/.exec(text);
   if (m) return now - Number(m[1]) * (m[2] === 'h' ? 3_600_000 : 60_000);
   return Date.parse(text);
+}
+
+/**
+ * The filters with --level in lower case, or the message for one the script cannot read (#454):
+ * a level that is not info, debug, or trace drops every line, and a --since that is not a time
+ * keeps every line, both with no other sign.
+ */
+export function checkFilters(f, now = Date.now()) {
+  const out = { ...f };
+  if (out.level !== undefined) {
+    out.level = out.level.toLowerCase();
+    if (!LEVELS.includes(out.level)) {
+      return { error: `--level must be ${LEVELS.join(', ')}; got "${f.level}".` };
+    }
+  }
+  if (out.since !== undefined && Number.isNaN(sinceMs(out.since, now))) {
+    return {
+      error: `--since must be like 10m, 2h, or a time such as 2026-12-10T09:00; got "${f.since}".`,
+    };
+  }
+  return { filters: out };
 }
 
 /** Whether a trace line passes the filters. */
@@ -46,9 +72,16 @@ export function matches(line, f, now = Date.now()) {
   return true;
 }
 
-/** One event as a timeline line: time, level, where, what, its ids, and its data. */
+/** The PC's local time of day, HH:MM:SS.mmm. */
+function localTime(ms) {
+  const d = new Date(ms);
+  const two = (n) => String(n).padStart(2, '0');
+  return `${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}.${String(d.getMilliseconds()).padStart(3, '0')}`;
+}
+
+/** One event as a timeline line: local time, level, where, what, its ids, and its data. */
 export function formatLine(line) {
-  const time = new Date(line.t).toISOString().slice(11, 23);
+  const time = localTime(line.t);
   const ids = Object.entries(line.id ?? {}).map(([k, v]) => `${k}=${v}`);
   const parts = [time, line.lvl.padEnd(5), line.proc.padEnd(8), line.c, line.e, ...ids];
   if (line.d !== undefined) parts.push(JSON.stringify(line.d));
@@ -67,7 +100,12 @@ function logsDir(f) {
 }
 
 function main() {
-  const f = parseArgs(process.argv.slice(2));
+  const checked = checkFilters(parseArgs(process.argv.slice(2)));
+  if (checked.error) {
+    console.error(checked.error);
+    process.exit(1);
+  }
+  const f = checked.filters;
   const dir = logsDir(f);
   let files;
   try {

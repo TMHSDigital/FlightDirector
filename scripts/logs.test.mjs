@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { formatLine, matches, parseArgs, sinceMs } from './logs.mjs';
+import { checkFilters, formatLine, matches, parseArgs, sinceMs } from './logs.mjs';
 
+// Local time: the timeline prints the PC's own (#454).
 const line = (over = {}) => ({
-  t: Date.UTC(2026, 11, 10, 9, 30, 15, 120),
+  t: new Date(2026, 11, 10, 9, 30, 15, 120).getTime(),
   seq: 4,
   lvl: 'info',
   proc: 'daemon',
@@ -42,7 +43,7 @@ describe('pnpm logs', () => {
     expect(matches(line(), { c: 'ws' })).toBe(false);
     expect(matches(line({ lvl: 'debug' }), { level: 'info' })).toBe(false);
     expect(matches(line({ lvl: 'info' }), { level: 'debug' })).toBe(true);
-    const now = Date.UTC(2026, 11, 10, 9, 40);
+    const now = new Date(2026, 11, 10, 9, 40).getTime();
     expect(matches(line(), { since: '5m' }, now)).toBe(false);
     expect(matches(line(), { since: '15m' }, now)).toBe(true);
   });
@@ -52,6 +53,23 @@ describe('pnpm logs', () => {
     expect(sinceMs('10m', now)).toBe(now - 10 * 60_000);
     expect(sinceMs('2h', now)).toBe(now - 2 * 3_600_000);
     expect(sinceMs('2026-12-10T09:00:00Z', now)).toBe(Date.UTC(2026, 11, 10, 9));
+  });
+
+  it('reads a time with no zone as the local time it prints (#454)', () => {
+    // The line printed as 09:30:15.120 is from a --since of 09:30 that day, and not from 09:31.
+    expect(matches(line(), { since: '2026-12-10T09:30' })).toBe(true);
+    expect(matches(line(), { since: '2026-12-10T09:31' })).toBe(false);
+  });
+
+  it('says so for a --level or --since it cannot read, and takes a level in any case (#454)', () => {
+    expect(checkFilters({ level: 'Debug', c: 'ws' })).toEqual({
+      filters: { level: 'debug', c: 'ws' },
+    });
+    expect(checkFilters({ level: 'warn' }).error).toBe(
+      '--level must be info, debug, trace; got "warn".',
+    );
+    expect(checkFilters({ since: 'yesterday' }).error).toMatch(/^--since must be like 10m/);
+    expect(checkFilters({ since: '10m' })).toEqual({ filters: { since: '10m' } });
   });
 
   it('prints one line per event, a timeline', () => {

@@ -13,7 +13,7 @@ body:
     attributes:
       label: FlightDirector version
       description: Beside Settings at the bottom of the sidebar.
-      placeholder: "1.5.3"
+      placeholder: "1.16.0"
     validations:
       required: true
   - type: input

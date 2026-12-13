@@ -8,6 +8,24 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 - **Save running flights as a launch.** A flight's row menu and the selection bar have **Save as launch...**: Launch opens filled in with those flights as rows (their folders, names, colors, and worktree branches, with the shared options from the first of them), ready to name and save. The Assistant, a mission's Director and members, and the sign-in flight are left out (#443).
 - **Diff tabs can show inline, or hide unchanged lines.** A diff's bar has **Side by side** / **Inline** and **Hide unchanged**, remembered across restarts, so a narrow tile shows one column and a long file only its changes (#445).
+- **A window that cannot be drawn says so, with Reload.** An error that broke the board or a pop-out used to leave a blank window; it now shows what failed and **Reload**, and your flights keep running (#463).
+- **daemon.log says much more of what went wrong.** A flight that crashed or never got its hooks, a launch whose worktree could not be made, a hook the daemon refused or could not read, Electron main's own errors, a window that failed to load or stopped responding, why the Claude Code sign-in is unknown, what an update installed or why it did not, and each run's version and how it stopped (#461, #462, #463, #464, #467, #468, #469).
+- **Detailed logging covers git, missions, and errors.** The trace now has every git command, every line of a mission's log (so `pnpm logs --mission` shows a mission from start to cleanup), every daemon error and warning on the timeline, and how each permission card ended. A failed tool call of a Director or the Assistant shows as one, and a member that could not start is in the mission's log (#465, #466).
+- **Copy diagnostics after a daemon restart says how the last one ended** (#470).
+
+### Changed
+
+- **Detailed logging keeps at most 100 MB a run.** A run left logging for days could fill the disk; past five 20 MB parts its oldest goes. The amber **Logging** marker now shows at every level but Off (#453).
+- **A mission member's edit is refused when where it really leads cannot be read in time.** Edit hooks now read real paths without holding up the app; one on a share that has gone slow is refused with a reason that says to try again, instead of possibly letting a junction into another worktree past the check (#432).
+
+### Fixed
+
+- **File links in a tile read a path from the flight's own folder.** In a flight started in a subfolder of its repo, `src/index.ts` linked the repo root's file, or nothing. Paths on a share and folders with spaces in an absolute path now link too (#450).
+- **Continue at... after the reset time has passed continues soon, not tomorrow**, and the palette's **Continue every flight** no longer fails for such a flight (#451).
+- **A Recent folder on a share that has gone no longer holds up the Recent list** (#452).
+- **`pnpm logs` prints local times**, as `--since` reads them, and stops with a message on a `--level` or `--since` it cannot read (#454).
+- **Mission cleanup no longer says a removed worktree was kept** when its flight was closed meanwhile (#459).
+- **Phone lines in daemon.log have one timestamp, not two** (#460).
 
 ## 1.15.4 (2026-12-12)
 

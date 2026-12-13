@@ -27,7 +27,10 @@ describe('what a phone may ask', () => {
       ['POST', '/permissions/card-1'],
       ['POST', '/missions/m1/approve'],
       ['POST', '/missions/m1/permissions/c1'],
-      ['GET', '/flights/abc/git/diff'],
+      ['POST', '/flights/abc/git/diff'],
+      ['GET', '/flights/abc/git/commits/abc123/files'],
+      ['GET', '/missions/m1/request'],
+      ['DELETE', '/recent'],
       ['PUT', '/flights/abc/file'],
       ['GET', '/assistant/level'],
       ['POST', '/assistant/asks/a1'],
@@ -70,6 +73,8 @@ describe('what a phone may ask', () => {
       // A route the list does not name is not reachable, whatever it is.
       ['GET', '/something/new'],
       ['POST', '/flights/abc/stop/extra'],
+      // The method counts: a diff is a POST, as the app asks for it.
+      ['GET', '/flights/abc/git/diff'],
     ] as const) {
       expect([method, route, phoneMay(method, route)]).toEqual([method, route, false]);
     }

@@ -27,7 +27,7 @@ export const PHONE_ALLOWED: readonly { method: string; path: RegExp }[] = [
   // Reading the board.
   { method: 'GET', path: /^\/flights$/ },
   { method: 'GET', path: /^\/missions$/ },
-  { method: 'GET', path: /^\/missions\/[^/]+\/log$/ },
+  { method: 'GET', path: /^\/missions\/[^/]+\/(?:log|request)$/ },
   { method: 'GET', path: /^\/missions\/repo-defaults$/ },
   { method: 'GET', path: /^\/permissions$/ },
   { method: 'GET', path: /^\/settings$/ },
@@ -50,13 +50,17 @@ export const PHONE_ALLOWED: readonly { method: string; path: RegExp }[] = [
   { method: 'DELETE', path: /^\/flights\/[^/]+$/ },
   { method: 'POST', path: /^\/resumable\/[^/]+\/resume$/ },
   { method: 'DELETE', path: /^\/resumable(?:\/[^/]+)?$/ },
+  // Forgetting a recent folder, as Remove on the phone page does.
+  { method: 'DELETE', path: /^\/recent$/ },
   // Permission cards and missions.
   { method: 'POST', path: /^\/permissions\/[^/]+$/ },
   { method: 'POST', path: /^\/missions$/ },
   { method: 'POST', path: /^\/missions\/[^/]+\/(?:approve|change|abandon)$/ },
   { method: 'POST', path: /^\/missions\/[^/]+\/permissions\/[^/]+$/ },
   // Files and Git.
-  { method: 'GET', path: /^\/flights\/[^/]+\/git(?:\/diff|\/pr|\/commits\/[^/]+\/files)?$/ },
+  { method: 'GET', path: /^\/flights\/[^/]+\/git(?:\/pr|\/commits\/[^/]+\/files)?$/ },
+  // A diff is asked for with its spec in the body: a read, though it is a POST.
+  { method: 'POST', path: /^\/flights\/[^/]+\/git\/diff$/ },
   { method: 'GET', path: /^\/flights\/[^/]+\/(?:files|file|filenames|find)$/ },
   { method: 'PUT', path: /^\/flights\/[^/]+\/file$/ },
   // The Assistant: its level (read only), what it asks, its log, and starting it again.

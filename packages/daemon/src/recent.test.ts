@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { MAX_RECENT_FOLDERS } from '@fd/shared';
 import { describe, expect, it } from 'vitest';
+import { isDirectoryWithin } from './folder-check.js';
 import { RecentStore, recentFolder } from './recent.js';
 
 const repo = path.join('D:', 'work', 'My Repo');
@@ -53,5 +54,23 @@ describe('RecentStore', () => {
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
+  });
+
+  it('counts a folder that never answers as not there, without holding up the rest (#452)', async () => {
+    const store = new RecentStore(null);
+    await store.add(folder(1));
+    await store.add(folder(2));
+    // folder(2) is on a share that has gone: its stat never comes back.
+    const started = Date.now();
+    const list = await store.list((p) =>
+      isDirectoryWithin(p, 30, (q) =>
+        q === folder(2) ? new Promise(() => {}) : Promise.resolve({ isDirectory: () => true }),
+      ),
+    );
+    expect(list).toEqual([
+      { path: folder(2), exists: false },
+      { path: folder(1), exists: true },
+    ]);
+    expect(Date.now() - started).toBeLessThan(1000);
   });
 });

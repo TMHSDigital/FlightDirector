@@ -1,8 +1,8 @@
 // Recent folders (docs/SPEC.md, Launches): where flights were started, newest first, so the
 // sidebar can start one there again in one click.
-import { stat } from 'node:fs/promises';
 import path from 'node:path';
 import { type FlightInfo, MAX_RECENT_FOLDERS, type RecentFolder, RecentFolders } from '@fd/shared';
+import { isDirectoryWithin } from './folder-check.js';
 import { isInside, PathListStore, samePath } from './path-list.js';
 
 /**
@@ -34,16 +34,16 @@ export class RecentStore extends PathListStore {
     return this.update((list) => list.filter((p) => !samePath(p, folder)));
   }
 
-  /** The list with whether each folder is still there. */
-  async list(): Promise<RecentFolder[]> {
+  /**
+   * The list with whether each folder is still there, all checked at once, each for at most
+   * FOLDER_CHECK_MS: a folder on a share that has gone counts as not there instead of holding up
+   * Recent, as for a resume offer (#452).
+   */
+  async list(
+    isDirectory: (p: string) => Promise<boolean> = (p) => isDirectoryWithin(p),
+  ): Promise<RecentFolder[]> {
     return Promise.all(
-      (await this.get()).map(async (p) => ({
-        path: p,
-        exists: await stat(p).then(
-          (s) => s.isDirectory(),
-          () => false,
-        ),
-      })),
+      (await this.get()).map(async (p) => ({ path: p, exists: await isDirectory(p) })),
     );
   }
 }

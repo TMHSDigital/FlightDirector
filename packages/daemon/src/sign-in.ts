@@ -3,7 +3,7 @@
 // ends is kept: never a token, an email, or an organization, and Claude Code's credential files
 // are never read.
 import { execFile } from 'node:child_process';
-import { SIGN_IN_UNKNOWN, SignInState } from '@fd/shared';
+import { errorText, SIGN_IN_UNKNOWN, SignInState } from '@fd/shared';
 import { flightEnv } from './flight-env.js';
 import type { FlightRegistry } from './flights.js';
 import { resolveClaudeSpawn } from './resolve-claude.js';
@@ -38,16 +38,45 @@ export function parseAuthStatus(stdout: string): SignInState {
   };
 }
 
-/** Run `claude auth status --json` and read it. Never throws: a failure is the unknown state. */
+/**
+ * Why `claude auth status --json` gave the unknown state, in words for daemon.log (#469): it
+ * timed out, could not run, exited with no JSON, or printed JSON that does not say. Never the
+ * output itself, which can name an account. Null when what it printed was read.
+ */
+export function authStatusProblem(
+  err: { code?: unknown; killed?: boolean; signal?: unknown } | null,
+  stdout: string,
+): string | null {
+  if (parseAuthStatus(stdout).known) return null;
+  if (err?.killed) return 'claude auth status timed out';
+  if (typeof err?.code === 'string') return `claude auth status could not run (${err.code})`;
+  let json = false;
+  try {
+    json = typeof JSON.parse(stdout) === 'object';
+  } catch {
+    json = false;
+  }
+  if (json) return 'claude auth status printed JSON with no loggedIn';
+  return err
+    ? `claude auth status exited with ${err.code ?? err.signal ?? 'an error'} and printed no JSON`
+    : 'claude auth status printed no JSON';
+}
+
+/**
+ * Run `claude auth status --json` and read it. Never throws: a failure is the unknown state.
+ * `report` hears why the state is unknown, or null when it is known (#469).
+ */
 export function readAuthStatus(
   cwd: string,
   resolve: typeof resolveClaudeSpawn = resolveClaudeSpawn,
+  report: (why: string | null) => void = () => {},
 ): Promise<SignInState> {
   return new Promise((done) => {
     let spec: ReturnType<typeof resolveClaudeSpawn>;
     try {
       spec = resolve([...AUTH_STATUS_ARGS], cwd);
-    } catch {
+    } catch (err) {
+      report(`claude could not be found to ask its sign-in (${errorText(err)})`);
       done(SIGN_IN_UNKNOWN);
       return;
     }
@@ -66,9 +95,27 @@ export function readAuthStatus(
         env: { ...flightEnv(process.env), NoDefaultCurrentDirectoryInExePath: '1' },
       },
       // `claude auth status` exits 1 when not signed in, and still prints its JSON.
-      (_err, stdout) => done(parseAuthStatus(String(stdout ?? ''))),
+      (err, stdout) => {
+        const text = String(stdout ?? '');
+        report(authStatusProblem(err, text));
+        done(parseAuthStatus(text));
+      },
     );
   });
+}
+
+/**
+ * A report for readAuthStatus that writes to daemon.log only when the reason changes, so a check
+ * every half hour that fails the same way says so once (#469).
+ */
+export function unknownSignInLogger(
+  log: (line: string) => void = (line) => console.warn(line),
+): (why: string | null) => void {
+  let last: string | null = null;
+  return (why) => {
+    if (why && why !== last) log(`daemon: the Claude Code sign-in is unknown: ${why}`);
+    last = why;
+  };
 }
 
 /** How often the sign-in is read again on its own. */

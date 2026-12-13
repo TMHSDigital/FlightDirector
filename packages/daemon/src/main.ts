@@ -32,7 +32,7 @@ import { RecentStore } from './recent.js';
 import { ResumeLog, resumableRecords } from './resume.js';
 import { createDaemonServer } from './server.js';
 import { shutdownDaemon, stoppedLine, wireStop } from './shutdown.js';
-import { readAuthStatus, SignInWatch } from './sign-in.js';
+import { readAuthStatus, SignInWatch, unknownSignInLogger } from './sign-in.js';
 import { surviveStrayErrors } from './stray-errors.js';
 import { trace } from './trace.js';
 import { WindowBridge } from './window-bridge.js';
@@ -122,11 +122,15 @@ const permissions = new PermissionDesk();
 // Claude Code's sign-in, read with `claude auth status --json` (docs/SPEC.md, Signing in). The
 // sign-in flight runs in the app's data folder, never one of the user's repos.
 const signInFolder = dataDir ?? os.tmpdir();
-const signIn = new SignInWatch(() =>
-  preflight.missing.includes('claude')
-    ? Promise.resolve(SIGN_IN_UNKNOWN)
-    : readAuthStatus(signInFolder),
-);
+// Why it is unknown, when it is, goes to daemon.log once per reason (#469).
+const signInUnknown = unknownSignInLogger();
+const signIn = new SignInWatch(() => {
+  if (preflight.missing.includes('claude')) {
+    signInUnknown('claude was not found on PATH');
+    return Promise.resolve(SIGN_IN_UNKNOWN);
+  }
+  return readAuthStatus(signInFolder, undefined, signInUnknown);
+});
 signIn.start();
 // The Assistant: one flight in its own folder in the app's data (docs/SPEC.md, Assistant).
 const assistant = new AssistantService({
@@ -200,7 +204,7 @@ listenLocal(server).then(
     // Once Claude Code's sign-in is known: signed out, it waits for the sign-in instead.
     void signIn
       .check()
-      .catch(() => {})
+      .catch((err: unknown) => console.error('daemon: the sign-in check failed:', err))
       .then(() => assistant.autoStart());
   },
   (err: unknown) => {

@@ -1,6 +1,13 @@
 import { SIGN_IN_UNKNOWN, type SignInState } from '@fd/shared';
 import { describe, expect, it } from 'vitest';
-import { AUTH_STATUS_ARGS, parseAuthStatus, readAuthStatus, SignInWatch } from './sign-in.js';
+import {
+  AUTH_STATUS_ARGS,
+  authStatusProblem,
+  parseAuthStatus,
+  readAuthStatus,
+  SignInWatch,
+  unknownSignInLogger,
+} from './sign-in.js';
 
 describe('parseAuthStatus', () => {
   it('keeps whether it is signed in, how, and when it ends, and nothing about the account', () => {
@@ -60,6 +67,15 @@ describe('readAuthStatus', () => {
     await expect(readAuthStatus('C:\\data', resolve)).resolves.toEqual(SIGN_IN_UNKNOWN);
   });
 
+  it('says why it is unknown when claude cannot be found (#469)', async () => {
+    const whys: (string | null)[] = [];
+    const resolve = () => {
+      throw new Error('not on PATH');
+    };
+    await readAuthStatus('C:\\data', resolve, (why) => whys.push(why));
+    expect(whys).toEqual(['claude could not be found to ask its sign-in (not on PATH)']);
+  });
+
   it('asks with the fixed arguments only', async () => {
     const asked: unknown[] = [];
     const resolve = (args: string[]) => {
@@ -68,6 +84,41 @@ describe('readAuthStatus', () => {
     };
     await readAuthStatus('C:\\data', resolve);
     expect(asked).toEqual([[...AUTH_STATUS_ARGS]]);
+  });
+});
+
+describe('why the sign-in is unknown (#469)', () => {
+  const signedIn = JSON.stringify({ loggedIn: true, authMethod: 'claude.ai' });
+
+  it('names the reason, never the output', () => {
+    expect(authStatusProblem(null, signedIn)).toBeNull();
+    // Not signed in: it exits 1 and still prints JSON, which is an answer.
+    expect(authStatusProblem({ code: 1 }, JSON.stringify({ loggedIn: false }))).toBeNull();
+    expect(authStatusProblem({ killed: true, signal: 'SIGTERM' }, '')).toBe(
+      'claude auth status timed out',
+    );
+    expect(authStatusProblem({ code: 'ENOENT' }, '')).toBe(
+      'claude auth status could not run (ENOENT)',
+    );
+    expect(authStatusProblem({ code: 3 }, 'Error: something about user@example.com')).toBe(
+      'claude auth status exited with 3 and printed no JSON',
+    );
+    expect(authStatusProblem(null, JSON.stringify({ account: 'x' }))).toBe(
+      'claude auth status printed JSON with no loggedIn',
+    );
+  });
+
+  it('logs a reason once until it changes', () => {
+    const lines: string[] = [];
+    const report = unknownSignInLogger((line) => lines.push(line));
+    report('claude auth status timed out');
+    report('claude auth status timed out');
+    report(null);
+    report('claude auth status timed out');
+    expect(lines).toEqual([
+      'daemon: the Claude Code sign-in is unknown: claude auth status timed out',
+      'daemon: the Claude Code sign-in is unknown: claude auth status timed out',
+    ]);
   });
 });
 

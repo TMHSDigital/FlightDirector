@@ -24,6 +24,11 @@ export function startDaemon(
    * (window control for the Assistant). `answer` writes one line back on its stdin.
    */
   onRequest?: (line: string, answer: (line: string) => void) => void,
+  /**
+   * How the daemon before this one ended, when this start is a restart after it stopped
+   * unexpectedly: the new one puts it in its diagnostics report (#470).
+   */
+  previousRun?: string,
 ): Promise<DaemonProcess> {
   const entry = fileURLToPath(import.meta.resolve('@fd/daemon/main'));
   const child = spawn(process.execPath, [entry], {
@@ -37,6 +42,7 @@ export function startDaemon(
       FD_APP_VERSION: app.getVersion(),
       // The built UI, which the daemon's phone listener serves as the phone page.
       FD_UI_DIR: uiDir(),
+      ...(previousRun ? { FD_PREVIOUS_RUN: previousRun.slice(0, 2000) } : {}),
     },
     stdio: ['pipe', 'pipe', 'pipe'],
     windowsHide: true,

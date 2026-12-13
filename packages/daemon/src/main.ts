@@ -193,6 +193,8 @@ const server = createDaemonServer(token, {
     versionOf: toolVersion,
     // This package's folder (the parent of dist), so a stack keeps the daemon's own file names.
     appDir: path.dirname(import.meta.dirname),
+    // Set when Electron main restarted the daemon after the last one stopped unexpectedly (#470).
+    previousRun: process.env.FD_PREVIOUS_RUN?.slice(0, 2000) ?? null,
   },
 });
 

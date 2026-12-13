@@ -433,6 +433,8 @@ app
     // Supervisor: the daemon should only stop when we quit. If it exits on its own, its flights
     // stopped with it; say so and offer a fresh daemon, which offers to resume them. 'close'
     // rather than 'exit', so its last stderr is in the log before the dialog shows it.
+    // How the last daemon ended, for the restarted one's diagnostics report (#470).
+    let previousRun: string | undefined;
     const supervise = (watched: typeof daemon) => {
       watched.child.once('close', (code: number | null) =>
         onDaemonClosed({
@@ -440,6 +442,7 @@ app
           askRestart: async () => {
             log.write(`daemon exited unexpectedly (code ${code})\n`);
             mainTrace?.event('daemon', 'exited unexpectedly', {}, { code });
+            previousRun = `at ${new Date().toISOString()} with code ${code}; its last lines:\n${log.tail(8)}`;
             const why = `Last lines of ${log.file}:\n${log.tail(8)}`;
             showWindow(win);
             // Windows may keep the dialog from taking focus; flash the taskbar button instead.
@@ -460,7 +463,7 @@ app
             win.flashFrame(false);
             return response === 0;
           },
-          start: () => startDaemon(log, onDaemonRequest),
+          start: () => startDaemon(log, onDaemonRequest, previousRun),
           use: (next) => {
             daemon = next;
             connection.port = next.ready.port;

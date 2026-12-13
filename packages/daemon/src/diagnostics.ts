@@ -308,6 +308,11 @@ export interface DiagnosticsFacts {
   now?: number;
   /** The recent detailed trace, while detailed logging is on (#406). */
   trace?: readonly TraceLine[];
+  /**
+   * How the daemon before this one ended, when Electron main restarted it in this app session
+   * (#470): when, its exit code, and its last lines. Free text, so it goes through `redact`.
+   */
+  previousRun?: string;
 }
 
 /** "signed in (claude.ai, firstParty), ends in 3 days", "not signed in", or "not known". */
@@ -353,6 +358,14 @@ export function diagnosticsReport(facts: DiagnosticsFacts): string {
       MissionPhase.options,
     )}`,
     `Daemon: running for ${duration(facts.uptimeMs)}`,
+    // The error that brought the last daemon down is not this one's: Electron main passed it on.
+    ...(facts.previousRun
+      ? [
+          `Daemon restarted in this app session; the one before ended ${clean(facts.previousRun)
+            .slice(0, MAX_REPORT_ERROR)
+            .replaceAll('\n', '\n  ')}`,
+        ]
+      : []),
     facts.errors.length
       ? `Last daemon errors (${facts.errors.length}, oldest first):`
       : 'Last daemon errors: none since the daemon started',
@@ -383,6 +396,8 @@ export interface DiagnosticsSource {
   startedAt: number;
   versionOf: (tool: 'git' | 'gh') => Promise<string | null>;
   appDir?: string;
+  /** How the daemon before this one ended, from Electron main (FD_PREVIOUS_RUN, #470). */
+  previousRun?: string | null;
 }
 
 /** The signed-in user's name; empty where the system has none (the home folder still names it). */
@@ -422,6 +437,7 @@ export async function daemonDiagnostics(
     uptimeMs: now - source.startedAt,
     ...(state.signIn ? { signIn: state.signIn } : {}),
     ...(state.trace?.length ? { trace: state.trace } : {}),
+    ...(source.previousRun ? { previousRun: source.previousRun } : {}),
     now,
     details: privateDetails({
       tokens: state.tokens,

@@ -610,4 +610,19 @@ describe('diagnostics with detailed logging on (#406)', () => {
   it('says nothing of a trace when there is none', () => {
     expect(diagnosticsReport(base)).not.toContain('Recent trace');
   });
+
+  it('says how the daemon before ended when this one was restarted, redacted (#470)', () => {
+    const report = diagnosticsReport({
+      ...base,
+      previousRun: String.raw`at 2026-12-13T18:00:00.000Z with code 1; its last lines:
+daemon: saving D:\Client Work\acme-billing\x failed
+daemon exited unexpectedly (code 1)`,
+    });
+    expect(report).toContain(
+      'Daemon restarted in this app session; the one before ended at 2026-12-13T18:00:00.000Z with code 1; its last lines:\n  daemon: saving <path>',
+    );
+    expect(report).toContain('\n  daemon exited unexpectedly (code 1)');
+    expect(report).not.toContain('acme-billing');
+    expect(diagnosticsReport(base)).not.toContain('Daemon restarted');
+  });
 });

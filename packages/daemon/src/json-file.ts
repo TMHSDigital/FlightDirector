@@ -79,6 +79,8 @@ export class JsonFileWriter {
   readonly #file: string;
   readonly #rename: Rename;
   #queue: Promise<void> = Promise.resolve();
+  /** The write waiting behind the one in progress, until it starts. */
+  #next: { data: unknown; result: Promise<void> } | null = null;
 
   /** `move` replaces fs.rename in tests. */
   constructor(file: string, move: Rename = rename) {
@@ -86,17 +88,28 @@ export class JsonFileWriter {
     this.#rename = move;
   }
 
+  /**
+   * A write that has not started yet is replaced by a newer one: only the newest data is written,
+   * and both promises settle with that write.
+   */
   write(data: unknown): Promise<void> {
+    if (this.#next) {
+      this.#next.data = data;
+      return this.#next.result;
+    }
     const file = this.#file;
     const move = this.#rename;
+    const next = { data, result: Promise.resolve() };
     const run = async () => {
+      if (this.#next === next) this.#next = null;
       const tmp = `${file}.tmp`;
-      await writeFlushed(tmp, JSON.stringify(data, null, 2));
+      await writeFlushed(tmp, JSON.stringify(next.data, null, 2));
       await renameWithRetry(tmp, file, move);
     };
-    const result = this.#queue.then(run);
-    this.#queue = result.catch(() => {});
-    return result;
+    next.result = this.#queue.then(run);
+    this.#next = next;
+    this.#queue = next.result.catch(() => {});
+    return next.result;
   }
 
   /** Resolves once every write started so far has finished. */

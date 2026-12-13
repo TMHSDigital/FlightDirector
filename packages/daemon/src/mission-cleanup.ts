@@ -11,6 +11,7 @@ import {
   memberLabel,
 } from '@fd/shared';
 import type { DirectorServices } from './director.js';
+import { UnknownFlightError } from './flights.js';
 import { MissionConflict } from './mission-start.js';
 import { type MissionRecord, missionEnded, missionFlights } from './missions.js';
 import { samePath } from './path-list.js';
@@ -102,7 +103,15 @@ export async function cleanupMission(s: DirectorServices, missionId: string): Pr
         continue;
       }
       await s.worktrees.removeAll({ repo: mission.repo, path: w.path }, worktreeRoot);
-      for (const f of flights) s.registry.clearWorktree(f.id);
+      for (const f of flights) {
+        // Closed while its worktree was removed (removing can take a while): it has no row left
+        // to clear, and the worktree is gone all the same (#459).
+        try {
+          s.registry.clearWorktree(f.id);
+        } catch (err) {
+          if (!(err instanceof UnknownFlightError)) throw err;
+        }
+      }
       removed.push(name);
     } catch (err) {
       kept.push(`${name}'s worktree (${errorText(err)})`);

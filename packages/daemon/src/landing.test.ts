@@ -5,6 +5,7 @@ import path from 'node:path';
 import type { FlightInfo, FlightRecord } from '@fd/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CrewState, type DirectorServices } from './director.js';
+import { UnknownFlightError } from './flights.js';
 import { execGit, type GitExec, GitService } from './git.js';
 import { LandingService } from './landing.js';
 import { abandonMission, cleanupMission, wireMissionCleanup } from './mission-cleanup.js';
@@ -451,6 +452,18 @@ describe('cleanupMission', () => {
     expect(await cleanupMission(s, ID)).toBe(true);
     expect(existsSync(docs)).toBe(false);
     expect(git(repo, 'branch', '--list', 'constellation/*')).toBe('');
+  });
+
+  it('counts a worktree removed when its flight was closed while it went (#459)', async () => {
+    const missions = await landed();
+    const { s } = services(missions, crew());
+    // The Director's row was closed meanwhile: the registry no longer knows it.
+    (s.registry as { clearWorktree: (id: string) => void }).clearWorktree = (id) => {
+      throw new UnknownFlightError(`unknown flight: ${id}`);
+    };
+    expect(await cleanupMission(s, ID)).toBe(true);
+    expect(existsSync(director)).toBe(false);
+    expect(await lastLog(missions)).toBe('Cleaned up: removed 1 worktree and deleted 2 branches.');
   });
 
   it('keeps a worktree with uncommitted changes, and says so', async () => {

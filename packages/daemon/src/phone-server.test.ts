@@ -182,7 +182,7 @@ describe('the phone listener', () => {
     typed = [];
     const registry = new FlightRegistry(
       () => ({ ...idlePty, write: (data) => void typed.push(String(data)) }),
-      () => true,
+      { isDirectory: () => true },
     );
     const server = createDaemonServer(TOKEN, {
       registry,

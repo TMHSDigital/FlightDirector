@@ -372,13 +372,21 @@ export class FlightRegistry {
 
   constructor(
     spawn: SpawnPty,
-    isDirectory: (p: string) => boolean | Promise<boolean> = isDirectoryWithin,
-    now: () => number = Date.now,
-    later: (fn: () => void, ms: number) => void = (fn, ms) => void setTimeout(fn, ms),
-    /** The preflight found no curl, so no flight's SessionStart hook can reach the daemon. */
-    noSessionStart = false,
-    /** When the flight list goes to the boards: once the current turn of the event loop is done. */
-    soon: (fn: () => void) => void = (fn) => void setImmediate(fn),
+    {
+      isDirectory = isDirectoryWithin,
+      now = Date.now,
+      later = (fn, ms) => void setTimeout(fn, ms),
+      noSessionStart = false,
+      soon = (fn) => void setImmediate(fn),
+    }: {
+      isDirectory?: (p: string) => boolean | Promise<boolean>;
+      now?: () => number;
+      later?: (fn: () => void, ms: number) => void;
+      /** The preflight found no curl, so no flight's SessionStart hook can reach the daemon. */
+      noSessionStart?: boolean;
+      /** When the flight list goes to the boards: once the current turn of the event loop is done. */
+      soon?: (fn: () => void) => void;
+    } = {},
   ) {
     this.#noSessionStart = noSessionStart;
     this.#soon = soon;

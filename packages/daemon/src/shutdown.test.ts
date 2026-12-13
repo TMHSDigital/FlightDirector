@@ -37,7 +37,7 @@ describe('shutdownDaemon', () => {
   it('leaves a flight with a conversation resumable after Quit', async () => {
     const file = path.join(dir, 'flights.json');
     const resume = await ResumeLog.open(file);
-    const registry = new FlightRegistry(killablePty, () => true);
+    const registry = new FlightRegistry(killablePty, { isDirectory: () => true });
     // As main.ts wires it: every change rewrites flights.json.
     registry.onChange(() => {
       resume.saveLive(resumableRecords(registry.list(), Date.now())).catch(() => {});

@@ -54,9 +54,7 @@ function setup(roots: Record<string, string | null>, gitDirs: Record<string, str
   const gw = new GitWatch(
     async (cwd) => roots[cwd] ?? null,
     (id) => changed.push(id),
-    watch,
-    [],
-    async (root) => gitDirs[root] ?? null,
+    { watch, skip: [], gitDir: async (root) => gitDirs[root] ?? null },
   );
   return { gw, watchers, changed };
 }
@@ -138,12 +136,14 @@ describe('GitWatch', () => {
     const gw = new GitWatch(
       async () => 'C:\\r',
       (id) => changed.push(id),
-      watch,
-      [],
-      async () => null,
-      async (_root, dir) => {
-        asked.push(dir);
-        return ignored.has(dir);
+      {
+        watch,
+        skip: [],
+        gitDir: async () => null,
+        gitIgnores: async (_root, dir) => {
+          asked.push(dir);
+          return ignored.has(dir);
+        },
       },
     );
     await gw.track('f1', 'C:\\r');
@@ -185,13 +185,18 @@ describe('GitWatch', () => {
     const gw = new GitWatch(
       async () => 'C:\\Users\\Jane Doe',
       (id) => changed.push(id),
-      (dir, listener) => {
-        const w = new FakeWatcher();
-        w.on('change', (name: string) => listener('change', name));
-        watchers.set(dir, w);
-        return w;
+      {
+        watch: (dir, listener) => {
+          const w = new FakeWatcher();
+          w.on('change', (name: string) => listener('change', name));
+          watchers.set(dir, w);
+          return w;
+        },
+        skip: [
+          'C:\\Users\\Jane Doe\\AppData\\Roaming\\FlightDirector',
+          'C:\\Users\\Jane Doe\\.claude',
+        ],
       },
-      ['C:\\Users\\Jane Doe\\AppData\\Roaming\\FlightDirector', 'C:\\Users\\Jane Doe\\.claude'],
     );
     await gw.track('f1', 'C:\\Users\\Jane Doe\\notes');
     const w = watchers.get('C:\\Users\\Jane Doe') as FakeWatcher;
@@ -250,14 +255,16 @@ describe('GitWatch', () => {
     const gw = new GitWatch(
       async () => 'C:\\r',
       () => {},
-      (dir) => {
-        watchers.push(dir);
-        return new FakeWatcher();
-      },
-      [],
-      () => {
-        asked();
-        return read;
+      {
+        watch: (dir) => {
+          watchers.push(dir);
+          return new FakeWatcher();
+        },
+        skip: [],
+        gitDir: () => {
+          asked();
+          return read;
+        },
       },
     );
     const tracking = gw.track('f1', 'C:\\r');
@@ -286,7 +293,7 @@ describe('GitWatch root lookups', () => {
         return null;
       },
       () => {},
-      () => new FakeWatcher(),
+      { watch: () => new FakeWatcher() },
     );
     await Promise.all([gw.track('f1', 'C:\\plain'), gw.track('f1', 'C:\\plain')]);
     await gw.track('f1', 'C:\\plain');
@@ -300,13 +307,15 @@ describe('GitWatch root lookups', () => {
     const gw = new GitWatch(
       () => new Promise((resolve) => answers.push(resolve)),
       () => {},
-      (dir) => {
-        const w = new FakeWatcher();
-        watchers.set(dir, w);
-        return w;
+      {
+        watch: (dir) => {
+          const w = new FakeWatcher();
+          watchers.set(dir, w);
+          return w;
+        },
+        skip: [],
+        gitDir: async () => null,
       },
-      [],
-      async () => null,
     );
     return { gw, answers, watchers };
   }

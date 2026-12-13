@@ -26,10 +26,7 @@ let base: MissionBase;
 beforeEach(async () => {
   dir = await mkdtemp(path.join(os.tmpdir(), 'fd mission services '));
   base = {
-    registry: new FlightRegistry(
-      () => pty,
-      () => true,
-    ),
+    registry: new FlightRegistry(() => pty, { isDirectory: () => true }),
     resume: await ResumeLog.open(null),
     recent: new RecentStore(path.join(dir, 'recent.json')),
     worktrees: new WorktreeService(new GitService()),

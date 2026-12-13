@@ -121,6 +121,7 @@ describe('bulkActions', () => {
       'Close 1: old',
       'Mute 2: work,idle',
       'Show 4: work,idle,done,old',
+      'Save as launch 4: work,idle,done,old',
       'Prompt 2: idle,done',
     ]);
   });
@@ -129,8 +130,14 @@ describe('bulkActions', () => {
     expect(offered([ended('old'), ended('older')])).toEqual([
       'Close 2: old,older',
       'Show 2: old,older',
+      'Save as launch 2: old,older',
     ]);
-    expect(offered([flight('work')])).toEqual(['Stop 1: work', 'Mute 1: work', 'Show 1: work']);
+    expect(offered([flight('work')])).toEqual([
+      'Stop 1: work',
+      'Mute 1: work',
+      'Show 1: work',
+      'Save as launch 1: work',
+    ]);
     expect(offered([])).toEqual([]);
   });
 
@@ -145,6 +152,30 @@ describe('bulkActions', () => {
 
   it('does not show a flight that is in its own window in a tile', () => {
     expect(offered([flight('a'), flight('b')], (id) => id === 'a')).toContain('Show 1: b');
+  });
+
+  it('offers Save as launch only for flights a launch may start (#443)', () => {
+    const constellation = { id: '11111111-1111-4111-8111-111111111111', name: 'Refunds' };
+    const selected = [
+      flight('keep'),
+      flight('assistant', { role: 'assistant' }),
+      flight('director', { role: 'director', constellation }),
+      flight('member', { constellation }),
+      flight('sign-in', { signIn: true }),
+    ];
+    const save = bulkActions(selected, none).find((a) => a.id === 'saveAsLaunch');
+    expect(save).toMatchObject({ label: 'Save as launch 1' });
+    expect(save?.flights.map((f) => f.id)).toEqual(['keep']);
+    expect(save?.title).toBe(
+      'Open Launch with the 1 selected flight filled in, ready to save as a launch',
+    );
+    expect(bulkActions(selected.slice(1), none).some((a) => a.id === 'saveAsLaunch')).toBe(false);
+    const two = bulkActions([flight('a'), flight('b'), ended('old')], none).find(
+      (a) => a.id === 'saveAsLaunch',
+    );
+    expect(two?.title).toBe(
+      'Open Launch with the 3 selected flights filled in, ready to save as a launch',
+    );
   });
 
   it('says in its tooltips how many flights each reaches', () => {

@@ -1,15 +1,17 @@
 // The Launch dialog's form logic, kept pure so it can be tested (docs/SPEC.md, Launches): rows
 // in the dialog, the options shared by every flight, and how they turn into flight templates and
-// back from a saved launch.
+// back from a saved launch or from flights already on the board (Save as launch..., #443).
 import {
   branchSlug,
   CHROME_FLAG,
   FLIGHT_COLORS,
+  type FlightInfo,
   FlightTemplate,
   PERMISSION_MODES,
   type SavedLaunch,
   usesChrome,
 } from '@fd/shared';
+import { flightLabel } from './layout';
 
 /**
  * Whether two Windows folder paths are the same folder: any case, either slash, no trailing one,
@@ -187,6 +189,84 @@ export function rowsFromLaunch(
       model: flagValue(first?.claudeArgs, '--model'),
       addDirs: flagValues(first?.claudeArgs, '--add-dir'),
       ...(usesChrome(first?.claudeArgs) ? { chrome: true } : {}),
+    },
+  };
+}
+
+/**
+ * Whether a flight can become a row of a saved launch (Save as launch..., #443): an ordinary
+ * flight, not the Assistant, a mission's Director or one of its members, or the sign-in flight,
+ * none of which a launch should start. A flight whose worktree was removed is left out too: its
+ * folder is gone, so it can only be closed.
+ */
+export function savableAsLaunch(
+  flight: Pick<FlightInfo, 'role' | 'constellation' | 'signIn' | 'worktreeRemoved'>,
+): boolean {
+  return !flight.role && !flight.constellation && !flight.signIn && !flight.worktreeRemoved;
+}
+
+/**
+ * The folder a flight started in, as a launch row's repoPath: its own, or for a worktree flight
+ * the same folder in the repo (never the worktree folder, as Recent records it), so saving the
+ * flight and starting it again makes its worktree in the repo it came from. Not node:path, since
+ * this runs in the renderer; the daemon's paths use either slash and any case.
+ */
+function repoPathOf(flight: FlightInfo): string {
+  const wt = flight.worktree;
+  if (!wt) return flight.cwd;
+  const norm = (p: string): string => {
+    const slashed = p.replace(/\//g, '\\');
+    // No trailing separator, but a drive root ("C:\") keeps its own.
+    return /^[A-Za-z]:\\$/.test(slashed) ? slashed : slashed.replace(/\\+$/, '');
+  };
+  const cwd = norm(flight.cwd);
+  const tree = norm(wt.path);
+  const repo = norm(wt.repo);
+  if (cwd.toLowerCase() === tree.toLowerCase()) return repo;
+  if (cwd.toLowerCase().startsWith(`${tree.toLowerCase()}\\`)) {
+    const rest = cwd.slice(tree.length);
+    return repo.endsWith('\\') ? repo + rest.slice(1) : repo + rest;
+  }
+  return repo;
+}
+
+/**
+ * Flights already on the board as dialog rows and shared options (Save as launch..., #443), so
+ * the Launch dialog opens filled in with them and saving goes through its own checks. Flights a
+ * launch must not start are left out (savableAsLaunch). A flight's first prompt is not kept on
+ * it, so rows start with none; the shared options (mode, model, extra folders, Chrome) come
+ * from the first flight, as rowsFromLaunch takes them from a saved launch's first flight.
+ */
+export function rowsFromFlights(
+  flights: readonly FlightInfo[],
+  nextKey: () => number,
+): { rows: Row[]; shared: Shared } {
+  const savable = flights.filter(savableAsLaunch);
+  const names: string[] = [];
+  const rows = savable.map((f) => {
+    const name = uniqueName(flightLabel(f), names);
+    names.push(name);
+    return {
+      key: nextKey(),
+      include: true,
+      name,
+      repoPath: repoPathOf(f),
+      color: f.color,
+      worktree: f.worktree !== null,
+      branch: f.worktree?.branch ?? '',
+      base: f.worktree?.base ?? '',
+      prompt: null,
+    };
+  });
+  const first = savable[0];
+  return {
+    rows,
+    shared: {
+      prompt: '',
+      mode: flagValue(first?.args, '--permission-mode'),
+      model: flagValue(first?.args, '--model'),
+      addDirs: flagValues(first?.args, '--add-dir'),
+      ...(usesChrome(first?.args) ? { chrome: true } : {}),
     },
   };
 }

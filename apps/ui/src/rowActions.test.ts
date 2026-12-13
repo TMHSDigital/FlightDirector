@@ -41,10 +41,10 @@ const worktree = {
 const ids = (groups: { id: string }[][]) => groups.map((g) => g.map((a) => a.id));
 
 describe('flightActionGroups', () => {
-  it('gives a running flight Pop out, then Rename and Mute, with Stop last', () => {
+  it('gives a running flight Pop out, then Rename, Save as launch and Mute, with Stop last', () => {
     expect(ids(flightActionGroups(flight({ status: 'working' }), loose))).toEqual([
       ['popOut', 'place'],
-      ['rename', 'mute'],
+      ['rename', 'saveAsLaunch', 'mute'],
       ['stop'],
     ]);
   });
@@ -64,6 +64,7 @@ describe('flightActionGroups', () => {
   it('offers Cancel queued prompt while one waits for the turn to end (#344)', () => {
     expect(ids(flightActionGroups(flight({ status: 'working', queued: true }), loose))[1]).toEqual([
       'rename',
+      'saveAsLaunch',
       'cancelQueued',
       'mute',
     ]);
@@ -95,8 +96,8 @@ describe('flightActionGroups', () => {
       ...loose,
       popped: true,
     });
-    expect(ids(groups)).toEqual([['rename', 'mute'], ['stop']]);
-    expect(groups[0]?.[1]).toMatchObject({ label: 'Unmute', pressed: true });
+    expect(ids(groups)).toEqual([['rename', 'saveAsLaunch', 'mute'], ['stop']]);
+    expect(groups[0]?.[2]).toMatchObject({ label: 'Unmute', pressed: true });
   });
 
   it('offers Send first prompt only while hooks are missing and the prompt waits', () => {
@@ -114,12 +115,12 @@ describe('flightActionGroups', () => {
     const resumable = flight({ exit, hasConversation: true, sessionId: 's1' });
     expect(ids(flightActionGroups(resumable, loose))).toEqual([
       ['resume', 'place'],
-      ['rename'],
+      ['rename', 'saveAsLaunch'],
       ['close'],
     ]);
     expect(ids(flightActionGroups(flight({ exit }), loose))).toEqual([
       ['restart', 'place'],
-      ['rename'],
+      ['rename', 'saveAsLaunch'],
       ['close'],
     ]);
   });
@@ -142,6 +143,39 @@ describe('flightActionGroups', () => {
       ['restart', 'place'],
       ['close'],
     ]);
+  });
+});
+
+describe('Save as launch on a row (#443)', () => {
+  const constellation = { id: '11111111-1111-4111-8111-111111111111', name: 'Refunds' };
+  const offered = (f: FlightInfo) =>
+    flightActionGroups(f, loose)
+      .flat()
+      .find((a) => a.id === 'saveAsLaunch');
+
+  it('is offered to an ordinary flight, running or ended, opening Launch filled in with it', () => {
+    expect(offered(flight({ status: 'working' }))).toMatchObject({
+      label: 'Save as launch...',
+      title: 'Open Launch filled in with this flight, ready to save as a launch',
+    });
+    expect(offered(flight({ exit: { exitCode: 0 } }))).toBeDefined();
+  });
+
+  it('is left out for the Assistant, a Director, a member, the sign-in flight, and a removed worktree', () => {
+    expect(offered(flight({ role: 'assistant' }))).toBeUndefined();
+    expect(offered(flight({ role: 'director', constellation }))).toBeUndefined();
+    expect(offered(flight({ constellation }))).toBeUndefined();
+    expect(offered(flight({ signIn: true }))).toBeUndefined();
+    expect(
+      offered(flight({ exit: { exitCode: 0 }, worktree, worktreeRemoved: true })),
+    ).toBeUndefined();
+    // A mission's flights keep theirs, as they keep their names.
+    const inMission = { popped: false, inMission: true };
+    expect(
+      flightActionGroups(flight({ constellation }), inMission)
+        .flat()
+        .some((a) => a.id === 'saveAsLaunch'),
+    ).toBe(false);
   });
 });
 

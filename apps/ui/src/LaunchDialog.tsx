@@ -21,6 +21,7 @@ import {
   MODES,
   notStartedNote,
   type Row,
+  rowsFromFlights,
   rowsFromLaunch,
   samePath,
   templatesFrom,
@@ -50,6 +51,7 @@ let nextKey = 1;
 export function LaunchDialog({
   launches,
   initialFolder,
+  initialFlights,
   initialKind,
   initialMission,
   onLaunched,
@@ -62,6 +64,8 @@ export function LaunchDialog({
   onSaveSettings: (settings: Settings) => Promise<void> | void;
   /** A folder to start with, when opened from a Recent row. */
   initialFolder?: string | null;
+  /** Flights to start with as rows, when opened from Save as launch... (#443). */
+  initialFlights?: readonly FlightInfo[] | null;
   /** Open on Mission, from the Mission button or hotkey (#244). */
   initialKind?: 'flights' | 'mission';
   /** Open on Mission, filled in like a past one (Start a mission like this, #362). */
@@ -181,6 +185,20 @@ export function LaunchDialog({
   useEffect(() => {
     if (initialFolder) addPaths([initialFolder]);
   }, [initialFolder]);
+
+  // Opened from Save as launch... (#443): start with those flights as rows, their shared options
+  // from the first of them. Only on open. Flights a launch must not start are left out there.
+  useEffect(() => {
+    if (!initialFlights?.length) return;
+    const loaded = rowsFromFlights(initialFlights, () => nextKey++);
+    setKind('flights');
+    setRows(loaded.rows);
+    setPrompt(loaded.shared.prompt);
+    setMode(loaded.shared.mode);
+    setModel(loaded.shared.model);
+    setAddDirs([...(loaded.shared.addDirs ?? [])]);
+    setChrome(loaded.shared.chrome ?? false);
+  }, [initialFlights]);
 
   // Opened from the Mission button: start on a new mission. Only on open.
   // biome-ignore lint/correctness/useExhaustiveDependencies: openMission and newMission only set state

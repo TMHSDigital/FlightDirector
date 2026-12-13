@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { LaunchesState } from '@fd/shared';
+import type { FlightInfo, LaunchesState } from '@fd/shared';
 import { act } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import type { LaunchApi } from './daemon';
@@ -10,17 +10,41 @@ const daily: LaunchesState = {
   launches: [{ name: 'Daily', flights: [{ name: 'api', repoPath: 'C:\\Work Repos\\api' }] }],
 };
 
-async function open() {
+const flight = (over: Partial<FlightInfo> = {}): FlightInfo => ({
+  id: 'f1',
+  cwd: 'D:\\work\\api',
+  args: [],
+  pid: 1,
+  exit: null,
+  status: 'working',
+  statusSince: 0,
+  sessionId: null,
+  hasConversation: false,
+  muted: false,
+  notice: null,
+  name: null,
+  color: '#4e94ce',
+  worktree: null,
+  stopped: false,
+  crashSeen: false,
+  hooksMissing: false,
+  promptPending: false,
+  ...over,
+});
+
+async function open(initialFlights?: FlightInfo[]) {
   const launches = {
     get: vi.fn(async () => daily),
     put: vi.fn(async () => {}),
     recent: vi.fn(async () => []),
     missionRepoDefaults: vi.fn(async () => ({})),
+    branches: vi.fn(async () => []),
     issues: vi.fn(async () => []),
   } as unknown as LaunchApi;
   const view = render(
     <LaunchDialog
       launches={launches}
+      initialFlights={initialFlights}
       onLaunched={() => {}}
       onHelp={() => {}}
       onSaveSettings={() => {}}
@@ -52,5 +76,82 @@ describe('LaunchDialog', () => {
     // Nothing on this side offers to delete the launch of flights.
     expect(button('Delete')).toBeUndefined();
     expect((host.querySelector('.launch-pick select') as HTMLSelectElement).value).toBe('');
+  });
+
+  it('opens filled in with flights passed to it, and saves them as a launch (#443)', async () => {
+    const api = flight({
+      name: 'api',
+      args: ['--permission-mode', 'plan', '--model', 'opus'],
+    });
+    const web = flight({
+      id: 'f2',
+      cwd: 'D:\\work\\.flights\\shop\\web',
+      color: '#dcdcaa',
+      worktree: {
+        repo: 'D:\\work\\shop',
+        path: 'D:\\work\\.flights\\shop\\web',
+        branch: 'flight/web',
+        base: 'main',
+      },
+    });
+    const assistant = flight({ id: 'f3', cwd: 'C:\\app\\assistant', role: 'assistant' });
+    const { host, launches, button } = await open([api, web, assistant]);
+    const names = [...host.querySelectorAll<HTMLInputElement>('.launch-rows .launch-name')].map(
+      (i) => i.value,
+    );
+    // The Assistant is left out; the rest are rows in order, with the first flight's options.
+    expect(names).toEqual(['api', 'web']);
+    expect(
+      [...host.querySelectorAll('.launch-rows .launch-path')].map((s) => s.textContent),
+    ).toEqual(['D:\\work\\api', 'D:\\work\\shop']);
+    expect(
+      [...host.querySelectorAll<HTMLInputElement>('.launch-rows input[type="checkbox"]')].map(
+        (i) => i.checked,
+      ),
+    ).toEqual([true, false, true, true]);
+    expect(host.querySelector<HTMLInputElement>('input[list^="branches-"]')?.value).toBe(
+      'flight/web',
+    );
+    expect(
+      host.querySelector<HTMLInputElement>('input[placeholder="opus, sonnet, ..."]')?.value,
+    ).toBe('opus');
+    expect(host.querySelectorAll('select')[1]?.value).toBe('plan');
+    const saveName = host.querySelector<HTMLInputElement>('.launch-save-name') as HTMLInputElement;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(
+        saveName,
+        'Morning set',
+      );
+      saveName.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => {
+      (button('Save launch') as HTMLElement).click();
+    });
+    expect(launches.put).toHaveBeenCalledExactlyOnceWith({
+      launches: [
+        daily.launches[0],
+        {
+          name: 'Morning set',
+          flights: [
+            {
+              name: 'api',
+              repoPath: 'D:\\work\\api',
+              color: '#4e94ce',
+              claudeArgs: ['--permission-mode', 'plan', '--model', 'opus'],
+            },
+            {
+              name: 'web',
+              repoPath: 'D:\\work\\shop',
+              color: '#dcdcaa',
+              claudeArgs: ['--permission-mode', 'plan', '--model', 'opus'],
+              worktree: { branch: 'flight/web', base: 'main' },
+            },
+          ],
+        },
+      ],
+    });
+    expect([...host.querySelectorAll('p.muted')].map((p) => p.textContent)).toContain(
+      'Saved "Morning set".',
+    );
   });
 });

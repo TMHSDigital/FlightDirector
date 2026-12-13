@@ -44,7 +44,15 @@ export function keepShown(
   return kept.length === selected.size ? selected : new Set(kept);
 }
 
-export type BulkId = 'stop' | 'stopClose' | 'close' | 'mute' | 'unmute' | 'show' | 'prompt';
+export type BulkId =
+  | 'stop'
+  | 'stopClose'
+  | 'close'
+  | 'mute'
+  | 'unmute'
+  | 'show'
+  | 'saveAsLaunch'
+  | 'prompt';
 
 export interface BulkAction {
   id: BulkId;
@@ -77,6 +85,9 @@ export function bulkActions(
   const mutable = selected.filter((f) => offers(f, 'mute'));
   const loud = mutable.filter((f) => !f.muted);
   const show = selected.filter((f) => !isPopped(f.id));
+  // As on a row (#443): only flights a launch may start; the Assistant, a mission's crew, and
+  // the sign-in flight are left out.
+  const saveAsLaunch = selected.filter((f) => offers(f, 'saveAsLaunch'));
   const prompt = selected.filter(promptable);
   const all: BulkAction[] = [
     {
@@ -115,6 +126,12 @@ export function bulkActions(
       label: `Show ${show.length}`,
       title: `Lay the board out with ${some(show.length)}, each in a tile (8 at most)`,
       flights: show,
+    },
+    {
+      id: 'saveAsLaunch',
+      label: `Save as launch ${saveAsLaunch.length}`,
+      title: `Open Launch with ${some(saveAsLaunch.length)} filled in, ready to save as a launch`,
+      flights: saveAsLaunch,
     },
     {
       id: 'prompt',

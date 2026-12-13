@@ -1,4 +1,4 @@
-import { PERMISSION_MODES, type SavedLaunch } from '@fd/shared';
+import { type FlightInfo, PERMISSION_MODES, type SavedLaunch } from '@fd/shared';
 import { describe, expect, it } from 'vitest';
 import {
   argsFor,
@@ -10,8 +10,10 @@ import {
   MODES,
   notStartedNote,
   type Row,
+  rowsFromFlights,
   rowsFromLaunch,
   samePath,
+  savableAsLaunch,
   templatesFrom,
   toggleOwnPrompt,
   typedText,
@@ -181,6 +183,140 @@ describe('rowsFromLaunch', () => {
       undefined,
       'Fix the lint',
     ]);
+  });
+});
+
+describe('rowsFromFlights (Save as launch..., #443)', () => {
+  const flight = (over: Partial<FlightInfo> = {}): FlightInfo => ({
+    id: 'f1',
+    cwd: 'D:\\work\\api',
+    args: [],
+    pid: 1,
+    exit: null,
+    status: 'working',
+    statusSince: 0,
+    sessionId: null,
+    hasConversation: false,
+    muted: false,
+    notice: null,
+    name: null,
+    color: '#4e94ce',
+    worktree: null,
+    stopped: false,
+    crashSeen: false,
+    hooksMissing: false,
+    promptPending: false,
+    ...over,
+  });
+
+  it('makes rows from flights: folder name or flight name, color, and the first flight shared options', () => {
+    const args = [
+      '--permission-mode',
+      'plan',
+      '--model',
+      'opus',
+      '--add-dir',
+      'D:\\libs',
+      '--chrome',
+    ];
+    const { rows, shared } = rowsFromFlights(
+      [
+        flight({ args }),
+        flight({ id: 'f2', cwd: 'D:\\work\\web', name: 'shop front', color: '#dcdcaa' }),
+      ],
+      nextKey,
+    );
+    expect(rows.map((r) => r.name)).toEqual(['api', 'shop front']);
+    expect(rows.map((r) => r.repoPath)).toEqual(['D:\\work\\api', 'D:\\work\\web']);
+    expect(rows.map((r) => r.color)).toEqual(['#4e94ce', '#dcdcaa']);
+    expect(rows.every((r) => r.include && !r.worktree && r.prompt === null)).toBe(true);
+    expect(shared).toEqual({
+      prompt: '',
+      mode: 'plan',
+      model: 'opus',
+      addDirs: ['D:\\libs'],
+      chrome: true,
+    });
+    // Saving the rows again keeps the shared flags on every flight.
+    const again = templatesFrom(rows, shared);
+    if (typeof again === 'string') throw new Error(again);
+    expect(again.map((t) => t.claudeArgs)).toEqual([args, args]);
+  });
+
+  it('gives a worktree flight its repo (same subfolder) with its branch and base', () => {
+    const tree = {
+      repo: 'D:\\work\\shop',
+      path: 'D:\\work\\.flights\\shop\\api',
+      branch: 'flight/api',
+      base: 'develop',
+    };
+    const { rows } = rowsFromFlights(
+      [
+        flight({
+          cwd: 'D:\\work\\.flights\\shop\\api\\packages\\web',
+          name: 'api',
+          worktree: tree,
+        }),
+      ],
+      nextKey,
+    );
+    expect(rows[0]).toMatchObject({
+      repoPath: 'D:\\work\\shop\\packages\\web',
+      worktree: true,
+      branch: 'flight/api',
+      base: 'develop',
+    });
+    const again = templatesFrom(rows, { prompt: '', mode: '', model: '' });
+    expect(again).toEqual([
+      expect.objectContaining({ worktree: { branch: 'flight/api', base: 'develop' } }),
+    ]);
+    // At the worktree's own root, the row's folder is the repo itself.
+    const atRoot = rowsFromFlights([flight({ cwd: tree.path, worktree: tree })], nextKey);
+    expect(atRoot.rows[0]?.repoPath).toBe('D:\\work\\shop');
+    // A repo at a drive root keeps one separator.
+    const rootTree = { repo: 'D:\\', path: 'D:\\.flights\\web', branch: 'flight/web' };
+    const atDriveRoot = rowsFromFlights(
+      [flight({ cwd: 'D:\\.flights\\web\\packages', worktree: rootTree })],
+      nextKey,
+    );
+    expect(atDriveRoot.rows[0]?.repoPath).toBe('D:\\packages');
+  });
+
+  it('leaves out the Assistant, Directors, members, the sign-in flight, and a removed worktree', () => {
+    const constellation = { id: '11111111-1111-4111-8111-111111111111', name: 'Refunds' };
+    const excluded = [
+      flight({ role: 'assistant' }),
+      flight({ role: 'director', constellation }),
+      flight({ constellation }),
+      flight({ signIn: true }),
+      flight({
+        exit: { exitCode: 0 },
+        status: 'exited',
+        worktreeRemoved: true,
+        worktree: { repo: 'D:\\work\\api', path: 'D:\\work\\.flights\\api', branch: 'flight/api' },
+      }),
+    ];
+    for (const f of excluded) expect(savableAsLaunch(f)).toBe(false);
+    expect(savableAsLaunch(flight())).toBe(true);
+    // An ended flight whose folder is still there can be saved, like Start again uses it.
+    const { rows } = rowsFromFlights(
+      [...excluded, flight({ id: 'keep', exit: { exitCode: 0 }, status: 'exited', stopped: true })],
+      nextKey,
+    );
+    expect(rows.map((r) => r.name)).toEqual(['api']);
+  });
+
+  it('takes the shared options from the first flight it keeps, and makes duplicate names unique', () => {
+    const { rows, shared } = rowsFromFlights(
+      [
+        flight({ role: 'assistant', args: ['--model', 'haiku'] }),
+        flight({ args: ['--model', 'sonnet'] }),
+        flight({ id: 'f2' }),
+      ],
+      nextKey,
+    );
+    expect(shared.model).toBe('sonnet');
+    expect(rows.map((r) => r.name)).toEqual(['api', 'api 2']);
   });
 });
 

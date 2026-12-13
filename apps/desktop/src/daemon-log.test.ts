@@ -17,6 +17,15 @@ describe('DaemonLog', () => {
   let dir: string;
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
+  it("names the app's version and the daemon's pid in a run's header (#468)", () => {
+    dir = path.join(mkdtempSync(path.join(os.tmpdir(), 'fd log ')), 'logs');
+    const log = new DaemonLog(dir);
+    log.start(new Date('2026-12-13T00:00:00Z'), 'FlightDirector 1.15.5, pid 42');
+    expect(readFileSync(log.file, 'utf8')).toBe(
+      '--- daemon started 2026-12-13T00:00:00.000Z (FlightDirector 1.15.5, pid 42) ---\n',
+    );
+  });
+
   it('creates the folder, appends, and keeps this run for the tail', () => {
     dir = path.join(mkdtempSync(path.join(os.tmpdir(), 'fd log ')), 'logs');
     const first = new DaemonLog(dir);

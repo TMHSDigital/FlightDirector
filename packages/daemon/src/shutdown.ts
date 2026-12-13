@@ -15,9 +15,9 @@ export async function shutdownDaemon(
   resume: Pick<ResumeLog, 'freeze' | 'settled'>,
   registry: Pick<FlightRegistry, 'shutdown'>,
   server: Pick<Server, 'close'>,
-  stores: readonly { settled(): Promise<void> }[] = [],
+  stores: readonly { name?: string; settled(): Promise<void> }[] = [],
   waitMs = SHUTDOWN_WRITE_WAIT_MS,
-): Promise<void> {
+): Promise<string[]> {
   resume.freeze();
   registry.shutdown();
   server.close();
@@ -25,9 +25,20 @@ export async function shutdownDaemon(
   const timeout = new Promise<void>((resolve) => {
     timer = setTimeout(resolve, waitMs);
   });
-  const writes = Promise.all([resume, ...stores].map((s) => s.settled().catch(() => {})));
+  // What is still writing when the wait is up, by name, for the stop's line in daemon.log (#468).
+  const all = [{ name: 'flights.json', settled: () => resume.settled() }, ...stores];
+  const pending = new Set(all.map((s, i) => s.name ?? `store ${i}`));
+  const writes = Promise.all(
+    all.map((s, i) =>
+      s
+        .settled()
+        .catch(() => {})
+        .then(() => pending.delete(s.name ?? `store ${i}`)),
+    ),
+  );
   await Promise.race([writes, timeout]);
   clearTimeout(timer);
+  return [...pending];
 }
 
 /** The parts of the process the daemon's stop is wired to. */
@@ -38,27 +49,32 @@ export interface StopSignals {
 
 /**
  * Stop once, whatever asks first: the parent closing our stdin (it quit or crashed; it holds
- * stdin open while it runs), or SIGINT or SIGTERM. `stop` runs once, then `exit`, even when it
- * fails. Returns the stop, for anything else that ends the daemon.
+ * stdin open while it runs), or SIGINT or SIGTERM. `stop` runs once, told why, then `exit`, even
+ * when it fails (which is logged, #468). Returns the stop, for anything else that ends the daemon.
  */
 export function wireStop(
   proc: StopSignals,
-  stop: () => Promise<void>,
+  stop: (why: string) => Promise<void>,
   exit: () => void,
-): () => void {
+): (why?: string) => void {
   let stopping = false;
-  const once = () => {
+  const once = (why = 'asked to') => {
     if (stopping) return;
     stopping = true;
-    void stop()
-      .catch(() => {})
+    void stop(why)
+      .catch((err: unknown) => console.error('daemon: stopping failed:', err))
       .finally(exit);
   };
   if (!proc.stdin.isTTY) {
-    proc.stdin.on('end', once);
+    proc.stdin.on('end', () => once('the app closed its connection'));
     proc.stdin.resume();
   }
-  proc.on('SIGINT', once);
-  proc.on('SIGTERM', once);
+  proc.on('SIGINT', () => once('SIGINT'));
+  proc.on('SIGTERM', () => once('SIGTERM'));
   return once;
+}
+
+/** The daemon's last line in daemon.log (#468): why it stopped, how long that took, what was cut. */
+export function stoppedLine(why: string, ms: number, pending: readonly string[]): string {
+  return `daemon: stopped (${why}) in ${ms}ms${pending.length ? `; still writing when it exited: ${pending.join(', ')}` : ''}\n`;
 }

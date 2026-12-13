@@ -41,7 +41,7 @@ export function startDaemon(
     stdio: ['pipe', 'pipe', 'pipe'],
     windowsHide: true,
   });
-  log.start();
+  log.start(undefined, `FlightDirector ${app.getVersion()}, pid ${child.pid ?? 'none'}`);
   child.stderr.on('data', (chunk: Buffer) => {
     log.write(chunk);
     if (!app.isPackaged) process.stderr.write(chunk);

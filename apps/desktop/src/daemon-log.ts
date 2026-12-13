@@ -33,11 +33,16 @@ export class DaemonLog {
     }
   }
 
-  /** Start a new run: a header line, and an empty tail for the crash dialog. */
-  start(now = this.#now()): void {
+  /**
+   * Start a new run: a header line, with `about` (the app's version and the daemon's pid, #468)
+   * when given, and an empty tail for the crash dialog.
+   */
+  start(now = this.#now(), about?: string): void {
     this.#recent = '';
     // The last run may have stopped inside a line.
-    this.#append(`${this.#midLine ? '\n' : ''}--- daemon started ${now.toISOString()} ---\n`);
+    this.#append(
+      `${this.#midLine ? '\n' : ''}--- daemon started ${now.toISOString()}${about ? ` (${about})` : ''} ---\n`,
+    );
     this.#midLine = false;
   }
 

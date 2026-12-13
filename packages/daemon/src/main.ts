@@ -31,7 +31,7 @@ import { createClaudeSpawner } from './pty.js';
 import { RecentStore } from './recent.js';
 import { ResumeLog, resumableRecords } from './resume.js';
 import { createDaemonServer } from './server.js';
-import { shutdownDaemon, wireStop } from './shutdown.js';
+import { shutdownDaemon, stoppedLine, wireStop } from './shutdown.js';
 import { readAuthStatus, SignInWatch } from './sign-in.js';
 import { surviveStrayErrors } from './stray-errors.js';
 import { trace } from './trace.js';
@@ -213,7 +213,8 @@ listenLocal(server).then(
 // writes is listed, so the last change before Quit is kept.
 wireStop(
   process,
-  () => {
+  async (why) => {
+    const stopping = Date.now();
     conflictWatch.dispose();
     assistant.dispose();
     asks.dispose();
@@ -222,14 +223,21 @@ wireStop(
     void phone.dispose();
     mission.dispose();
     landingWatch.dispose();
-    return shutdownDaemon(resume, registry, server, [
-      layouts,
-      settings,
-      launches,
-      worktreeRepos,
-      recent,
-      missions,
+    const named = (name: string, s: { settled(): Promise<void> }) => ({
+      name,
+      settled: () => s.settled(),
+    });
+    const pending = await shutdownDaemon(resume, registry, server, [
+      named('layouts.json', layouts),
+      named('settings.json', settings),
+      named('launches.json', launches),
+      named('worktree-repos.json', worktreeRepos),
+      named('recent.json', recent),
+      named('missions.json', missions),
     ]);
+    // The run's last line, so a clean stop can be told from one that never got here (#468).
+    const line = stoppedLine(why, Date.now() - stopping, pending);
+    await new Promise<void>((resolve) => process.stderr.write(line, () => resolve()));
   },
   () => process.exit(0),
 );

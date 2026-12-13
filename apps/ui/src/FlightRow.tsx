@@ -1,4 +1,4 @@
-import { type FlightInfo, usesChrome } from '@fd/shared';
+import { CONTINUE_WITHIN_MS, type FlightInfo, usesChrome } from '@fd/shared';
 import type { DockviewApi } from 'dockview-react';
 import { type CSSProperties, memo, useContext, useEffect, useRef, useState } from 'react';
 import { RowHandlersContext } from './boardContext';
@@ -665,11 +665,32 @@ export function continueTime(
 }
 
 /**
+ * When to type continue at a flight's usage-limit reset, for "Continue every flight...": the reset
+ * rounded up to the minute; now, once the reset has passed (#451); or null for a reset further off
+ * than the daemon takes (CONTINUE_WITHIN_MS), which only the row's own Continue at... can pick.
+ * Pure.
+ */
+export function continueAtReset(resetAt: number, now: number): number | null {
+  if (resetAt <= now) return now;
+  const at = Math.ceil(resetAt / 60_000) * 60_000;
+  return at - now > CONTINUE_WITHIN_MS ? null : at;
+}
+
+/**
+ * The time Continue at... opens with: the reset time Claude Code gave while it is still ahead,
+ * a minute from now once it has passed (#451), otherwise an hour from now. Pure.
+ */
+export function continueFieldStart(resetAt: number | undefined, now: number): string {
+  if (resetAt === undefined) return hhmm(now + 3_600_000);
+  return hhmm(resetAt > now ? resetAt : now + 60_000);
+}
+
+/**
  * When to type "continue" into a flight a usage limit stopped (#363): the reset time Claude Code
  * gave when it gave one, otherwise an hour from now, as the next time that clock time comes round.
  */
 function ContinueForm({ flight, onDone }: { flight: FlightInfo; onDone: () => void }) {
-  const [value, setValue] = useState(() => hhmm(flight.limit?.resetAt ?? Date.now() + 3_600_000));
+  const [value, setValue] = useState(() => continueFieldStart(flight.limit?.resetAt, Date.now()));
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => input.current?.focus(), []);
   const at = continueTime(value, flight.limit?.resetAt, Date.now());

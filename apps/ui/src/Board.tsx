@@ -83,7 +83,7 @@ import { waitingInTile } from './expiredCards';
 import { FeedbackDialog } from './FeedbackDialog';
 import { FlightListHead, useHeldBuckets } from './FlightListHead';
 import { ListClear, SidebarFoot, SidebarPermissions, SidebarTop } from './FlightListSidebar';
-import { MemoFlightRow, type RowHandlers, tilePlacement } from './FlightRow';
+import { continueAtReset, MemoFlightRow, type RowHandlers, tilePlacement } from './FlightRow';
 import {
   arrangeFlights,
   ENDED_ROW,
@@ -876,8 +876,14 @@ export function Board({
   // Clear finished: every done or idle flight in no mission, stopped and closed after one question.
   const finishedFlights = flights.filter((f) => finished(f) && !f.constellation);
   // Stopped on the usage limit with a known reset time, and nothing scheduled yet (#363).
+  // Those a usage limit stopped that can be continued at their reset: now, once it has passed;
+  // one further off than the daemon takes is left to its own Continue at... (#451).
   const limited = flights.filter(
-    (f) => !f.exit && f.limit?.resetAt !== undefined && f.continueAt === undefined,
+    (f) =>
+      !f.exit &&
+      f.limit?.resetAt !== undefined &&
+      f.continueAt === undefined &&
+      continueAtReset(f.limit.resetAt, Date.now()) !== null,
   );
   const [askingFinished, setAskingFinished] = useState(false);
 
@@ -993,8 +999,10 @@ export function Board({
             id: 'app:continueLimited',
             label: `Continue every flight the usage limit stopped, when it resets (${limited.length})`,
             run: () => {
+              const now = Date.now();
               for (const f of limited) {
-                useBoard.getState().continueFlight(f.id, f.limit?.resetAt as number);
+                const at = continueAtReset(f.limit?.resetAt as number, now);
+                if (at !== null) useBoard.getState().continueFlight(f.id, at);
               }
             },
           },

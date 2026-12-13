@@ -106,6 +106,23 @@ describe('the trace', () => {
     expect(mine.length).toBeGreaterThan(1);
   });
 
+  it('keeps only its last parts in a long run, dropping the oldest (#453)', async () => {
+    const t = new Tracer({ dir, now: () => now, maxBytes: 100, keepParts: 3 });
+    t.setLevel({ level: 'info' });
+    // Words, not one long run, which the trace would take for a token and cut short.
+    for (let i = 0; i < 12; i++) {
+      t.info('x', 'y', {}, { i, pad: 'word '.repeat(30) });
+      await t.flush();
+    }
+    const parts = (await readdir(dir))
+      .filter((f) => f.startsWith('trace-2026-12-10'))
+      .map((f) => Number(/\.(\d+)\.jsonl$/.exec(f)?.[1] ?? 0))
+      .sort((a, b) => a - b);
+    // Each write passes the size, so each is a part of its own: 12 were written (0 to 11), and
+    // with the next part begun, the two before it are all that is left.
+    expect(parts).toEqual([10, 11]);
+  });
+
   it('keeps the recent events in memory for diagnostics', async () => {
     const t = new Tracer({ dir: null, now: () => now });
     t.setLevel({ level: 'info' });

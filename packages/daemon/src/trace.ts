@@ -34,6 +34,11 @@ type Data = Record<string, unknown> | (() => Record<string, unknown>);
 
 /** A trace file grows to this, then the run goes on in the next one. */
 export const TRACE_FILE_BYTES = 20 * 1024 * 1024;
+/**
+ * How many files one run keeps: past this, its oldest goes, so a run left logging for days keeps
+ * its last 100 MB, not all of it (#453).
+ */
+export const TRACE_RUN_PARTS = 5;
 /** How many runs' traces are kept: this one and the ones before it. */
 export const TRACE_RUNS = 5;
 /** How many events are kept in memory for the diagnostics report. */
@@ -46,6 +51,7 @@ export interface TracerOptions {
   now?: () => number;
   maxBytes?: number;
   keepRuns?: number;
+  keepParts?: number;
   /** Replaces fs.appendFile in tests. */
   append?: (file: string, text: string) => Promise<void>;
 }
@@ -58,6 +64,7 @@ export class Tracer {
   readonly #now: () => number;
   readonly #maxBytes: number;
   readonly #keepRuns: number;
+  readonly #keepParts: number;
   readonly #append: (file: string, text: string) => Promise<void>;
   #dir: string | null;
   #run: string;
@@ -77,12 +84,14 @@ export class Tracer {
     now = Date.now,
     maxBytes = TRACE_FILE_BYTES,
     keepRuns = TRACE_RUNS,
+    keepParts = TRACE_RUN_PARTS,
     append = (file, text) => appendFile(file, text, 'utf8'),
   }: TracerOptions) {
     this.#dir = dir;
     this.#now = now;
     this.#maxBytes = maxBytes;
     this.#keepRuns = keepRuns;
+    this.#keepParts = keepParts;
     this.#append = append;
     this.#run = runName(now());
   }
@@ -110,7 +119,12 @@ export class Tracer {
   /** The file being written now, or null while nothing has been. */
   file(): string | null {
     if (!this.#dir || this.#seq === 0) return null;
-    return path.join(this.#dir, `trace-${this.#run}${this.#part ? `.${this.#part}` : ''}.jsonl`);
+    return this.#partFile(this.#dir, this.#part);
+  }
+
+  /** This run's file for one part: the first has no number. */
+  #partFile(dir: string, part: number): string {
+    return path.join(dir, `trace-${this.#run}${part ? `.${part}` : ''}.jsonl`);
   }
 
   info(c: string, e: string, id: Record<string, string> = {}, d?: Data): void {
@@ -191,6 +205,9 @@ export class Tracer {
         if (this.#size > this.#maxBytes) {
           this.#part += 1;
           this.#size = 0;
+          // Past the parts a run keeps, its oldest goes (#453).
+          const oldest = this.#part - this.#keepParts;
+          if (oldest >= 0) await rm(this.#partFile(this.#dir, oldest), { force: true });
         }
       } catch {
         // Logging never breaks the app.

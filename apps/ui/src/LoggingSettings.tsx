@@ -38,8 +38,9 @@ export function LoggingSettings({
       <p className="muted">
         A step-by-step record of what the app does, for finding a bug: flights, their status and
         hooks, permission cards, the Assistant's and Directors' tool calls, missions, requests, and
-        the windows. It is written to the logs folder (trace-*.jsonl, the last five runs kept) and
-        added to Copy diagnostics. It never holds a token, and stays on this PC.
+        the windows. It is written to the logs folder (trace-*.jsonl, the last five runs kept, at
+        most 100 MB of each) and added to Copy diagnostics. It never holds a token, and stays on
+        this PC.
       </p>
       <label className="row">
         <span>Level</span>

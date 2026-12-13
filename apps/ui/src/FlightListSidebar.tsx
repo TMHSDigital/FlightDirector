@@ -163,10 +163,8 @@ export function SidebarFoot({
 }) {
   const hotkeys = resolveHotkeys(useBoard((s) => s.settings));
   const update = useBoard((s) => s.update);
-  // Detailed logging above info writes every event: the foot says so while it is on.
-  const logging = useBoard(
-    (s) => s.settings.logging?.level === 'debug' || s.settings.logging?.level === 'trace',
-  );
+  // Detailed logging writes to disk at any level but Off: the foot says so while it is on (#453).
+  const logging = useBoard((s) => (s.settings.logging?.level ?? 'off') !== 'off');
   return (
     <>
       <div className="sidebar-controls">
@@ -242,7 +240,7 @@ export function SidebarFoot({
           <button
             type="button"
             className="sidebar-link logging-on"
-            title="Detailed logging is on: every event is written to the logs folder. Settings, Logs turns it off."
+            title="Detailed logging is on: what the app does is written to the logs folder, up to 100 MB a run. Settings, Logs turns it off."
             onClick={() => onSettings('logs')}
           >
             Logging

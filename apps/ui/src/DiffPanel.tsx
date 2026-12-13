@@ -59,13 +59,14 @@ export default function DiffPanel({
   const patchLayouts = useBoard((s) => s.patchLayouts);
   const [diff, setDiff] = useState<DiffResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
-  /** The repo change the diff was last fetched for, so it is not fetched again until the next. */
-  const fetchedAt = useRef<number | string | null>(null);
+  /** The diff and repo change it was last fetched for, so it is not fetched again until the next. */
+  const fetchedAt = useRef<string | null>(null);
   // Bumped by Try again. A commit's diff is asked for once, so a failed read needs it.
   const [attempt, setAttempt] = useState(0);
 
-  // A commit never changes; staged and working tree diffs refetch when the repo changes.
-  const refresh = params.spec.kind === 'commit' ? 0 : (refreshKey ?? tick);
+  // A commit never changes; staged and working tree diffs refetch when the repo changes. Any diff
+  // refetches when what it compares changes, as a branch diff's base does when the base moves.
+  const refresh = `${JSON.stringify(params.spec)}|${params.spec.kind === 'commit' ? 0 : (refreshKey ?? tick)}`;
   // biome-ignore lint/correctness/useExhaustiveDependencies: attempt only triggers another read
   useEffect(() => {
     if (!visible || fetchedAt.current === refresh) return;

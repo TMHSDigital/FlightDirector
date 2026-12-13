@@ -137,3 +137,29 @@ describe('DiffPanel diff view', () => {
     expect(host.querySelector('.editor-bar')).toBeNull();
   });
 });
+
+describe('DiffPanel refetching', () => {
+  it('refetches a branch diff when its base moves, though the head did not', async () => {
+    useBoard.setState({ layouts: { last: null, saved: [] }, gitTicks: {} });
+    const diff = vi.fn(async () => ({ original: { text: 'a\n' }, modified: { text: 'b\n' } }));
+    const api = { diff } as unknown as GitApi;
+    const panel = (base: string) => (
+      <DiffPanel
+        git={api}
+        params={{ flightId: 'f1', spec: { kind: 'branch', base, path: 'a.ts' } }}
+        visible={true}
+        refreshKey="head1"
+        showViewBar={false}
+      />
+    );
+    const view = render(panel('base1'));
+    await act(async () => {});
+    view.rerender(panel('base1'));
+    await act(async () => {});
+    expect(diff).toHaveBeenCalledTimes(1);
+    view.rerender(panel('base2'));
+    await act(async () => {});
+    expect(diff).toHaveBeenCalledTimes(2);
+    expect(diff).toHaveBeenLastCalledWith('f1', { kind: 'branch', base: 'base2', path: 'a.ts' });
+  });
+});

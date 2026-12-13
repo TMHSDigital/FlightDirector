@@ -5,4 +5,4 @@ contact_links:
     about: Report it privately here. Never post the details of a security problem in a public issue.
   - name: Ask a question
     url: https://github.com/TMHSDigital/FlightDirector/discussions
-    about: Questions and ideas go to Discussions. Issues are for bugs and requests.
+    about: Questions go to Discussions. Bugs, ideas, and requests are issues.

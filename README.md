@@ -419,7 +419,7 @@ FlightDirector.cmd   Double-click launcher for running from the repo
 
 ## Support
 
-Questions go to Discussions and bugs to Issues, both in this repository. Support is best effort, with no guaranteed response time. [`SUPPORT.md`](SUPPORT.md) says what to put in a bug report: the version, your Windows build, `claude --version`, the steps, and the report from **Copy diagnostics** in Settings instead of raw logs. The guide in the app and Settings both link to it. Security problems are reported privately, never in an issue: see [`SECURITY.md`](SECURITY.md).
+Questions go to Discussions, and bugs, ideas, and requests to Issues, both in this repository. Support is best effort, with no guaranteed response time. [`SUPPORT.md`](SUPPORT.md) says what to put in a bug report: the version, your Windows build, `claude --version`, the steps, and the report from **Copy diagnostics** in Settings instead of raw logs. The guide in the app and Settings both link to it. Security problems are reported privately, never in an issue: see [`SECURITY.md`](SECURITY.md).
 
 FlightDirector is free and funded by donations. If it saves you time, you can support it through [GitHub Sponsors](https://github.com/sponsors/TMHSDigital) or [Buy Me a Coffee](https://buymeacoffee.com/tmhospitalj).
 

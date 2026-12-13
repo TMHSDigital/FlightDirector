@@ -222,6 +222,33 @@ describe('what a permission is for', () => {
     });
   });
 
+  it('makes no rule for a program that writes from its arguments reached through a folder, or a subcommand in quotes', () => {
+    for (const command of [
+      '/usr/bin/sed -i s/a/b/ x',
+      '/bin/cp a b',
+      '/usr/bin/find . -delete',
+      'C:\\Windows\\System32\\curl.exe -o x https://example.com',
+      's\\ed -i s/a/b/ x',
+      'git "config" core.sshCommand x',
+      "git 'rebase' -x evil",
+      'git "-c" core.pager=evil status',
+      'git "grep" -O evil x',
+      'git \\config core.pager evil',
+      'pnpm "exec" evil',
+      "yarn 'dlx' evil",
+      'uv "run" evil',
+      'go "run" evil.go',
+    ]) {
+      expect(ruleFor('Bash', { command }), command).toBeNull();
+    }
+    // A rule saved before the fix that names such a spelling is refused when read back.
+    for (const words of [['/usr/bin/sed'], ['git', '"config"']]) {
+      expect(PermissionRule.safeParse({ tool: 'Bash', words }).success, words.join(' ')).toBe(
+        false,
+      );
+    }
+  });
+
   it('makes no rule for code handed to a runtime, and lets no rule cover it', () => {
     for (const command of [
       'node -e x=1',

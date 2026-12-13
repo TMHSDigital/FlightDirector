@@ -7,6 +7,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 ### Fixed
 
 - **The Assistant's guard covers more spellings of the app's files.** A shell command naming `assistant.json` or `assistant-log.jsonl`, an edit or read through a `\\?\` path, and a Glob whose pattern reaches the logs folder are now refused like the others.
+- **Allow like this makes no rule it should not.** A program that runs or writes from its arguments reached through a folder (`/usr/bin/sed`, `C:\Windows\System32\curl.exe`), and a subcommand in quotes (`git "config"`, `pnpm "exec"`), no longer get a rule, and such a rule already in a mission's record is dropped when read.
 
 ## 1.16.0 (2026-12-13)
 

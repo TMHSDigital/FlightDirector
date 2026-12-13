@@ -408,16 +408,15 @@ export function ruleWords(command: string): string[] | null {
   // none is made.
   if (/["']/.test(program)) return null;
   const first = programName(program);
-  if (
-    !WITH_SUBCOMMAND.has(first) &&
-    WITH_SUBCOMMAND.has(programName(program.split(/[\\/]/).pop() ?? ''))
-  ) {
-    return null;
-  }
-  if (RUNS_OR_WRITES_FROM_ARGUMENTS.has(first)) return null;
+  // The program as it runs: the last part of a path (/usr/bin/sed, C:\...\curl.exe), and the
+  // word without the backslashes a POSIX shell drops (s\ed is sed).
+  const runs = [program.split(/[\\/]/).pop() ?? '', program.replace(/\\/g, '')].map(programName);
+  if (!WITH_SUBCOMMAND.has(first) && runs.some((name) => WITH_SUBCOMMAND.has(name))) return null;
+  if ([first, ...runs].some((name) => RUNS_OR_WRITES_FROM_ARGUMENTS.has(name))) return null;
   if (!WITH_SUBCOMMAND.has(first)) return [first];
-  // No subcommand to name (git --version, or a bare git): too wide to allow as a kind.
-  if (!second || second.startsWith('-')) return null;
+  // No subcommand to name (git --version, or a bare git): too wide to allow as a kind. Nor one in
+  // quotes or with a backslash, which the shell takes out: git "config" runs git config.
+  if (!second || /["'\\]/.test(second) || second.startsWith('-')) return null;
   const sub = second.toLowerCase();
   if (first === 'git' && (GIT_NO_RULE.has(sub) || gitRunsOrWrites(sub, words))) return null;
   return RUNS_ANOTHER_SUBCOMMAND.has(sub) || RUNS_ANOTHER_PAIR.has(`${first} ${sub}`)

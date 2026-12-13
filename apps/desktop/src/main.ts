@@ -20,6 +20,7 @@ import { daemonFlights, daemonPhonePort, startDaemon } from './daemon-process.js
 import { parseDevCwds } from './dev-cwds.js';
 import { editorEnv, findVsCode } from './editor.js';
 import { registerHotkeys } from './global-hotkeys.js';
+import { logMainErrors, mainErrorLine } from './main-errors.js';
 import { MainTrace, traceSender } from './main-trace.js';
 import { flightFolder, openFlightFolder, openLegal } from './open-actions.js';
 import { startPopouts } from './popouts.js';
@@ -48,12 +49,21 @@ if (!app.requestSingleInstanceLock()) {
   app.exit(0);
 }
 
+// The daemon's stderr and main's own failures, since the installed app has no console
+// (docs/SPEC.md, Lifecycle; #461). Kept from here, so an error while starting is kept too.
+const log = new DaemonLog(path.join(app.getPath('userData'), 'logs'));
+logMainErrors(process, (text) => log.write(text));
+// A GPU, utility, or other helper process that ended badly (a renderer has its own handlers).
+app.on('child-process-gone', (_event, details) => {
+  if (details.reason === 'clean-exit') return;
+  log.write(
+    mainErrorLine(`${details.type} process gone (${details.reason}, code ${details.exitCode})`),
+  );
+});
+
 app
   .whenReady()
   .then(async () => {
-    // The daemon's stderr, since the installed app has no console (docs/SPEC.md, Lifecycle).
-    const logsDir = path.join(app.getPath('userData'), 'logs');
-    const log = new DaemonLog(logsDir);
     // Window control for the Assistant (docs/SPEC.md, Assistant): the daemon asks on its stdout,
     // and the answer goes back on its stdin. Set once the windows exist; until then, and for a
     // line that is not a request, nothing is answered and the daemon says the window is not there.
@@ -267,7 +277,7 @@ app
     });
     // The logs folder, from Settings. Main builds the path; the page never sends one.
     ipcMain.on('fd:open-logs', (event) => {
-      if (fromWindow(event, win.webContents)) void shell.openPath(logsDir);
+      if (fromWindow(event, win.webContents)) void shell.openPath(path.dirname(log.file));
     });
     // The licence or the third-party notices, from Settings, About (open-actions.ts). Resolves to
     // whether it opened.
@@ -298,7 +308,7 @@ app
       const folder = exe ? await flightFolder(raw, () => daemonFlights(connection), opener) : null;
       if (!exe || !folder) return;
       spawn(exe, [folder], { detached: true, stdio: 'ignore', env: editorEnv(process.env) })
-        .on('error', (err) => console.error('could not start VS Code:', err))
+        .on('error', (err) => log.write(mainErrorLine('could not start VS Code', err)))
         .unref();
     });
 
@@ -319,6 +329,11 @@ app
       fromWindow(event, win.webContents) && typeof raw === 'boolean'
         ? phoneServe(await tailscale, await daemonPhonePort(connection), raw ? 'on' : 'off').then(
             (status) => {
+              if (status.error) {
+                log.write(
+                  mainErrorLine(`tailscale serve ${raw ? 'on' : 'off'} failed`, status.error),
+                );
+              }
               mainTrace?.event(
                 'tailscale',
                 raw ? 'serve on' : 'serve off',
@@ -450,7 +465,10 @@ app
             popouts.closeAll();
             win.reload();
           },
-          failed: (err) => dialog.showErrorBox('FlightDirector could not restart', String(err)),
+          failed: (err) => {
+            log.write(mainErrorLine('could not restart the daemon', err));
+            dialog.showErrorBox('FlightDirector could not restart', String(err));
+          },
           quit: () => {
             quitting = true;
             app.quit();
@@ -464,6 +482,7 @@ app
     app.on('second-instance', () => showWindow(win));
   })
   .catch((err: unknown) => {
+    log.write(mainErrorLine('could not start', err));
     dialog.showErrorBox('FlightDirector could not start', String(err));
     // Not app.quit(): if the board window already exists, its close handler would hide it
     // instead, and the app would stay running with no window and no tray. Exiting also closes

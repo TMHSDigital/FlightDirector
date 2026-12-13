@@ -1,5 +1,4 @@
 // Hook events and the constellation board (MCP), each sent with a flight's own hook token.
-import { realpath } from 'node:fs/promises';
 import type http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
@@ -41,11 +40,15 @@ import { type MissionService, missionEnded, missionRules } from '../missions.js'
 import { denyAnswer, type RefusedEdits, refusedEdit } from '../ownership.js';
 import { type PermissionDesk, permissionSummary } from '../permissions.js';
 import { ASK_TOOL } from '../status.js';
+import { realPathWithin } from '../touched.js';
 import { trace } from '../trace.js';
 import { saveSettings } from './app.js';
 import { takeWorktreeOut } from './git.js';
 import { answerFlightCard, answerMissionCard, approvePlan } from './missions.js';
 import type { Call, Services } from './types.js';
+
+/** How long the Assistant's tools wait for a folder's real path: a slow share is checked as written. */
+const REAL_PATH_WAIT_MS = 5000;
 
 /**
  * A hook's answer for a mission member (docs/SPEC.md, Flight Director, step 3): a PreToolUse edit
@@ -345,8 +348,14 @@ function assistantActs(services: Services): AssistantActServices {
     settings: () => services.settings.get(),
     home: os.homedir(),
     appData: path.dirname(services.assistant.folder),
-    // The disk's own name for a folder; one that cannot be read is checked as it was written.
-    realPath: (folder) => realpath(folder).catch(() => folder),
+    // The disk's own name for a folder, from the nearest part of it that exists, so a folder not
+    // made yet under a junction is still seen for where it goes; one that cannot be read is
+    // checked as it was written.
+    realPath: (folder) =>
+      realPathWithin(folder, REAL_PATH_WAIT_MS).then(
+        (real) => real ?? folder,
+        () => folder,
+      ),
     ask: (what, why, details) => services.asks.ask(what, why, details),
     log: (entry) => services.assistantLog.add(entry),
     // Its row says the Assistant started it.

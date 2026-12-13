@@ -5,6 +5,7 @@
 // for the user is refused outright. In Full (the user's choice, held by the daemon) what Limited
 // would ask is done and logged as not asked, and a few tools act as the user (FULL_TOOLS). Every
 // action is written to the Assistant log.
+import path from 'node:path';
 import {
   ABSOLUTE_PATH,
   type AssistantLevel,
@@ -1448,10 +1449,22 @@ export async function callAssistantAct(
         });
         if (!request.success) return error(badArguments(tool, request.error));
         const into = `${shortPath(request.data.parent)}\\${request.data.folder}`;
-        const stop = await needsUser('Clone a repository from the network', input.why, [
-          `From ${clip(request.data.url, 300)}`,
-          `Into the new folder ${into}`,
-        ]);
+        // A clone into the app's own data asks, in Full too, as a start there does.
+        const appData = await s.realPath(s.appData);
+        const target = await s.realPath(path.join(request.data.parent, request.data.folder));
+        const intoAppData = reachesAppData(target, appData);
+        const stop = await needsUser(
+          'Clone a repository from the network',
+          input.why,
+          [
+            `From ${clip(request.data.url, 300)}`,
+            `Into the new folder ${into}`,
+            ...(intoAppData
+              ? [`It asks because ${into} reaches FlightDirector's own data folder.`]
+              : []),
+          ],
+          intoAppData,
+        );
         if (stop) return stop;
         try {
           const status = await s.clone(request.data);

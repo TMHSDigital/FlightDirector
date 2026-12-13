@@ -1099,6 +1099,29 @@ describe('the rest of what the app can do', () => {
     const taken = await setup().run('clone_repo', { ...args, folder: 'taken' });
     expect(taken.text).toMatch(/did not start: .*already exists/);
   });
+
+  it("asks in Full too before a clone into the app's own data, however it is reached", async () => {
+    const into = { url: 'https://github.com/acme/shop.git', parent: APP_DATA, why: 'w' };
+    const full = setup({ level: 'full', answer: 'deny' });
+    expect((await full.run('clone_repo', into)).isError).toBe(true);
+    expect(full.done.clones).toEqual([]);
+    expect(full.done.asked[0]?.details[2]).toMatch(/reaches FlightDirector's own data folder/);
+    // A junction to it, written another way: the real path is what counts.
+    const viaJunction = setup({
+      level: 'full',
+      answer: 'deny',
+      real: { 'D:\\link\\shop': `${APP_DATA}\\shop` },
+    });
+    expect((await viaJunction.run('clone_repo', { ...into, parent: 'D:\\link' })).isError).toBe(
+      true,
+    );
+    expect(viaJunction.done.asked).toHaveLength(1);
+    // Anywhere else, Full clones without asking.
+    const elsewhere = setup({ level: 'full', answer: 'deny' });
+    await elsewhere.run('clone_repo', { ...into, parent: 'D:\\repos' });
+    expect(elsewhere.done.asked).toEqual([]);
+    expect(elsewhere.done.clones).toHaveLength(1);
+  });
 });
 
 describe('acting on many flights, and on issues', () => {

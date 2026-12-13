@@ -33,7 +33,7 @@ The full list is in [`CLAUDE.md`](CLAUDE.md) and the spec. The ones contributors
 
 - **The daemon is the source of truth.** The UI shows daemon state and sends intents; flight state never lives only in the page.
 - **Closing the window never stops flights.** Only Quit does.
-- **No arbitrary command execution.** The daemon spawns `claude`, writes to existing terminals, and runs fixed read-only `git` and `gh` queries as argument arrays, never shell strings. Its few writes (worktrees, a clone into a new folder, a mission's landing) are listed in the spec. A change that adds a command, a git write, or a file write needs the spec and `CLAUDE.md` changed in the same pull request, with the reason.
+- **No arbitrary command execution.** The daemon spawns `claude`, writes to existing terminals, and runs fixed read-only `git` and `gh` queries as argument arrays, never shell strings. Its few writes (worktrees, a clone into a new folder, a mission's landing and the clean-up of its branches, the Files view editor's saves, and its own logs) are listed in the spec. A change that adds a command, a git write, or a file write needs the spec and `CLAUDE.md` changed in the same pull request, with the reason.
 - **Messages between the daemon and the UI** are zod schemas in `packages/shared`, validated on both sides.
 - **The user's Claude settings are never modified.** Hooks reach a flight through a generated settings file, which never holds a token.
 - **Red means "needs you"** and nothing else. The brand is in [`docs/BRAND.md`](docs/BRAND.md).

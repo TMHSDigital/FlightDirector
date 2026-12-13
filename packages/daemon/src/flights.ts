@@ -41,7 +41,7 @@ import {
   type WaitingCall,
   withoutCall,
 } from './status.js';
-import { addTouched, touchedFile } from './touched.js';
+import { addTouched, touchedFileWithin } from './touched.js';
 import { trace } from './trace.js';
 
 const { Terminal } = headless;
@@ -340,6 +340,8 @@ interface Flight {
   continueToken?: symbol;
   /** Its calls waiting on the user (status.ts, nextWaiting); needs-you lasts while any does. */
   waiting: readonly WaitingCall[];
+  /** The edited files still being placed, one after another in the order of their hooks (#432). */
+  touching?: Promise<void>;
   pty: PtyLike;
   term: InstanceType<typeof Terminal>;
   serializer: InstanceType<typeof SerializeAddon>;
@@ -605,11 +607,23 @@ export class FlightRegistry {
       }
       if (this.#typePrompt(flight)) changed = true;
     }
-    const file = touchedFile(flightRoot(flight.info), payload);
-    const touched = file === null ? null : addTouched(flight.info.touched ?? [], file);
-    if (touched) {
-      flight.info.touched = touched;
-      changed = true;
+    // The file it edited, once its real path is read off the event loop (#432): a share that is
+    // slow to answer holds up only this, never the hook or the board.
+    // In the order of their hooks, so the first spelling of a file is the one kept.
+    if (payload.hook_event_name === 'PostToolUse') {
+      const root = flightRoot(flight.info);
+      flight.touching = (flight.touching ?? Promise.resolve())
+        .then(() => touchedFileWithin(root, payload))
+        .then((file) => {
+          if (file === null || this.#flights.get(flightId) !== flight) return;
+          const touched = addTouched(flight.info.touched ?? [], file);
+          if (!touched) return;
+          flight.info.touched = touched;
+          this.#pushList(flight);
+        })
+        .catch((err: unknown) =>
+          console.error(`daemon: could not read the file flight ${flightId} edited:`, err),
+        );
     }
     flight.waiting = nextWaiting(flight.waiting, payload);
     const before = flight.info.status;

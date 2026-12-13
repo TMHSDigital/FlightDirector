@@ -50,9 +50,10 @@ import type { Call, Services } from './types.js';
 /**
  * A hook's answer for a mission member (docs/SPEC.md, Flight Director, step 3): a PreToolUse edit
  * to a file another member owns is refused, logged, and told to the Director. Anything else, or
- * any failure here, lets the call through: a hook must never break a session.
+ * any failure here, lets the call through: a hook must never break a session. A real path that
+ * does not answer in time refuses the edit instead (#432; see refusedEdit).
  */
-export function missionHookAnswer(
+export async function missionHookAnswer(
   services: {
     registry: FlightRegistry;
     missions: MissionService;
@@ -61,7 +62,7 @@ export function missionHookAnswer(
   },
   flightId: string,
   payload: HookPayload,
-): object {
+): Promise<object> {
   if (payload.hook_event_name !== 'PreToolUse') return {};
   try {
     const flights = services.registry.list();
@@ -76,12 +77,14 @@ export function missionHookAnswer(
             .map(flightRoot),
         ]
       : [];
-    const refused = me && mission ? refusedEdit(me, payload, mission, guarded) : null;
+    const refused = me && mission ? await refusedEdit(me, payload, mission, guarded) : null;
     if (!me || !mission || !refused) return {};
     const who = me.name ?? flightId;
     const why = refused.owner
       ? `which ${refused.owner} owns`
-      : 'outside its own worktree (in the repo or another flight of the mission)';
+      : refused.slow
+        ? 'as where it really is could not be read in time'
+        : 'outside its own worktree (in the repo or another flight of the mission)';
     // Remembered, so the member is told if set_owner later opens the file to it.
     if (refused.owner) services.refusals.add(mission.id, who, refused.file);
     void services.missions.log(mission.id, {
@@ -259,7 +262,7 @@ export async function handleHook(
   sendJson(
     res,
     200,
-    assistantHookAnswer(services, id, body) ?? missionHookAnswer(services, id, body),
+    assistantHookAnswer(services, id, body) ?? (await missionHookAnswer(services, id, body)),
   );
 }
 

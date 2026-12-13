@@ -5,7 +5,14 @@ import path from 'node:path';
 import { type FlightInfo, type HookPayload, ownerOf, sameMemberName } from '@fd/shared';
 import { flightRoot } from './flights.js';
 import type { MissionRecord } from './missions.js';
-import { EDIT_TOOLS, editTarget, insideRoot, readings, realPath } from './touched.js';
+import {
+  editPath,
+  editTargetWithin,
+  insideRootWithin,
+  RealPathTimeout,
+  readings,
+  realPathWithin,
+} from './touched.js';
 
 /**
  * A refused edit: the file (repo-relative in the member's worktree, or as the member wrote it
@@ -16,25 +23,52 @@ export interface RefusedEdit {
   file: string;
   owner: string | null;
   reason: string;
+  /** Refused because where the file really is could not be read in time (#432). */
+  slow?: true;
 }
 
 /**
  * Whether a member's PreToolUse edit is refused: only for a member (never the Director) of a
  * known mission, editing a file in its worktree that another member owns, or a file outside its
  * own worktree in one of `guarded` (the mission's repo and the worktrees of its other flights,
- * #171). Null lets it through.
+ * #171). Null lets it through. Real paths are read off the event loop, and one that does not
+ * answer in time refuses the edit (#432): following junctions is how this check sees an edit
+ * that leads into another worktree, so it is never skipped. `real` replaces the reads in tests.
  */
-export function refusedEdit(
+export async function refusedEdit(
   me: FlightInfo,
   payload: HookPayload,
   mission: MissionRecord | undefined,
   guarded: readonly string[] = [],
-): RefusedEdit | null {
+  real?: (p: string) => Promise<string | null>,
+): Promise<RefusedEdit | null> {
   if (payload.hook_event_name !== 'PreToolUse' || me.role === 'director' || !mission) return null;
   if (me.constellation?.id !== mission.id) return null;
   const root = flightRoot(me);
-  const file = editTarget(root, payload);
-  if (!file) return outsideEdit(root, payload, guarded);
+  try {
+    return await ownershipRefusal(root, payload, mission, me, guarded, real);
+  } catch (err) {
+    if (!(err instanceof RealPathTimeout)) throw err;
+    const reported = editPath(payload) ?? 'this file';
+    return {
+      file: reported,
+      owner: null,
+      slow: true,
+      reason: `FlightDirector could not tell in time where ${reported} really is (a folder on the way did not answer, such as a slow network share), so it cannot check that the edit stays in your own worktree, and refuses it. Try again in a moment.`,
+    };
+  }
+}
+
+async function ownershipRefusal(
+  root: string,
+  payload: HookPayload,
+  mission: MissionRecord,
+  me: FlightInfo,
+  guarded: readonly string[],
+  real?: (p: string) => Promise<string | null>,
+): Promise<RefusedEdit | null> {
+  const file = await editTargetWithin(root, payload, real);
+  if (!file) return outsideEdit(root, payload, guarded, real);
   const owner = ownerOf(file, mission.owners);
   if (!owner || sameMemberName(owner, me.name ?? '')) return null;
   return {
@@ -48,18 +82,24 @@ export function refusedEdit(
  * An edit outside the member's own worktree that lands in a guarded folder (the mission's repo,
  * another mission flight's worktree), followed through links as the ownership check is.
  */
-function outsideEdit(
+async function outsideEdit(
   root: string,
   payload: HookPayload,
   guarded: readonly string[],
-): RefusedEdit | null {
-  if (!EDIT_TOOLS.has(payload.tool_name ?? '')) return null;
-  const reported = payload.tool_input?.file_path ?? payload.tool_input?.notebook_path;
+  real: (p: string) => Promise<string | null> = (p) => realPathWithin(p),
+): Promise<RefusedEdit | null> {
+  const reported = editPath(payload);
   if (!reported) return null;
   for (const reading of readings(reported)) {
     // Where it really is: a junction in the member's worktree can lead into a guarded one.
-    const target = realPath(path.resolve(root, reading)) ?? path.resolve(root, reading);
-    const place = guarded.find((g) => insideRoot(g, target) !== null);
+    const target = (await real(path.resolve(root, reading))) ?? path.resolve(root, reading);
+    let place: string | undefined;
+    for (const g of guarded) {
+      if ((await insideRootWithin(g, target, real)) !== null) {
+        place = g;
+        break;
+      }
+    }
     if (!place) continue;
     return {
       file: reported,

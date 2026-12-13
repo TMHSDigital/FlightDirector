@@ -2,6 +2,7 @@
 // hooks. No git runs and no file reads: only the path the edit tool reports, with the links and
 // junctions in its folders followed.
 import { realpathSync } from 'node:fs';
+import { realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { type HookPayload, MAX_TOUCHED } from '@fd/shared';
 import { relativeBelow } from './path-list.js';
@@ -44,6 +45,50 @@ export function realPath(target: string): string | null {
   }
 }
 
+/**
+ * How long a hook waits for a real path: well inside Claude Code's 2 second timeout for a
+ * PreToolUse hook, past which the hook counts as answered and the edit goes ahead.
+ */
+export const REAL_PATH_MS = 1000;
+
+/** A real path that could not be read in time (a slow or unreachable share, #432). */
+export class RealPathTimeout extends Error {}
+
+/**
+ * realPath without blocking the event loop (#432): through the thread pool, and given up after
+ * `ms`, with a RealPathTimeout. The same walk up to the nearest folder that exists.
+ */
+export async function realPathWithin(
+  target: string,
+  ms: number = REAL_PATH_MS,
+  realOf: (p: string) => Promise<string> = (p) => realpath(p),
+): Promise<string | null> {
+  const walk = async (): Promise<string | null> => {
+    const rest: string[] = [];
+    let existing = path.resolve(target);
+    for (;;) {
+      try {
+        return path.join(await realOf(existing), ...rest);
+      } catch (err) {
+        const code = (err as NodeJS.ErrnoException).code;
+        const parent = path.dirname(existing);
+        if ((code !== 'ENOENT' && code !== 'ENOTDIR') || parent === existing) return null;
+        rest.unshift(path.basename(existing));
+        existing = parent;
+      }
+    }
+  };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new RealPathTimeout(`${target} did not answer in time`)), ms);
+  });
+  try {
+    return await Promise.race([walk(), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** `p` relative to `root` if it is below it (not `root` itself, nor anything outside). */
 const below = (root: string, p: string) => relativeBelow(root, p) || null;
 
@@ -63,26 +108,60 @@ export function insideRoot(root: string, reading: string): string | null {
   return realTarget ? below(realRoot, realTarget) : null;
 }
 
+/** insideRoot without blocking the event loop (#432); a RealPathTimeout when a path is too slow. */
+export async function insideRootWithin(
+  root: string,
+  reading: string,
+  real: (p: string) => Promise<string | null> = (p) => realPathWithin(p),
+): Promise<string | null> {
+  const written = below(root, path.resolve(root, reading));
+  if (!written) return null;
+  const [realRoot, realTarget] = await Promise.all([real(root), real(path.resolve(root, reading))]);
+  if (!realRoot) return written;
+  return realTarget ? below(realRoot, realTarget) : null;
+}
+
+/** The path an edit tool call names, or null when the call is not an edit. */
+export function editPath(payload: HookPayload): string | null {
+  if (!EDIT_TOOLS.has(payload.tool_name ?? '')) return null;
+  return payload.tool_input?.file_path ?? payload.tool_input?.notebook_path ?? null;
+}
+
 /**
  * The file an edit tool call writes (any hook event that carries the call: PreToolUse before it,
  * PostToolUse after), relative to `root` (the flight's worktree, or its folder) where it really
  * is (see insideRoot) and '/'-separated, or null when the call is not an edit or the file is
- * outside `root`.
+ * outside `root`. Real paths are read off the event loop (#432): a RealPathTimeout when one is
+ * too slow.
  */
-export function editTarget(root: string, payload: HookPayload): string | null {
-  if (!EDIT_TOOLS.has(payload.tool_name ?? '')) return null;
-  const reported = payload.tool_input?.file_path ?? payload.tool_input?.notebook_path;
+export async function editTargetWithin(
+  root: string,
+  payload: HookPayload,
+  real?: (p: string) => Promise<string | null>,
+): Promise<string | null> {
+  const reported = editPath(payload);
   if (!reported) return null;
   for (const reading of readings(reported)) {
-    const rel = insideRoot(root, reading);
+    const rel = await insideRootWithin(root, reading, real);
     if (rel) return rel.split(path.sep).join('/');
   }
   return null;
 }
 
-/** The file an edit tool wrote, from its PostToolUse hook (see editTarget). */
-export function touchedFile(root: string, payload: HookPayload): string | null {
-  return payload.hook_event_name === 'PostToolUse' ? editTarget(root, payload) : null;
+/**
+ * The file an edit tool wrote, from its PostToolUse hook (see editTargetWithin). Null too when a
+ * path does not answer in time (#432): the touched list is a record, not a guard.
+ */
+export async function touchedFileWithin(
+  root: string,
+  payload: HookPayload,
+  real?: (p: string) => Promise<string | null>,
+): Promise<string | null> {
+  if (payload.hook_event_name !== 'PostToolUse') return null;
+  return editTargetWithin(root, payload, real).catch((err: unknown) => {
+    if (err instanceof RealPathTimeout) return null;
+    throw err;
+  });
 }
 
 /**

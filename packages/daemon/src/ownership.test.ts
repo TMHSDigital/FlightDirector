@@ -5,6 +5,7 @@ import type { FlightInfo, HookPayload } from '@fd/shared';
 import { describe, expect, it } from 'vitest';
 import type { MissionRecord } from './missions.js';
 import { denyAnswer, MAX_REFUSED, RefusedEdits, refusedEdit } from './ownership.js';
+import { realPathWithin } from './touched.js';
 
 const ID = '5f0c2a8e-3b1d-4e6f-9a7b-1c2d3e4f5a6b';
 const root = path.join('D:', 'My Work', '.flights', 'shop', 'refunds-web');
@@ -57,24 +58,28 @@ const pre = (file: string, tool = 'Edit'): HookPayload => ({
 });
 
 describe('refusedEdit', () => {
-  it('refuses an edit to a file another member owns, naming the owner', () => {
-    expect(refusedEdit(me(), pre('src/routes/login.ts'), mission)).toEqual({
+  it('refuses an edit to a file another member owns, naming the owner', async () => {
+    expect(await refusedEdit(me(), pre('src/routes/login.ts'), mission)).toEqual({
       file: 'src/routes/login.ts',
       owner: 'api',
       reason: expect.stringMatching(/^api owns src\/routes\/login\.ts in this mission/),
     });
-    expect(refusedEdit(me(), pre('src/routes/a.ipynb', 'NotebookEdit'), mission)?.owner).toBe(
-      'api',
-    );
+    expect(
+      (await refusedEdit(me(), pre('src/routes/a.ipynb', 'NotebookEdit'), mission))?.owner,
+    ).toBe('api');
   });
 
-  it('lets through its own files, unowned files, other tools, and other events', () => {
-    expect(refusedEdit(me(), pre('web/Form.tsx'), mission)).toBeNull();
-    expect(refusedEdit(me({ name: 'WEB' }), pre('web/Form.tsx'), mission)).toBeNull();
-    expect(refusedEdit(me(), pre('README.md'), mission)).toBeNull();
-    expect(refusedEdit(me(), pre('src/routes/login.ts', 'Read'), mission)).toBeNull();
+  it('lets through its own files, unowned files, other tools, and other events', async () => {
+    expect(await refusedEdit(me(), pre('web/Form.tsx'), mission)).toBeNull();
+    expect(await refusedEdit(me({ name: 'WEB' }), pre('web/Form.tsx'), mission)).toBeNull();
+    expect(await refusedEdit(me(), pre('README.md'), mission)).toBeNull();
+    expect(await refusedEdit(me(), pre('src/routes/login.ts', 'Read'), mission)).toBeNull();
     expect(
-      refusedEdit(me(), { ...pre('src/routes/login.ts'), hook_event_name: 'PostToolUse' }, mission),
+      await refusedEdit(
+        me(),
+        { ...pre('src/routes/login.ts'), hook_event_name: 'PostToolUse' },
+        mission,
+      ),
     ).toBeNull();
     // A path outside the worktree is not the mission's to judge.
     const outside: HookPayload = {
@@ -82,10 +87,10 @@ describe('refusedEdit', () => {
       tool_name: 'Edit',
       tool_input: { file_path: path.join('D:', 'elsewhere', 'src', 'routes', 'x.ts') },
     };
-    expect(refusedEdit(me(), outside, mission)).toBeNull();
+    expect(await refusedEdit(me(), outside, mission)).toBeNull();
   });
 
-  it('refuses an edit outside its own worktree in the repo or another flight’s (#171)', () => {
+  it('refuses an edit outside its own worktree in the repo or another flight’s (#171)', async () => {
     const api = path.join('D:', 'My Work', '.flights', 'shop', 'refunds-api');
     const director = path.join('D:', 'My Work', '.flights', 'shop', 'refunds-director');
     const guarded = [mission.repo, api, director];
@@ -100,19 +105,23 @@ describe('refusedEdit', () => {
       path.join(director, 'notes.md'),
       path.join('..', 'refunds-api', 'src', 'x.ts'),
     ]) {
-      const refused = refusedEdit(me(), at(file), mission, guarded);
+      const refused = await refusedEdit(me(), at(file), mission, guarded);
       expect(refused, file).toMatchObject({ file, owner: null });
       expect(refused?.reason).toMatch(/outside your own worktree/);
     }
     // Its own worktree, and a folder no flight of the mission works in, are not refused here.
-    expect(refusedEdit(me(), at(path.join(root, 'web', 'a.ts')), mission, guarded)).toBeNull();
-    expect(refusedEdit(me(), at(path.join('D:', 'tmp', 'a.ts')), mission, guarded)).toBeNull();
+    expect(
+      await refusedEdit(me(), at(path.join(root, 'web', 'a.ts')), mission, guarded),
+    ).toBeNull();
+    expect(
+      await refusedEdit(me(), at(path.join('D:', 'tmp', 'a.ts')), mission, guarded),
+    ).toBeNull();
     // Nor is the Director, which merges in its own worktree.
     const dir = me({ role: 'director' });
-    expect(refusedEdit(dir, at(path.join(api, 'a.ts')), mission, guarded)).toBeNull();
+    expect(await refusedEdit(dir, at(path.join(api, 'a.ts')), mission, guarded)).toBeNull();
   });
 
-  it('follows a junction from its worktree into another member’s (#171)', () => {
+  it('follows a junction from its worktree into another member’s (#171)', async () => {
     const tmp = mkdtempSync(path.join(os.tmpdir(), 'fd-own-'));
     try {
       const mine = path.join(tmp, 'web');
@@ -129,26 +138,40 @@ describe('refusedEdit', () => {
         cwd: mine,
         worktree: { repo: mission.repo, path: mine, branch: 'constellation/refunds/web' },
       });
-      expect(refusedEdit(member, edit, mission, [theirs])).toMatchObject({ owner: null });
+      expect(await refusedEdit(member, edit, mission, [theirs])).toMatchObject({ owner: null });
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }
   });
 
-  it('never refuses the Director, a flight of another mission, or with no mission', () => {
-    expect(refusedEdit(me({ role: 'director' }), pre('src/routes/login.ts'), mission)).toBeNull();
+  it('refuses an edit whose real place cannot be read in time, never lets it through (#432)', async () => {
+    // A folder on the way does not answer (a share that has gone): a junction could lead out.
+    const real = (p: string) => realPathWithin(p, 20, () => new Promise<string>(() => {}));
+    const refused = await refusedEdit(me(), pre('web/Form.tsx'), mission, [], real);
+    expect(refused).toMatchObject({
+      file: expect.stringContaining('Form.tsx'),
+      owner: null,
+      slow: true,
+    });
+    expect(refused?.reason).toMatch(/could not tell in time where .*Form\.tsx really is/);
+  });
+
+  it('never refuses the Director, a flight of another mission, or with no mission', async () => {
     expect(
-      refusedEdit(
+      await refusedEdit(me({ role: 'director' }), pre('src/routes/login.ts'), mission),
+    ).toBeNull();
+    expect(
+      await refusedEdit(
         me({ constellation: { id: 'other', name: 'Other' } }),
         pre('src/routes/login.ts'),
         mission,
       ),
     ).toBeNull();
-    expect(refusedEdit(me(), pre('src/routes/login.ts'), undefined)).toBeNull();
+    expect(await refusedEdit(me(), pre('src/routes/login.ts'), undefined)).toBeNull();
   });
 
-  it('says the Director is told, so the member does not wait for an answer', () => {
-    const reason = refusedEdit(me(), pre('src/routes/login.ts'), mission)?.reason;
+  it('says the Director is told, so the member does not wait for an answer', async () => {
+    const reason = (await refusedEdit(me(), pre('src/routes/login.ts'), mission))?.reason;
     expect(reason).toMatch(/Ask the Flight Director with post_note/);
     expect(reason).toMatch(/the Director is told of this refusal and of your note/);
     expect(reason).toMatch(/you are told here if the file is opened to you/);

@@ -319,10 +319,16 @@ async function startMember(
       // branches only once it has landed or been abandoned, or its Director failed to start.
     );
   } catch (err) {
-    if (!inWorktree) return error(`Could not make ${member.name}'s worktree: ${errorText(err)}`);
-    if (err instanceof MemberRefused)
-      return error(`${member.name} was not started: ${err.message}`);
-    return error(`Could not start ${member.name}: ${errorText(err)}`);
+    const why = !inWorktree
+      ? `Could not make ${member.name}'s worktree: ${errorText(err)}`
+      : err instanceof MemberRefused
+        ? `${member.name} was not started: ${err.message}`
+        : `Could not start ${member.name}: ${errorText(err)}`;
+    // The mission's log says so as well as the Director: the user reads it there (#465).
+    await s.missions
+      .log(mission.id, { kind: 'member', member: member.name, text: why })
+      .catch(() => {});
+    return error(why);
   }
   const branch = started.worktree?.branch ?? memberBranch(mission.name, member.name);
   await s.missions.log(mission.id, {

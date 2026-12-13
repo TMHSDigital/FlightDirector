@@ -37,6 +37,7 @@ import { listenLocal } from './port.js';
 import { PrCache } from './pr.js';
 import { RecentStore } from './recent.js';
 import { ResumeLog, resumableRecords } from './resume.js';
+import { mcpAnswerIsError } from './routes/hooks.js';
 import { answerFailure, createDaemonServer, FIXED_ROUTE_METHODS } from './server.js';
 import { SignInWatch } from './sign-in.js';
 import { trace } from './trace.js';
@@ -873,6 +874,13 @@ describe('hooks API', () => {
       'x'.repeat(64),
     );
     expect(unauthorized.status).toBe(401);
+  });
+
+  it('tells a failed MCP answer from a good one, for the trace (#465)', () => {
+    expect(mcpAnswerIsError({ jsonrpc: '2.0', id: 1, result: { content: [] } })).toBe(false);
+    expect(mcpAnswerIsError({ result: { content: [], isError: true } })).toBe(true);
+    expect(mcpAnswerIsError({ error: { code: -32601, message: 'x' } })).toBe(true);
+    expect(mcpAnswerIsError(null)).toBe(false);
   });
 
   it('logs a hook it refuses or cannot use, once per flight and kind (#464)', async () => {

@@ -294,6 +294,14 @@ describe('Director tools', () => {
       isError: true,
       text: expect.stringMatching(/Could not start api/),
     });
+    // The mission's own log says so too, not only the Director (#465).
+    expect(await t.missions.readLog(t.mission.id)).toContainEqual(
+      expect.objectContaining({
+        kind: 'member',
+        member: 'api',
+        text: expect.stringMatching(/^Could not start api: claude is not installed/),
+      }),
+    );
     const apiTree = path.join(
       path.dirname(repo),
       '.flights',

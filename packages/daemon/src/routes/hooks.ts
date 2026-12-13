@@ -463,7 +463,7 @@ export async function handleBoard(
     });
     return;
   }
-  traceToolCall(id, me.role ?? 'member', message, res);
+  const traced = traceToolCall(id, me.role ?? 'member', message, res);
   if (assistant || !me.constellation) {
     const answer = await serveMcp(message, {
       instructions: ASSISTANT_INSTRUCTIONS,
@@ -475,11 +475,12 @@ export async function handleBoard(
             ? await callAssistantAct(assistantActs(services), me, tool, args)
             : await callAssistantTool(assistantTools(services), me, tool, args);
         } catch (err) {
-          console.error(`daemon: the Assistant's ${tool} failed:`, err);
+          console.error(`daemon: the Assistant's ${tool} failed (flight ${id}):`, err);
           return { text: `${tool} failed: ${errorText(err)}`, isError: true };
         }
       },
     });
+    traced(answer);
     if (answer === null) res.writeHead(202).end();
     else sendJson(res, 200, answer);
     return;
@@ -502,7 +503,10 @@ export async function handleBoard(
             try {
               return await callDirectorTool(services.director, me, tool, args);
             } catch (err) {
-              console.error(`daemon: the Director's ${tool} failed:`, err);
+              console.error(
+                `daemon: the Director's ${tool} failed (flight ${id}, mission ${me.constellation?.id}):`,
+                err,
+              );
               const why = errorText(err);
               return { text: `${tool} failed: ${why}`, isError: true };
             }
@@ -510,6 +514,7 @@ export async function handleBoard(
         }
       : {}),
   });
+  traced(answer);
   if (answer === null) res.writeHead(202).end();
   else sendJson(res, 200, answer);
 }
@@ -524,19 +529,32 @@ function traceToolCall(
   role: string,
   message: unknown,
   res: http.ServerResponse,
-): void {
-  if (!trace.on('info')) return;
+): (answer: unknown) => void {
+  if (!trace.on('info')) return () => {};
   const m = message as { method?: unknown; params?: { name?: unknown; arguments?: unknown } };
-  if (m?.method !== 'tools/call') return;
+  if (m?.method !== 'tools/call') return () => {};
   const tool = typeof m.params?.name === 'string' ? m.params.name : '?';
   const started = Date.now();
   trace.info('tools', tool, { flightId }, () => ({ role, args: m.params?.arguments ?? {} }));
+  // A tool's failure is answered 200 like its success, so the answer says which it was (#465).
+  let error = false;
   res.once('finish', () =>
     trace.info(
       'tools',
       `${tool} answered`,
       { flightId },
-      { status: res.statusCode, ms: Date.now() - started },
+      { status: res.statusCode, error, ms: Date.now() - started },
     ),
+  );
+  return (answer) => {
+    error = mcpAnswerIsError(answer);
+  };
+}
+
+/** Whether an MCP answer is a failure: a JSON-RPC error, or a tool result marked isError. */
+export function mcpAnswerIsError(answer: unknown): boolean {
+  const a = answer as { error?: unknown; result?: { isError?: unknown } } | null;
+  return (
+    a !== null && typeof a === 'object' && (a.error !== undefined || a.result?.isError === true)
   );
 }

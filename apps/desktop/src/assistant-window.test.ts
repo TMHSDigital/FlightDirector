@@ -284,6 +284,7 @@ describe('window control in Electron main', () => {
     await tick();
     expect((await second).text).toMatch(/did not answer in time/);
     // By now the third has waited longer than the daemon will: it is not started at all.
+    expect(2 * PAGE_ANSWER_MS).toBeGreaterThan(REQUEST_FRESH_MS);
     expect((await third).text).toMatch(/busy for too long/);
     // The user dismisses the dialog: nothing that was asked meanwhile is done now.
     stalled = false;

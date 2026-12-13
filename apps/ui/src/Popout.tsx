@@ -2,11 +2,13 @@ import { type DaemonConnection, errorText } from '@fd/shared';
 import { useEffect, useState } from 'react';
 import { unseen } from './attention';
 import { DaemonClient } from './client';
-import { getConnection, getSettings, openSocket } from './daemon';
+import { getConnection, getSettings, openSocket, postPageErrors, postTrace } from './daemon';
 import { flightLabel } from './layout';
+import { setPageErrorSender } from './pageErrors';
 import { STATUS_LABEL, StatusDot } from './StatusDot';
 import { useBoard } from './store';
 import { Tile } from './Tile';
+import { setUiTraceSender } from './uiTrace';
 
 /** One flight in its own window (a pop-out), sharing the daemon with the board. */
 export function Popout({ flightId }: { flightId: string }) {
@@ -35,6 +37,9 @@ export function Popout({ flightId }: { flightId: string }) {
           (settings) => useBoard.setState({ settings }),
         );
         setClient(c);
+        // Its errors go to daemon.log (#463), and its events to the detailed trace, as the board's.
+        setPageErrorSender((errors) => postPageErrors(conn, errors));
+        setUiTraceSender((events) => postTrace(conn, events), 'popout');
         // For the tile's hotkeys and font size; later changes arrive on the socket.
         getSettings(conn).then(
           (settings) => useBoard.setState({ settings }),

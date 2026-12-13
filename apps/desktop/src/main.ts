@@ -20,7 +20,7 @@ import { daemonFlights, daemonPhonePort, startDaemon } from './daemon-process.js
 import { parseDevCwds } from './dev-cwds.js';
 import { editorEnv, findVsCode } from './editor.js';
 import { registerHotkeys } from './global-hotkeys.js';
-import { logMainErrors, mainErrorLine } from './main-errors.js';
+import { logMainErrors, mainErrorLine, watchWindow } from './main-errors.js';
 import { MainTrace, traceSender } from './main-trace.js';
 import { flightFolder, openFlightFolder, openLegal } from './open-actions.js';
 import { startPopouts } from './popouts.js';
@@ -113,6 +113,8 @@ app
     const workAreas = () => screen.getAllDisplays().map((d) => d.workArea);
     const boardBounds = onScreen(windowState.board?.bounds, workAreas());
     const win = createWindow('', boardBounds);
+    // A board page that could not load, or stopped responding, in daemon.log (#463).
+    watchWindow(win.webContents, 'board', (text) => log.write(text));
     // Each message the board sends main (not the answers it waits on), by channel only.
     win.webContents.on('ipc-message', (_event, channel) => mainTrace?.event('ipc', channel));
     if (boardBounds && windowState.board?.maximized) win.maximize();
@@ -352,13 +354,17 @@ app
     const tray = createTray(win, () => void requestQuit());
     registerHotkeys(win);
     startHouston(win, tray);
-    const popouts = startPopouts(win, {
-      bounds: () => onScreen(windowState.popout, workAreas()),
-      remember: (bounds) => {
-        windowState.popout = bounds;
-        writeWindowState(stateFile, windowState);
+    const popouts = startPopouts(
+      win,
+      {
+        bounds: () => onScreen(windowState.popout, workAreas()),
+        remember: (bounds) => {
+          windowState.popout = bounds;
+          writeWindowState(stateFile, windowState);
+        },
       },
-    });
+      (text) => log.write(text),
+    );
     const updates = startUpdates(
       win,
       async () => {

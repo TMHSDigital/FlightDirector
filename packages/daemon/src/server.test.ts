@@ -37,6 +37,7 @@ import { listenLocal } from './port.js';
 import { PrCache } from './pr.js';
 import { RecentStore } from './recent.js';
 import { ResumeLog, resumableRecords } from './resume.js';
+import { pageErrorLine } from './routes/app.js';
 import { mcpAnswerIsError } from './routes/hooks.js';
 import { answerFailure, createDaemonServer, FIXED_ROUTE_METHODS } from './server.js';
 import { SignInWatch } from './sign-in.js';
@@ -874,6 +875,33 @@ describe('hooks API', () => {
       'x'.repeat(64),
     );
     expect(unauthorized.status).toBe(401);
+  });
+
+  it("writes a window's errors to daemon.log at any trace level, with the app's token only (#463)", async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const flight = registry.create(previous.cwd);
+      const errors = [
+        {
+          proc: 'popout',
+          kind: 'render',
+          message: `TypeError: x at ws://127.0.0.1:1/ws?token=${'a'.repeat(64)}`,
+          stack: '    at Tile (Tile.tsx:1:2)',
+        },
+      ];
+      const hookToken = hookTokens.get(flight.id) as string;
+      expect((await call('POST', '/page-errors', { errors }, hookToken)).status).toBe(401);
+      expect(logged).not.toHaveBeenCalled();
+      expect((await call('POST', '/page-errors', { errors })).status).toBe(200);
+      expect(logged).toHaveBeenCalledExactlyOnceWith(
+        'daemon: the pop-out window hit render: TypeError: x at ws://127.0.0.1:1/ws?token=<token>\n    at Tile (Tile.tsx:1:2)',
+      );
+      expect(pageErrorLine({ proc: 'renderer', kind: 'error', message: 'f'.repeat(40) })).toBe(
+        'daemon: the board window hit error: <token>',
+      );
+    } finally {
+      logged.mockRestore();
+    }
   });
 
   it('tells a failed MCP answer from a good one, for the trace (#465)', () => {

@@ -46,6 +46,25 @@ export type WindowTraceEvent = z.infer<typeof WindowTraceEvent>;
 export const TraceBatch = z.object({ events: z.array(WindowTraceEvent).max(500) });
 export type TraceBatch = z.infer<typeof TraceBatch>;
 
+/**
+ * An error a window did not otherwise handle (#463): one that broke drawing it, or one the page
+ * did not catch. The daemon writes it to daemon.log whatever the trace level.
+ */
+export const PageError = z.object({
+  proc: TraceProc.extract(['renderer', 'popout']),
+  /** What failed: render, error, unhandled rejection. */
+  kind: z.string().min(1).max(40),
+  message: z.string().max(1000),
+  /** The first lines of its stack, and of React's component stack for a render error. */
+  stack: z.string().max(4000).optional(),
+});
+export type PageError = z.infer<typeof PageError>;
+
+/** A window's errors, sent together; a page sends at most MAX_PAGE_ERRORS in its life. */
+export const MAX_PAGE_ERRORS = 20;
+export const PageErrorBatch = z.object({ errors: z.array(PageError).max(MAX_PAGE_ERRORS) });
+export type PageErrorBatch = z.infer<typeof PageErrorBatch>;
+
 /** Keys whose value is a secret: never written, whatever the settings. */
 const SECRET =
   /token|secret|password|authorization|cookie|^code$|pairing|credential|apikey|api_key/i;

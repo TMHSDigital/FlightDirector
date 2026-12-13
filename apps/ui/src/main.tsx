@@ -36,17 +36,20 @@ import {
   type LaunchApi,
   launchApi,
   openSocket,
+  postPageErrors,
   postTrace,
   putLayouts,
   putSettings,
   resumeFlight,
 } from './daemon';
 import { withDaemonError } from './daemonError';
+import { ErrorBoundary } from './ErrorBoundary';
 import { timedOutCards } from './expiredCards';
 import type { GitApi } from './GitPanel';
 import { latestOnce, saveQueue } from './inOrder';
 import { PhonePair } from './PhonePair';
 import { Popout } from './Popout';
+import { reportPageError, setPageErrorSender } from './pageErrors';
 import { flightsPushed } from './pendingClose';
 import { onPhone, phoneToken } from './phone';
 import { settingsSync } from './settingsSync';
@@ -72,13 +75,16 @@ type State =
 // Window control for the Assistant (docs/SPEC.md, Assistant): this window answers Electron main
 // about its own controls, tells it when the user takes over, and shows when it is being driven.
 installAssistantDrive(() => window.fd.assistantInterrupted());
-// An error the page did not catch goes into the detailed trace, when it is on.
-window.addEventListener('error', (e) =>
-  traceUi('page', 'error', {}, { message: e.message, at: `${e.filename}:${e.lineno}` }),
-);
-window.addEventListener('unhandledrejection', (e) =>
-  traceUi('page', 'unhandled rejection', {}, { message: String(e.reason).slice(0, 300) }),
-);
+// An error the page did not catch goes to daemon.log (#463), and into the detailed trace when it
+// is on.
+window.addEventListener('error', (e) => {
+  reportPageError('error', e.error ?? e.message);
+  traceUi('page', 'error', {}, { message: e.message, at: `${e.filename}:${e.lineno}` });
+});
+window.addEventListener('unhandledrejection', (e) => {
+  reportPageError('unhandled rejection', e.reason);
+  traceUi('page', 'unhandled rejection', {}, { message: String(e.reason).slice(0, 300) });
+});
 window.fd.onAssistantDriving((on) => useBoard.setState({ assistantDriving: on === true }));
 
 function App() {
@@ -102,7 +108,10 @@ function App() {
       if (cancelled) return;
       useBoard.setState({ layouts, resumable, settings, disconnected: false });
       // The page's own events for the detailed trace; a phone has no route for them.
-      if (!onPhone) setUiTraceSender((events) => postTrace(conn, events));
+      if (!onPhone) {
+        setUiTraceSender((events) => postTrace(conn, events));
+        setPageErrorSender((errors) => postPageErrors(conn, errors));
+      }
       traceUi('board', 'connected', {}, { phone: onPhone });
       // What the daemon did not find shows in the empty board; the board works without knowing.
       getPreflight(conn).then(
@@ -307,8 +316,14 @@ if (!root) throw new Error('missing #root');
 const popout = /^#popout=(.+)$/.exec(window.location.hash);
 // A phone with no token of its own pairs first (docs/SPEC.md, Phone access).
 const unpaired = onPhone && phoneToken() === null;
-createRoot(root).render(
-  <>
+// A render error shows what failed and Reload instead of a blank window, and goes to daemon.log
+// with React's component stack (#463).
+const renderFailed = (err: unknown, info: { componentStack?: string }) => {
+  console.error(err);
+  reportPageError('render', err, info.componentStack);
+};
+createRoot(root, { onCaughtError: renderFailed, onUncaughtError: renderFailed }).render(
+  <ErrorBoundary>
     {unpaired ? (
       <PhonePair removed={window.location.hash === '#removed'} />
     ) : popout ? (
@@ -317,5 +332,5 @@ createRoot(root).render(
       <App />
     )}
     <Tooltips />
-  </>,
+  </ErrorBoundary>,
 );

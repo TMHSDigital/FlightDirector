@@ -1,5 +1,6 @@
 import { type BrowserWindow, dialog, ipcMain } from 'electron';
 import { fromWindow, isPopoutId, MAX_POPOUTS, mayOpenPopout } from './checks.js';
+import { mainErrorLine, watchWindow } from './main-errors.js';
 import type { Rect } from './window-state.js';
 import { createWindow, showWindow } from './windows.js';
 
@@ -10,6 +11,8 @@ import { createWindow, showWindow } from './windows.js';
 export function startPopouts(
   board: BrowserWindow,
   place: { bounds(): Rect | undefined; remember(bounds: Rect): void },
+  /** daemon.log, for a pop-out that crashed, could not load, or stopped responding (#463). */
+  log: (text: string) => void = () => {},
 ): { closeAll(): void; windows(): ReadonlyMap<string, BrowserWindow> } {
   const popouts = new Map<string, BrowserWindow>();
   const announce = () => {
@@ -42,8 +45,11 @@ export function startPopouts(
     // A pop-out whose renderer crashed is a blank window. Close it: its flight returns to the
     // board's list and can be popped out again. destroy(), since close() asks a page that is gone.
     win.webContents.on('render-process-gone', (_event, details) => {
-      if (details.reason !== 'clean-exit' && !win.isDestroyed()) win.destroy();
+      if (details.reason === 'clean-exit') return;
+      log(mainErrorLine(`a pop-out's renderer is gone (${details.reason}); closing it`));
+      if (!win.isDestroyed()) win.destroy();
     });
+    watchWindow(win.webContents, 'pop-out', log);
     if (typeof title === 'string') win.setTitle(`${title.slice(0, 200)} - FlightDirector`);
     popouts.set(flightId, win);
     win.on('closed', () => {

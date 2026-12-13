@@ -32,6 +32,7 @@ import {
   LayoutsState,
   MissionLogEntry,
   type MissionPlan,
+  type PageError,
   type PermissionAnswer,
   PhoneState,
   Preflight,
@@ -544,6 +545,11 @@ export async function putLayouts(conn: DaemonConnection, state: LayoutsState): P
 /** The page's own trace events, to the daemon's detailed trace (POST /trace). */
 export async function postTrace(conn: DaemonConnection, events: WindowTraceEvent[]): Promise<void> {
   await request(conn, 'POST', '/trace', { events });
+}
+
+/** The page's errors, to daemon.log whatever the trace level (POST /page-errors, #463). */
+export async function postPageErrors(conn: DaemonConnection, errors: PageError[]): Promise<void> {
+  await request(conn, 'POST', '/page-errors', { errors });
 }
 
 export function openSocket(conn: DaemonConnection): WebSocket {

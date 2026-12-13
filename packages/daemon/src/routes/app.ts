@@ -7,6 +7,8 @@ import {
   type Diagnostics,
   LaunchesState,
   LayoutsState,
+  type PageError,
+  PageErrorBatch,
   type Preflight,
   RepeatConfirmRequest,
   Settings,
@@ -61,6 +63,16 @@ export async function saveSettings(
   return next;
 }
 
+/** A token-shaped run, or a token in a URL, in what a window reports: never written. */
+const PAGE_TOKEN = /\b[0-9a-f]{32,}\b|\b[A-Za-z0-9_-]{40,}\b|(token=)[^&\s"']+/gi;
+
+/** A window's error as daemon.log's line (#463), with anything shaped like a token taken out. */
+export function pageErrorLine(e: PageError): string {
+  const clean = (s: string) =>
+    s.replace(PAGE_TOKEN, (_m, key?: string) => (key ? `${key}<token>` : '<token>'));
+  return `daemon: the ${e.proc === 'popout' ? 'pop-out' : 'board'} window hit ${e.kind}: ${clean(e.message)}${e.stack ? `\n${clean(e.stack)}` : ''}`;
+}
+
 /** Routes with an id in their path, for the app's own state. */
 export const APP_ROUTES: Route[] = [
   { pattern: /^\/assistant\/asks\/([^/]+)$/, takes: post, handle: handleAssistantAsk },
@@ -103,6 +115,16 @@ export const APP_PATHS: Record<string, FixedRoute> = {
       const body = await readJson(req, res, TraceBatch);
       if (!body) return;
       trace.accept(body.events);
+      sendJson(res, 200, {});
+    },
+  },
+  // A window's errors (#463), written to daemon.log whatever the trace level. The app's token
+  // only, like /trace: never on the phone listener's list.
+  '/page-errors': {
+    POST: async ({ req, res }) => {
+      const body = await readJson(req, res, PageErrorBatch);
+      if (!body) return;
+      for (const e of body.errors) console.error(pageErrorLine(e));
       sendJson(res, 200, {});
     },
   },

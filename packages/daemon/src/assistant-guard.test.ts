@@ -68,6 +68,24 @@ describe.runIf(process.platform === 'win32')('the guard on the Assistant flight'
     expect(shell('cd ..', 'PowerShell')).not.toBeNull();
   });
 
+  it('does not take the files beside its folder for its own', () => {
+    for (const command of [
+      `type "${dataDir}\\assistant.json"`,
+      `del ${dataDir}\\assistant-log.jsonl`,
+      `Set-Content "${dataDir}\\assistant-log.old.jsonl" x`,
+      `type ${dataDir}/assistant.json`,
+    ]) {
+      expect([command, shell(command) !== null]).toEqual([command, true]);
+    }
+  });
+
+  it('refuses a write through a \\\\?\\ or \\\\.\\ path', () => {
+    expect(edit(`\\\\?\\${dataDir}\\settings.json`)).not.toBeNull();
+    expect(edit(`\\\\.\\${dataDir}\\devices.json`, 'Edit')).not.toBeNull();
+    expect(edit(`//?/${dataDir}\\settings.json`)).not.toBeNull();
+    expect(edit(`\\\\?\\${dataDir}\\assistant\\notes.md`)).toBeNull();
+  });
+
   it('lets ordinary commands through', () => {
     for (const command of [
       'git status',
@@ -96,6 +114,29 @@ describe.runIf(process.platform === 'win32')('the Assistant and the logs (#406)'
     expect(read('Grep', { pattern: 'x', path: logs })).not.toBeNull();
     expect(read('Glob', { pattern: '*.jsonl', path: `${logs}\\` })).not.toBeNull();
     expect(read('Grep', { pattern: 'x', path: dataDir })).not.toBeNull();
+  });
+
+  it('refuses the logs through a \\\\?\\ path or a Glob pattern', () => {
+    expect(read('Read', { file_path: `\\\\?\\${dataDir}\\logs\\daemon.log` })).not.toBeNull();
+    expect(read('Grep', { pattern: 'x', path: `\\\\.\\${dataDir}\\logs` })).not.toBeNull();
+    for (const pattern of [
+      '../logs/*',
+      '..\\logs\\*.jsonl',
+      '../**/*.log',
+      `${dataDir}\\logs\\*`,
+      `\\\\?\\${dataDir}\\logs\\*`,
+      '**/../../logs/*',
+    ]) {
+      expect([pattern, read('Glob', { pattern }) !== null]).toEqual([pattern, true]);
+    }
+    expect(read('Glob', { pattern: 'logs/*', path: dataDir })).not.toBeNull();
+  });
+
+  it('lets a Glob of anything else through', () => {
+    for (const pattern of ['*.md', '**/*.ts', 'notes/*', 'D:\\repos\\api\\src\\**\\*.ts']) {
+      expect([pattern, read('Glob', { pattern })]).toEqual([pattern, null]);
+    }
+    expect(read('Glob', { pattern: '**/*.ts', path: 'D:\\repos\\api' })).toBeNull();
   });
 
   it('lets it read anything else, its own folder included', () => {

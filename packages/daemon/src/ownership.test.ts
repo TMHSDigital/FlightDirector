@@ -121,6 +121,29 @@ describe('refusedEdit', () => {
     expect(await refusedEdit(dir, at(path.join(api, 'a.ts')), mission, guarded)).toBeNull();
   });
 
+  it.runIf(process.platform === 'win32')(
+    'knows a file named in the device form, \\\\.\\ (#473)',
+    async () => {
+      const api = path.join('D:', 'My Work', '.flights', 'shop', 'refunds-api');
+      const at = (file: string): HookPayload => ({
+        hook_event_name: 'PreToolUse',
+        tool_name: 'Write',
+        tool_input: { file_path: file },
+      });
+      // Owned by another member in its own worktree.
+      const owned = `\\\\.\\${path.join(root, 'src', 'routes', 'login.ts')}`;
+      expect((await refusedEdit(me(), at(owned), mission))?.owner).toBe('api');
+      // In a guarded folder, both slash forms.
+      for (const file of [
+        `\\\\.\\${path.join(api, 'a.ts')}`,
+        `//./${path.join(mission.repo, 'README.md').replaceAll('\\', '/')}`,
+      ]) {
+        const refused = await refusedEdit(me(), at(file), mission, [mission.repo, api]);
+        expect(refused?.reason, file).toMatch(/outside your own worktree/);
+      }
+    },
+  );
+
   it('follows a junction from its worktree into another member’s (#171)', async () => {
     const tmp = mkdtempSync(path.join(os.tmpdir(), 'fd-own-'));
     try {

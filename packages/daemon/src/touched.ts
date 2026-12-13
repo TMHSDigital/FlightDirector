@@ -12,15 +12,16 @@ export const EDIT_TOOLS = new Set(['Edit', 'MultiEdit', 'Write', 'NotebookEdit']
 
 /**
  * The ways a reported path can be read. On Windows one file has several spellings that
- * path.resolve does not bring together: the long form (`\\?\C:\x`, `\\?\UNC\server\share\x`) and
- * Git Bash's `/c/x` for `C:\x`. Each is offered beside the path as written, so a file in the
- * flight's root is known as that file however the tool spelled it.
+ * path.resolve does not bring together: the long form (`\\?\C:\x`, `\\?\UNC\server\share\x`), the
+ * device form (`\\.\C:\x`, `\\.\UNC\server\share\x`, #473), and Git Bash's `/c/x` for `C:\x`.
+ * Each is offered beside the path as written, so a file in the flight's root is known as that
+ * file however the tool spelled it.
  */
 export function readings(reported: string): string[] {
   if (process.platform !== 'win32') return [reported];
   const plain = reported
-    .replace(/^[\\/]{2}\?[\\/]UNC[\\/]/i, '\\\\')
-    .replace(/^[\\/]{2}\?[\\/]/, '');
+    .replace(/^[\\/]{2}[?.][\\/]UNC[\\/]/i, '\\\\')
+    .replace(/^[\\/]{2}[?.][\\/]/, '');
   const bash = /^\/([a-zA-Z])(\/.*)?$/.exec(plain);
   return bash ? [plain, `${bash[1]}:${bash[2] ?? '/'}`] : [plain];
 }

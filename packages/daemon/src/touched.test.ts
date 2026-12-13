@@ -4,7 +4,13 @@ import path from 'node:path';
 import { MAX_TOUCHED } from '@fd/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { editsInside } from './permissions.js';
-import { addTouched, RealPathTimeout, realPathWithin, touchedFileWithin } from './touched.js';
+import {
+  addTouched,
+  RealPathTimeout,
+  readings,
+  realPathWithin,
+  touchedFileWithin,
+} from './touched.js';
 
 const root = path.resolve('C:\\Users\\Jane Doe\\.flights\\shop\\api');
 const post = (tool_name: string, tool_input?: Record<string, unknown>) =>
@@ -38,6 +44,9 @@ describe('touchedFile', () => {
       const spellings = [
         `\\\\?\\${file}`,
         `//?/${file.replaceAll('\\', '/')}`,
+        // The device form opens the same file (#473).
+        `\\\\.\\${file}`,
+        `//./${file.replaceAll('\\', '/')}`,
         // Git Bash: /c/Users/... for C:\Users\...
         `/${file[0]?.toLowerCase()}${file.slice(2).replaceAll('\\', '/')}`,
         file.toUpperCase(),
@@ -61,6 +70,8 @@ describe('touchedFile', () => {
           post('Edit', { file_path: '\\\\?\\UNC\\server\\share\\a.ts' }),
         ),
       ).toBeNull();
+      expect(readings('\\\\.\\UNC\\server\\share\\a.ts')).toEqual(['\\\\server\\share\\a.ts']);
+      expect(readings('\\\\.\\D:\\elsewhere\\a.ts')).toEqual(['D:\\elsewhere\\a.ts']);
       // A share's own files, named the long way. The share is not there, and says so at once (a
       // share that is slow to say so is a timeout, which the tests below cover): as written.
       const share = '\\\\server\\share\\shop';

@@ -4,6 +4,10 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+### Fixed
+
+- **A mission member's edit named with a `\\.\` path is checked like any other.** File ownership and the rule that a member edits only in its own worktree now know the device form of a Windows path, and the edit is recorded in the flight's touched files (#473).
+
 ## 1.16.1 (2026-12-13)
 
 ### Fixed

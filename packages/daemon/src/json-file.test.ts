@@ -21,6 +21,34 @@ describe('JsonFileWriter', () => {
     expect(await readdir(dir)).toEqual(['data.json']);
   });
 
+  it('writes only the newest of the writes waiting behind one in progress', async () => {
+    const file = path.join(dir, 'data.json');
+    const written: unknown[] = [];
+    let renaming = () => {};
+    const inProgress = new Promise<void>((r) => {
+      renaming = r;
+    });
+    let release = () => {};
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    const writer = new JsonFileWriter(file, async (from, to) => {
+      written.push(JSON.parse(await readFile(from, 'utf8')));
+      renaming();
+      await gate;
+      await rename(from, to);
+    });
+    const first = writer.write({ n: 1 });
+    await inProgress;
+    const waiting = [writer.write({ n: 2 }), writer.write({ n: 3 }), writer.write({ n: 4 })];
+    release();
+    await Promise.all([first, ...waiting]);
+    expect(written).toEqual([{ n: 1 }, { n: 4 }]);
+    // A write after those starts a new one.
+    await writer.write({ n: 5 });
+    expect(written.at(-1)).toEqual({ n: 5 });
+  });
+
   it('rejects a failing write without breaking the writes after it', async () => {
     const sub = path.join(dir, 'later');
     const file = path.join(sub, 'data.json');

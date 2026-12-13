@@ -180,7 +180,7 @@ beforeEach(async () => {
       ptys.push(pty);
       return pty;
     },
-    () => (folderCheck ? folderCheck() : isDir),
+    { isDirectory: () => (folderCheck ? folderCheck() : isDir) },
   );
   dataDir = await mkdtemp(path.join(os.tmpdir(), 'fd server '));
   cloneStarts = [];

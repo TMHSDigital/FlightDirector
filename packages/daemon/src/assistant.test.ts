@@ -42,8 +42,7 @@ function setup(
       };
       return pty;
     },
-    () => true,
-    () => clock.now,
+    { isDirectory: () => true, now: () => clock.now },
   );
   let settings = at.settings ?? {};
   let signInState = at.signIn ?? SIGNED_IN;

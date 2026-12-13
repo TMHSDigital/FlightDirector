@@ -61,6 +61,8 @@ export class ResumeLog {
   /** True while flights.json exists but has not been read, so it must not be written. */
   #unread = false;
   #loading: Promise<boolean> | null = null;
+  /** How to read the live records, when a save waits for the end of this turn of the event loop. */
+  #liveSoon: (() => FlightRecord[]) | null = null;
   readonly #savedListeners = new Set<() => void>();
 
   private constructor(file: string | null, read: ReadText | undefined) {
@@ -165,8 +167,27 @@ export class ResumeLog {
     });
   }
 
+  /**
+   * saveLive once this turn of the event loop is done, with the records as they are then. A burst
+   * of flight changes (a hundred flights' hooks at once) reads and compares the records once.
+   */
+  saveLiveSoon(read: () => FlightRecord[]): void {
+    const queued = this.#liveSoon !== null;
+    this.#liveSoon = read;
+    if (!queued) setImmediate(() => this.#saveLiveNow());
+  }
+
+  #saveLiveNow(): void {
+    const read = this.#liveSoon;
+    this.#liveSoon = null;
+    if (!read) return;
+    this.saveLive(read()).catch((err) => console.error('daemon: saving flights.json failed:', err));
+  }
+
   /** Stop writing. Called before Quit stops the PTYs, so those flights stay resumable. */
   freeze(): void {
+    // A change from this same turn is still saved, as the flights were before Quit.
+    this.#saveLiveNow();
     this.#frozen = true;
   }
 

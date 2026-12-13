@@ -121,10 +121,17 @@ export class GitWatch {
   constructor(
     root: (cwd: string) => Promise<string | null>,
     announce: (flightId: string) => void,
-    watch: WatchFn = defaultWatch,
-    skip: readonly string[] = [],
-    gitDir: (root: string) => Promise<string | null> = linkedGitDir,
-    gitIgnores: GitIgnores | null = null,
+    {
+      watch = defaultWatch,
+      skip = [],
+      gitDir = linkedGitDir,
+      gitIgnores = null,
+    }: {
+      watch?: WatchFn;
+      skip?: readonly string[];
+      gitDir?: (root: string) => Promise<string | null>;
+      gitIgnores?: GitIgnores | null;
+    } = {},
   ) {
     this.#root = root;
     this.#announce = announce;

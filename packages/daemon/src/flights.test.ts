@@ -74,12 +74,13 @@ function setup() {
       ptys.push(p);
       return p;
     },
-    () => true,
-    () => clock.now,
-    undefined,
-    false,
-    // The list goes out at once here, so each test can count what was pushed when.
-    (fn) => fn(),
+    {
+      isDirectory: () => true,
+      now: () => clock.now,
+      noSessionStart: false,
+      // The list goes out at once here, so each test can count what was pushed when.
+      soon: (fn) => fn(),
+    },
   );
   return { registry, ptys, spawned, clock };
 }
@@ -167,10 +168,7 @@ describe('FlightRegistry', () => {
     const { registry } = setup();
     expect(() => registry.create('relative\\dir')).toThrow(FlightError);
     await expect(registry.requireFolder(CWD)).resolves.toBeUndefined();
-    const missing = new FlightRegistry(
-      () => new FakePty(),
-      () => false,
-    );
+    const missing = new FlightRegistry(() => new FakePty(), { isDirectory: () => false });
     await expect(missing.requireFolder(CWD)).rejects.toThrow(/cwd is not a directory/);
     expect(await missing.isDirectory(CWD)).toBe(false);
   });
@@ -729,10 +727,7 @@ describe('FlightRegistry', () => {
   });
 
   it('sends each flight once for a burst of changes, as it is after the last (#340)', async () => {
-    const registry = new FlightRegistry(
-      () => new FakePty(),
-      () => true,
-    );
+    const registry = new FlightRegistry(() => new FakePty(), { isDirectory: () => true });
     const a = registry.create(CWD);
     const b = registry.create(CWD);
     await new Promise((r) => setImmediate(r));
@@ -1009,10 +1004,7 @@ describe('FlightRegistry', () => {
 
 describe('launch options', () => {
   it('names and colors flights, cycling the palette when no color is given', () => {
-    const registry = new FlightRegistry(
-      () => new FakePty(),
-      () => true,
-    );
+    const registry = new FlightRegistry(() => new FakePty(), { isDirectory: () => true });
     const a = registry.create(CWD, { name: 'api' });
     const b = registry.create(CWD);
     const c = registry.create(CWD, { color: '#123456' });
@@ -1023,12 +1015,11 @@ describe('launch options', () => {
   it('types the first prompt once, at the first SessionStart, then presses Enter', () => {
     const pty = new FakePty();
     const timers: (() => void)[] = [];
-    const registry = new FlightRegistry(
-      () => pty,
-      () => true,
-      Date.now,
-      (fn) => timers.push(fn),
-    );
+    const registry = new FlightRegistry(() => pty, {
+      isDirectory: () => true,
+      now: Date.now,
+      later: (fn) => timers.push(fn),
+    });
     const { id } = registry.create(CWD, { prompt: 'line one\r\nline two\u001b[201~x' });
     expect(pty.writes).toEqual([]);
     registry.hook(id, { hook_event_name: 'SessionStart', session_id: 'abc' });
@@ -1042,12 +1033,11 @@ describe('launch options', () => {
 
   it('flags a flight whose hooks never arrive, and clears it on the first hook', () => {
     const timers: { fn: () => void; ms: number }[] = [];
-    const registry = new FlightRegistry(
-      () => new FakePty(),
-      () => true,
-      Date.now,
-      (fn, ms) => timers.push({ fn, ms }),
-    );
+    const registry = new FlightRegistry(() => new FakePty(), {
+      isDirectory: () => true,
+      now: Date.now,
+      later: (fn, ms) => timers.push({ fn, ms }),
+    });
     const quiet = registry.create(CWD);
     const hooked = registry.create(CWD);
     registry.hook(hooked.id, { hook_event_name: 'SessionStart' });
@@ -1067,10 +1057,12 @@ describe('launch options', () => {
         spawned.push({ args, ...(signIn ? { signIn } : {}) });
         return new FakePty();
       },
-      () => true,
-      Date.now,
-      (fn) => timers.push(fn),
-      true,
+      {
+        isDirectory: () => true,
+        now: Date.now,
+        later: (fn) => timers.push(fn),
+        noSessionStart: true,
+      },
     );
     const flight = registry.create(CWD, { signIn: true, name: 'Sign in to Claude Code' });
     expect(spawned).toEqual([{ args: [], signIn: true }]);
@@ -1110,13 +1102,12 @@ describe('launch options', () => {
 
   it('says at once when SessionStart cannot arrive, until one does', () => {
     const pty = new FakePty();
-    const registry = new FlightRegistry(
-      () => pty,
-      () => true,
-      Date.now,
-      () => {},
-      true,
-    );
+    const registry = new FlightRegistry(() => pty, {
+      isDirectory: () => true,
+      now: Date.now,
+      later: () => {},
+      noSessionStart: true,
+    });
     const { id, sessionStartMissing, hooksMissing } = registry.create(CWD, { prompt: 'fix it' });
     expect({ sessionStartMissing, hooksMissing }).toEqual({
       sessionStartMissing: true,
@@ -1128,24 +1119,20 @@ describe('launch options', () => {
     registry.hook(id, { hook_event_name: 'SessionStart' });
     expect(registry.info(id).sessionStartMissing).toBeUndefined();
     expect(pty.writes).toEqual(['\u001b[200~fix it\u001b[201~']);
-    const found = new FlightRegistry(
-      () => new FakePty(),
-      () => true,
-    );
+    const found = new FlightRegistry(() => new FakePty(), { isDirectory: () => true });
     expect(found.create(CWD).sessionStartMissing).toBeUndefined();
   });
 
   function promptRegistry() {
     const pty = new FakePty();
     const timers: (() => void)[] = [];
-    const registry = new FlightRegistry(
-      () => pty,
-      () => true,
-      Date.now,
-      (fn) => timers.push(fn),
-      false,
-      (fn) => fn(),
-    );
+    const registry = new FlightRegistry(() => pty, {
+      isDirectory: () => true,
+      now: Date.now,
+      later: (fn) => timers.push(fn),
+      noSessionStart: false,
+      soon: (fn) => fn(),
+    });
     return { pty, timers, registry };
   }
 
@@ -1200,9 +1187,7 @@ describe('launch options', () => {
         ptys.push(p);
         return p;
       },
-      () => true,
-      Date.now,
-      (fn) => timers.push(fn),
+      { isDirectory: () => true, now: Date.now, later: (fn) => timers.push(fn) },
     );
     const idle = registry.create(CWD).id;
     const done = registry.create(CWD).id;
@@ -1246,14 +1231,13 @@ describe('launch options', () => {
 
   it('queues a prompt for a working flight and types it when its turn ends (#344)', () => {
     const pty = new FakePty();
-    const registry = new FlightRegistry(
-      () => pty,
-      () => true,
-      Date.now,
-      () => {},
-      false,
-      (fn) => fn(),
-    );
+    const registry = new FlightRegistry(() => pty, {
+      isDirectory: () => true,
+      now: Date.now,
+      later: () => {},
+      noSessionStart: false,
+      soon: (fn) => fn(),
+    });
     const id = registry.create(CWD).id;
     registry.hook(id, { hook_event_name: 'SessionStart' });
     registry.hook(id, { hook_event_name: 'UserPromptSubmit' });
@@ -1279,14 +1263,13 @@ describe('launch options', () => {
   it('has one rule for typing: what FlightDirector types also waits while the user types (#426)', () => {
     const pty = new FakePty();
     let now = 1_000_000;
-    const registry = new FlightRegistry(
-      () => pty,
-      () => true,
-      () => now,
-      () => {},
-      false,
-      (fn) => fn(),
-    );
+    const registry = new FlightRegistry(() => pty, {
+      isDirectory: () => true,
+      now: () => now,
+      later: () => {},
+      noSessionStart: false,
+      soon: (fn) => fn(),
+    });
     const pastes = () => pty.writes.filter((w) => w.startsWith('\u001b[200~'));
     const id = registry.create(CWD).id;
     registry.hook(id, { hook_event_name: 'SessionStart' });
@@ -1306,14 +1289,13 @@ describe('launch options', () => {
 
   it('types a queued prompt when a turn ends with no Stop, never into a waiting question (#416)', () => {
     const pty = new FakePty();
-    const registry = new FlightRegistry(
-      () => pty,
-      () => true,
-      Date.now,
-      () => {},
-      false,
-      (fn) => fn(),
-    );
+    const registry = new FlightRegistry(() => pty, {
+      isDirectory: () => true,
+      now: Date.now,
+      later: () => {},
+      noSessionStart: false,
+      soon: (fn) => fn(),
+    });
     const pastes = () => pty.writes.filter((w) => w.startsWith('\u001b[200~'));
     const idle = { hook_event_name: 'Notification', notification_type: 'idle_prompt' } as const;
     const id = registry.create(CWD).id;
@@ -1344,14 +1326,13 @@ describe('launch options', () => {
     const pty = new FakePty();
     let now = new Date(2026, 11, 11, 13, 0).getTime();
     const timers: { at: number; fn: () => void }[] = [];
-    const registry = new FlightRegistry(
-      () => pty,
-      () => true,
-      () => now,
-      (fn, ms) => timers.push({ at: now + ms, fn }),
-      false,
-      (fn) => fn(),
-    );
+    const registry = new FlightRegistry(() => pty, {
+      isDirectory: () => true,
+      now: () => now,
+      later: (fn, ms) => timers.push({ at: now + ms, fn }),
+      noSessionStart: false,
+      soon: (fn) => fn(),
+    });
     const id = registry.create(CWD).id;
     registry.hook(id, { hook_event_name: 'SessionStart' });
     registry.hook(id, { hook_event_name: 'UserPromptSubmit' });
@@ -1375,14 +1356,13 @@ describe('launch options', () => {
   it('types no continue after a prompt the user sent meanwhile, or a Cancel (#363)', () => {
     const pty = new FakePty();
     const timers: (() => void)[] = [];
-    const registry = new FlightRegistry(
-      () => pty,
-      () => true,
-      Date.now,
-      (fn) => timers.push(fn),
-      false,
-      (fn) => fn(),
-    );
+    const registry = new FlightRegistry(() => pty, {
+      isDirectory: () => true,
+      now: Date.now,
+      later: (fn) => timers.push(fn),
+      noSessionStart: false,
+      soon: (fn) => fn(),
+    });
     const id = registry.create(CWD).id;
     registry.hook(id, { hook_event_name: 'SessionStart' });
     registry.hook(id, { hook_event_name: 'UserPromptSubmit' });
@@ -1401,14 +1381,13 @@ describe('launch options', () => {
 
   it('drops a queued prompt on a turn that ends on an API error, or on Cancel (#344)', () => {
     const pty = new FakePty();
-    const registry = new FlightRegistry(
-      () => pty,
-      () => true,
-      Date.now,
-      () => {},
-      false,
-      (fn) => fn(),
-    );
+    const registry = new FlightRegistry(() => pty, {
+      isDirectory: () => true,
+      now: Date.now,
+      later: () => {},
+      noSessionStart: false,
+      soon: (fn) => fn(),
+    });
     const id = registry.create(CWD).id;
     registry.hook(id, { hook_event_name: 'SessionStart' });
     registry.hook(id, { hook_event_name: 'UserPromptSubmit' });
@@ -1427,12 +1406,11 @@ describe('launch options', () => {
   it('skips a flight whose last prompt is still in flight, until its hook or a timeout', () => {
     const pty = new FakePty();
     let now = 1000;
-    const registry = new FlightRegistry(
-      () => pty,
-      () => true,
-      () => now,
-      () => {},
-    );
+    const registry = new FlightRegistry(() => pty, {
+      isDirectory: () => true,
+      now: () => now,
+      later: () => {},
+    });
     const id = registry.create(CWD).id;
     registry.hook(id, { hook_event_name: 'SessionStart' });
     const pastes = () => pty.writes.filter((w) => w.startsWith('[200~')).length;

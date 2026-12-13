@@ -198,6 +198,13 @@ describe('LayoutsState', () => {
     );
   });
 
+  it('takes the diff view, and refuses other values for it', () => {
+    const view = { last: null, saved: [], diffSideBySide: false, diffHideUnchanged: true };
+    expect(LayoutsState.parse(view)).toEqual(view);
+    expect(LayoutsState.safeParse({ ...view, diffSideBySide: 'inline' }).success).toBe(false);
+    expect(LayoutsState.safeParse({ ...view, diffHideUnchanged: 1 }).success).toBe(false);
+  });
+
   it('rejects duplicate or blank names', () => {
     const dup = {
       last: null,

@@ -3,19 +3,21 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>FlightDirector</title>
-    <meta
-      name="description"
-      content="Run many Claude Code sessions side by side on Windows, or hand a goal to a Flight Director and let it run a crew of them for you."
-    />
-    <meta property="og:title" content="FlightDirector" />
-    <meta
-      property="og:description"
-      content="Run many Claude Code sessions side by side on Windows, or hand a goal to a Flight Director and let it run a crew of them for you."
-    />
+    <title>FlightDirector: many Claude Code sessions on one board, for Windows</title>
+    <meta name="description" content="Run many Claude Code sessions side by side on Windows, see which one needs you, or hand a goal to a Flight Director and let it run a crew of them for you." />
+    <link rel="canonical" href="https://tmhsdigital.github.io/FlightDirector/" />
+    <meta name="theme-color" content="#0a0b0d" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="FlightDirector" />
+    <meta property="og:title" content="FlightDirector: many Claude Code sessions, one board" />
+    <meta property="og:description" content="Run many Claude Code sessions side by side on Windows, see which one needs you, or hand a goal to a Flight Director and let it run a crew of them for you." />
     <meta property="og:image" content="https://tmhsdigital.github.io/FlightDirector/brand/social-preview.png" />
+    <meta property="og:image:alt" content="The FlightDirector mark, a wall of screens with one flagged red, and the FLIGHT DIRECTOR wordmark" />
     <meta property="og:url" content="https://tmhsdigital.github.io/FlightDirector/" />
     <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="FlightDirector: many Claude Code sessions, one board" />
+    <meta name="twitter:description" content="Run many Claude Code sessions side by side on Windows, see which one needs you, or hand a goal to a Flight Director and let it run a crew of them for you." />
+    <meta name="twitter:image" content="https://tmhsdigital.github.io/FlightDirector/brand/social-preview.png" />
     <link rel="icon" href="brand/mark.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="style.css" />
   </head>
@@ -47,7 +49,7 @@
         <h1>Run many Claude Code sessions side by side, or hand a goal to a Flight Director.</h1>
         <p class="lead">
           One board shows what every session is doing and tells you the moment one needs you. Or
-          say what you want done, approve the plan, and let a crew of sessions land it on your branch.
+          say what you want done, approve the plan, and a crew of sessions lands it on your branch.
         </p>
         <p class="actions">
           <a class="button primary" href="https://github.com/TMHSDigital/FlightDirector/releases/latest"
@@ -70,7 +72,7 @@
           alt="A mission from start to finish: a goal is typed, the Flight Director proposes a crew of three, the plan is approved, the members work in their own tiles, one permission is allowed on its card, and the work lands on main."
         />
       </div>
-      <p class="caption">A whole mission in under a minute. Demo projects, with a stand-in for Claude so the wait is short.</p>
+      <p class="caption">A whole mission in under 40 seconds: demo projects, with a stand-in for Claude so the wait is short.</p>
 
       <section class="statement">
         <p>
@@ -130,7 +132,8 @@
             <p>
               The Director merges the crew's work, runs the tests, and moves your branch forward:
               fast-forward only, never pushed. Then it removes the crew's worktrees and branches. The
-              mission view keeps a log of every step.
+              mission view keeps a log of every step, and <strong>Start a mission like this</strong>
+              runs it again.
             </p>
           </div>
           <figure class="window">
@@ -156,7 +159,7 @@
         <ul class="grid">
           <li>
             <h3>You know who needs you</h3>
-            <p>A flight that asks turns red and raises a toast. One hotkey jumps to it from any app.</p>
+            <p>A flight that asks turns red and raises a toast. <code>Ctrl+Alt+F12</code> jumps to it from any app.</p>
           </li>
           <li>
             <h3>Tiles your way</h3>
@@ -172,7 +175,15 @@
           </li>
           <li>
             <h3>Review without an IDE</h3>
-            <p>Files with git colors, a simple editor, and a read-only Git view with diffs and pull request checks.</p>
+            <p>Files with git colors, Go to file, Find in files, and a simple editor. A read-only Git view with diffs, commits, and pull request checks.</p>
+          </li>
+          <li>
+            <h3>One prompt, many flights</h3>
+            <p>Tick flights in the list view and type one prompt into all of them, now or, for one still working, when its turn ends.</p>
+          </li>
+          <li>
+            <h3>Past the usage limit</h3>
+            <p>A flight stopped by the usage limit can be set to continue on its own when the limit resets.</p>
           </li>
           <li>
             <h3>Close the window, keep the work</h3>
@@ -210,11 +221,15 @@
           </li>
           <li>
             <h3>Full is yours to turn on</h3>
-            <p>Off by default, behind a warning. Only then does it answer permissions and approve plans as you. Everything it does is logged.</p>
+            <p>Off by default, behind a warning you must tick. Only then does it answer permissions and approve plans as you. Each run starts Limited until you keep Full.</p>
           </li>
           <li>
             <h3>From your phone</h3>
             <p>Usable but unstable, and off by default: the board, cards, and the Assistant on a phone paired over your own Tailscale network.</p>
+          </li>
+          <li>
+            <h3>Everything on the record</h3>
+            <p>Each action it takes, with the prompts it typed, goes to a log you can read in Settings. It stays on your machine.</p>
           </li>
         </ul>
       </section>
@@ -228,8 +243,12 @@
             <p>The app listens on 127.0.0.1, with a random token for each run that is never written to disk.</p>
           </li>
           <li>
+            <h3>No arbitrary commands</h3>
+            <p>It starts only <code>claude</code>, types into terminals it owns, and runs fixed read-only <code>git</code> and <code>gh</code> queries. Never a shell string.</p>
+          </li>
+          <li>
             <h3>Only you approve</h3>
-            <p>A plan and every permission are answered by you, in the app. No agent can approve either, unless you turn on the Assistant's Full level, which is off by default and dangerous: anything it reads could steer it.</p>
+            <p>You answer every plan and permission, in the app. No agent can, unless you turn on the Assistant's Full level: off by default, and dangerous, since anything it reads could steer it.</p>
           </li>
           <li>
             <h3>Never a push</h3>
@@ -237,9 +256,16 @@
           </li>
           <li>
             <h3>Your settings stay yours</h3>
-            <p>Your Claude Code settings are never touched. No telemetry.</p>
+            <p>Hooks are passed to each flight; your Claude Code settings are never touched, and no token is written into any file. No telemetry.</p>
+          </li>
+          <li>
+            <h3>Your phone, only if you ask</h3>
+            <p>Phone access is off by default, works over your own Tailscale network only, and pairs each phone with a code you confirm at the PC.</p>
           </li>
         </ul>
+        <p class="more">
+          <a href="https://github.com/TMHSDigital/FlightDirector#security-model">Read the full security model</a>
+        </p>
       </section>
 
       <section id="install" class="section">
@@ -263,7 +289,8 @@
               From the
               <a href="https://github.com/TMHSDigital/FlightDirector/releases/latest">latest release</a>.
               It installs for your user, no admin rights. It is not code-signed, so if SmartScreen
-              warns, choose <strong>More info</strong>, then <strong>Run anyway</strong>.
+              warns, choose <strong>More info</strong>, then <strong>Run anyway</strong>. After that it
+              updates itself from GitHub Releases, checking each installer first.
             </p>
           </li>
           <li>

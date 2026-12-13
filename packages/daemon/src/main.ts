@@ -57,33 +57,26 @@ const registry = new FlightRegistry(
     daemonUrl: () => daemonUrl,
     hooksDir: path.join(dataDir ?? path.join(os.tmpdir(), 'FlightDirector'), 'hooks'),
   }),
-  undefined,
-  undefined,
-  undefined,
-  preflight.missing.includes('curl'),
+  { noSessionStart: preflight.missing.includes('curl') },
 );
 const layouts = new LayoutStore(dataDir ? path.join(dataDir, 'layouts.json') : null);
 const resume = await ResumeLog.open(dataDir ? path.join(dataDir, 'flights.json') : null);
-registry.onChange(() => {
-  resume
-    .saveLive(resumableRecords(registry.list(), Date.now()))
-    .catch((err) => console.error('daemon: saving flights.json failed:', err));
-});
+registry.onChange(() => resume.saveLiveSoon(() => resumableRecords(registry.list(), Date.now())));
 const git = new GitService();
 // Git panel refreshes: when a flight's repo changes on disk, and whenever Claude finishes a turn.
 const gitWatch = new GitWatch(
   (cwd) => git.root(cwd),
   (flightId) => registry.announce({ type: 'git-changed', flightId }),
-  undefined,
-  // A repo can hold these (when the home folder is a repo); they change all the time.
-  [
-    ...(dataDir ? [dataDir] : []),
-    path.join(os.homedir(), '.claude'),
-    path.join(os.homedir(), 'AppData'),
-  ],
-  undefined,
-  // And so can whatever the repo's own .gitignore names (#291).
-  gitIgnoresWith(runGit),
+  {
+    // A repo can hold these (when the home folder is a repo); they change all the time.
+    skip: [
+      ...(dataDir ? [dataDir] : []),
+      path.join(os.homedir(), '.claude'),
+      path.join(os.homedir(), 'AppData'),
+    ],
+    // And so can whatever the repo's own .gitignore names (#291).
+    gitIgnores: gitIgnoresWith(runGit),
+  },
 );
 wireGitWatch(registry, gitWatch);
 // Constellations: predicted merge conflicts between members, after each member's turn.

@@ -1,6 +1,6 @@
 // pnpm demo:load [counts]: how many flights at once the app handles, with the stand-in claude.
-// For each count (default 10 25 50), it starts an isolated instance, starts a saved launch of
-// that many flights (each in its own git repo, running the "load" scenario: 20 tool steps a
+// For each count (default 10 25 50), it starts an isolated instance, starts that many flights as
+// saved launches of at most 25 each (each flight in its own git repo, running the "load" scenario: 20 tool steps a
 // second apart, with the hooks Claude Code posts), and reports how long until every flight is
 // working and then done, the memory of the whole process tree, the page's long tasks (its main
 // thread blocked 50 ms or more), and the DevTools round trip while they run. Windows only. Run `pnpm build` first.

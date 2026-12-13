@@ -134,6 +134,28 @@ describe('pathMentions (#345)', () => {
     expect(pathMentions('https://github.com/a/b/blob/main/src/x.ts')).toEqual([]);
     expect(pathMentions('README.md alone')).toEqual([]);
   });
+
+  it('takes spaces in the folders of an absolute path, and share paths (#450)', () => {
+    expect(pathMentions('Edited C:\\Users\\Jane Doe\\repo\\src\\x.ts:3 just now')).toEqual([
+      { path: 'C:\\Users\\Jane Doe\\repo\\src\\x.ts', line: 3, start: 7, end: 39 },
+    ]);
+    expect(pathMentions('Read \\\\nas\\team\\shop\\README.md').map((m) => m.path)).toEqual([
+      '\\\\nas\\team\\shop\\README.md',
+    ]);
+    // Two paths on one line stay two, whichever slash the second uses.
+    expect(pathMentions('C:\\a b\\x.ts and D:\\c\\y.ts').map((m) => m.path)).toEqual([
+      'C:\\a b\\x.ts',
+      'D:\\c\\y.ts',
+    ]);
+    expect(pathMentions('C:\\a\\x.ts and b\\y.ts').map((m) => m.path)).toEqual([
+      'C:\\a\\x.ts',
+      'b\\y.ts',
+    ]);
+    // A relative path does not take a space: it would start at the word before it.
+    expect(pathMentions('see docs\\user guide\\intro.md').map((m) => m.path)).toEqual([
+      'guide\\intro.md',
+    ]);
+  });
 });
 
 describe('fileLinkTarget (#345)', () => {
@@ -148,5 +170,29 @@ describe('fileLinkTarget (#345)', () => {
     );
     expect(fileLinkTarget(list, 'src/other.ts')).toBeNull();
     expect(fileLinkTarget(list, 'D:\\elsewhere\\src\\routes\\login.ts')).toBeNull();
+  });
+
+  it("reads a relative path from a subfolder flight's own folder first (#450)", () => {
+    const sub = fileLinkList(
+      'D:\\Work Repos\\shop',
+      ['packages/api/src/index.ts', 'src/index.ts', 'packages/web/b.ts', 'README.md'],
+      'd:\\work repos\\Shop\\packages\\api',
+    );
+    // Claude Code prints paths from its own folder: not the repo root's file of the same name.
+    expect(fileLinkTarget(sub, 'src/index.ts')).toBe('packages/api/src/index.ts');
+    expect(fileLinkTarget(sub, './src/index.ts')).toBe('packages/api/src/index.ts');
+    expect(fileLinkTarget(sub, '../web/b.ts')).toBe('packages/web/b.ts');
+    // A path that is not there is read from the root, as git prints them.
+    expect(fileLinkTarget(sub, 'README.md')).toBe('README.md');
+    // Never above the root.
+    expect(fileLinkTarget(sub, '../../../outside/x.ts')).toBeNull();
+  });
+
+  it('takes an absolute path on a share like one on a drive (#450)', () => {
+    const share = fileLinkList('\\\\nas\\team\\shop', ['src/x.ts']);
+    expect(fileLinkTarget(share, '\\\\NAS\\team\\shop\\src\\x.ts')).toBe('src/x.ts');
+    expect(fileLinkTarget(share, '\\\\nas\\other\\shop\\src\\x.ts')).toBeNull();
+    const spaced = fileLinkList('C:\\Users\\Jane Doe\\repo', ['src/x.ts']);
+    expect(fileLinkTarget(spaced, 'C:\\Users\\Jane Doe\\repo\\src\\x.ts')).toBe('src/x.ts');
   });
 });

@@ -534,7 +534,8 @@ export function Board({
   );
 
   // File links in a tile (#345): a path is a link only when it is one of the flight's own files,
-  // by the same list Go to file reads (cached a little while per flight).
+  // by the same list Go to file reads (cached a little while per flight). A relative path is read
+  // from the flight's own folder, which can be a subfolder of its repo (#450).
   const fileLists = useRef(new Map<string, { at: number; list: Promise<FileLinkList | null> }>());
   useEffect(() => {
     useBoard.setState({
@@ -544,7 +545,12 @@ export function Board({
         const list =
           fresh?.list ??
           git.fileNames(flightId).then(
-            (names) => fileLinkList(names.root, names.paths),
+            (names) =>
+              fileLinkList(
+                names.root,
+                names.paths,
+                useBoard.getState().flights.find((f) => f.id === flightId)?.cwd,
+              ),
             () => null,
           );
         if (!fresh) fileLists.current.set(flightId, { at: Date.now(), list });

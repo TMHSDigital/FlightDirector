@@ -72,9 +72,13 @@ export interface PathMention {
 }
 
 // A path with a folder and a file name that has an extension (src/routes/login.ts,
-// D:\shop\src\x.ts, ./README.md), and an optional :line or :line:col. Never a URL.
+// D:\shop\src\x.ts, \\server\share\x.ts, ./README.md), and an optional :line or :line:col. Never a
+// URL. Folders of an absolute path may hold single spaces (C:\Users\Jane Doe\x.ts): one starts at
+// its drive or share, so there is no doubt where it begins. Such a folder's first word has no dot,
+// so "x.ts and ./y.md" stays two paths. A relative path takes no spaces, since "see docs\guide.md"
+// would then begin at "see".
 const PATH_MENTION =
-  /(?<![\w/\\:.-])((?:[A-Za-z]:[\\/]|\.{1,2}[\\/])?(?:[\w.@-]+[\\/])+[\w@-][\w.@-]*\.\w+)(?::(\d+)(?::\d+)?)?/g;
+  /(?<![\w/\\:.-])((?:(?:[A-Za-z]:[\\/]|\\\\[\w.$-]+\\[\w.$-]+\\)(?:(?:[\w@-]+(?: [\w@-][\w.@-]*)+|[\w.@-]+)[\\/])*|(?:\.{1,2}[\\/])?(?:[\w.@-]+[\\/])+)[\w@-][\w.@-]*\.\w+)(?::(\d+)(?::\d+)?)?/g;
 
 /**
  * The file paths a line of terminal text mentions, for the tile's file links (#345). Only shapes:
@@ -99,30 +103,69 @@ export function pathMentions(text: string): PathMention[] {
   return out;
 }
 
-/** A flight's files for its tile's links: its root, and each root-relative path by its key. */
+/**
+ * A flight's files for its tile's links: its root, the flight's own folder as a key under it
+ * ('' at the root, or outside it), and each root-relative path by its key.
+ */
 export interface FileLinkList {
   root: string;
+  base: string;
   byKey: Map<string, string>;
 }
 
-const linkKey = (p: string) => p.replace(/\\/g, '/').replace(/^\.\//, '').toLowerCase();
+const linkKey = (p: string) => p.replace(/\\/g, '/').toLowerCase();
 
-export function fileLinkList(root: string, paths: readonly string[]): FileLinkList {
-  return { root, byKey: new Map(paths.map((p) => [linkKey(p), p])) };
+/** A drive (`c:/`) or UNC (`//server/share/`) path, as a key. */
+const absoluteKey = (key: string) => /^[a-z]:\//.test(key) || key.startsWith('//');
+
+/** `key` relative to the folder `dir` (both keys), or null when it is not inside it. */
+function inside(dir: string, key: string): string | null {
+  const d = dir.replace(/\/+$/, '');
+  if (key === d) return '';
+  return key.startsWith(`${d}/`) ? key.slice(d.length + 1) : null;
+}
+
+/** A relative key with `.` and `..` worked out, or null when `..` would leave the root. */
+function normalized(key: string): string | null {
+  const out: string[] = [];
+  for (const part of key.split('/')) {
+    if (part === '' || part === '.') continue;
+    if (part === '..') {
+      if (out.length === 0) return null;
+      out.pop();
+    } else {
+      out.push(part);
+    }
+  }
+  return out.join('/');
+}
+
+/** The list for a flight whose files are under `root`, started in the folder `cwd`. */
+export function fileLinkList(root: string, paths: readonly string[], cwd?: string): FileLinkList {
+  const base = cwd ? (inside(linkKey(root), linkKey(cwd)) ?? '') : '';
+  return { root, base, byKey: new Map(paths.map((p) => [linkKey(p), p])) };
 }
 
 /**
  * The flight's own file a mentioned path names, root-relative, or null when it names none of
- * them: an absolute path counts only inside the root. Windows paths ignore case. Pure.
+ * them. A relative path is read from the flight's own folder first, as Claude Code prints it, then
+ * from the root (as git prints paths); an absolute one (a drive or a share) counts only inside the
+ * root. Windows paths ignore case. Pure.
  */
 export function fileLinkTarget(list: FileLinkList, mentioned: string): string | null {
-  let key = linkKey(mentioned);
-  const root = `${linkKey(list.root).replace(/\/+$/, '')}/`;
-  if (/^[a-z]:\//.test(key)) {
-    if (!key.startsWith(root)) return null;
-    key = key.slice(root.length);
+  const key = linkKey(mentioned);
+  if (absoluteKey(key)) {
+    const rel = inside(linkKey(list.root), key);
+    const at = rel === null ? null : normalized(rel);
+    return at ? (list.byKey.get(at) ?? null) : null;
   }
-  return list.byKey.get(key) ?? null;
+  const tries = list.base ? [`${list.base}/${key}`, key] : [key];
+  for (const t of tries) {
+    const at = normalized(t);
+    const found = at ? list.byKey.get(at) : undefined;
+    if (found) return found;
+  }
+  return null;
 }
 
 /** The cells of one terminal line, as xterm's IBufferLine gives them. */

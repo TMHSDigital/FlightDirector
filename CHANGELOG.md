@@ -4,6 +4,8 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+## 1.16.1 (2026-12-13)
+
 ### Fixed
 
 - **The Assistant's guard covers more spellings of the app's files.** A shell command naming `assistant.json` or `assistant-log.jsonl`, an edit or read through a `\\?\` path, and a Glob whose pattern reaches the logs folder are now refused like the others.

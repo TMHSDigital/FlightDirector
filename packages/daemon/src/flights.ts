@@ -336,6 +336,8 @@ interface Flight {
   draftAt: number;
   /** A prompt the user queued for the end of its turn (#344), in memory only. */
   queued?: string;
+  /** A try again of the queued prompt is waiting on a timer, so no second one is set. */
+  queuedRetry?: boolean;
   /** Which scheduled continue is current, so one cancelled or replaced does not type (#363). */
   continueToken?: symbol;
   /** Its calls waiting on the user (status.ts, nextWaiting); needs-you lasts while any does. */
@@ -789,8 +791,11 @@ export class FlightRegistry {
     flight.continueToken = token;
     flight.info.continueAt = at;
     this.#pushList(flight);
+    // Found again by id when it fires, so a continue cancelled or a flight closed is not kept in
+    // memory by its timer until then (up to two days).
     const fire = () => {
-      if (flight.continueToken !== token) return;
+      const flight = this.#flights.get(flightId);
+      if (flight?.continueToken !== token) return;
       if (flight.info.exit) {
         if (this.#dropContinue(flight)) this.#pushList(flight);
         return;
@@ -848,8 +853,15 @@ export class FlightRegistry {
     const ready = this.#readiness(flight, true);
     if (ready === 'never') return false;
     if (ready === 'wait') {
+      // One retry at a time, however many events ask meanwhile, and by id, as continueAt does.
+      if (flight.queuedRetry) return false;
+      flight.queuedRetry = true;
+      const id = flight.info.id;
       this.#later(() => {
-        if (this.#flushQueued(flight)) this.#pushList(flight);
+        const again = this.#flights.get(id);
+        if (!again) return;
+        again.queuedRetry = false;
+        if (this.#flushQueued(again)) this.#pushList(again);
       }, 1000);
       return false;
     }

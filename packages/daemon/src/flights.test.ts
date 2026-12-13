@@ -1304,6 +1304,41 @@ describe('launch options', () => {
     expect(registry.promptFlights([id], 'later', false, true).sent).toEqual([id]);
   });
 
+  it('keeps one retry of a queued prompt while the user types, and lets a closed flight go', async () => {
+    const pty = new FakePty();
+    const timers: (() => void)[] = [];
+    const registry = new FlightRegistry(() => pty, {
+      isDirectory: () => true,
+      now: Date.now,
+      later: (fn) => void timers.push(fn),
+      noSessionStart: false,
+      soon: (fn) => fn(),
+    });
+    const pastes = () => pty.writes.filter((w) => w.startsWith('\u001b[200~'));
+    const id = registry.create(CWD).id;
+    registry.hook(id, { hook_event_name: 'SessionStart' });
+    timers.splice(0);
+    registry.hook(id, { hook_event_name: 'UserPromptSubmit' });
+    registry.promptFlights([id], 'next', true);
+    registry.input(id, 'half a prompt');
+    // The turn ends while the user types: tried again later, once, however many events come.
+    registry.hook(id, { hook_event_name: 'Stop' });
+    registry.hook(id, { hook_event_name: 'Notification', notification_type: 'idle_prompt' });
+    registry.hook(id, { hook_event_name: 'Stop' });
+    expect(timers).toHaveLength(1);
+    expect(pastes()).toEqual([]);
+    // Still typing when it fires: one more retry, not two.
+    (timers.shift() as () => void)();
+    expect(timers).toHaveLength(1);
+    // Exited and closed meanwhile: its timer finds nothing and types nothing.
+    pty.emitExit(0);
+    await vi.waitFor(() => expect(registry.info(id).exit).toBeTruthy());
+    registry.remove(id);
+    (timers.shift() as () => void)();
+    expect(pastes()).toEqual([]);
+    expect(timers).toHaveLength(0);
+  });
+
   it('types a queued prompt when a turn ends with no Stop, never into a waiting question (#416)', () => {
     const pty = new FakePty();
     const registry = new FlightRegistry(() => pty, {

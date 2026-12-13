@@ -145,6 +145,8 @@ export function salvageLayouts(json: unknown): LayoutsState {
     ...(flightSort.success ? { flightSort: flightSort.data } : {}),
     ...(flightOrder.length ? { flightOrder } : {}),
     ...(typeof o.endedOpen === 'boolean' ? { endedOpen: o.endedOpen } : {}),
+    ...(typeof o.diffSideBySide === 'boolean' ? { diffSideBySide: o.diffSideBySide } : {}),
+    ...(typeof o.diffHideUnchanged === 'boolean' ? { diffHideUnchanged: o.diffHideUnchanged } : {}),
     saved,
   };
 }

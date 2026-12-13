@@ -77,6 +77,7 @@ function ReviewDiff({
           params={{ flightId, spec }}
           visible={visible && near}
           onSelect={setLines}
+          showViewBar={false}
           {...(refreshKey !== undefined ? { refreshKey } : {})}
         />
       </div>

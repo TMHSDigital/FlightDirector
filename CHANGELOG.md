@@ -4,6 +4,10 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+### Added
+
+- **Diff tabs can show inline, or hide unchanged lines.** A diff's bar has **Side by side** / **Inline** and **Hide unchanged**, remembered across restarts, so a narrow tile shows one column and a long file only its changes (#445).
+
 ## 1.15.4 (2026-12-12)
 
 ### Changed

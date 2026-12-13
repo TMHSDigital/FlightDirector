@@ -31,6 +31,8 @@ interface BoardState extends CloseState {
   flights: FlightInfo[];
   /** Saved layouts, loaded from the daemon on start and written back on every change. */
   layouts: LayoutsState;
+  /** Saves part of layouts.json; the board sets it, as it holds the save. */
+  patchLayouts: (patch: Partial<LayoutsState>) => void;
   /** Previous flights offered for resume, until resumed or dismissed. */
   resumable: FlightRecord[];
   /** The daemon could not read flights.json, so flights are not being saved for resume. */
@@ -119,6 +121,7 @@ export const useBoard = create<BoardState>()(() => ({
   hidden: [],
   undo: null,
   layouts: { last: null, saved: [] },
+  patchLayouts: () => {},
   resumable: [],
   resumeUnsaved: false,
   layoutsUnsaved: false,

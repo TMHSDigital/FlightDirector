@@ -33,7 +33,7 @@ Windows-first desktop app for running many Claude Code sessions ("flights") at o
 
 ```powershell
 pnpm install
-pnpm hooks:install   # once per clone: pre-push runs pnpm verify
+pnpm hooks:install   # once per clone: pre-push runs gitleaks on the pushed commits, then pnpm verify (needs gitleaks: winget install Gitleaks.Gitleaks)
 pnpm dev             # daemon + ui (vite) + electron; FD_DEV_CWD='C:\a;D:\b' optionally starts flights; $env:FD_PROFILE='dev' runs it beside the installed app with its own data
 .\FlightDirector.cmd # what users double-click: build, then run the built app without vite
 pnpm test            # vitest run
@@ -55,7 +55,7 @@ pnpm site            # preview the website in site/ at http://127.0.0.1:4321 (im
 pnpm demo:shots      # retake the README screenshots in docs/images from a fresh demo instance; look at each before committing
 pnpm demo:media      # retake the GIFs and trailer in docs/images (one recorded tour cut with ffmpeg); look at each before committing
 pnpm demo:load       # after pnpm build: how many flights at once (pnpm demo:load 10 50 100): time to working and done, memory, page long tasks; stand-in claude, so not real sessions' memory
-gitleaks git --log-opts=--all  # optional secret scan of all history (and gitleaks dir . for the tree), from the repo root; .gitleaks.toml allowlists only the test fixtures; expect no findings
+gitleaks git --log-opts=--all  # secret scan of all history (the pre-push hook scans only the commits it pushes) (and gitleaks dir . for the tree), from the repo root; .gitleaks.toml allowlists only the test fixtures; expect no findings
 pnpm e2e             # smoke test of the built app with the stand-in claude: three flights reach done, one card allowed and one denied, each tile showing its answer; Windows only, not part of verify; CI runs it through e2e.yml, and release.yml before it packages
 pnpm logs            # read the detailed trace (logs\trace-*.jsonl) as a timeline: --flight <id>, --c <part>, --since 10m, --level, --run all; only reads
 ```
@@ -78,7 +78,7 @@ pnpm logs            # read the detailed trace (logs\trace-*.jsonl) as a timelin
 ## CI
 
 - `pnpm verify` runs lint, the privacy check (no real email address or home folder in a tracked file, `scripts/privacy-check.mjs`), typecheck, tests, and build in that order and fails on the first error.
-- A `pre-push` git hook runs `pnpm verify` so broken code never reaches origin. Install it with `pnpm hooks:install` (sets `core.hooksPath` to `.githooks`).
+- A `pre-push` git hook runs `gitleaks` on the commits being pushed (those on no remote-tracking branch yet, with `.gitleaks.toml`), then `pnpm verify`, so neither a secret nor broken code reaches origin. It stops the push when gitleaks is not installed. Install it with `pnpm hooks:install` (sets `core.hooksPath` to `.githooks`).
 - GitHub Actions runs these workflows in `.github/workflows`, all read-only unless noted, with actions pinned to commit SHAs:
   - `ci.yml`: the same `pnpm verify` on `windows-latest` with Node 22, 24, and 26, for every push to `main` and every pull request.
   - `e2e.yml`: `pnpm build` then `pnpm e2e` on `windows-latest`, for every push to `main`, nightly, and by hand.

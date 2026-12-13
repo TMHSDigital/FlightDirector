@@ -1,4 +1,24 @@
 #!/bin/sh
-# Local CI: block the push unless pnpm verify (lint, the privacy check, typecheck, tests, and build) passes.
+# Local CI: block the push unless the commits it sends hold no secret (gitleaks, with the repo's
+# .gitleaks.toml) and pnpm verify (lint, the privacy check, typecheck, tests, and build) passes.
 # Install with: pnpm hooks:install
+set -e
+
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "pre-push: gitleaks is needed to scan what you push for secrets." >&2
+  echo "Install it (winget install Gitleaks.Gitleaks), open a new terminal, and push again." >&2
+  exit 1
+fi
+
+# Git gives one line per ref pushed: local ref, local sha, remote ref, remote sha. Only commits not
+# yet on any remote-tracking branch are scanned; a deleted ref sends nothing.
+zero=0000000000000000000000000000000000000000
+while read -r _local_ref local_sha _remote_ref _remote_sha; do
+  [ "$local_sha" = "$zero" ] && continue
+  gitleaks git --no-banner --redact --log-opts="$local_sha --not --remotes" || {
+    echo "pre-push: gitleaks found a possible secret in the commits being pushed (above)." >&2
+    exit 1
+  }
+done
+
 exec pnpm verify

@@ -20,7 +20,8 @@ Node 22 and 24 ship Corepack; Node 25 and later do not, so install it first ther
 npm install -g corepack   # Node 25 and later only
 corepack enable           # then pnpm is the version package.json names
 pnpm install
-pnpm hooks:install   # once per clone: a pre-push hook runs pnpm verify
+winget install Gitleaks.Gitleaks   # the pre-push hook scans what you push for secrets
+pnpm hooks:install   # once per clone: a pre-push hook runs gitleaks on the commits you push, then pnpm verify
 pnpm dev             # daemon, UI, and Electron; $env:FD_PROFILE='dev' keeps its data apart from the installed app
 ```
 

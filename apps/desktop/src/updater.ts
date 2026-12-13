@@ -1,12 +1,17 @@
 import { spawn } from 'node:child_process';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
 import { app, type BrowserWindow, ipcMain } from 'electron';
 import { fromWindow } from './checks.js';
 import { downloadInstaller, latestRelease, releaseProblem, UPDATE_REPO } from './github.js';
+import { mainErrorLine } from './main-errors.js';
 import {
   installRefusal,
   installSteps,
   installUpdate,
+  lastUpdateLine,
   oneAtATime,
+  readLastUpdate,
   removeOldInstallerCopies,
   updateChecker,
 } from './update.js';
@@ -28,14 +33,31 @@ export function startUpdates(
   quit: () => void | Promise<void>,
   /** Whether the Assistant is using the window now: installing quits, which is the user's alone. */
   driving: () => boolean = () => false,
+  /** daemon.log: what an update did, and why one did not (#467). */
+  log: (text: string) => void = () => {},
 ): { status(): unknown } {
+  // The update before this start, if one ran: did it take? Said once, then forgotten (#467).
+  const record = path.join(app.getPath('userData'), 'last-update.json');
+  try {
+    const before = readLastUpdate(readFileSync(record, 'utf8'));
+    if (before) log(lastUpdateLine(before, app.getVersion()));
+    rmSync(record, { force: true });
+  } catch {
+    // No update ran before this start.
+  }
   // The status as last published, for the Assistant's app_status (assistant-window.ts).
   let last: unknown = null;
+  // A check that keeps failing (offline) is said once, not every hour.
+  let loggedProblem: string | null = null;
   const checker = updateChecker({
     latest: () => latestRelease(fetch),
     problem: releaseProblem,
     publish: (status) => {
       last = status;
+      if (status.error && status.error !== loggedProblem) {
+        log(mainErrorLine('the update check failed', status.error));
+      }
+      loggedProblem = status.error;
       if (!board.isDestroyed()) board.webContents.send('fd:update-status', status);
     },
     initial: {
@@ -70,20 +92,31 @@ export function startUpdates(
     const steps = installSteps(checker, (release) =>
       downloadInstaller(fetch, release.tag, release.manifest, app.getPath('temp')),
     );
-    return installUpdate({
+    const outcome = await installUpdate({
       check: steps.check,
       confirm: confirmUpdate,
       download: steps.download,
       // Silent install, then the installer reopens the app (--force-run). Detached, so it
-      // outlives us. Resolves once the process has started; a failure to start rejects.
+      // outlives us. Resolves once the process has started; a failure to start rejects. What it
+      // installs is written down first, so the next start can say whether it took (#467).
       run: (exe) =>
         new Promise<void>((resolve, reject) => {
+          const to = checker.status().available?.version ?? 'unknown';
+          log(mainErrorLine(`installing ${to} from ${path.basename(exe)}`));
+          try {
+            writeFileSync(record, JSON.stringify({ from: app.getVersion(), to, at: Date.now() }));
+          } catch {
+            // The install goes ahead; only the next start's line is lost.
+          }
           const child = spawn(exe, ['/S', '--force-run'], {
             detached: true,
             stdio: 'ignore',
             windowsHide: true,
           });
-          child.once('error', reject);
+          child.once('error', (err) => {
+            rmSync(record, { force: true });
+            reject(err);
+          });
           child.once('spawn', () => {
             child.unref();
             resolve();
@@ -91,6 +124,11 @@ export function startUpdates(
         }),
       quit,
     });
+    // Refused, failed to download or check, or the installer could not start: said in the
+    // Settings dialog, and kept in daemon.log.
+    if (outcome && outcome !== 'cancelled')
+      log(mainErrorLine('the update did not install', outcome));
+    return outcome;
   }, 'An update is already being installed.');
   ipcMain.handle('fd:install-update', async (event) => {
     if (!fromBoard(event) || driving()) return 'not allowed';

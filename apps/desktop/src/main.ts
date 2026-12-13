@@ -388,6 +388,7 @@ app
         app.quit();
       },
       () => windowControl?.driving() ?? false,
+      (text) => log.write(text),
     );
     // The app's own windows, and nothing else on the desktop: the board, and each pop-out.
     const appWindows = () => {

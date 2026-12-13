@@ -184,6 +184,37 @@ export async function installUpdate(steps: {
   return null;
 }
 
+/**
+ * What an update leaves in the app's data (`last-update.json`) just before its installer runs,
+ * so the next start can say whether it took (#467): the version it ran from, the one it
+ * installs, and when.
+ */
+export interface LastUpdate {
+  from: string;
+  to: string;
+  at: number;
+}
+
+/** The record in `text`, or null when it is not one. */
+export function readLastUpdate(text: string): LastUpdate | null {
+  try {
+    const r = JSON.parse(text) as Partial<LastUpdate>;
+    const version = (v: unknown) => typeof v === 'string' && /^\d+(\.\d+){0,3}$/.test(v);
+    if (!version(r.from) || !version(r.to) || typeof r.at !== 'number') return null;
+    return { from: r.from as string, to: r.to as string, at: r.at };
+  } catch {
+    return null;
+  }
+}
+
+/** What the start after an update says about it, running `current`. */
+export function lastUpdateLine(record: LastUpdate, current: string): string {
+  const when = new Date(record.at).toISOString();
+  return current === record.to
+    ? `main: updated from ${record.from} to ${record.to} (installer started ${when})\n`
+    : `main: an update to ${record.to} was started at ${when}, but this is still ${current}: the installer did not finish\n`;
+}
+
 /** A release as `latestRelease` finds it: its tag and its update.json. */
 export interface Release {
   tag: string;

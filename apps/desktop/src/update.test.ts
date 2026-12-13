@@ -10,15 +10,42 @@ import {
   installRefusal,
   installSteps,
   installUpdate,
+  lastUpdateLine,
   oneAtATime,
   parseManifest,
   type Release,
+  readLastUpdate,
   removeOldInstallerCopies,
   updateChecker,
   updateFrom,
   verifyDownloaded,
   verifyInstaller,
 } from './update.js';
+
+describe('the record an update leaves (#467)', () => {
+  const at = Date.parse('2026-12-13T18:00:00Z');
+
+  it('reads only a whole record', () => {
+    expect(readLastUpdate(JSON.stringify({ from: '1.15.4', to: '1.15.5', at }))).toEqual({
+      from: '1.15.4',
+      to: '1.15.5',
+      at,
+    });
+    expect(readLastUpdate('not json')).toBeNull();
+    expect(readLastUpdate(JSON.stringify({ from: '1.15.4', to: 'unknown', at }))).toBeNull();
+    expect(readLastUpdate(JSON.stringify({ from: '1.15.4', to: '1.15.5' }))).toBeNull();
+  });
+
+  it('says at the next start whether the update took', () => {
+    const record = { from: '1.15.4', to: '1.15.5', at };
+    expect(lastUpdateLine(record, '1.15.5')).toBe(
+      'main: updated from 1.15.4 to 1.15.5 (installer started 2026-12-13T18:00:00.000Z)\n',
+    );
+    expect(lastUpdateLine(record, '1.15.4')).toBe(
+      'main: an update to 1.15.5 was started at 2026-12-13T18:00:00.000Z, but this is still 1.15.4: the installer did not finish\n',
+    );
+  });
+});
 
 describe('the install trust gate', () => {
   it('refuses a copy run from the repo before anything is read', () => {

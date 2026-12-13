@@ -358,11 +358,11 @@ Everything FlightDirector keeps is in `%APPDATA%\FlightDirector`:
 | `missions.json` | Each mission: its goal, base branch, options, plan, approval, and who owns which file. The newest 100 ended missions are kept. |
 | `missions\` | One log per mission (`<mission id>.jsonl`): every step from start to landing and cleanup. Kept after the mission ends. |
 | `assistant.json`, `assistant\` | The Assistant's last Claude session, so it keeps its conversation, and the folder it runs in. |
-| `assistant-log.jsonl` | Everything the Assistant did in the app, with the prompts it typed. It stays on this machine. |
+| `assistant-log.jsonl` | Everything the Assistant did in the app, with the prompts it typed. Past 4 MiB it starts again, and the one before is kept as `assistant-log.old.jsonl`. It stays on this machine. |
 | `window-state.json` | Where the board and the last pop-out were on screen, so they reopen there. |
 | `devices.json` | Phone access: whether it is on, the phone listener's port, and each paired phone's name, tailnet login, and a hash of its token (never the token). |
 | `hooks\` | One settings file per running flight, holding only its hook URLs, and for a mission's flights and the Assistant one MCP config naming the daemon's MCP server. Neither holds a token. Removed when the flight exits. |
-| `logs\` | `daemon.log` (and `daemon.old.log`, about 2 MB in all): the daemon's messages and errors. With detailed logging on (Settings, Logs), also `trace-<run>.jsonl`: every event, one per line, the last five runs kept and at most 100 MB of each (about 500 MB in all); `pnpm logs` reads it. **Open logs folder** in Settings opens it. They hold folder paths and names, so for a bug report use **Copy diagnostics** beside it. |
+| `logs\` | `daemon.log` (and `daemon.old.log`, about 2 MB in all): the daemon's messages and errors. With detailed logging on (Settings, Logs), also `trace-<run>.jsonl` (and `trace-<run>.<n>.jsonl` for each 20 MB after the first): every event, one per line, the last five runs kept and at most 100 MB of each (about 500 MB in all); `pnpm logs` reads it. **Open logs folder** in Settings opens it. They hold folder paths and names, so for a bug report use **Copy diagnostics** beside it. |
 
 A file that fails to load is kept beside it as `<name>.corrupt-<time>.json` instead of being overwritten, and what is still valid in it (settings, launches, layouts, resume offers) is kept. The daemon's token is never written to disk. Claude Code's own sessions and settings stay where Claude Code keeps them.
 

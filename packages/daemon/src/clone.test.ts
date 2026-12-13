@@ -218,6 +218,29 @@ describe('CloneService (#102)', () => {
     expect(existsSync(path.join(parent, 'app'))).toBe(false);
   });
 
+  it('at Quit, stops every running clone and removes its folder, leaving finished ones', async () => {
+    const done = new CloneService(async () => {}, fakeGit(0, '', []));
+    const finished = await done.start({ url, parent, folder: 'kept' });
+    while (done.status(finished.id)?.state === 'cloning') {
+      await new Promise((r) => setTimeout(r, 5));
+    }
+    await done.dispose();
+    expect(existsSync(path.join(parent, 'kept'))).toBe(true);
+
+    const svc = new CloneService(async () => {}, fakeGit(0, '', [], true));
+    const a = await svc.start({ url, parent, folder: 'a' });
+    const b = await svc.start({ url, parent, folder: 'b' });
+    for (const f of ['a', 'b']) {
+      while (!existsSync(path.join(parent, f, 'README.md'))) {
+        await new Promise((r) => setTimeout(r, 5));
+      }
+    }
+    await svc.dispose();
+    expect([svc.status(a.id)?.state, svc.status(b.id)?.state]).toEqual(['cancelled', 'cancelled']);
+    expect(existsSync(path.join(parent, 'a'))).toBe(false);
+    expect(existsSync(path.join(parent, 'b'))).toBe(false);
+  });
+
   it('refuses a folder that exists, a missing parent, and a URL it does not take', async () => {
     const calls: string[][] = [];
     const svc = new CloneService(async () => {}, fakeGit(0, '', calls));

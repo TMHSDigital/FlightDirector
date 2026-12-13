@@ -6,6 +6,7 @@ import { AssistantService, AssistantStore } from './assistant.js';
 import { AssistantAsks } from './assistant-asks.js';
 import { AssistantLog } from './assistant-log.js';
 import { generateToken } from './auth.js';
+import { CloneService } from './clone.js';
 import {
   branchStartWith,
   ConflictWatch,
@@ -162,7 +163,10 @@ const mission = createMissionServices({
   missions,
   permissions,
 });
+// Clones are the daemon's to stop at Quit, with their half-made folders.
+const clones = new CloneService((folder) => recent.add(folder));
 const server = createDaemonServer(token, {
+  clones,
   registry,
   layouts,
   resume,
@@ -226,7 +230,6 @@ wireStop(
     asks.dispose();
     windowBridge.dispose();
     permissions.dispose();
-    void phone.dispose();
     mission.dispose();
     landingWatch.dispose();
     const named = (name: string, s: { settled(): Promise<void> }) => ({
@@ -234,6 +237,9 @@ wireStop(
       settled: () => s.settled(),
     });
     const pending = await shutdownDaemon(resume, registry, server, [
+      // A phone's last change is on disk, and a clone cut off by Quit leaves no folder behind.
+      { name: 'devices.json', settled: () => phone.dispose() },
+      { name: 'clones', settled: () => clones.dispose() },
       named('layouts.json', layouts),
       named('settings.json', settings),
       named('launches.json', launches),
@@ -243,6 +249,9 @@ wireStop(
     ]);
     // The run's last line, so a clean stop can be told from one that never got here (#468).
     const line = stoppedLine(why, Date.now() - stopping, pending);
+    // The trace's last quarter second, the stop included, is written before the exit.
+    trace.info('daemon', 'stopped', {}, () => ({ why, pending }));
+    await trace.flush().catch(() => {});
     await new Promise<void>((resolve) => process.stderr.write(line, () => resolve()));
   },
   () => process.exit(0),

@@ -171,7 +171,7 @@ export class CloneService {
   }
 
   /** Stop a clone that is running and remove its folder; a finished one is left as it is. */
-  async cancel(id: string): Promise<CloneStatus | null> {
+  async cancel(id: string, waitMs = 5000): Promise<CloneStatus | null> {
     const job = this.#jobs.get(id);
     if (!job) return null;
     if (job.status.state !== 'cloning') return job.status;
@@ -180,10 +180,21 @@ export class CloneService {
     if (child) {
       const closed = new Promise((resolve) => child.once('close', resolve));
       child.kill();
-      await Promise.race([closed, new Promise((resolve) => setTimeout(resolve, 5000))]);
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const late = new Promise((resolve) => {
+        timer = setTimeout(resolve, waitMs);
+      });
+      await Promise.race([closed, late]);
+      clearTimeout(timer);
     }
     await removeOwnFolder(job.status.path);
     return job.status;
+  }
+
+  /** For Quit: every clone still running is stopped and its folder removed, as Cancel does. */
+  async dispose(waitMs = 1000): Promise<void> {
+    const running = [...this.#jobs.values()].filter((j) => j.status.state === 'cloning');
+    await Promise.all(running.map((j) => this.cancel(j.status.id, waitMs)));
   }
 
   #trim(): void {

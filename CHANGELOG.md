@@ -11,6 +11,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - **The Assistant asks before cloning into the app's own data, in Full too.** And a worktree folder or clone target that does not exist yet under a link or junction to the app's data is now seen for where it goes.
 - **On a phone, diffs open, Start a mission like this... works, and Remove takes a folder off Recent folders.** Each was refused by the phone listener (403).
 - **Removing a phone, or turning phone access off, takes effect even when devices.json cannot be written.** Its connections close at once and the error is shown; before, a failed write left the phone connected.
+- **Quit stops a clone in progress and removes its half-made folder**, waits for the last write to devices.json, and writes the detailed trace's last events before the daemon exits.
 
 ## 1.16.0 (2026-12-13)
 

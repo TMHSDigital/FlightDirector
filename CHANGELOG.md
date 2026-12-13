@@ -10,6 +10,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - **Allow like this makes no rule it should not.** A program that runs or writes from its arguments reached through a folder (`/usr/bin/sed`, `C:\Windows\System32\curl.exe`), and a subcommand in quotes (`git "config"`, `pnpm "exec"`), no longer get a rule, and such a rule already in a mission's record is dropped when read.
 - **The Assistant asks before cloning into the app's own data, in Full too.** And a worktree folder or clone target that does not exist yet under a link or junction to the app's data is now seen for where it goes.
 - **On a phone, diffs open, Start a mission like this... works, and Remove takes a folder off Recent folders.** Each was refused by the phone listener (403).
+- **Removing a phone, or turning phone access off, takes effect even when devices.json cannot be written.** Its connections close at once and the error is shown; before, a failed write left the phone connected.
 
 ## 1.16.0 (2026-12-13)
 

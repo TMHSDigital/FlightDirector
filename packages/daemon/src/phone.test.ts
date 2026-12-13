@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { MAX_PHONES, PAIRING_MS, PAIRING_TRIES } from '@fd/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { JsonStore } from './layouts.js';
 import { CONFIRM_MS, PhoneRefusal, PhoneService, RATE_BURST } from './phone.js';
 
 const LOGIN = 'jane@example.com';
@@ -171,6 +172,40 @@ describe('phone access', () => {
     expect(phone.authenticate(paired.token, LOGIN)).toMatchObject({ name: 'Pixel' });
     await phone.removeAll();
     expect(phone.authenticate(paired.token, LOGIN)).toBeNull();
+  });
+
+  it('removes and turns off at once even when devices.json cannot be written', async () => {
+    const paired = await pairOne();
+    const device = phone.authenticate(paired.token, LOGIN) as { id: string };
+    const close = vi.fn();
+    phone.track(device.id, close);
+    const put = vi.spyOn(JsonStore.prototype, 'put').mockRejectedValue(new Error('disk full'));
+    try {
+      await expect(phone.remove(device.id)).rejects.toThrow('disk full');
+      expect(close).toHaveBeenCalledTimes(1);
+      expect(phone.authenticate(paired.token, LOGIN)).toBeNull();
+
+      put.mockRestore();
+      const other = await pairOne(phone, 'Tablet');
+      const second = phone.authenticate(other.token, LOGIN) as { id: string };
+      const closeAll = vi.fn();
+      phone.track(second.id, closeAll);
+      vi.spyOn(JsonStore.prototype, 'put').mockRejectedValue(new Error('disk full'));
+      await expect(phone.removeAll()).rejects.toThrow('disk full');
+      expect(closeAll).toHaveBeenCalledTimes(1);
+      expect(phone.state().devices).toEqual([]);
+
+      const changes = vi.fn();
+      phone.onChange(changes);
+      await expect(phone.setEnabled(false)).rejects.toThrow('disk full');
+      expect(phone.enabled()).toBe(false);
+      expect(changes).toHaveBeenCalled();
+      // On that could not be written stays off.
+      await expect(phone.setEnabled(true)).rejects.toThrow('disk full');
+      expect(phone.enabled()).toBe(false);
+    } finally {
+      vi.restoreAllMocks();
+    }
   });
 
   it('lets a phone make a few requests a second, with room for a page load', async () => {

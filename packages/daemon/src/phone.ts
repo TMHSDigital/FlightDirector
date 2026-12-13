@@ -132,13 +132,21 @@ export class PhoneService {
   async setEnabled(enabled: boolean): Promise<void> {
     if (!this.#loaded) throw new RequestError(this.#error ?? 'devices.json has not been read');
     if (enabled === this.#file.enabled) return;
-    await this.#save({ ...this.#file, enabled });
-    if (!enabled) {
-      // Off closes every phone connection and any pairing; the pairings themselves are kept.
-      this.cancelPairing();
-      this.#closeAll();
+    try {
+      await this.#save({ ...this.#file, enabled });
+    } catch (err) {
+      // On that could not be written stays off; off stays off while the app runs, written with
+      // the next change that saves.
+      if (enabled) this.#file = { ...this.#file, enabled: false };
+      throw err;
+    } finally {
+      if (!enabled) {
+        // Off closes every phone connection and any pairing; the pairings themselves are kept.
+        this.cancelPairing();
+        this.#closeAll();
+      }
+      this.#changed();
     }
-    this.#changed();
   }
 
   state(): PhoneState {
@@ -371,16 +379,24 @@ export class PhoneService {
   /** Forget a phone: its token opens nothing from now on, and its connections close at once. */
   async remove(id: string): Promise<boolean> {
     if (!this.#file.devices.some((d) => d.id === id)) return false;
-    await this.#save({ ...this.#file, devices: this.#file.devices.filter((d) => d.id !== id) });
-    this.#close(id);
-    this.#changed();
+    // Removed at once even when devices.json cannot be written: its token opens nothing while the
+    // app runs, and the next change that saves writes it out.
+    try {
+      await this.#save({ ...this.#file, devices: this.#file.devices.filter((d) => d.id !== id) });
+    } finally {
+      this.#close(id);
+      this.#changed();
+    }
     return true;
   }
 
   async removeAll(): Promise<void> {
-    await this.#save({ ...this.#file, devices: [] });
-    this.#closeAll();
-    this.#changed();
+    try {
+      await this.#save({ ...this.#file, devices: [] });
+    } finally {
+      this.#closeAll();
+      this.#changed();
+    }
   }
 
   /** For Quit: the last change is on disk, and nothing waits on a timer. */

@@ -1,7 +1,7 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import WebSocket from 'ws';
 import { FileService } from './files.js';
 import { FlightRegistry, type PtyLike } from './flights.js';
@@ -251,6 +251,22 @@ describe('the phone listener', () => {
     expect((await phoneCall('GET', '/flights', { token, login: 'eve@example.com' })).status).toBe(
       401,
     );
+  });
+
+  it('logs a pairing as one line with no time of its own, which daemon.log adds (#460)', async () => {
+    const written: string[] = [];
+    const spy = vi.spyOn(process.stderr, 'write').mockImplementation((chunk) => {
+      written.push(String(chunk));
+      return true;
+    });
+    try {
+      await pair('Pixel');
+    } finally {
+      spy.mockRestore();
+    }
+    expect(written.filter((l) => l.includes('phone "Pixel"'))).toEqual([
+      `phone "Pixel": paired, as ${LOGIN}\n`,
+    ]);
   });
 
   it('never pairs from a phone alone: the code must be right and the user must allow it', async () => {

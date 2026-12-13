@@ -117,11 +117,12 @@ export function phoneAsset(uiDir: string, pathname: string): string | null {
   return path.join(uiDir, m[1] ? 'assets' : '', name);
 }
 
-/** One line in daemon.log for what a phone did that changes something. Never what it typed. */
+/**
+ * One line in daemon.log for what a phone did that changes something. Never what it typed. No
+ * time of its own: daemon.log puts one before every line (#460).
+ */
 function logAction(device: { name: string }, action: string): void {
-  process.stderr.write(
-    `${new Date().toISOString()} phone ${JSON.stringify(device.name)}: ${action}\n`,
-  );
+  process.stderr.write(`phone ${JSON.stringify(device.name)}: ${action}\n`);
 }
 
 function loginOf(req: http.IncomingMessage): string | null {

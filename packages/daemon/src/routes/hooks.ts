@@ -25,6 +25,7 @@ import type { DirectorInbox } from '../director-mail.js';
 import { createFlight, resumeOffer, startExitedAgain, startFlight } from '../flight-start.js';
 import type { FlightRegistry } from '../flights.js';
 import { flightRoot } from '../flights.js';
+import { HTTP_HOOK_EVENTS } from '../hook-settings.js';
 import {
   HOOK_HEAD,
   hookEventInHead,
@@ -177,6 +178,30 @@ export function settlePermissions(
   }
 }
 
+/** The hook events the daemon asks for: the http ones, and SessionStart, sent with curl. */
+const KNOWN_HOOK_EVENTS: ReadonlySet<string> = new Set([...HTTP_HOOK_EVENTS, 'SessionStart']);
+
+/** Hook troubles already logged, as `<kind> <flight>`; cleared past this many. */
+const loggedHookTroubles = new Set<string>();
+const MAX_HOOK_TROUBLES = 1000;
+
+/**
+ * A hook the daemon refused or could not use, in daemon.log (#464): once per flight and kind, so
+ * a flight whose every hook fails says so once, not on each one. Never the body or a token.
+ */
+export function logHookTrouble(
+  flightId: string,
+  kind: 'token' | 'body' | 'event',
+  why: string,
+): void {
+  const id = flightId.replace(/[^\w-]/g, '?').slice(0, 64);
+  const key = `${kind} ${id}`;
+  if (loggedHookTroubles.has(key)) return;
+  if (loggedHookTroubles.size >= MAX_HOOK_TROUBLES) loggedHookTroubles.clear();
+  loggedHookTroubles.add(key);
+  console.warn(`daemon: a hook for flight ${id} ${why} (said once per flight)`);
+}
+
 /**
  * Claude Code hook events for one flight, sent with that flight's own hook token (its FD_TOKEN),
  * which opens nothing else. Always 200 for a valid payload, so a hook never reports an error the
@@ -191,6 +216,13 @@ export async function handleHook(
   const { registry } = services;
   const id = decodeURIComponent(match[1] as string);
   if (!registry.hookTokenMatches(id, presented) && !tokensMatch(token, presented)) {
+    logHookTrouble(
+      id,
+      'token',
+      registry.find(id)
+        ? "was refused: its token is not that flight's"
+        : 'was refused: no flight has that id (one that outlived its daemon?)',
+    );
     sendJson(res, 401, { error: 'unauthorized' });
     return;
   }
@@ -207,8 +239,17 @@ export async function handleHook(
     sendJson(res, 200, {});
     return;
   }
-  const body = parseJson(res, raw, HookPayload);
+  const body = parseJson(res, raw, HookPayload, (why) =>
+    logHookTrouble(id, 'body', `could not be read (${why}); its status may stop changing`),
+  );
   if (!body) return;
+  if (!KNOWN_HOOK_EVENTS.has(body.hook_event_name)) {
+    logHookTrouble(
+      id,
+      'event',
+      `named an event the daemon does not know (${JSON.stringify(body.hook_event_name)}); a newer Claude Code?`,
+    );
+  }
   registry.hook(id, body);
   if (body.hook_event_name === 'PermissionRequest') {
     await answerPermission(services, id, body, res);

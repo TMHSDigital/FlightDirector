@@ -18,7 +18,13 @@ export const CORS = {
 };
 
 export interface Schema<T> {
-  safeParse(data: unknown): { success: true; data: T } | { success: false; error: Error };
+  safeParse(data: unknown):
+    | { success: true; data: T }
+    | {
+        success: false;
+        /** A zod error lists the fields at fault in `issues`. */
+        error: Error & { issues?: readonly { path: readonly PropertyKey[] }[] };
+      };
 }
 
 /** Read and validate a JSON body, or answer 413 or 400 and return null. */
@@ -36,17 +42,28 @@ export async function readJson<T>(
   return parseJson(res, raw, schema);
 }
 
-/** Parse and validate JSON text, or answer 400 and return null. */
-export function parseJson<T>(res: http.ServerResponse, raw: string, schema: Schema<T>): T | null {
+/**
+ * Parse and validate JSON text, or answer 400 and return null. `refused` hears why, as `invalid
+ * JSON` or the paths of the fields at fault: never the body itself.
+ */
+export function parseJson<T>(
+  res: http.ServerResponse,
+  raw: string,
+  schema: Schema<T>,
+  refused?: (why: string) => void,
+): T | null {
   let json: unknown;
   try {
     json = JSON.parse(raw);
   } catch {
+    refused?.('invalid JSON');
     sendJson(res, 400, { error: 'invalid JSON' });
     return null;
   }
   const parsed = schema.safeParse(json);
   if (!parsed.success) {
+    const fields = (parsed.error.issues ?? []).map((i) => i.path.map(String).join('.') || '(top)');
+    refused?.(`fields at fault: ${[...new Set(fields)].join(', ') || 'unknown'}`);
     sendJson(res, 400, { error: parsed.error.message });
     return null;
   }

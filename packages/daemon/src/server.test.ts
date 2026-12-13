@@ -875,6 +875,32 @@ describe('hooks API', () => {
     expect(unauthorized.status).toBe(401);
   });
 
+  it('logs a hook it refuses or cannot use, once per flight and kind (#464)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const { id } = registry.create(previous.cwd);
+      const wrong = 'x'.repeat(64);
+      await call('POST', `/hooks/${id}`, { nope: 1 });
+      await call('POST', `/hooks/${id}`, { nope: 2 });
+      await call('POST', `/hooks/${id}`, { hook_event_name: 'TurnDone' });
+      await call('POST', `/hooks/${id}`, { hook_event_name: 'TurnDone' });
+      await call('POST', `/hooks/${id}`, { hook_event_name: 'Stop' }, wrong);
+      await call('POST', `/hooks/${id}`, { hook_event_name: 'Stop' }, wrong);
+      // A hook the daemon knows, sent rightly, says nothing.
+      await call('POST', `/hooks/${id}`, { hook_event_name: 'Stop' });
+      const lines = warn.mock.calls.map((c) => String(c[0]));
+      expect(lines).toHaveLength(3);
+      expect(lines[0]).toContain(
+        `a hook for flight ${id} could not be read (fields at fault: hook_event_name)`,
+      );
+      expect(lines[1]).toContain('named an event the daemon does not know ("TurnDone")');
+      expect(lines[2]).toContain("was refused: its token is not that flight's");
+      expect(lines.join('\n')).not.toContain(wrong);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   it('takes large hook posts, and answers 200 even to one over the limit', async () => {
     const { id } = registry.create(previous.cwd);
     const big = { hook_event_name: 'UserPromptSubmit', tool_response: 'x'.repeat(2 * 1024 * 1024) };

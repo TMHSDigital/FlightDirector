@@ -19,6 +19,7 @@ const TYPES = {
   '.png': 'image/png',
   '.gif': 'image/gif',
   '.mp4': 'video/mp4',
+  '.xml': 'application/xml; charset=utf-8',
 };
 
 /** The file a URL path names, or null when it is outside the mounted folders. */

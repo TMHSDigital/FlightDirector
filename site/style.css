@@ -348,8 +348,9 @@ h3 {
   font-size: 15px;
 }
 
-.grid.trust {
-  grid-template-columns: repeat(4, 1fr);
+.more {
+  margin: 20px 0 0;
+  font-size: 15px;
 }
 
 .grid.install li {
@@ -428,8 +429,7 @@ footer nav h2 {
     order: 0;
   }
 
-  .grid,
-  .grid.trust {
+  .grid {
     grid-template-columns: 1fr;
   }
 
@@ -449,11 +449,5 @@ footer nav h2 {
   .statement,
   .cta {
     padding-top: 80px;
-  }
-}
-
-@media (min-width: 901px) and (max-width: 1100px) {
-  .grid.trust {
-    grid-template-columns: repeat(2, 1fr);
   }
 }

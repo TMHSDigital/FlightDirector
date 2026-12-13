@@ -24,7 +24,34 @@ import { PrCache } from './pr.js';
 export type RunGit = (cwd: string, args: string[]) => Promise<string>;
 
 /** A git command failed (or a commit id was malformed): also a refused request. */
-export class GitError extends RequestError {}
+export class GitError extends RequestError {
+  /** The git command that failed, when one ran: its arguments and its exit code or signal. */
+  run?: { args: readonly string[]; code: number | string | null };
+}
+
+/** A failed git run, as a GitError that says which command it was and how it ended. */
+function failedRun(
+  args: readonly string[],
+  err: { message: string; code?: unknown; signal?: unknown },
+  stderr: string,
+): GitError {
+  const e = new GitError(stderr.trim() || err.message);
+  const code = typeof err.code === 'number' || typeof err.code === 'string' ? err.code : null;
+  e.run = { args: [...args], code: code ?? (typeof err.signal === 'string' ? err.signal : null) };
+  return e;
+}
+
+/**
+ * Whether a git command is one of the daemon's own writes (CLAUDE.md, Architecture rules): adding
+ * or removing a worktree, the landing's fast-forward or ref move, deleting a mission's branch.
+ * Their failures are logged; a read's are answered and not (#462).
+ */
+export function isGitWrite(args: readonly string[]): boolean {
+  const [cmd, sub] = args;
+  if (cmd === 'worktree') return sub === 'add' || sub === 'remove';
+  if (cmd === 'branch') return args.includes('-d') || args.includes('-D');
+  return cmd === 'merge' || cmd === 'update-ref';
+}
 
 /**
  * Config set on every git run, above any repo's own: `git status` would otherwise run the command
@@ -178,7 +205,7 @@ export function makeGitRunner(options: {
 }): RunGit {
   return async (cwd, args) => {
     const { err, stdout, stderr } = await spawnGit(cwd, args, options);
-    if (err) throw new GitError(stderr.trim() || err.message);
+    if (err) throw failedRun(args, err, stderr);
     return stdout;
   };
 }
@@ -556,7 +583,7 @@ export function gitExec(timeout: number): GitExec {
     });
     if (!err) return { code: 0, stdout, stderr };
     if (typeof err.code === 'number') return { code: err.code, stdout, stderr };
-    throw new GitError(stderr.trim() || err.message);
+    throw failedRun(args, err, stderr);
   };
 }
 

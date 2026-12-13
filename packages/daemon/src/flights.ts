@@ -529,6 +529,14 @@ export class FlightRegistry {
         const exitCode = exitCodeOr(code, flight.info.stopped);
         const exit: FlightExit = signal ? { exitCode, signal } : { exitCode };
         flight.info.exit = exit;
+        // A crash, kept in daemon.log after its row is closed (#462). Not a stop, not a clean
+        // exit, and not the sign-in flight, whose `claude auth login` ends however the user left.
+        if (exitCode !== 0 && !flight.info.stopped && !signIn) {
+          const ran = Math.round((this.#now() - startedAt) / 1000);
+          console.warn(
+            `daemon: flight ${id} in ${cwd} exited with code ${exitCode}${signal ? ` (signal ${signal})` : ''} after ${ran}s`,
+          );
+        }
         trace.info('flights', 'exited', { flightId: id }, () => ({
           ...exit,
           stopped: flight.info.stopped,
@@ -549,6 +557,9 @@ export class FlightRegistry {
     this.#later(() => {
       if (signIn || flight.hooked || flight.info.exit || !this.#flights.has(id)) return;
       flight.info.hooksMissing = true;
+      console.warn(
+        `daemon: no hook has reached flight ${id} in ${cwd} after ${HOOKS_MISSING_MS / 1000}s (hooks off or not delivered${this.#noSessionStart ? ', and curl was not found for SessionStart' : ''}, or it waits at Claude's folder trust prompt); its status will not change until one does`,
+      );
       this.#pushList(flight);
     }, HOOKS_MISSING_MS);
 

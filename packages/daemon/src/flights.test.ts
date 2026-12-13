@@ -406,6 +406,7 @@ describe('FlightRegistry', () => {
     const tile = collector();
     registry.attach(stopped.id, tile);
 
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     registry.stop(stopped.id);
     ptys[0]?.emitExit(undefined);
     ptys[1]?.emitExit(undefined);
@@ -416,6 +417,13 @@ describe('FlightRegistry', () => {
       [{ exitCode: 0 }, 'exited'],
       [{ exitCode: 1 }, 'error'],
     ]);
+    // Only the crash is kept in daemon.log, with its flight, folder, and code (#462).
+    expect(warn.mock.calls.map((c) => String(c[0]))).toEqual([
+      expect.stringMatching(
+        new RegExp(`^daemon: flight ${crashed.id} in .+ exited with code 1 after \\d+s$`),
+      ),
+    ]);
+    warn.mockRestore();
     expect(tile.msgs.at(-1)).toEqual({
       type: 'exited',
       flightId: stopped.id,
@@ -1042,9 +1050,15 @@ describe('launch options', () => {
     const hooked = registry.create(CWD);
     registry.hook(hooked.id, { hook_event_name: 'SessionStart' });
     expect(timers.map((t) => t.ms)).toEqual([HOOKS_MISSING_MS, HOOKS_MISSING_MS]);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     for (const { fn } of timers.splice(0)) fn();
     expect(registry.info(quiet.id).hooksMissing).toBe(true);
     expect(registry.info(hooked.id).hooksMissing).toBe(false);
+    // Said in daemon.log for the quiet one only (#462).
+    expect(warn.mock.calls.map((c) => String(c[0]))).toEqual([
+      expect.stringContaining(`no hook has reached flight ${quiet.id}`),
+    ]);
+    warn.mockRestore();
     registry.hook(quiet.id, { hook_event_name: 'SessionStart' });
     expect(registry.info(quiet.id)).toMatchObject({ hooksMissing: false, status: 'idle' });
   });

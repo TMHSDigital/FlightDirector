@@ -12,6 +12,7 @@ import { ChangeJournal } from './changes.js';
 import { CloneService, readGitHubRepos } from './clone.js';
 import { type DiagnosticsSource, daemonDiagnostics, ErrorLog } from './diagnostics.js';
 import { RequestError } from './errors.js';
+import { GitError, isGitWrite } from './git.js';
 import { CORS, sendJson } from './http-body.js';
 import { readIssueDetail, readIssues } from './issues.js';
 import { createMissionServices } from './mission-services.js';
@@ -316,6 +317,14 @@ export function answerFailure(
 ): void {
   // A request the daemon refuses says why, with its own status, from any route (#327).
   if (err instanceof RequestError) {
+    // Not the request's mistake: one of the daemon's own git writes failed, such as a launch's
+    // `git worktree add`. Kept in daemon.log, with the command and how it ended (#462).
+    if (err instanceof GitError && err.run && isGitWrite(err.run.args)) {
+      const where = req ? `${req.method} ${(req.url ?? '').split('?')[0]}` : 'a request';
+      console.warn(
+        `daemon: ${where} failed: git ${err.run.args.join(' ')} ended with ${err.run.code ?? 'no code'}: ${err.message}`,
+      );
+    }
     sendJson(res, err.status, { error: err.message });
     return;
   }

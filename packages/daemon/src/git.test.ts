@@ -14,6 +14,7 @@ import {
   execGit,
   GitError,
   GitService,
+  isGitWrite,
   MAX_LISTED_CHANGES,
   noRepoCommands,
   ROOT_REUSE_MS,
@@ -121,6 +122,35 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await rm(repo, { recursive: true, force: true });
+});
+
+describe('a failed git run (#462)', () => {
+  it('says which command it was and how it ended', async () => {
+    const err = await runGitWrite(repo, [
+      'rev-parse',
+      '--verify',
+      'refs/heads/no-such-branch',
+    ]).then(
+      () => null,
+      (e: unknown) => e,
+    );
+    expect(err).toBeInstanceOf(GitError);
+    expect((err as GitError).run).toEqual({
+      args: ['rev-parse', '--verify', 'refs/heads/no-such-branch'],
+      code: expect.any(Number),
+    });
+  });
+
+  it("knows the daemon's own git writes from its reads", () => {
+    expect(isGitWrite(['worktree', 'add', '-b', 'f', 'D:\\wt', 'HEAD'])).toBe(true);
+    expect(isGitWrite(['worktree', 'remove', '--force', 'D:\\wt'])).toBe(true);
+    expect(isGitWrite(['merge', '--ff-only', 'abc'])).toBe(true);
+    expect(isGitWrite(['update-ref', 'refs/heads/main', 'b', 'a'])).toBe(true);
+    expect(isGitWrite(['branch', '-d', 'constellation/x/a'])).toBe(true);
+    expect(isGitWrite(['worktree', 'list', '--porcelain'])).toBe(false);
+    expect(isGitWrite(['branch', '--list'])).toBe(false);
+    expect(isGitWrite(['rev-parse', '--show-toplevel'])).toBe(false);
+  });
 });
 
 describe('GitService', () => {

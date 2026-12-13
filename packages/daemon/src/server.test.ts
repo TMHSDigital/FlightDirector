@@ -29,7 +29,7 @@ import type { CloneService } from './clone.js';
 import { ErrorLog } from './diagnostics.js';
 import { FileService } from './files.js';
 import { FlightRegistry, type PtyLike, promptPaste } from './flights.js';
-import { GitService, type RunGit } from './git.js';
+import { GitError, GitService, type RunGit } from './git.js';
 import { hookEventInHead } from './http-body.js';
 import { LaunchStore, LayoutStore, SettingsStore } from './layouts.js';
 import { MissionService } from './missions.js';
@@ -3192,6 +3192,31 @@ describe('HTTP limits', () => {
       expect(logged).not.toHaveBeenCalled();
     } finally {
       logged.mockRestore();
+    }
+  });
+
+  it("logs a failed git write of the daemon's own, and no other refusal (#462)", () => {
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const answer = () => ({ headersSent: false, writeHead: vi.fn(), end: vi.fn() });
+      const req = { method: 'POST', url: '/flights?x=1' };
+      const add = new GitError('fatal: could not create work tree dir');
+      add.run = { args: ['worktree', 'add', '-b', 'f', 'D:\\wt', 'HEAD'], code: 128 };
+      const res = answer();
+      answerFailure(res as never, add, req as never);
+      expect(res.writeHead).toHaveBeenCalledWith(400, expect.anything());
+      expect(warned).toHaveBeenCalledExactlyOnceWith(
+        'daemon: POST /flights failed: git worktree add -b f D:\\wt HEAD ended with 128: fatal: could not create work tree dir',
+      );
+      // A read that failed, and a refusal with no git run, are answered and not logged.
+      warned.mockClear();
+      const read = new GitError('fatal: not a git repository');
+      read.run = { args: ['rev-parse', '--show-toplevel'], code: 128 };
+      answerFailure(answer() as never, read, req as never);
+      answerFailure(answer() as never, new GitError('not a valid branch name: x'), req as never);
+      expect(warned).not.toHaveBeenCalled();
+    } finally {
+      warned.mockRestore();
     }
   });
 

@@ -35,7 +35,8 @@ There is no tagline. Where a page needs to say what the app is, use a plain sent
 | Ground | `#0A0B0D` | Backgrounds, the icon tile |
 | Screen | `#1B1E22` | Display glass, quiet surfaces |
 | Bezel | `#2C3138` | Frames, borders, the icon tile's rim |
-| Live | `#E9ECEF` | Lit content, the wordmark, primary buttons |
+| Live | `#E9ECEF` | Lit content (the mark's screen lines), primary buttons |
+| Text | `#F1F3F5` | The FLIGHT DIRECTOR wordmark |
 | Needs you | `#FF3B30` | Only for a flight that needs you. Never decoration. |
 
 Rules:
@@ -48,7 +49,7 @@ Rules:
 
 | File | What it is |
 | --- | --- |
-| `docs/brand/mark.svg`, `mark.png` | The mark on a transparent ground |
+| `docs/brand/mark.svg`, `mark.png`, `mark-1024x528.png` | The mark on a transparent ground (the last at twice the size, for sharp scaling) |
 | `docs/brand/lockup.svg`, `lockup.png` | Mark and wordmark side by side |
 | `docs/brand/banner.svg`, `banner.png` | The README banner |
 | `docs/brand/social-preview.svg`, `social-preview.png` | GitHub's social preview card (1280x640) |

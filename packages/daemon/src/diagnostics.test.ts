@@ -422,6 +422,18 @@ describe('ErrorLog', () => {
     expect(first?.text).toMatch(/^daemon: saving flights\.json failed: Error: disk full\n\s+at /);
     expect(second).toEqual({ at: 5, text: 'daemon: slow' });
   });
+
+  it('hands each to the detailed trace too, with its method (#466)', () => {
+    const target = { error: vi.fn(), warn: vi.fn() };
+    const seen: [string, string][] = [];
+    new ErrorLog().capture(target, (method, text) => seen.push([method, text]));
+    target.error('daemon: a %s failed', 'save');
+    target.warn('daemon: slow');
+    expect(seen).toEqual([
+      ['error', 'daemon: a save failed'],
+      ['warn', 'daemon: slow'],
+    ]);
+  });
 });
 
 describe('parseToolVersion', () => {

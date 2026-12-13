@@ -46,7 +46,10 @@ lookUpProgramsOnPathOnly();
 const startedAt = Date.now();
 // Kept from the first line on, so the diagnostics report has what went wrong while starting too.
 const errors = new ErrorLog();
-errors.capture(console);
+// Each also goes into the detailed trace while it is on, at its place on the timeline (#466).
+errors.capture(console, (method, text) =>
+  trace.info('error', method, {}, () => ({ error: text.split(/\r?\n/).slice(0, 6).join('\n') })),
+);
 
 const token = generateToken();
 let daemonUrl = '';

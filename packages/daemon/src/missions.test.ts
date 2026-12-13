@@ -33,6 +33,7 @@ import {
   repoMissionDefaults,
   salvageRecord,
 } from './missions.js';
+import { trace } from './trace.js';
 import { WorktreeRepoStore, WorktreeService } from './worktrees.js';
 
 const ID = '5f0c2a8e-3b1d-4e6f-9a7b-1c2d3e4f5a6b';
@@ -245,6 +246,23 @@ describe('MissionService', () => {
     dir = mkdtempSync(path.join(os.tmpdir(), 'fd missions '));
   });
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+  it('puts each line of a mission log in the detailed trace, by mission (#466)', async () => {
+    trace.setLevel({ level: 'info', content: false });
+    try {
+      const since = Date.now();
+      const m = new MissionService(null, null);
+      await m.log(ID, { kind: 'member', member: 'api', text: 'Started on constellation/x/api.' });
+      const lines = trace.recent(Date.now() - since + 1000).filter((l) => l.c === 'missions');
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toMatchObject({ e: 'member', id: { missionId: ID } });
+      expect(lines[0]?.d).toMatchObject({ member: 'api' });
+      // What was written, as its length unless Include content is on.
+      expect(JSON.stringify(lines[0]?.d)).not.toContain('Started on');
+    } finally {
+      trace.setLevel(undefined);
+    }
+  });
 
   it('saves records and logs, and reads them back after a restart', async () => {
     const file = path.join(dir, 'missions.json');

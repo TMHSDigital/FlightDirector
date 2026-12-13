@@ -20,6 +20,7 @@ import { RequestError } from './errors.js';
 import { LOG_FORMAT, parseLog, parseNameStatus, parseStatus } from './git-parse.js';
 import { isInside } from './path-list.js';
 import { PrCache } from './pr.js';
+import { trace } from './trace.js';
 
 export type RunGit = (cwd: string, args: string[]) => Promise<string>;
 
@@ -171,6 +172,7 @@ export async function spawnGit(
   options: { timeout: number; maxBuffer: number; env?: Record<string, string> },
 ): Promise<{ err: ExecFileException | null; stdout: string; stderr: string }> {
   const overrides = await repoGitEnv(cwd);
+  const started = Date.now();
   return new Promise((resolve) => {
     execFile(
       'git',
@@ -189,9 +191,29 @@ export async function spawnGit(
         timeout: options.timeout,
         windowsHide: true,
       },
-      (err, stdout, stderr) => resolve({ err, stdout: String(stdout), stderr: String(stderr) }),
+      (err, stdout, stderr) => {
+        traceGit(cwd, args, err, Date.now() - started);
+        resolve({ err, stdout: String(stdout), stderr: String(stderr) });
+      },
     );
   });
+}
+
+/**
+ * A git run in the detailed trace (#466): its folder, arguments (a URL's credentials taken out),
+ * how it ended, and how long it took. The daemon's own writes at Info, every other run at Debug.
+ * The arguments go under `argv`: `args` is how the trace names what a model wrote.
+ */
+function traceGit(cwd: string, args: readonly string[], err: ExecFileException | null, ms: number) {
+  const at = isGitWrite(args) ? 'info' : 'debug';
+  if (!trace.on(at)) return;
+  trace.emit(at, 'daemon', 'git', args[0] ?? 'git', {}, () => ({
+    cwd,
+    argv: args.map((a) => a.replace(/\/\/[^/@\s]*@/, '//<credentials>@')),
+    // Not `code`: the trace takes that name for a pairing code and never writes it.
+    exit: err ? (err.code ?? err.signal ?? 'failed') : 0,
+    ms,
+  }));
 }
 
 /**

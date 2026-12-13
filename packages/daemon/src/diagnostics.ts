@@ -224,13 +224,21 @@ export class ErrorLog {
     return [...this.#entries];
   }
 
-  /** Also keep whatever `target.error` and `target.warn` print from now on. */
-  capture(target: Pick<Console, 'error' | 'warn'>): void {
+  /**
+   * Also keep whatever `target.error` and `target.warn` print from now on, and hand each to
+   * `also` (the detailed trace, #466) as its method and text.
+   */
+  capture(
+    target: Pick<Console, 'error' | 'warn'>,
+    also?: (method: 'error' | 'warn', text: string) => void,
+  ): void {
     for (const method of ['error', 'warn'] as const) {
       const print = target[method].bind(target);
       target[method] = (...args: unknown[]) => {
         try {
-          this.add(format(...args));
+          const text = format(...args);
+          this.add(text);
+          also?.(method, text);
         } catch {
           // Keeping it failed; printing it matters more.
         }

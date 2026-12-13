@@ -586,7 +586,7 @@ export class PermissionDesk {
       askedAt: this.#now(),
     };
     const answer = new Promise<HookAnswer>((resolve) => {
-      const timer = setTimeout(() => this.#settle(id, {}), this.#holdMs);
+      const timer = setTimeout(() => this.#settle(id, {}, 'timeout'), this.#holdMs);
       this.#pending.set(id, { card, missionId, input, rule, resolve, timer });
     });
     trace.info(
@@ -624,6 +624,7 @@ export class PermissionDesk {
       a.decision === 'deny'
         ? denyPermission(a.reason || 'The user denied this. Do not try to get around it.')
         : allowAnswer(),
+      'answered',
     );
     return { missionId: p.missionId, card: p.card, rule };
   }
@@ -637,23 +638,31 @@ export class PermissionDesk {
     for (const [id, p] of this.#pending) {
       if (p.card.flightId !== flightId) continue;
       if (call && (p.card.tool !== call.tool || !sameInput(p.input, call.input))) continue;
-      this.#settle(id, {});
+      this.#settle(id, {}, call ? 'answered in the tile' : 'flight moved on');
     }
   }
 
   /** The request behind a card went away (Claude Code stopped waiting). */
   drop(id: string): void {
-    this.#settle(id, {});
+    this.#settle(id, {}, 'request ended');
   }
 
   /** Answer every held request with no decision (daemon shutdown). */
   dispose(): void {
-    for (const id of [...this.#pending.keys()]) this.#settle(id, {});
+    for (const id of [...this.#pending.keys()]) this.#settle(id, {}, 'shutdown');
   }
 
-  #settle(id: string, answer: HookAnswer): void {
+  #settle(id: string, answer: HookAnswer, how: string): void {
     const p = this.#pending.get(id);
     if (!p) return;
+    // Every card's end in the trace, so none is seen raised and never finished (#466). The user's
+    // answer has its own event, `answered`, with the decision.
+    if (how !== 'answered') {
+      trace.info('cards', 'ended', { cardId: id, flightId: p.card.flightId }, () => ({
+        how,
+        waitedMs: this.#now() - p.card.askedAt,
+      }));
+    }
     clearTimeout(p.timer);
     this.#pending.delete(id);
     p.resolve(answer);

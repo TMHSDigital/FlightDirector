@@ -22,6 +22,7 @@ import {
   repoFilterDrivers,
 } from './git.js';
 import { isInside } from './path-list.js';
+import { trace } from './trace.js';
 import { runGitWrite } from './worktrees.js';
 
 describe('repo filter drivers', () => {
@@ -139,6 +140,25 @@ describe('a failed git run (#462)', () => {
       args: ['rev-parse', '--verify', 'refs/heads/no-such-branch'],
       code: expect.any(Number),
     });
+  });
+
+  it('is in the detailed trace: a write at Info, a read at Debug (#466)', async () => {
+    trace.setLevel({ level: 'info', content: false });
+    try {
+      const since = Date.now();
+      await runGitWrite(repo, ['rev-parse', '--verify', 'HEAD']);
+      await runGitWrite(repo, ['branch', '-d', 'no-such-branch']).catch(() => {});
+      const git = trace.recent(Date.now() - since + 1000).filter((l) => l.c === 'git');
+      // Info: only the write, with its arguments and how it ended.
+      expect(git.map((l) => l.e)).toEqual(['branch']);
+      expect(git[0]?.d).toMatchObject({
+        cwd: repo,
+        argv: ['branch', '-d', 'no-such-branch'],
+        exit: expect.any(Number),
+      });
+    } finally {
+      trace.setLevel(undefined);
+    }
   });
 
   it("knows the daemon's own git writes from its reads", () => {

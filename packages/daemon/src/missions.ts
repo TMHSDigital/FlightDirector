@@ -26,6 +26,7 @@ import { z } from 'zod';
 import type { ReadText } from './json-file.js';
 import { JsonStore } from './layouts.js';
 import { MAX_RULES, PermissionRule, salvageRules } from './permissions.js';
+import { trace } from './trace.js';
 
 /** The most owned paths a mission keeps: every member of the largest plan with a full list. */
 export const MAX_OWNERS = 2400;
@@ -432,6 +433,13 @@ export class MissionService {
       text: entry.text.slice(0, 4000),
       at: this.#now(),
     });
+    // Every line of a mission's own log is a mission event in the detailed trace, so `pnpm logs
+    // --mission` shows it from start to cleanup (#466). Its text, which a Director often wrote,
+    // as its length unless Include content is on.
+    trace.info('missions', line.kind, { missionId: id }, () => ({
+      ...(line.member ? { member: line.member } : {}),
+      text: line.text,
+    }));
     if (!this.#logDir) {
       this.#memoryLogs.set(id, [...(this.#memoryLogs.get(id) ?? []), line]);
     } else {

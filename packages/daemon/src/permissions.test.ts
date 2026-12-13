@@ -17,6 +17,7 @@ import {
   runsInlineCode,
   salvageRules,
 } from './permissions.js';
+import { trace } from './trace.js';
 
 const M = 'mission-1';
 const flight = (id: string, name: string): FlightInfo =>
@@ -544,6 +545,34 @@ describe('PermissionDesk', () => {
     expect(desk.answer(asked.id as string, { decision: 'allow-mission' })?.rule).toBeNull();
     expect(addRule(full, { tool: 'WebFetch' })).toHaveLength(MAX_RULES);
     expect(addRule([{ tool: 'WebFetch' }], { tool: 'WebFetch' })).toEqual([{ tool: 'WebFetch' }]);
+  });
+
+  it('ends every card in the trace, however it ended (#466)', async () => {
+    trace.setLevel({ level: 'info', content: false });
+    try {
+      const since = Date.now();
+      const desk = new PermissionDesk(20);
+      const tile = desk.ask(M, flight('f1', 'api'), bash('npm install'));
+      desk.clear('f1', {
+        tool: 'Bash',
+        input: { command: 'npm install', description: 'Install packages' },
+      });
+      const timed = desk.ask(M, flight('f2', 'web'), bash('ls'));
+      await timed.answer;
+      const user = desk.ask(M, flight('f2', 'web'), bash('pwd'));
+      desk.answer(user.id as string, { decision: 'allow' });
+      const ends = trace
+        .recent(Date.now() - since + 1000)
+        .filter((l) => l.c === 'cards' && l.e !== 'raised')
+        .map((l) => [l.e, l.id?.cardId, (l.d as { how?: string } | undefined)?.how]);
+      expect(ends).toEqual([
+        ['ended', tile.id, 'answered in the tile'],
+        ['ended', timed.id, 'timeout'],
+        ['answered', user.id, undefined],
+      ]);
+    } finally {
+      trace.setLevel(undefined);
+    }
   });
 
   it('gives no decision when the request ends another way, or times out', async () => {

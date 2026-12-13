@@ -12,6 +12,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - **On a phone, diffs open, Start a mission like this... works, and Remove takes a folder off Recent folders.** Each was refused by the phone listener (403).
 - **Removing a phone, or turning phone access off, takes effect even when devices.json cannot be written.** Its connections close at once and the error is shown; before, a failed write left the phone connected.
 - **Quit stops a clone in progress and removes its half-made folder**, waits for the last write to devices.json, and writes the detailed trace's last events before the daemon exits.
+- **The Assistant can start flights for the same issue number in two repos at once.** One start refused them as two flights on one issue.
 
 ## 1.16.0 (2026-12-13)
 

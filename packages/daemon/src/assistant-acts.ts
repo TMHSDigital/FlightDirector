@@ -56,6 +56,7 @@ import {
 import { badArguments, type ToolResult } from './director.js';
 import { RequestError } from './errors.js';
 import { FlightError } from './flights.js';
+import { samePath } from './path-list.js';
 import type { WindowTool } from './window-bridge.js';
 
 /** How many flights one prompt_flights types into at most. */
@@ -865,7 +866,11 @@ export async function callAssistantAct(
           if (issue !== null) {
             const holder = s.issueHolder(row.folder, issue);
             if (holder) return refused(`Start ${describeRow(row)}`, issueTaken(holder, issue));
-            if (bodies.some((b) => (b.issue ?? issueFromBranch(b.worktree?.branch)) === issue)) {
+            // The same number in another repo is another issue.
+            const same = (b: CreateFlightRequest) =>
+              samePath(b.cwd, row.folder) &&
+              (b.issue ?? issueFromBranch(b.worktree?.branch)) === issue;
+            if (bodies.some(same)) {
               return refused(
                 `Start ${describeRow(row)}`,
                 `two flights of this start would work on issue #${issue}; start one per issue`,

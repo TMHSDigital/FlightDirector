@@ -1207,6 +1207,13 @@ describe('acting on many flights, and on issues', () => {
     const twice = await run('start_launch', launch(row({ issue: 3 }), row({ issue: 3 })));
     expect(twice.isError).toBe(true);
     expect(done.started).toHaveLength(1);
+    // The same number in two repos is two issues.
+    const other = 'D:\\repos\\web';
+    await run('start_launch', launch(row({ issue: 4 }), row({ folder: other, issue: 4 })));
+    expect(done.started.slice(1).map((b) => [b.cwd, b.issue])).toEqual([
+      [REPO, 4],
+      [other, 4],
+    ]);
   });
 
   it('set_followup records leave it and ask me later for flights it can see', async () => {

@@ -106,6 +106,34 @@ describe('ResumeLog', () => {
     expect((await onDisk()).map((r) => r.id)).toEqual(['a']);
   });
 
+  it('reads the live records once for a burst of changes in one turn', async () => {
+    const log = await ResumeLog.open(file);
+    let reads = 0;
+    for (const id of ['a', 'b', 'c']) {
+      log.saveLiveSoon(() => {
+        reads++;
+        return [rec(id)];
+      });
+    }
+    expect(reads).toBe(0);
+    await new Promise((r) => setImmediate(r));
+    await log.settled();
+    expect(reads).toBe(1);
+    expect((await onDisk()).map((r) => r.id)).toEqual(['c']);
+  });
+
+  it('still saves a change from the turn Quit came in, then stops', async () => {
+    const log = await ResumeLog.open(file);
+    log.saveLiveSoon(() => [rec('a')]);
+    log.freeze();
+    await log.settled();
+    expect((await onDisk()).map((r) => r.id)).toEqual(['a']);
+    log.saveLiveSoon(() => []);
+    await new Promise((r) => setImmediate(r));
+    await log.settled();
+    expect((await onDisk()).map((r) => r.id)).toEqual(['a']);
+  });
+
   it('keeps working when flights.json cannot be written', async () => {
     await writeFile(file, JSON.stringify([rec('a'), rec('b')]));
     const log = await ResumeLog.open(file);

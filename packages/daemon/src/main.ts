@@ -61,11 +61,7 @@ const registry = new FlightRegistry(
 );
 const layouts = new LayoutStore(dataDir ? path.join(dataDir, 'layouts.json') : null);
 const resume = await ResumeLog.open(dataDir ? path.join(dataDir, 'flights.json') : null);
-registry.onChange(() => {
-  resume
-    .saveLive(resumableRecords(registry.list(), Date.now()))
-    .catch((err) => console.error('daemon: saving flights.json failed:', err));
-});
+registry.onChange(() => resume.saveLiveSoon(() => resumableRecords(registry.list(), Date.now())));
 const git = new GitService();
 // Git panel refreshes: when a flight's repo changes on disk, and whenever Claude finishes a turn.
 const gitWatch = new GitWatch(

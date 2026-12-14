@@ -1714,3 +1714,94 @@ describe('hearing back from the flights it prompted (#534)', () => {
     expect(out.text).toBe('Typed to api. No report: 10 reports already wait.');
   });
 });
+
+describe('previewing a batch before it acts (#543)', () => {
+  const nothingDone = (done: ReturnType<typeof setup>['done']) =>
+    expect([done.typed, done.started, done.closed, done.stopped, done.asked, done.log]).toEqual([
+      [],
+      [],
+      [],
+      [],
+      [],
+      [],
+    ]);
+
+  it('lists what prompt_flights would type and skip, and types nothing', async () => {
+    const t = setup({
+      flights: [ME, flight('api'), flight('web', { status: 'working' })],
+      drafting: [],
+    });
+    const out = await t.run('prompt_flights', {
+      flights: ['api', 'web', 'nope'],
+      text: 'run the tests',
+      why: 'The user asked.',
+      preview: true,
+    });
+    const answer = JSON.parse(out.text);
+    expect(answer.wouldType).toEqual([{ id: 'api', name: 'api' }]);
+    expect(answer.skipped.map((s: { id: string }) => s.id)).toEqual(['web', 'nope']);
+    nothingDone(t.done);
+    // The same call without preview does it, with the same checks.
+    const real = JSON.parse(
+      (
+        await t.run('prompt_flights', {
+          flights: ['api', 'web', 'nope'],
+          text: 'run the tests',
+          why: 'The user asked.',
+        })
+      ).text,
+    );
+    expect(real.sent).toEqual(answer.wouldType);
+    expect(real.skipped).toEqual(answer.skipped);
+  });
+
+  it('says whether close_flights would ask a card, and closes nothing', async () => {
+    const limited = setup({ flights: [ME, flight('api', { status: 'done' })] });
+    const out = JSON.parse(
+      (await limited.run('close_flights', { flights: ['api'], why: 'Done.', preview: true })).text,
+    );
+    expect(out.wouldClose).toEqual([{ id: 'api', name: 'api' }]);
+    expect(out.card).toMatch(/one card/);
+    nothingDone(limited.done);
+    const full = setup({ flights: [ME, flight('api', { status: 'done' })], level: 'full' });
+    const inFull = JSON.parse(
+      (await full.run('close_flights', { flights: ['api'], why: 'Done.', preview: true })).text,
+    );
+    expect(inFull.card).toBeNull();
+  });
+
+  it('says what start_launch would start and why it would ask, and starts nothing', async () => {
+    const t = setup();
+    const plain = JSON.parse(
+      (await t.run('start_launch', { ...launch(row({ name: 'fix-12' })), preview: true })).text,
+    );
+    expect(plain.wouldStart).toHaveLength(1);
+    expect(plain.card).toBeNull();
+    const risky = JSON.parse(
+      (await t.run('start_launch', { ...launch(row({ folder: 'C:\\' })), preview: true })).text,
+    );
+    expect(risky.card).toMatch(/^a card first, because .*whole drive/);
+    nothingDone(t.done);
+  });
+
+  it('logs no refusal and counts toward no turn limit', async () => {
+    const t = setup({ repeat: true });
+    for (let i = 0; i < TURN_LIMITS.repeat.calls + 2; i++) {
+      await t.run('prompt_flights', {
+        flights: ['api'],
+        text: '/clear',
+        why: 'x',
+        preview: true,
+      });
+    }
+    expect(t.done.asked).toEqual([]);
+    expect(t.done.log).toEqual([]);
+    const out = await t.run('prompt_flights', {
+      flights: ['api'],
+      text: 'go',
+      why: 'x',
+      preview: true,
+    });
+    expect(JSON.parse(out.text).wouldType).toHaveLength(1);
+  });
+});

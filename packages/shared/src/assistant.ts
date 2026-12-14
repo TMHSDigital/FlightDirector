@@ -50,7 +50,7 @@ export const ASSISTANT_QUICK_ACTIONS: readonly Required<QuickAction>[] = [
     group: 'Board',
     name: "Check every flight's tests",
     prompt:
-      "Which flights' tests pass? Read app_status for the flights that are idle or done, leaving out a mission's flights (their Director runs their tests) and any flight that needs me. Ask me with the AskUserQuestion tool whether to have them run their tests, naming how many, recommended answer first. On yes, send them one prompt with prompt_flights and report set to true: run the tests and report in one line whether they pass. Then end your turn. FlightDirector types you a note when they have finished, with each one's last message: from it, tell me which pass and which fail.",
+      "Which flights' tests pass? Read app_status for the flights that are idle or done, leaving out a mission's flights (their Director runs their tests) and any flight that needs me. Call prompt_flights with preview set to true first, and ask me with the AskUserQuestion tool whether to have them run their tests, naming the flights it would type to and any it would skip, recommended answer first. On yes, send them the prompt with prompt_flights and report set to true: run the tests and report in one line whether they pass. Then end your turn. FlightDirector types you a note when they have finished, with each one's last message: from it, tell me which pass and which fail.",
   },
   // Wrap up
   {
@@ -58,7 +58,7 @@ export const ASSISTANT_QUICK_ACTIONS: readonly Required<QuickAction>[] = [
     group: 'Wrap up',
     name: 'Tidy up finished flights',
     prompt:
-      "Which flights have finished and are just sitting there? Read app_status for flights that are done or idle with nothing left to do (flight_detail where unclear), leaving out a mission's flights and any flight that needs me. List them with what each one did. Then ask me with the AskUserQuestion tool which to close, grouping flights that call for the same answer, recommended answer first, and close the ones I choose together with close_flights (it stops them and asks me once).",
+      "Which flights have finished and are just sitting there? Read app_status for flights that are done or idle with nothing left to do (flight_detail where unclear), leaving out a mission's flights and any flight that needs me. List them with what each one did, and call close_flights with preview set to true for them, so you can say which it would skip and why. Then ask me with the AskUserQuestion tool which to close, grouping flights that call for the same answer, recommended answer first, and close the ones I choose together with close_flights (it stops them and asks me once).",
   },
   {
     id: 'wrap-up',
@@ -87,7 +87,7 @@ export const ASSISTANT_QUICK_ACTIONS: readonly Required<QuickAction>[] = [
     group: 'Issues',
     name: 'Work several issues at once...',
     prompt:
-      "Pick the open GitHub issues of {repo} (list_issues, and issue_detail where one is unclear) that no flight is working on (app_status shows each flight's issue), that can be done independently, and that are unlikely to touch the same files: leave out one of any two that would. Start no more than brings the running flights to 12; past that, each start waits on a card for me. Ask me with the AskUserQuestion tool to confirm the list first, recommended answer first. Then start them with start_launch, one flight per issue: each in its own worktree on the branch issue-<n>, with issue set, and a first prompt to read its issue with gh issue view <n> --json title,body,comments, fix it with tests, and commit with Fixes #<n> in the message. How many: ...",
+      "Pick the open GitHub issues of {repo} (list_issues, and issue_detail where one is unclear) that no flight is working on (app_status shows each flight's issue), that can be done independently, and that are unlikely to touch the same files: leave out one of any two that would. Start no more than brings the running flights to 12; past that, each start waits on a card for me. Call start_launch with preview set to true and ask me with the AskUserQuestion tool to confirm the list it gives first, saying whether a card would ask me, recommended answer first. Then start them with start_launch, one flight per issue: each in its own worktree on the branch issue-<n>, with issue set, and a first prompt to read its issue with gh issue view <n> --json title,body,comments, fix it with tests, and commit with Fixes #<n> in the message. How many: ...",
   },
   {
     id: 'issues-file',

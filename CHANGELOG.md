@@ -6,6 +6,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ### Changed
 
+- **The Assistant shows you a batch before it acts.** Starting several flights, prompting many, or closing finished ones can first be previewed: every check runs and the Assistant gets exactly which flights it would act on, which it would skip and why, and whether you would be asked, with nothing done. The quick actions that confirm a batch show you that list in their question (#543).
 - **The Assistant hears back from the flights it prompts.** It can ask for a report when it prompts or starts flights, end its turn, and get one note from FlightDirector once they have finished, need you, or ended (at most 30 minutes), instead of checking on them in a loop. The note waits while the Assistant is busy or you are writing to it, and the turn it starts runs at Limited. *Check every flight's tests* uses it (#534).
 - **Record a bug.** One click in Settings, Logs logs at Debug for 15 minutes, or until you stop it, then goes back to your setting by itself, even if you close the window. The flight list's foot counts it down, and **Copy diagnostics for the recording** copies the report with what was logged in that time (#521).
 - **The daemon's errors show in the app.** When the daemon hits an error and carries on, the flight list's foot says how many in amber, and Settings, Logs lists the last ten, newest first, with paths, names, and tokens removed as in Copy diagnostics. Opening the list clears the count (#524).

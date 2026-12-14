@@ -97,6 +97,7 @@ export const ACT_INPUTS = {
     flights: z.array(LaunchRow).min(1).max(MAX_LAUNCH_ROWS),
     why,
     report: z.boolean().optional(),
+    preview: z.boolean().optional(),
   }),
   start_mission: z.object({
     repo: folder,
@@ -121,6 +122,7 @@ export const ACT_INPUTS = {
       why,
       issue: IssueNumber.optional(),
       report: z.boolean().optional(),
+      preview: z.boolean().optional(),
     })
     // An issue goes to one flight.
     .refine((i) => i.issue === undefined || i.flights.length === 1, {
@@ -133,7 +135,11 @@ export const ACT_INPUTS = {
   }),
   stop_flight: z.object({ flight: FlightId }),
   close_flight: z.object({ flight: FlightId, why }),
-  close_flights: z.object({ flights: z.array(FlightId).min(1).max(MAX_PROMPT_FLIGHTS), why }),
+  close_flights: z.object({
+    flights: z.array(FlightId).min(1).max(MAX_PROMPT_FLIGHTS),
+    why,
+    preview: z.boolean().optional(),
+  }),
   remove_worktree: z.object({ flight: FlightId, why }),
   answer_card: z.object({
     card: z.string().min(1).max(64),
@@ -203,7 +209,7 @@ export const FULL_TOOLS: ReadonlySet<string> = new Set([
 export const ACT_TOOLS = [
   {
     name: 'start_launch',
-    description: `Start one to ${MAX_LAUNCH_ROWS} flights, as the Launch dialog does: each in a folder, optionally with a name, a first prompt, a model, extra folders (addDirs), its own git worktree on a branch (worktree.branch, from worktree.base or the checked-out branch), and the GitHub issue it works on (issue; no two running flights in a repo take one issue). Leave mode unset to use the user's own permission mode, or choose plan. chrome: true lets the flight use Claude in Chrome (the user's own Chrome, with their sign-ins). Any other mode, a whole drive, the user's home folder, or chrome is put to the user as a card first, and starts only if they allow it. Set report to true to get one note from FlightDirector when the flights have finished the turn this starts, need the user, or ended (at most 30 minutes): end your turn then instead of checking on them; the turn the note starts runs at Limited.`,
+    description: `Start one to ${MAX_LAUNCH_ROWS} flights, as the Launch dialog does: each in a folder, optionally with a name, a first prompt, a model, extra folders (addDirs), its own git worktree on a branch (worktree.branch, from worktree.base or the checked-out branch), and the GitHub issue it works on (issue; no two running flights in a repo take one issue). Leave mode unset to use the user's own permission mode, or choose plan. chrome: true lets the flight use Claude in Chrome (the user's own Chrome, with their sign-ins). Any other mode, a whole drive, the user's home folder, or chrome is put to the user as a card first, and starts only if they allow it. Set report to true to get one note from FlightDirector when the flights have finished the turn this starts, need the user, or ended (at most 30 minutes): end your turn then instead of checking on them; the turn the note starts runs at Limited. Set preview to true to run every check and get exactly what it would do (which flights, which are skipped and why, whether a card would ask the user) with nothing done; show that to the user before you ask them, and call again without preview to do it (it checks everything again).`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -235,6 +241,7 @@ export const ACT_TOOLS = [
         },
         why: WHY,
         report: { type: 'boolean' },
+        preview: { type: 'boolean' },
       },
       required: ['flights', 'why'],
       additionalProperties: false,
@@ -278,7 +285,7 @@ export const ACT_TOOLS = [
   },
   {
     name: 'prompt_flights',
-    description: `Type one prompt into each of 1 to ${MAX_PROMPT_FLIGHTS} flights, as prompt_flight does, for the same next step in many at once. Each must be idle or done: a flight that is working, starting, ended, or waiting on the user is skipped (in Full too), and the answer says which got it and why each other did not. Give issue only with one flight (an issue goes to one flight): that flight then works on it. Set report to true to get one note from FlightDirector when the flights have finished the turn this starts, need the user, or ended (at most 30 minutes): end your turn then instead of checking on them; the turn the note starts runs at Limited.`,
+    description: `Type one prompt into each of 1 to ${MAX_PROMPT_FLIGHTS} flights, as prompt_flight does, for the same next step in many at once. Each must be idle or done: a flight that is working, starting, ended, or waiting on the user is skipped (in Full too), and the answer says which got it and why each other did not. Give issue only with one flight (an issue goes to one flight): that flight then works on it. Set report to true to get one note from FlightDirector when the flights have finished the turn this starts, need the user, or ended (at most 30 minutes): end your turn then instead of checking on them; the turn the note starts runs at Limited. Set preview to true to run every check and get exactly what it would do (which flights, which are skipped and why, whether a card would ask the user) with nothing done; show that to the user before you ask them, and call again without preview to do it (it checks everything again).`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -292,6 +299,7 @@ export const ACT_TOOLS = [
         why: WHY,
         issue: { type: 'integer', minimum: 1 },
         report: { type: 'boolean' },
+        preview: { type: 'boolean' },
       },
       required: ['flights', 'text', 'why'],
       additionalProperties: false,
@@ -340,7 +348,7 @@ export const ACT_TOOLS = [
   },
   {
     name: 'close_flights',
-    description: `Stop and close 1 to ${MAX_PROMPT_FLIGHTS} finished flights at once, as the app's Clear finished does: each must be done or idle (or already exited) and in no running mission. The user is asked first with one card that names them all. A flight that started a turn meanwhile, or is in a running mission, is skipped, and the answer says which were closed and why each other was not. A closed flight's conversation can still be resumed from its folder, and a worktree stays on disk.`,
+    description: `Stop and close 1 to ${MAX_PROMPT_FLIGHTS} finished flights at once, as the app's Clear finished does: each must be done or idle (or already exited) and in no running mission. The user is asked first with one card that names them all. A flight that started a turn meanwhile, or is in a running mission, is skipped, and the answer says which were closed and why each other was not. A closed flight's conversation can still be resumed from its folder, and a worktree stays on disk. Set preview to true to run every check and get exactly what it would do (which flights, which are skipped and why, whether a card would ask the user) with nothing done; show that to the user before you ask them, and call again without preview to do it (it checks everything again).`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -351,6 +359,7 @@ export const ACT_TOOLS = [
           maxItems: MAX_PROMPT_FLIGHTS,
         },
         why: WHY,
+        preview: { type: 'boolean' },
       },
       required: ['flights', 'why'],
       additionalProperties: false,
@@ -844,6 +853,8 @@ function actContext(
   full: boolean,
   /** The folders the user keeps hands off (#538), read once for the call. */
   handsOffFolders: readonly string[],
+  /** A preview (#543): checked as the call would be, with nothing done, logged, or asked. */
+  preview = false,
 ) {
   /** Why a folder is the user's alone (#538), or null. */
   const folderHandsOff = (folder: string): string | null => {
@@ -890,6 +901,7 @@ function actContext(
     return `${base} (${shortPath(f.cwd)}, ${f.id.slice(0, 8)})`;
   };
   const refused = async (text: string, why: string): Promise<ToolResult> => {
+    if (preview) return error(`Preview: it would not be done: ${why}.`);
     await s.log({ tool, text, outcome: `refused: ${why}` });
     return error(`Not done: ${why}.`);
   };
@@ -979,6 +991,7 @@ function actContext(
     me,
     tool,
     full,
+    preview,
     target,
     unknown,
     missing,
@@ -1079,6 +1092,15 @@ async function launch(
     );
   }
   const count = `${input.flights.length} flight${input.flights.length === 1 ? '' : 's'}`;
+  if (c.preview) {
+    // In Full only a start that reaches the app's own data still asks.
+    const asks = reasons.length > 0 && (!c.full || dataReached);
+    return ok({
+      preview: 'nothing was started; the real call checks everything again',
+      wouldStart: input.flights.map(describeRow),
+      card: asks ? `a card first, because ${[...new Set(reasons)].join('; ')}` : null,
+    });
+  }
   if (reasons.length > 0) {
     const stop = await needsUser(
       `Start ${count}`,
@@ -1214,6 +1236,8 @@ const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
     // Claimed with no wait between the look and the claim, so overlapping starts see each other.
     const busy = issues.find((i) => claimedIssues.has(i.key));
     if (busy) return refused(`Start ${describeRow(busy.row)}`, issueStarting(busy.issue));
+    // A preview claims nothing and counts after every start under way.
+    if (c.preview) return launch(c, input, bodies, issues, Number.MAX_SAFE_INTEGER);
     for (const i of issues) claimedIssues.add(i.key);
     const order = ++lastStart;
     startsUnderway.set(order, input.flights.length);
@@ -1328,9 +1352,10 @@ const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
     return ok(`Typed to ${label(flight)}. flight_detail shows what it answers.`);
   },
   prompt_flights: async (c, input) => {
-    const { s, tool, target, missing, label, issueRefusal, moved } = c;
+    const { s, tool, preview, target, missing, label, issueRefusal, moved } = c;
     // The Limited checks, in Full too: a batch never types into a flight that needs the user.
     const sent: { id: string; name: string }[] = [];
+    const would: { id: string; name: string }[] = [];
     const skipped: { id: string; name?: string; why: string }[] = [];
     for (const id of new Set(input.flights)) {
       const flight = target(id);
@@ -1346,6 +1371,10 @@ const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
         skipped.push({ id, name: label(flight), why: no });
         continue;
       }
+      if (preview) {
+        would.push({ id, name: label(flight) });
+        continue;
+      }
       const { sent: ok1, status } = s.prompt(flight.id, input.text);
       if (!ok1) {
         skipped.push({
@@ -1358,6 +1387,13 @@ const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
       moved(flight.id, input.issue);
       sent.push({ id, name: label(flight) });
       await s.log({ tool, text: `Typed to ${label(flight)}: ${input.text} (${input.why})` });
+    }
+    if (preview) {
+      return ok({
+        preview: 'nothing was typed; the real call checks each flight again',
+        wouldType: would,
+        skipped,
+      });
     }
     const report =
       input.report && sent.length > 0
@@ -1429,7 +1465,7 @@ const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
     return ok(`Closed ${label(flight)}.`);
   },
   close_flights: async (c, input) => {
-    const { s, tool, target, missing, label, needsUser } = c;
+    const { s, tool, full, preview, target, missing, label, needsUser } = c;
     const running = new Set(
       s
         .missions()
@@ -1453,6 +1489,14 @@ const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
     }
     if (chosen.length === 0) return error(JSON.stringify({ closed: [], skipped }));
     const names = chosen.map(label);
+    if (preview) {
+      return ok({
+        preview: 'nothing was closed; the real call checks each flight again',
+        wouldClose: chosen.map((f) => ({ id: f.id, name: label(f) })),
+        skipped,
+        card: full ? null : 'one card naming them all, for the user to allow',
+      });
+    }
     const stop = await needsUser(
       `Stop and close ${chosen.length} finished flight${chosen.length === 1 ? '' : 's'} (take them off the list)`,
       input.why,
@@ -1926,12 +1970,13 @@ export async function callAssistantAct(
       `Not done: ${tool} needs Full ("act as me"), and the Assistant is in Limited. Only the user changes that, in Settings, Assistant. Ask them with ask_user, or tell them what to click in the app.`,
     );
   }
-  const c = actContext(s, me, tool, full, (await s.settings()).assistant?.handsOff ?? []);
+  const preview = (checked.data as { preview?: boolean }).preview === true;
+  const c = actContext(s, me, tool, full, (await s.settings()).assistant?.handsOff ?? [], preview);
   const { needsUser } = c;
 
   // A runaway turn (#539): past the turn's limit the next acting call asks, in Full too. Counted
   // before any await, so calls made at once all count.
-  if (!UNCOUNTED_ACTS.has(tool)) {
+  if (!UNCOUNTED_ACTS.has(tool) && !preview) {
     if (turnActs.turn !== me.turnSince) {
       turnActs = { turn: me.turnSince, calls: 0, flights: 0, allowed: false };
     }

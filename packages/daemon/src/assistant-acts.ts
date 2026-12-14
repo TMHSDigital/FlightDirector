@@ -46,12 +46,15 @@ import { z } from 'zod';
 import type { AskOutcome } from './assistant-asks.js';
 import {
   commandStart,
+  flightsNamed,
   launchNeedsUser,
   MAX_UNASKED_FLIGHTS,
   missionNeedsUser,
   promptRefusal,
   reachesAppData,
   shortPath,
+  TURN_LIMITS,
+  UNCOUNTED_ACTS,
 } from './assistant-limits.js';
 import { badArguments, type ToolResult } from './director.js';
 import { RequestError } from './errors.js';
@@ -690,6 +693,8 @@ export interface AssistantActServices {
   clearFollowUp: (flightId: string) => void;
   /** Whether the user is typing in this flight's tile now: nothing is typed into their words. */
   hasDraft: (flightId: string) => boolean;
+  /** Whether the Assistant's current turn was started by the repeat (#539); false if not given. */
+  repeatTurn?: () => boolean;
 }
 
 /** The settings no tool changes: the Assistant's own section, the hotkeys, and detailed logging. */
@@ -797,6 +802,12 @@ const claimedIssues = new Set<string>();
  */
 const startsUnderway = new Map<number, number>();
 let lastStart = 0;
+/**
+ * What the Assistant has done in its current turn (#539), told apart by when the turn began (its
+ * UserPromptSubmit, FlightInfo.turnSince): acting calls, the flights they named, and whether the
+ * user let it go on past the limit for the rest of the turn.
+ */
+let turnActs = { turn: undefined as number | undefined, calls: 0, flights: 0, allowed: false };
 const issueKey = (repo: string, issue: number) => `${pathKey(repo)}#${issue}`;
 
 /** Why a flight may not take an issue: this one already works on it. */
@@ -891,6 +902,30 @@ export async function callAssistantAct(
     await s.log({ tool, text: `Asked: ${[what, ...details].join(' | ')} (${reason})`, outcome });
     return outcome === 'allow' ? null : notAllowed(outcome);
   };
+
+  // A runaway turn (#539): past the turn's limit the next acting call asks, in Full too. Counted
+  // before any await, so calls made at once all count.
+  if (!UNCOUNTED_ACTS.has(tool)) {
+    if (turnActs.turn !== me.turnSince) {
+      turnActs = { turn: me.turnSince, calls: 0, flights: 0, allowed: false };
+    }
+    const repeat = s.repeatTurn?.() ?? false;
+    const limit = TURN_LIMITS[repeat ? 'repeat' : 'user'];
+    const done = { calls: turnActs.calls, flights: turnActs.flights };
+    turnActs.calls += 1;
+    turnActs.flights += flightsNamed(checked.data);
+    if (!turnActs.allowed && (turnActs.calls > limit.calls || turnActs.flights > limit.flights)) {
+      const turn = turnActs.turn;
+      const asked = await needsUser(
+        `Go on acting this turn: ${tool}`,
+        `The Assistant has acted ${done.calls} times this turn, on ${done.flights} flights${repeat ? ', in a turn the repeat started' : ''}. Allow lets it go on for the rest of this turn.`,
+        [],
+        true,
+      );
+      if (asked) return asked;
+      if (turnActs.turn === turn) turnActs.allowed = true;
+    }
+  }
 
   /**
    * Why a start with a worktree needs the user because of where its worktree goes: the worktree

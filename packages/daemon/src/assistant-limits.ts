@@ -87,6 +87,37 @@ export function reachesAppData(folder: string, appData: string): boolean {
 /** How many flights may be running before another start by the Assistant asks the user. */
 export const MAX_UNASKED_FLIGHTS = 12;
 
+/**
+ * How much the Assistant may do in one turn before the next acting call asks the user, in Limited
+ * and in Full (#539): acting calls, and flights those calls name. A turn the repeat started gets
+ * less. Allowed once, the rest of that turn goes on unasked.
+ */
+export const TURN_LIMITS = {
+  user: { calls: 20, flights: 30 },
+  repeat: { calls: 5, flights: 10 },
+} as const;
+
+/** The act tools that only read, ask, or record, and so never count toward a turn's limit. */
+export const UNCOUNTED_ACTS: ReadonlySet<string> = new Set([
+  'list_previous',
+  'search_output',
+  'mission_log',
+  'clone_status',
+  'window_look',
+  'ask_user',
+  'set_followup',
+]);
+
+/**
+ * The flights an act call names: its `flight` (or a previous flight's `id`), and each entry of its
+ * `flights` list (ids, or a launch's rows).
+ */
+export function flightsNamed(args: Record<string, unknown>): number {
+  const one = typeof args.flight === 'string' || typeof args.id === 'string' ? 1 : 0;
+  const list = Array.isArray(args.flights) ? args.flights.length : 0;
+  return one + list;
+}
+
 /** Why a flight the Assistant wants to start needs the user; empty when it is within its limits. */
 export function launchNeedsUser(
   row: {

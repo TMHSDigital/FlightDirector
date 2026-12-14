@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   commandStart,
+  flightsNamed,
   launchNeedsUser,
   missionNeedsUser,
   modeNeedsUser,
@@ -158,5 +159,14 @@ describe('the Assistant limits', () => {
     expect(shortPath(long).startsWith('C:\\aaa')).toBe(true);
     expect(shortPath(long).endsWith('\\repo')).toBe(true);
     expect(shortPath('D:\\repos\\api')).toBe('D:\\repos\\api');
+  });
+});
+
+describe('flightsNamed (#539)', () => {
+  it('counts a flight, a previous flight, and each entry of a list', () => {
+    expect(flightsNamed({ flight: 'a', name: 'x' })).toBe(1);
+    expect(flightsNamed({ id: 'p1' })).toBe(1);
+    expect(flightsNamed({ flights: ['a', 'b', 'c'], text: 'go' })).toBe(3);
+    expect(flightsNamed({ mission: 'm1' })).toBe(0);
   });
 });

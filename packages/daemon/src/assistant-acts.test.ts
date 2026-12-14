@@ -18,7 +18,7 @@ import {
   FULL_TOOLS,
 } from './assistant-acts.js';
 import type { AskOutcome } from './assistant-asks.js';
-import { MAX_UNASKED_FLIGHTS } from './assistant-limits.js';
+import { MAX_UNASKED_FLIGHTS, TURN_LIMITS } from './assistant-limits.js';
 import { ASSISTANT_INPUTS } from './assistant-tools.js';
 import { RequestError } from './errors.js';
 import { FlightError } from './flights.js';
@@ -49,6 +49,7 @@ const flight = (id: string, more: Partial<FlightInfo> = {}): FlightInfo => ({
   ...more,
 });
 const ME = flight('me', { role: 'assistant', name: 'Assistant' });
+let turns = 0;
 const EXITED = { exit: { exitCode: 0 }, status: 'exited' as const };
 const WORKTREE = { repo: REPO, path: 'D:\\repos\\.flights\\api\\fix', branch: 'fix', base: 'main' };
 
@@ -69,8 +70,12 @@ function setup(
     drafting?: string[];
     /** The git root of a folder, when it is not the folder itself. */
     roots?: Record<string, string>;
+    /** The Assistant's turn was started by the repeat (#539). */
+    repeat?: boolean;
   } = {},
 ) {
+  // Each setup is a turn of its own, so the turn limit (#539) never carries from one test to another.
+  const me: FlightInfo = { ...ME, turnSince: ++turns };
   const done = {
     asked: [] as { what: string; why: string; details: readonly string[] }[],
     log: [] as { tool: string; text: string; outcome?: string }[],
@@ -234,10 +239,11 @@ function setup(
     },
     clearFollowUp: (id) => void done.cleared.push(id),
     hasDraft: (id) => at.drafting?.includes(id) ?? false,
+    repeatTurn: () => at.repeat ?? false,
   };
   const run = (tool: string, args: Record<string, unknown>) =>
-    callAssistantAct(services, ME, tool, args);
-  return { done, run, services, world };
+    callAssistantAct(services, me, tool, args);
+  return { done, run, services, world, me };
 }
 
 const row = (more: Record<string, unknown> = {}) => ({ folder: REPO, ...more });
@@ -1498,5 +1504,51 @@ describe('prompt_flights and an issue', () => {
     expect(two.text).toMatch(/wrong arguments/);
     const one = await run('prompt_flights', { flights: ['a'], text: 'x', why: 'y', issue: 4 });
     expect(one.isError).toBeFalsy();
+  });
+});
+
+describe("the Assistant's acts in one turn (#539)", () => {
+  const rename = { flight: 'api', name: 'billing' };
+
+  it('asks past the limit, in Full too, and goes on unasked for the rest of the turn once allowed', async () => {
+    for (const level of ['limited', 'full'] as const) {
+      const t = setup({ level });
+      for (let i = 0; i < TURN_LIMITS.user.calls; i++) {
+        expect((await t.run('rename_flight', rename)).isError).toBeFalsy();
+      }
+      expect(t.done.asked).toEqual([]);
+      expect((await t.run('rename_flight', rename)).isError).toBeFalsy();
+      expect(t.done.asked).toHaveLength(1);
+      expect(t.done.asked[0]?.what).toBe('Go on acting this turn: rename_flight');
+      expect(t.done.asked[0]?.why).toContain(`acted ${TURN_LIMITS.user.calls} times this turn`);
+      await t.run('rename_flight', rename);
+      expect(t.done.asked).toHaveLength(1);
+    }
+  });
+
+  it('does nothing when the user says no, and counts again from each new turn', async () => {
+    const t = setup({ answer: 'deny' });
+    for (let i = 0; i < TURN_LIMITS.user.calls; i++) await t.run('rename_flight', rename);
+    const refused = await t.run('rename_flight', { flight: 'api', name: 'late' });
+    expect(refused.isError).toBe(true);
+    expect(t.done.renamed.map(([, name]) => name)).not.toContain('late');
+    t.me.turnSince = (t.me.turnSince ?? 0) + 1;
+    expect((await t.run('rename_flight', rename)).isError).toBeFalsy();
+    expect(t.done.asked).toHaveLength(1);
+  });
+
+  it('never counts the read tools', async () => {
+    const t = setup();
+    for (let i = 0; i < TURN_LIMITS.user.calls * 2; i++) await t.run('list_previous', {});
+    expect((await t.run('rename_flight', rename)).isError).toBeFalsy();
+    expect(t.done.asked).toEqual([]);
+  });
+
+  it('allows a turn the repeat started less, and says so', async () => {
+    const t = setup({ repeat: true });
+    for (let i = 0; i < TURN_LIMITS.repeat.calls; i++) await t.run('rename_flight', rename);
+    expect(t.done.asked).toEqual([]);
+    await t.run('rename_flight', rename);
+    expect(t.done.asked[0]?.why).toContain('a turn the repeat started');
   });
 });

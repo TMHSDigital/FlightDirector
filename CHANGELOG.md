@@ -4,6 +4,10 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+### Changed
+
+- **The Assistant asks before acting too much in one turn.** Past 20 acting calls, or 30 flights named, in one turn, its next action waits on a card, "Go on acting this turn", in Full too; Allow lets the rest of that turn go on. A turn the repeat started gets 5 calls or 10 flights. Reading the board never counts (#539).
+
 ### Fixed
 
 - **A flight whose turn ended while background work still runs is not shown as done.** When Claude starts a subagent or a shell command in the background and ends its turn, Claude Code starts another turn by itself once that work finishes. The flight showed done, raised a done toast, and the Assistant offered it for a next prompt or for closing. It now has its own status, **background**: a blue ring, sorted after working, with its row naming what still runs ("Sleep 20 and reply, 1 shell"), no toast, and a mission with a member in it is still working (#544).

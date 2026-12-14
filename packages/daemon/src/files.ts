@@ -31,6 +31,7 @@ import {
   toText,
 } from './git.js';
 import { parseStatus } from './git-parse.js';
+import { linkedGitDir } from './git-watch.js';
 import { isGitPath, isInside } from './path-list.js';
 
 /** Which status a folder shows when it holds several kinds of change: the most serious. */
@@ -285,11 +286,18 @@ export class FileService {
   async #ignoredKeptOr(root: string, rel: string, entries: DirEntry[]): Promise<Set<string>> {
     const folders =
       rel === '' ? [''] : ['', ...rel.split('/').map((_, i, all) => all.slice(0, i + 1).join('/'))];
+    // In a linked worktree .git is a file naming its git dir, whose index is its own, while
+    // info/exclude is shared from the repo's common dir (#500).
+    const gitDir = (await linkedGitDir(root)) ?? path.join(root, '.git');
+    const commonDir = await readFile(path.join(gitDir, 'commondir'), 'utf8').then(
+      (text) => path.resolve(gitDir, text.trim()),
+      () => gitDir,
+    );
     const sources = [
       ...folders.map((f) => path.join(root, f, '.gitignore')),
-      path.join(root, '.git', 'info', 'exclude'),
+      path.join(commonDir, 'info', 'exclude'),
       // A file added to the index is no longer ignored.
-      path.join(root, '.git', 'index'),
+      path.join(gitDir, 'index'),
     ];
     const stamps = await Promise.all(
       sources.map((p) =>
@@ -484,6 +492,10 @@ export class FileService {
     }
     const info = await refused(stat(real));
     if (!info.isFile()) throw new RequestError(`not a file: ${rel}`);
+    // Never read a file that grew past what the editor opens: it was not the one read (#500).
+    if (info.size > MAX_DIFF_BYTES) {
+      throw new RequestError(`the file on disk is too large to save over (over 2 MB): ${rel}`);
+    }
     const current = await refused(readFile(real));
     if (sha256(current) !== baseHash) return { conflict: true };
     // Saving is UTF-8 text, so it would replace every byte of another encoding.

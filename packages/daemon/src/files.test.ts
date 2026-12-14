@@ -253,6 +253,26 @@ describe('FileService', () => {
     }
   });
 
+  it('asks again when a file is added to the index of a linked worktree (#500)', async () => {
+    const tree = path.join(path.dirname(repo), 'linked tree 500');
+    execFileSync('git', ['worktree', 'add', '-q', '-b', 'linked-500', tree], { cwd: repo });
+    try {
+      writeFileSync(path.join(tree, '.gitignore'), '*.log\n');
+      writeFileSync(path.join(tree, 'kept.log'), 'x');
+      let clock = 1000;
+      const listed = new FileService(new GitService(), runGit, () => clock);
+      const ignored = async () =>
+        (await listed.list(tree, '')).entries.find((e) => e.name === 'kept.log')?.ignored;
+      expect(await ignored()).toBe(true);
+      // Added anyway: the worktree's own index (in .git\worktrees\<name>) changes.
+      execFileSync('git', ['add', '-f', 'kept.log'], { cwd: tree });
+      clock += 1000;
+      expect(await ignored()).toBe(false);
+    } finally {
+      execFileSync('git', ['worktree', 'remove', '--force', tree], { cwd: repo });
+    }
+  });
+
   it('never shares a slow status run that started before a later change', async () => {
     let statuses = 0;
     let clock = 1000;
@@ -350,6 +370,18 @@ describe('FileService.write', () => {
       text: '# Repo, edited\n',
       hash: (saved as { hash: string }).hash,
     });
+  });
+
+  it('refuses to save over a file that grew past 2 MB, without reading it (#500)', async () => {
+    const grown = path.join(repo, 'grown.log');
+    writeFileSync(grown, 'small\n');
+    const read = await files.read(repo, 'grown.log');
+    if (!('text' in read) || !read.hash) throw new Error('expected text with a hash');
+    writeFileSync(grown, Buffer.alloc(3 * 1024 * 1024, 0x61));
+    await expect(files.write(repo, 'grown.log', 'edited\n', read.hash)).rejects.toThrow(
+      /too large to save over/,
+    );
+    rmSync(grown);
   });
 
   it('marks a file that is not UTF-8 and refuses to save over it', async () => {

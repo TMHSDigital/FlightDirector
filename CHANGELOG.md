@@ -13,6 +13,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - **A worktree folder written with a Windows short name works everywhere.** With one like `C:\Users\JANEDO~1\wt` as the folder for launch worktrees, Settings, Worktrees listed none of them, Remove could not find them, and a mission's cleanup left a folder behind (#483).
 - **A setting or a repeat that could not be saved is not used.** When writing settings.json failed, the daemon still went by the failed change for the rest of the run, and setting or stopping the repeating quick action took effect though it was never saved (#478).
 - **Keep Full and a saved repeat survive a settings save right after start.** A save that came before the daemon had read settings.json wrote it without them, so the board never asked whether to keep Full or the repeat (#503).
+- **The Files view in a worktree notices a file you add to git**, so it is no longer shown dimmed as ignored for up to a minute. A save over a file that grew past 2 MB since it was opened is refused without reading it all (#500).
 
 ## 1.16.2 (2026-12-13)
 

@@ -254,62 +254,62 @@ export const MISSION_TEMPLATES: readonly Required<MissionTemplate>[] = [
   {
     id: 'audit',
     name: 'Full audit',
-    goal: 'Audit this repo for real, reproducible problems: bugs, security holes, risky dependencies, missing tests on critical code, and docs that no longer match the code. Fix what you find, with a test for each fix where one fits, and list anything you found but left alone, with the reason.',
+    goal: 'Audit this repo for real, reproducible problems: bugs, security holes, risky dependencies, missing tests on critical code, and docs that no longer match the code. Split the audit by area, one member each, and keep the dependency manifests and lockfile with one member. Prove each problem before fixing it, with a failing test or a short reproduction, and fix the ones that matter most first; leave matters of taste alone. Commit each fix on its own, with its test. After landing, list what you found but left alone, most serious first, with the reason for each.',
   },
   {
     id: 'issues',
     name: 'Open issues',
-    goal: "Work through this repo's open GitHub issues (read them with gh issue list and gh issue view <number> --json title,body,comments, and have members read them the same way: a plain gh issue view fails on an older gh). Fix the ones that are clear and self-contained, one commit per issue with the issue number in its message, and list the ones you skipped and why. After landing, tell me which issues are fully fixed and ask before closing them; when I say yes, close each with a comment naming its commit, and tick the finished items of the ones that are partly done.",
+    goal: "Work through this repo's open GitHub issues (read them with gh issue list and gh issue view <number> --json title,body,comments, and have members read them the same way: a plain gh issue view fails on an older gh). Fix the ones that are clear and self-contained, giving each member issues that touch different files. Write a failing test first where the issue is a bug. Commit each issue on its own with Fixes #<number> in its message, and add a line to the changelog for a fix users will notice, where the repo keeps one. List the ones you skipped and why. After landing, tell me which issues are fully fixed and ask before closing them; when I say yes, close each with a comment naming its commit, and tick the finished items of the ones that are partly done.",
   },
   {
     id: 'feature',
     name: 'New feature',
-    goal: 'Add this feature: \n\nInclude tests, and update the docs and the changelog.',
+    goal: 'Add this feature: \n\nIf the description above is still empty, ask me for it before you plan anything. Split it by layer (for example the API, the UI, and the docs) only when it is big enough for more than one member. Include tests that show it works, and update the docs and the changelog.',
   },
   {
     id: 'tests',
     name: 'More tests',
-    goal: 'Raise test coverage where it matters most: code on the main user path, anything that writes data, and code with complex branching. Add tests for the missing cases, and fix any bug the new tests uncover.',
+    goal: "Raise test coverage where it matters most: code on the main user path, anything that writes data, and code with complex branching. Find the gaps first (with the repo's coverage tool if it has one), and split the work by module. Each new test must fail when the behaviour it protects is broken: check that once by breaking the code. Fix any bug the new tests uncover, in a commit of its own. After landing, list the gaps you left, and why.",
   },
   {
     id: 'public',
     name: 'Before going public',
-    goal: "Check this repo before it is made public, so that nothing in it can expose or compromise its owner. Look at every tracked file and at the whole git history (every commit on every branch and tag, including files deleted since), not only the current tree. Find: secrets of any kind (API keys, tokens, passwords, private keys, connection strings, webhook URLs); local paths and machine details (drive and home folder paths, user names, computer names); personal information (real names, email addresses, phone numbers, addresses), including commit author names and emails and text inside images and screenshots; internal or private addresses (hostnames, IPs, private repos, dashboards, issue links that will not resolve for outsiders); files that should never have been committed (.env files, credentials, logs, local settings, reports, build output); and anything that says the project is private, or a missing licence, security policy, or contribution guide. Never write a secret's value anywhere: give its kind, file, line, and commit, with at most its first four characters. Fix what is safe to fix in the current tree: replace local paths and personal details with neutral examples, remove files that do not belong, add ignore rules, and add a test or check that keeps them out where one fits. Do not rewrite history, force anything, or push. Finish with a report for the owner: what you fixed; every finding that is still in the git history, with its commits, since only they can decide whether to rewrite history or start from a clean first commit; every secret that must be revoked and replaced whatever else is done, because removing it from the files does not make it safe; and what you could not check.",
+    goal: "Check this repo before it is made public, so that nothing in it can expose or compromise its owner. Look at every tracked file and at the whole git history (every commit on every branch and tag, including files deleted since), not only the current tree. Find: secrets of any kind (API keys, tokens, passwords, private keys, connection strings, webhook URLs); local paths and machine details (drive and home folder paths, user names, computer names); personal information (real names, email addresses, phone numbers, addresses), including commit author names and emails, and text inside images and screenshots (open each image you can, and list the ones you could not check); internal or private addresses (hostnames, IPs, private repos, dashboards, issue links that will not resolve for outsiders); files that should never have been committed (.env files, credentials, logs, local settings, reports, build output); and anything that says the project is private, or a missing licence, security policy, or contribution guide. Never write a secret's value anywhere: give its kind, file, line, and commit, with at most its first four characters. Fix what is safe to fix in the current tree: replace local paths and personal details with neutral examples, remove files that do not belong, add ignore rules, and add a test or check that keeps them out where one fits. Do not rewrite history, force anything, or push. Finish with a report for the owner: what you fixed; every finding that is still in the git history, with its commits, since only they can decide whether to rewrite history or start from a clean first commit; every secret that must be revoked and replaced whatever else is done, because removing it from the files does not make it safe; and what you could not check.",
   },
   {
     id: 'docs',
     name: 'Docs',
-    goal: 'Bring the docs in line with the code: the README, the docs folder, and comments on public APIs. Fix instructions that no longer work, document what is missing, and remove what describes things that are gone.',
+    goal: 'Bring the docs in line with the code: the README, the docs folder, and comments on public APIs. Run every command and example you keep or change, and fix the ones that no longer work. Document what is missing, and remove what describes things that are gone. Give the README and the docs folder to different members when both need work. After landing, list what you could not check, such as steps that need an account or another machine.',
   },
   {
     id: 'triage',
     name: 'Triage issues',
-    goal: "Triage this repo's open GitHub issues (read them with gh issue list and gh issue view <number> --json title,body,comments,labels). For each: whether it is a bug, a feature, a question, a duplicate, or already fixed; what labels it should carry; and roughly how big it is. Do not change any issue. Write a report as a markdown file in the repo with the proposed labels, the duplicates and already-fixed ones with the evidence, the ones that need more information and what to ask, and an order to work the rest in. After landing, ask me which of the changes to apply before touching any issue.",
+    goal: "Triage this repo's open GitHub issues (read them with gh issue list and gh issue view <number> --json title,body,comments,labels, and have members read them the same way). One member is enough unless there are many; then split them by issue number. For each: whether it is a bug, a feature, a question, a duplicate, or already fixed (name the commit or the code that shows it); what labels it should carry; and roughly how big it is. Do not change any issue. Write a report as a markdown file in the repo with the proposed labels, the duplicates and already-fixed ones with the evidence, the ones that need more information and what to ask, and an order to work the rest in. After landing, ask me which of the changes to apply before touching any issue.",
   },
   {
     id: 'bugs',
     name: 'Fix open bugs',
-    goal: "Fix this repo's open bug reports (gh issue list --label bug, and any open issue that describes something broken). For each one you can reproduce, write a failing test first, fix it, and commit with the issue number in the message. List the ones you could not reproduce, with what you tried. After landing, tell me which are fixed and ask before closing them.",
+    goal: "Fix this repo's open bug reports (gh issue list --label bug, and any open issue that describes something broken; read each with gh issue view <number> --json title,body,comments, and have members read them the same way: a plain gh issue view fails on an older gh). Give each member bugs that touch different files. For each one you can reproduce, write a failing test first, fix it, and commit with Fixes #<number> in the message, with a line in the changelog where the repo keeps one. List the ones you could not reproduce, with what you tried. After landing, tell me which are fixed and ask before closing them.",
   },
   {
     id: 'security',
     name: 'Security review',
-    goal: 'Review this repo for security problems: injection (shell, SQL, paths), unsafe input handling, secrets in code or config, missing authorization checks, unsafe deserialization, and dependencies with known vulnerabilities. Prove each finding with a test or a short reproduction before fixing it. Fix what is safe to fix, with a test for each, and list what needs a decision from the owner, ranked by how bad it is.',
+    goal: "Review this repo for security problems: injection (shell, SQL, paths), unsafe input handling, secrets in code or config, missing authorization checks, unsafe deserialization, and dependencies with known vulnerabilities. Split the review by area, one member each. Prove each finding with a test or a short reproduction before fixing it, and never write a secret's value anywhere: give its kind, file, and line. Fix what is safe to fix, with a test for each, in a commit of its own whose message does not explain how to exploit it. After landing, list what needs a decision from the owner, most serious first, and every secret that must be revoked.",
   },
   {
     id: 'performance',
     name: 'Performance pass',
-    goal: 'Find the slowest paths in this repo that users actually hit, and make them faster. Measure first: add a benchmark or a timing for each path, change one thing at a time, measure again, and keep a change only when it is clearly faster and behaves the same. Commit each kept change with its before and after numbers.',
+    goal: 'Find the slowest paths in this repo that users actually hit, and make them faster. Measure first: add a benchmark or a timing for each path, keep it in the repo where the repo has a place for them, change one thing at a time, measure again, and keep a change only when it is clearly faster and behaves the same. Give each member different paths. Commit each kept change with its before and after numbers in the message. After landing, list what you measured and left alone, with its numbers.',
   },
   {
     id: 'dependencies',
     name: 'Dependency upgrades',
-    goal: "Bring this repo's dependencies up to date. Patch and minor versions first, then majors one at a time, each with its changelog read for breaking changes. Run the build and the tests after every upgrade, fix what breaks, and commit each upgrade on its own. Leave out any upgrade that needs a larger rewrite, and list it with why.",
+    goal: "Bring this repo's dependencies up to date. Patch and minor versions first, then majors one at a time, each with its changelog read for breaking changes. Keep every manifest and lockfile with one member, who does all the upgrades, since two members cannot both change the lockfile; others may fix code an upgrade breaks, in files that member does not own. Run the build and the tests after every upgrade, fix what breaks, and commit each upgrade on its own. Leave out any upgrade that needs a larger rewrite, and list it with why.",
   },
   {
     id: 'refactor',
     name: 'Refactor a module',
-    goal: 'Refactor this part of the code without changing what it does: \n\nAdd tests that pin its current behaviour first, then make it simpler and clearer in small steps, with the tests passing after every step.',
+    goal: 'Refactor this part of the code without changing what it does: \n\nIf the part above is still empty, ask me which before you plan anything. Add tests that pin its current behaviour first, then make it simpler and clearer in small steps, with the tests passing after every step. Keep it to one member unless the part splits cleanly by file.',
   },
 ];
 

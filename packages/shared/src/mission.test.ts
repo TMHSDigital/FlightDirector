@@ -19,7 +19,7 @@ import {
   sameMemberName,
 } from './mission.js';
 import { CreateMissionRequest, MissionPlan, OwnedPath, SavedLaunch } from './protocol.js';
-import { Settings } from './settings.js';
+import { MAX_TEMPLATE_GOAL, Settings } from './settings.js';
 
 describe('ownership', () => {
   it('matches files, folders, and globs, in any case and with either slash', () => {
@@ -377,6 +377,34 @@ describe('goal templates and standing instructions', () => {
     expect(issues).toMatch(/tick the finished items of the ones that are partly done/);
     // Plain text, in the project's own style.
     for (const t of MISSION_TEMPLATES) expect(t.goal).not.toMatch(/\u2014/);
+  });
+
+  it('gives every template the same footing (#514)', () => {
+    const goal = (id: string) => MISSION_TEMPLATES.find((t) => t.id === id)?.goal ?? '';
+    for (const t of MISSION_TEMPLATES) {
+      expect(t.goal.length, t.id).toBeLessThanOrEqual(MAX_TEMPLATE_GOAL);
+      // Every one that reads GitHub issues says how, for the Director and its members alike.
+      if (/gh issue/.test(t.goal)) {
+        expect(t.goal, t.id).toMatch(/gh issue view <number> --json title,body,comments/);
+        expect(t.goal, t.id).toMatch(/have members read them the same way/);
+      }
+    }
+    // Every one that changes code says how each change is shown to work.
+    for (const id of ['audit', 'issues', 'feature', 'tests', 'bugs', 'security', 'refactor']) {
+      expect(goal(id), id).toMatch(/test/);
+    }
+    expect(goal('performance')).toMatch(/before and after numbers/);
+    expect(goal('docs')).toMatch(/Run every command and example/);
+    // The crew cannot share a file: the lockfile stays with one member.
+    expect(goal('dependencies')).toMatch(/Keep every manifest and lockfile with one member/);
+    expect(goal('audit')).toMatch(/lockfile with one member/);
+    // A placeholder left empty is asked about, not guessed.
+    for (const id of ['feature', 'refactor']) expect(goal(id), id).toMatch(/still empty, ask me/);
+    // A fix of an issue closes it, and users hear of it.
+    for (const id of ['issues', 'bugs']) {
+      expect(goal(id), id).toMatch(/Fixes #<number>/);
+      expect(goal(id), id).toMatch(/changelog/);
+    }
   });
 
   it('keeps templates and standing instructions in Settings, within limits', () => {

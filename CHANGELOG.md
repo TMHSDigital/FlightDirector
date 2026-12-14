@@ -4,6 +4,10 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+### Changed
+
+- **The mission goal templates give the Flight Director clearer instructions.** Each one now says how to read its inputs, how to split the work so no two members share a file, how to show each change works, and what to report after landing. Dependency upgrades keep the lockfile with one member, issue fixes use `Fixes #<number>` and a changelog line, Docs runs every command it keeps, and New feature and Refactor a module ask when their blank is left empty (#514).
+
 ## 1.16.3 (2026-12-13)
 
 ### Fixed

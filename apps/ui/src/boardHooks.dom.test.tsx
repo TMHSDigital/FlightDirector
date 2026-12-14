@@ -1,7 +1,11 @@
 // @vitest-environment jsdom
 import type { HotkeyAction } from '@fd/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { useInAppHotkeys } from './boardHooks';
+
+const reveal = vi.hoisted(() => vi.fn());
+vi.mock('./reveal', () => ({ revealFlight: reveal }));
+
+import { useFlightJumps, useInAppHotkeys } from './boardHooks';
 import { useBoard } from './store';
 import { render } from './testDom';
 
@@ -73,5 +77,44 @@ describe('useInAppHotkeys', () => {
     expect(actions.listView).not.toHaveBeenCalled();
     expect(press('F1')).toBe(true);
     expect(actions.help).toHaveBeenCalledTimes(1);
+  });
+});
+
+function Jumps({ showTiles }: { showTiles: () => void }) {
+  useFlightJumps({ activePanel: null } as never, showTiles);
+  return null;
+}
+
+// A jump from Electron main (a toast, the tray, the next-flight hotkey) leaves the list view (#497).
+describe('useFlightJumps', () => {
+  it('leaves the list view before it shows the flight', () => {
+    const shown: string[] = [];
+    reveal.mockImplementation((_api: unknown, f: { id: string }) => void shown.push(f.id));
+    let focus: (id: string) => void = () => {};
+    let next: () => void = () => {};
+    const was = window.fd;
+    window.fd = {
+      ...was,
+      onFocusFlight: (cb: (id: string) => void) => {
+        focus = cb;
+        return () => {};
+      },
+      onNextFlight: (cb: () => void) => {
+        next = cb;
+        return () => {};
+      },
+    } as typeof window.fd;
+    useBoard.setState({
+      flights: [{ id: 'f1', status: 'needs-you', exit: null } as never],
+    });
+    const showTiles = vi.fn(() => shown.push('tiles'));
+    render(<Jumps showTiles={showTiles} />);
+    focus('f1');
+    next();
+    expect(shown).toEqual(['tiles', 'f1', 'tiles', 'f1']);
+    focus('nobody');
+    expect(showTiles).toHaveBeenCalledTimes(2);
+    window.fd = was;
+    useBoard.setState({ flights: [] });
   });
 });

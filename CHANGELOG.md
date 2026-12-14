@@ -14,6 +14,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - **A setting or a repeat that could not be saved is not used.** When writing settings.json failed, the daemon still went by the failed change for the rest of the run, and setting or stopping the repeating quick action took effect though it was never saved (#478).
 - **Keep Full and a saved repeat survive a settings save right after start.** A save that came before the daemon had read settings.json wrote it without them, so the board never asked whether to keep Full or the repeat (#503).
 - **The Files view in a worktree notices a file you add to git**, so it is no longer shown dimmed as ignored for up to a minute. A save over a file that grew past 2 MB since it was opened is refused without reading it all (#500).
+- **Jumping to a flight from the list view shows its tile.** A toast or the tray, the next-flight hotkey, the switcher and its search, Go to tile on a card, the sign-in, a mission's view, and a file, diff, or review from the side panel now leave the list view, instead of opening the tile hidden behind it (#497).
 
 ## 1.16.2 (2026-12-13)
 

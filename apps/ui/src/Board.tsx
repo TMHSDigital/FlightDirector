@@ -354,7 +354,9 @@ export function Board({
   useUpdateStatusSync();
   useHoustonSync(everyFlight);
   useUnsavedSync();
-  useFlightJumps(api);
+  // Every jump to a tile leaves the list view first, or the tile opens hidden behind it (#497).
+  const showTiles = useCallback(() => setListView(false), []);
+  useFlightJumps(api, showTiles);
 
   const lastFlight = useRef<string | null>(null);
   const onReady = useCallback(
@@ -496,14 +498,17 @@ export function Board({
 
   const onOpenDiff = useCallback(
     (flightId: string, spec: DiffSpec, title: string) => {
-      if (api) openDiff(api, `${flightId}:${JSON.stringify(spec)}`, title, { flightId, spec });
+      if (!api) return;
+      showTiles();
+      openDiff(api, `${flightId}:${JSON.stringify(spec)}`, title, { flightId, spec });
     },
-    [api],
+    [api, showTiles],
   );
 
   const onOpenFile = useCallback(
     (flightId: string, path: string, name: string, line?: number) => {
       if (!api) return;
+      showTiles();
       openFile(api, `${flightId}:${path}`, name, { flightId, path });
       // The tab is one per file, so the line goes to it apart from its params (#347).
       if (line !== undefined) {
@@ -511,7 +516,7 @@ export function Board({
         useBoard.setState({ fileGoTo: { flightId, path, line, seq: ++goToSeq } });
       }
     },
-    [api],
+    [api, showTiles],
   );
 
   // The same function on every render, so the side panel is not drawn again for another flight's
@@ -522,6 +527,7 @@ export function Board({
     (flightId: string, which: 'branch' | 'changes') => {
       const f = flightsNow.current.find((x) => x.id === flightId);
       if (api && f) {
+        showTiles();
         openReview(
           api,
           flightId,
@@ -530,7 +536,7 @@ export function Board({
         );
       }
     },
-    [api],
+    [api, showTiles],
   );
 
   // File links in a tile (#345): a path is a link only when it is one of the flight's own files,
@@ -632,7 +638,9 @@ export function Board({
       answerPermission: (id, cardId, answer) => actions.answerPermission(id, cardId, answer),
       showFlight: (flightId) => {
         const flight = useBoard.getState().flights.find((f) => f.id === flightId);
-        if (flight) revealFlight(latestMission.current.api, flight);
+        if (!flight) return;
+        setListView(false);
+        revealFlight(latestMission.current.api, flight);
       },
       abandon: (id) => actions.abandonMission(id),
       resumeFlight: (flight) => latestMission.current.resume(flight),
@@ -649,6 +657,7 @@ export function Board({
     [actions, launches],
   );
   const openMissionView = (id: string, name: string) => {
+    setListView(false);
     if (api) openMission(api, id, name);
     if (onPhone) showPhoneTerminal(api);
   };
@@ -717,7 +726,10 @@ export function Board({
     useBoard.setState({
       openSignIn: () => {
         actions.signIn().then(
-          (flight) => revealFlight(latestMission.current.api, flight),
+          (flight) => {
+            setListView(false);
+            revealFlight(latestMission.current.api, flight);
+          },
           (err: unknown) => setListError(`Could not open the sign-in: ${errorText(err)}`),
         );
       },
@@ -1556,9 +1568,13 @@ export function Board({
                     <Switcher
                       commands={paletteCommands()}
                       onClose={() => setSwitcherOpen(false)}
-                      onPick={(flight) => revealFlight(api, flight)}
+                      onPick={(flight) => {
+                        setListView(false);
+                        revealFlight(api, flight);
+                      }}
                       onSearch={actions.search}
                       onFind={(flight, query) => {
+                        setListView(false);
                         revealFlight(api, flight);
                         useBoard.setState({ findRequest: { flightId: flight.id, query } });
                       }}

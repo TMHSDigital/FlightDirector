@@ -92,23 +92,31 @@ export function useHoustonSync(flights: FlightInfo[]): void {
  * Jumps that come from Electron main: a clicked Houston toast focuses its flight, and the
  * next-flight hotkey (global) goes to the next flight that wants the user.
  */
-export function useFlightJumps(api: DockviewApi | null): void {
+export function useFlightJumps(
+  api: DockviewApi | null,
+  /** Leaves the list view, so the tile jumped to is in sight (#497). */
+  showTiles: () => void,
+): void {
   useEffect(() => {
     if (!api) return;
     const offToast = window.fd.onFocusFlight((flightId) => {
       const flight = useBoard.getState().flights.find((f) => f.id === flightId);
-      if (flight) revealFlight(api, flight);
+      if (!flight) return;
+      showTiles();
+      revealFlight(api, flight);
     });
     const offNext = window.fd.onNextFlight(() => {
       const focused = api.activePanel?.api.component === FLIGHT ? api.activePanel.id : null;
       const next = nextFlight(useBoard.getState().flights, focused);
-      if (next) revealFlight(api, next);
+      if (!next) return;
+      showTiles();
+      revealFlight(api, next);
     });
     return () => {
       offToast();
       offNext();
     };
-  }, [api]);
+  }, [api, showTiles]);
 }
 
 /**

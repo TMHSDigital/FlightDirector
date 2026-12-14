@@ -300,8 +300,13 @@ export class GitService {
   }
 
   /** The pull request for the branch checked out in `root`, or null; cached 30 seconds. */
-  pr(root: string): Promise<PrInfo | null> {
-    return this.#prs.get(root);
+  async pr(root: string): Promise<PrInfo | null> {
+    // The branch is part of the cache's key (#490): a local read, cheap beside gh.
+    const branch = await this.#run(root, ['rev-parse', '--abbrev-ref', 'HEAD']).then(
+      (out) => out.trim(),
+      () => '',
+    );
+    return this.#prs.get(root, branch);
   }
 
   /** The repo root containing `cwd`, or null if `cwd` is not in a git repo. */

@@ -73,7 +73,10 @@ export async function readPr(root: string, run: RunGh = runGh): Promise<PrInfo |
   }
 }
 
-/** gh goes over the network, so results are reused for 30 seconds per repo. */
+/**
+ * gh goes over the network, so results are reused for 30 seconds per repo and branch: another
+ * branch checked out there is another pull request (#490).
+ */
 export class PrCache {
   readonly #read: (root: string) => Promise<PrInfo | null>;
   readonly #now: () => number;
@@ -87,11 +90,17 @@ export class PrCache {
     this.#now = now;
   }
 
-  get(root: string): Promise<PrInfo | null> {
-    const hit = this.#entries.get(root);
-    if (hit && this.#now() - hit.at < TTL_MS) return hit.value;
+  get(root: string, branch = ''): Promise<PrInfo | null> {
+    const now = this.#now();
+    // Old answers go, so the map holds only what is still reused.
+    for (const [key, entry] of this.#entries) {
+      if (now - entry.at >= TTL_MS) this.#entries.delete(key);
+    }
+    const key = `${root}\0${branch}`;
+    const hit = this.#entries.get(key);
+    if (hit) return hit.value;
     const value = this.#read(root);
-    this.#entries.set(root, { at: this.#now(), value });
+    this.#entries.set(key, { at: now, value });
     return value;
   }
 }

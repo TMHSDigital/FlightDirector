@@ -70,4 +70,24 @@ describe('PrCache', () => {
     await cache.get('C:\\repo');
     expect(calls).toBe(2);
   });
+
+  it('asks again for another branch, and forgets old answers (#490)', async () => {
+    let now = 0;
+    const asked: string[] = [];
+    const cache = new PrCache(
+      async (root) => {
+        asked.push(root);
+        return null;
+      },
+      () => now,
+    );
+    await cache.get('C:\\repo', 'feature-a');
+    await cache.get('C:\\repo', 'feature-b');
+    await cache.get('C:\\repo', 'feature-a');
+    expect(asked).toHaveLength(2);
+    now = 31_000;
+    await cache.get('C:\\other', 'main');
+    await cache.get('C:\\repo', 'feature-b');
+    expect(asked).toHaveLength(4);
+  });
 });

@@ -22,6 +22,7 @@ import {
   repoFilterDrivers,
 } from './git.js';
 import { isInside } from './path-list.js';
+import { PrCache } from './pr.js';
 import { trace } from './trace.js';
 import { runGitWrite } from './worktrees.js';
 
@@ -674,5 +675,28 @@ describe('branches (#246)', () => {
       '',
     ].join('\n');
     expect(branchNames(refs)).toEqual(['feat/panel', 'main', 'origin/main']);
+  });
+});
+
+describe('GitService.pr (#490)', () => {
+  it('asks gh again once another branch is checked out', async () => {
+    let branch = 'feature-a';
+    const run: RunGit = async (_cwd, args) => {
+      if (args.join(' ') === 'rev-parse --abbrev-ref HEAD') return `${branch}\n`;
+      throw new Error(`unexpected: ${args.join(' ')}`);
+    };
+    const asked: string[] = [];
+    const svc = new GitService(
+      run,
+      new PrCache(async () => {
+        asked.push(branch);
+        return null;
+      }),
+    );
+    await svc.pr('C:\\repo');
+    await svc.pr('C:\\repo');
+    branch = 'feature-b';
+    await svc.pr('C:\\repo');
+    expect(asked).toEqual(['feature-a', 'feature-b']);
   });
 });

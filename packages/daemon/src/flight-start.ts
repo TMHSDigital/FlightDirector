@@ -207,19 +207,29 @@ export async function createFlight(
       // beside one still running there: two rows whose names make the same folder (api and api.)
       // would edit each other's files (#379).
       const there = (p: string | undefined) => p !== undefined && isInside(p, made.cwd);
-      const running = services.registry
-        .list()
-        .find((f) => f.exit === null && (there(f.cwd) || there(f.worktree?.path)));
-      if (!made.created && running) {
-        throw new FlightError(
-          `${running.name ?? 'another flight'} is already running in the worktree ${made.cwd}. Give this flight another name or branch.`,
-        );
-      }
+      const refuseRunning = () => {
+        const running = services.registry
+          .list()
+          .find((f) => f.exit === null && (there(f.cwd) || there(f.worktree?.path)));
+        if (running) {
+          throw new FlightError(
+            `${running.name ?? 'another flight'} is already running in the worktree ${made.cwd}. Give this flight another name or branch.`,
+          );
+        }
+      };
+      if (!made.created) refuseRunning();
       // So Settings still lists it once nothing else points at the repo.
       await services.worktreeRepos
         .add(made.worktree.repo)
         .catch((e: unknown) => console.error('daemon: could not save worktree repos:', e));
-      return startFlight(services, made.cwd, { ...options, worktree: made.worktree });
+      // Checked again after the waits above, just before it starts (#502): another start may
+      // have reused the same worktree meanwhile.
+      return startFlight(
+        services,
+        made.cwd,
+        { ...options, worktree: made.worktree },
+        { still: refuseRunning, take: () => {} },
+      );
     },
   );
 }

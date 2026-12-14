@@ -208,13 +208,21 @@ export async function takeWorktreeOut(
 ): Promise<{ error: string; changes?: number } | null> {
   const { registry, worktrees } = services;
   const within = (p: string | undefined) => p !== undefined && isInside(p, target.path);
-  const running = registry
-    .list()
-    .find((f) => f.exit === null && (within(f.cwd) || within(f.worktree?.path)));
-  if (running)
-    return { error: `${running.name ?? 'a running flight'} is running in this worktree` };
+  const runningHere = () => {
+    const running = registry
+      .list()
+      .find((f) => f.exit === null && (within(f.cwd) || within(f.worktree?.path)));
+    return running
+      ? { error: `${running.name ?? 'a running flight'} is running in this worktree` }
+      : null;
+  };
+  const before = runningHere();
+  if (before) return before;
   const changes = force ? 0 : await worktrees.changes(target);
   if (changes > 0) return { error: 'uncommitted changes', changes } satisfies WorktreeChanges;
+  // A flight may have started in it while git status ran (#502).
+  const after = runningHere();
+  if (after) return after;
   await worktrees.remove(target, force);
   for (const f of registry.list()) {
     if (within(f.worktree?.path)) registry.clearWorktree(f.id);

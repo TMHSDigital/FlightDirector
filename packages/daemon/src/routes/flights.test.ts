@@ -1,7 +1,8 @@
 import type { FlightInfo, FlightRecord } from '@fd/shared';
 import { describe, expect, it, vi } from 'vitest';
-import { resumeOffer, resumeRefusal } from '../flight-start.js';
+import { createFlight, resumeOffer, resumeRefusal } from '../flight-start.js';
 import type { MissionRecord } from '../missions.js';
+import { takeWorktreeOut } from './git.js';
 import type { Services } from './types.js';
 
 const MISSION_ID = '5f0c2a8e-3b1d-4e6f-9a7b-1c2d3e4f5a6b';
@@ -94,5 +95,53 @@ describe('resumeOffer (#485)', () => {
     } as unknown as Parameters<typeof resumeOffer>[0];
     await expect(resumeOffer(all, record.id)).rejects.toThrow(/api is running/);
     expect(create).not.toHaveBeenCalled();
+  });
+});
+
+describe('worktree checks across a wait (#502)', () => {
+  const wt = 'C:\\Work Repos\\.flights\\api\\fix';
+  const worktree = { repo: 'C:\\Work Repos\\api', path: wt, branch: 'fix' };
+
+  it('does not start a second flight in a worktree another start reused meanwhile', async () => {
+    const running: Partial<FlightInfo>[] = [];
+    const create = vi.fn();
+    const all = {
+      registry: {
+        list: () => running as FlightInfo[],
+        // The other start lands in the worktree while this one checks its folder.
+        requireFolder: async () => void running.push({ name: 'api', cwd: wt, exit: null }),
+        create,
+      },
+      recent: { add: async () => undefined },
+      settings: { get: async () => ({}) },
+      worktrees: {
+        ensure: async () => ({ cwd: wt, worktree, created: false }),
+        remove: async () => undefined,
+      },
+      worktreeRepos: { add: async () => undefined },
+    } as unknown as Parameters<typeof createFlight>[0];
+    await expect(
+      createFlight(all, { cwd: worktree.repo, worktree: { branch: 'fix' } }),
+    ).rejects.toThrow(/api is already running in the worktree/);
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('does not remove a worktree a flight started in while its changes were read', async () => {
+    const running: Partial<FlightInfo>[] = [];
+    const remove = vi.fn();
+    const all = {
+      registry: { list: () => running as FlightInfo[], clearWorktree: vi.fn() },
+      worktrees: {
+        changes: async () => {
+          running.push({ name: 'api', cwd: wt, exit: null });
+          return 0;
+        },
+        remove,
+      },
+    } as unknown as Parameters<typeof takeWorktreeOut>[0];
+    expect(await takeWorktreeOut(all, worktree, false)).toEqual({
+      error: 'api is running in this worktree',
+    });
+    expect(remove).not.toHaveBeenCalled();
   });
 });

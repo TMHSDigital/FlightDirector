@@ -14,7 +14,7 @@ import type { DirectorServices } from './director.js';
 import { UnknownFlightError } from './flights.js';
 import { MissionConflict } from './mission-start.js';
 import { type MissionRecord, missionEnded, missionFlights } from './missions.js';
-import { samePath } from './path-list.js';
+import { isInside, samePath } from './path-list.js';
 
 const live = (f: FlightInfo) => f.exit === null;
 
@@ -100,6 +100,13 @@ export async function cleanupMission(s: DirectorServices, missionId: string): Pr
       const changes = await s.worktrees.changes(w);
       if (changes > 0) {
         kept.push(`${name}'s worktree (${changes} uncommitted file${changes === 1 ? '' : 's'})`);
+        continue;
+      }
+      // A flight may have been resumed in it while git status ran (#502).
+      const inIt = (p: string | undefined) => p !== undefined && isInside(p, w.path);
+      if (s.registry.list().some((f) => live(f) && (inIt(f.cwd) || inIt(f.worktree?.path)))) {
+        kept.push(`${name}'s worktree (a flight is running in it)`);
+        retry = true;
         continue;
       }
       await s.worktrees.removeAll({ repo: mission.repo, path: w.path }, worktreeRoot);

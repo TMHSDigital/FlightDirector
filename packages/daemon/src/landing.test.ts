@@ -433,6 +433,21 @@ describe('cleanupMission', () => {
   };
   const lastLog = async (missions: MissionService) => (await missions.readLog(ID)).at(-1)?.text;
 
+  it('keeps a worktree a flight started in while its changes were read (#502)', async () => {
+    const missions = await landed();
+    const flights: FlightInfo[] = [];
+    const { s } = services(missions, flights);
+    const changes = s.worktrees.changes.bind(s.worktrees);
+    s.worktrees.changes = async (w) => {
+      const n = await changes(w);
+      flights.push(flight('late', { cwd: w.path, exit: null }));
+      return n;
+    };
+    expect(await cleanupMission(s, ID)).toBe(false);
+    expect(existsSync(director)).toBe(true);
+    expect(await lastLog(missions)).toMatch(/a flight is running in it/);
+  });
+
   it('removes the mission worktrees and branches it finds in git, with no flight to go by', async () => {
     const missions = await landed();
     const { s } = services(missions);

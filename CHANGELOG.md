@@ -10,6 +10,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - **A worktree is never shared or removed under a running flight.** Two starts that reuse one worktree at once no longer both start in it, and Remove worktree and a mission's cleanup keep a worktree a flight started in while its changes were being read (#502).
 - **A mission that is over stays over.** Its plan can no longer be approved or changed, and its members' last turns and held notes are no longer typed to a landed mission's Director or written to its log (#488).
 - **Conflict and merged marks are right for a constellation across several repos.** Every check of a flight's branch ran in the first flight's repo, so flights in another repo showed nothing, or another repo's results when branch names matched (#487).
+- **A worktree folder written with a Windows short name works everywhere.** With one like `C:\Users\JANEDO~1\wt` as the folder for launch worktrees, Settings, Worktrees listed none of them, Remove could not find them, and a mission's cleanup left a folder behind (#483).
 
 ## 1.16.2 (2026-12-13)
 

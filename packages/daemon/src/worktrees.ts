@@ -233,6 +233,8 @@ export class WorktreeService {
    * worktree. A folder that is not in a repo is skipped.
    */
   async list(folders: readonly string[], root?: string): Promise<ListedLaunchWorktree[]> {
+    // As git reports the worktrees under it, as ensure() makes them (#337, #483).
+    root = root === undefined ? root : await longPath(root);
     // Many folders share a repo (flights, resume offers, saved launches): find each folder's top
     // (cached), then list each top once, a few at a time.
     const tops = new Map<string, string>();
@@ -307,6 +309,8 @@ export class WorktreeService {
     root?: string,
     waitMs = REMOVE_WAIT_MS,
   ): Promise<void> {
+    // As git reports the worktrees under it, as ensure() makes them (#337, #483).
+    root = root === undefined ? root : await longPath(root);
     let last: unknown;
     for (let i = 0; i < REMOVE_TRIES; i++) {
       if (i > 0) await new Promise((r) => setTimeout(r, waitMs * i));

@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -313,6 +313,27 @@ describe('WorktreeService.removeAll guards (#297)', () => {
     await expect(trees.removeAll({ repo, path: sibling }, root, 1)).rejects.toThrow();
     expect(existsSync(sibling)).toBe(true);
   });
+
+  it.runIf(process.platform === 'win32')(
+    'knows its worktrees under a chosen root written with 8.3 short names (#483)',
+    async () => {
+      const root = path.join(base, 'A Long Chosen Root');
+      const { worktree } = await trees.ensure(repo, 'short root', { branch: 'flight/short' }, root);
+      // The 8.3 short form Windows gives the root (none on a volume without short names).
+      const short = spawnSync('cmd', ['/d', '/c', `for %I in ("${root}") do @echo %~sI`], {
+        encoding: 'utf8',
+        windowsVerbatimArguments: true,
+      }).stdout.trim();
+      if (short === root) return;
+      expect(short).toMatch(/~\d/);
+      expect((await trees.list([repo], short)).map((w) => w.path)).toContain(worktree.path);
+      // A leftover git no longer lists is still found under the short root, and deleted.
+      const left = path.join(root, 'My Repo', 'short left over');
+      mkdirSync(left, { recursive: true });
+      await trees.removeAll({ repo, path: left }, short, 1);
+      expect(existsSync(left)).toBe(false);
+    },
+  );
 
   it('never deletes the worktree folder itself, named with a ..', async () => {
     const kept = path.join(flights(), 'kept.txt');

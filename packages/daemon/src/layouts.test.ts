@@ -225,6 +225,34 @@ describe('salvage', () => {
     expect(LayoutsState.safeParse(out).success).toBe(true);
   });
 
+  it('keeps every field of a valid layouts.json, so a new field is never dropped (#480)', () => {
+    const full: Required<LayoutsState> = {
+      last: null,
+      gitPanel: { open: true, width: 400, view: 'files' },
+      sidebar: { width: 300, collapsed: false },
+      recentOpen: false,
+      savedLaunchesOpen: false,
+      missionHistoryOpen: true,
+      missionsCollapsed: { '5f0c2a8e-3b1d-4e6f-9a7b-1c2d3e4f5a6b': true },
+      flightSort: 'status',
+      flightOrder: ['f1', 'f2'],
+      endedOpen: false,
+      diffSideBySide: false,
+      diffHideUnchanged: true,
+      assistantNoted: true,
+      sectionSizes: { gitChanges: 200, sidebarSections: 120 },
+      saved: [{ name: 'Work', layout }],
+    };
+    expect(LayoutsState.safeParse(full).success).toBe(true);
+    // A key added to LayoutsState must be added here too, and then to salvageLayouts.
+    expect(Object.keys(full).sort()).toEqual(Object.keys(LayoutsState.shape).sort());
+    expect(salvageLayouts(full)).toEqual(full);
+    // One height out of range goes alone.
+    expect(
+      salvageLayouts({ saved: [], sectionSizes: { gitChanges: 200, gitCommits: 9 } }).sectionSizes,
+    ).toEqual({ gitChanges: 200 });
+  });
+
   it("keeps the Recent section's open state, and drops one that is not a boolean", () => {
     expect(salvageLayouts({ saved: 'x', recentOpen: false }).recentOpen).toBe(false);
     expect(salvageLayouts({ saved: 'x', recentOpen: 'no' })).not.toHaveProperty('recentOpen');

@@ -132,6 +132,10 @@ export function salvageLayouts(json: unknown): LayoutsState {
       ),
     ),
   ].slice(0, MAX_FLIGHT_ORDER);
+  // Each height on its own: one out of range does not take the others with it (#480).
+  const sizes = Object.entries(isRecord(o.sectionSizes) ? o.sectionSizes : {}).filter(
+    ([key, value]) => LayoutsState.shape.sectionSizes.safeParse({ [key]: value }).success,
+  );
   return {
     last: last.success ? last.data : null,
     ...(gitPanel.success ? { gitPanel: gitPanel.data } : {}),
@@ -147,6 +151,8 @@ export function salvageLayouts(json: unknown): LayoutsState {
     ...(typeof o.endedOpen === 'boolean' ? { endedOpen: o.endedOpen } : {}),
     ...(typeof o.diffSideBySide === 'boolean' ? { diffSideBySide: o.diffSideBySide } : {}),
     ...(typeof o.diffHideUnchanged === 'boolean' ? { diffHideUnchanged: o.diffHideUnchanged } : {}),
+    ...(typeof o.assistantNoted === 'boolean' ? { assistantNoted: o.assistantNoted } : {}),
+    ...(sizes.length ? { sectionSizes: Object.fromEntries(sizes) } : {}),
     saved,
   };
 }

@@ -7,6 +7,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 ### Fixed
 
 - **A mission member's edit named with a `\\.\` path is checked like any other.** File ownership and the rule that a member edits only in its own worktree now know the device form of a Windows path, and the edit is recorded in the flight's touched files (#473).
+- **A turn the repeating quick action started stays at Limited until a prompt of yours reaches the Assistant.** A prompt it skipped because it was working, or one you queued for the end of its turn, no longer lifted the limit while that turn ran (#474).
 
 ## 1.16.1 (2026-12-13)
 

@@ -550,6 +550,14 @@ describe('Assistant asks (#393)', () => {
     );
     await hook('UserPromptSubmit');
     expect((await tool('set_settings', fontSize)).isError).toBe(true);
+    // A prompt the user sends while it works is skipped, or queued: neither ends the turn (#474).
+    const busy = await call('POST', '/prompt', { flightIds: [assistant.id], prompt: 'hi' });
+    expect((await busy.json()).skipped).toHaveLength(1);
+    expect((await tool('set_settings', fontSize)).isError).toBe(true);
+    const held = { flightIds: [assistant.id], prompt: 'later', hold: true };
+    expect((await (await call('POST', '/prompt', held)).json()).queued).toEqual([assistant.id]);
+    expect((await tool('set_settings', fontSize)).isError).toBe(true);
+    await call('DELETE', `/flights/${assistant.id}/queued`);
     // A Stop posted with its own token, in the middle of the turn, does not end it.
     await hook('Stop');
     expect((await tool('set_settings', fontSize)).isError).toBe(true);

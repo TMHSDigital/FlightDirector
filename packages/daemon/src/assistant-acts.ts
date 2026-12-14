@@ -56,7 +56,7 @@ import {
 import { badArguments, type ToolResult } from './director.js';
 import { RequestError } from './errors.js';
 import { FlightError } from './flights.js';
-import { samePath } from './path-list.js';
+import { pathKey } from './path-list.js';
 import type { WindowTool } from './window-bridge.js';
 
 /** How many flights one prompt_flights types into at most. */
@@ -659,6 +659,8 @@ export interface AssistantActServices {
    * folder of it, or a worktree of it), or null.
    */
   issueHolder: (folder: string, issue: number, except?: string) => Promise<FlightInfo | null>;
+  /** The git root of the repo `folder` is in, or the folder itself outside a repo. */
+  repoOf: (folder: string) => Promise<string>;
   /** Record what the user decided about idle flights (changes.ts); returns the ids recorded. */
   followUp: (
     flightIds: readonly string[],
@@ -743,9 +745,27 @@ function claudeArgs(row: {
 /** Why nothing is typed into a flight: the user's unsent words there would be sent with it. */
 const TYPING = 'the user is typing in that flight; try again once they have sent it';
 
+/**
+ * The issues a start_launch has checked and not yet started, by repo and number (#528): a second
+ * start, or a prompt that moves a flight, finds one taken while the first start still waits on its
+ * card or on `git worktree add`. Given back once the start is over: its flight holds the issue then.
+ */
+const claimedIssues = new Set<string>();
+/**
+ * The flights each start_launch underway has not started yet, by the order the starts claimed in,
+ * so a start counts those of the starts before it (#528).
+ */
+const startsUnderway = new Map<number, number>();
+let lastStart = 0;
+const issueKey = (repo: string, issue: number) => `${pathKey(repo)}#${issue}`;
+
 /** Why a flight may not take an issue: this one already works on it. */
 const issueTaken = (holder: FlightInfo, issue: number) =>
   `${label(holder)} already works on issue #${issue}; send it there, or pick another issue`;
+
+/** Why a flight may not take an issue: a start underway is putting a flight on it. */
+const issueStarting = (issue: number) =>
+  `another start is putting a flight on issue #${issue} now; send the work there once it has started`;
 
 const describeRow = (row: LaunchRow) =>
   `${row.name ?? row.worktree?.branch ?? 'a flight'} in ${row.folder}${row.mode ? ` (mode ${row.mode})` : ''}${row.addDirs?.length ? `, with ${row.addDirs.join(', ')}` : ''}${row.chrome ? ', with Claude in Chrome' : ''}`;
@@ -831,8 +851,10 @@ export async function callAssistantAct(
 
   /** Why this flight may not move to this issue: another running flight in its repo has it. */
   const issueRefusal = async (flight: FlightInfo, issue: number): Promise<string | null> => {
-    const holder = await s.issueHolder(flight.worktree?.repo ?? flight.cwd, issue, flight.id);
-    return holder ? issueTaken(holder, issue) : null;
+    const folder = flight.worktree?.repo ?? flight.cwd;
+    const holder = await s.issueHolder(folder, issue, flight.id);
+    if (holder) return issueTaken(holder, issue);
+    return claimedIssues.has(issueKey(await s.repoOf(folder), issue)) ? issueStarting(issue) : null;
   };
   /** A flight was prompted: it works on `issue` now when given, and nothing waits on the user's word about it. */
   const moved = (flightId: string, issue: number | undefined) => {
@@ -846,6 +868,118 @@ export async function callAssistantAct(
     // What the model sent never throws; this is the app failing, and the log says so too.
     await s.log({ tool, text: `${tool} did not finish`, outcome: `failed: ${errorText(err)}` });
     throw err;
+  }
+
+  /**
+   * The rest of start_launch, once its issues are claimed (#528): the limits, the card, a second
+   * look at what may have changed while the card waited, and the starts. `order` is its place in
+   * `startsUnderway`, counted down as each flight's start is over.
+   */
+  async function launch(
+    input: z.infer<typeof ACT_INPUTS.start_launch>,
+    bodies: CreateFlightRequest[],
+    issues: readonly { issue: number; row: LaunchRow }[],
+    order: number,
+  ): Promise<ToolResult> {
+    /** Why a row may not start: a running flight already works on its issue. */
+    const taken = async (): Promise<ToolResult | null> => {
+      for (const { issue, row } of issues) {
+        const holder = await s.issueHolder(row.folder, issue);
+        if (holder) return refused(`Start ${describeRow(row)}`, issueTaken(holder, issue));
+      }
+      return null;
+    };
+    const first = await taken();
+    if (first) return first;
+    /** The running flights but the Assistant's own, and those the starts before this one will start. */
+    const running = () => {
+      let ahead = 0;
+      for (const [other, left] of startsUnderway) if (other < order) ahead += left;
+      return s.flights().filter((f) => !f.exit && !f.signIn && f.id !== me.id).length + ahead;
+    };
+    // The limits look at the folders as the disk has them: a short name, a link, or another
+    // spelling of the home folder is still the home folder.
+    const home = await s.realPath(s.home);
+    const appData = await s.realPath(s.appData);
+    const reasons: string[] = [];
+    // A start that reaches the app's own data asks in Full too.
+    let dataReached = false;
+    const rootReason = input.flights.some((row) => row.worktree)
+      ? await worktreeRootReason(appData)
+      : null;
+    for (const row of input.flights) {
+      const real = {
+        ...row,
+        folder: await s.realPath(row.folder),
+        addDirs: await Promise.all((row.addDirs ?? []).map((dir) => s.realPath(dir))),
+      };
+      reasons.push(...launchNeedsUser(real, home, appData));
+      for (const folder of [real.folder, ...real.addDirs]) {
+        if (!reachesAppData(folder, appData)) continue;
+        // Said even when a whole drive or the home folder was said first.
+        reasons.push(`${shortPath(folder)} reaches FlightDirector's own data folder`);
+        dataReached = true;
+      }
+    }
+    if (rootReason) {
+      reasons.push(rootReason);
+      dataReached = true;
+    }
+    const over = (n: number) => !full && n + input.flights.length > MAX_UNASKED_FLIGHTS;
+    const countAsked = over(running());
+    if (countAsked) {
+      reasons.push(
+        `it would bring the running flights to ${running() + input.flights.length}, more than ${MAX_UNASKED_FLIGHTS}`,
+      );
+    }
+    const count = `${input.flights.length} flight${input.flights.length === 1 ? '' : 's'}`;
+    if (reasons.length > 0) {
+      const stop = await needsUser(
+        `Start ${count}`,
+        input.why,
+        [
+          `It asks because ${[...new Set(reasons)].join('; ')}.`,
+          ...input.flights.map((row, i) => `Flight ${i + 1}: ${rowFacts(row)}`),
+        ],
+        dataReached,
+      );
+      if (stop) return stop;
+      // The board went on while the card waited: an issue may be taken now.
+      const late = await taken();
+      if (late) return late;
+    }
+    // Flights the user started meanwhile count too; a count the card did not name is asked again.
+    if (!countAsked && over(running())) {
+      return refused(
+        `Start ${count}`,
+        `the running flights grew to ${running()} meanwhile, and past ${MAX_UNASKED_FLIGHTS} the user is asked; call start_launch again`,
+      );
+    }
+    const started: { id: string; name: string; folder: string }[] = [];
+    const failed: { folder: string; error: string }[] = [];
+    for (const [i, body] of bodies.entries()) {
+      const row = input.flights[i] as LaunchRow;
+      try {
+        const flight = await s.startFlight(body).finally(() => {
+          startsUnderway.set(order, (startsUnderway.get(order) ?? 1) - 1);
+        });
+        started.push({ id: flight.id, name: label(flight), folder: flight.cwd });
+        await s.log({
+          tool,
+          text: `Started ${describeRow(row)}${row.prompt ? `, with the prompt: ${row.prompt}` : ''}. ${input.why}`,
+        });
+      } catch (err) {
+        if (!(err instanceof RequestError)) throw err;
+        failed.push({ folder: row.folder, error: err.message });
+        await s.log({
+          tool,
+          text: `Start ${describeRow(row)}`,
+          outcome: `failed: ${err.message}`,
+        });
+      }
+    }
+    const out = { started, ...(failed.length ? { failed } : {}) };
+    return started.length > 0 ? ok(out) : error(JSON.stringify(out));
   }
 
   async function act(): Promise<ToolResult> {
@@ -864,22 +998,6 @@ export async function callAssistantAct(
             ...(row.issue ? { issue: row.issue } : {}),
           });
           if (!body.success) return error(badArguments(tool, body.error));
-          // One flight per issue: never one another flight already works on, nor two in one start.
-          const issue = row.issue ?? issueFromBranch(row.worktree?.branch);
-          if (issue !== null) {
-            const holder = await s.issueHolder(row.folder, issue);
-            if (holder) return refused(`Start ${describeRow(row)}`, issueTaken(holder, issue));
-            // The same number in another repo is another issue.
-            const same = (b: CreateFlightRequest) =>
-              samePath(b.cwd, row.folder) &&
-              (b.issue ?? issueFromBranch(b.worktree?.branch)) === issue;
-            if (bodies.some(same)) {
-              return refused(
-                `Start ${describeRow(row)}`,
-                `two flights of this start would work on issue #${issue}; start one per issue`,
-              );
-            }
-          }
           // A first prompt is typed like any other: never one Claude Code reads as a command.
           const command = row.prompt ? commandStart(row.prompt) : null;
           if (command && !full) {
@@ -890,76 +1008,33 @@ export async function callAssistantAct(
           }
           bodies.push(body.data);
         }
-        // The limits look at the folders as the disk has them: a short name, a link, or another
-        // spelling of the home folder is still the home folder.
-        const home = await s.realPath(s.home);
-        const appData = await s.realPath(s.appData);
-        const reasons: string[] = [];
-        // A start that reaches the app's own data asks in Full too.
-        let dataReached = false;
-        const rootReason = input.flights.some((row) => row.worktree)
-          ? await worktreeRootReason(appData)
-          : null;
+        // One flight per issue: never one another flight already works on, nor two in one start.
+        // The same number in another repo is another issue.
+        const issues: { key: string; issue: number; row: LaunchRow }[] = [];
         for (const row of input.flights) {
-          const real = {
-            ...row,
-            folder: await s.realPath(row.folder),
-            addDirs: await Promise.all((row.addDirs ?? []).map((dir) => s.realPath(dir))),
-          };
-          reasons.push(...launchNeedsUser(real, home, appData));
-          for (const folder of [real.folder, ...real.addDirs]) {
-            if (!reachesAppData(folder, appData)) continue;
-            // Said even when a whole drive or the home folder was said first.
-            reasons.push(`${shortPath(folder)} reaches FlightDirector's own data folder`);
-            dataReached = true;
+          const issue = row.issue ?? issueFromBranch(row.worktree?.branch);
+          if (issue === null) continue;
+          const key = issueKey(await s.repoOf(row.folder), issue);
+          if (issues.some((i) => i.key === key)) {
+            return refused(
+              `Start ${describeRow(row)}`,
+              `two flights of this start would work on issue #${issue}; start one per issue`,
+            );
           }
+          issues.push({ key, issue, row });
         }
-        if (rootReason) {
-          reasons.push(rootReason);
-          dataReached = true;
+        // Claimed with no wait between the look and the claim, so overlapping starts see each other.
+        const busy = issues.find((i) => claimedIssues.has(i.key));
+        if (busy) return refused(`Start ${describeRow(busy.row)}`, issueStarting(busy.issue));
+        for (const i of issues) claimedIssues.add(i.key);
+        const order = ++lastStart;
+        startsUnderway.set(order, input.flights.length);
+        try {
+          return await launch(input, bodies, issues, order);
+        } finally {
+          for (const i of issues) claimedIssues.delete(i.key);
+          startsUnderway.delete(order);
         }
-        const running = s.flights().filter((f) => !f.exit && !f.signIn && f.id !== me.id).length;
-        if (!full && running + input.flights.length > MAX_UNASKED_FLIGHTS) {
-          reasons.push(
-            `it would bring the running flights to ${running + input.flights.length}, more than ${MAX_UNASKED_FLIGHTS}`,
-          );
-        }
-        const count = `${input.flights.length} flight${input.flights.length === 1 ? '' : 's'}`;
-        if (reasons.length > 0) {
-          const stop = await needsUser(
-            `Start ${count}`,
-            input.why,
-            [
-              `It asks because ${[...new Set(reasons)].join('; ')}.`,
-              ...input.flights.map((row, i) => `Flight ${i + 1}: ${rowFacts(row)}`),
-            ],
-            dataReached,
-          );
-          if (stop) return stop;
-        }
-        const started: { id: string; name: string; folder: string }[] = [];
-        const failed: { folder: string; error: string }[] = [];
-        for (const [i, body] of bodies.entries()) {
-          const row = input.flights[i] as LaunchRow;
-          try {
-            const flight = await s.startFlight(body);
-            started.push({ id: flight.id, name: label(flight), folder: flight.cwd });
-            await s.log({
-              tool,
-              text: `Started ${describeRow(row)}${row.prompt ? `, with the prompt: ${row.prompt}` : ''}. ${input.why}`,
-            });
-          } catch (err) {
-            if (!(err instanceof RequestError)) throw err;
-            failed.push({ folder: row.folder, error: err.message });
-            await s.log({
-              tool,
-              text: `Start ${describeRow(row)}`,
-              outcome: `failed: ${err.message}`,
-            });
-          }
-        }
-        const out = { started, ...(failed.length ? { failed } : {}) };
-        return started.length > 0 ? ok(out) : error(JSON.stringify(out));
       }
       case 'start_mission': {
         const input = checked.data as z.infer<typeof ACT_INPUTS.start_mission>;

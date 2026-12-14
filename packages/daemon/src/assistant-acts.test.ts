@@ -227,6 +227,7 @@ function setup(
         ) ?? null
       );
     },
+    repoOf: async (folder) => at.roots?.[folder] ?? folder,
     followUp: (ids, decision, minutes) => {
       done.followUps.push([[...ids], decision, minutes]);
       return [...ids];
@@ -1256,6 +1257,83 @@ describe('acting on many flights, and on issues', () => {
     expect(
       (await run('set_followup', { flights: ['b'], decision: 'later', minutes: 5 })).isError,
     ).toBe(true);
+  });
+});
+
+describe('start_launch when starts overlap (#528)', () => {
+  const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  /** Starts that take a while, as `git worktree add` does, and put the new flight on the board. */
+  const slow = (flights: FlightInfo[]) => {
+    const made = setup({ flights });
+    made.services.startFlight = async (body) => {
+      await wait(20);
+      const info = flight(`new${flights.length}`, { cwd: body.cwd, issue: body.issue });
+      flights.push(info);
+      made.done.started.push(body);
+      return info;
+    };
+    return made;
+  };
+
+  it('starts one flight when two starts on one issue overlap, and names the issue for the other', async () => {
+    const { run, done } = slow([ME]);
+    const [a, b] = await Promise.all([
+      run('start_launch', launch(row({ issue: 12 }))),
+      run('start_launch', launch(row({ issue: 12 }))),
+    ]);
+    expect(done.started).toHaveLength(1);
+    expect([a.isError, b.isError].filter(Boolean)).toHaveLength(1);
+    expect((a.isError ? a : b).text).toMatch(/issue #12/);
+    // Once it has started, its flight holds the issue.
+    const later = await run('start_launch', launch(row({ issue: 12 })));
+    expect(later.text).toMatch(/already works on issue #12/);
+    // A prompt that moves a flight to the issue while a start claims it is refused too.
+    const flights = [ME, flight('a', { status: 'idle' })];
+    const again = slow(flights);
+    const starting = again.run('start_launch', launch(row({ issue: 4 })));
+    await wait(5);
+    const moved = await again.run('prompt_flight', { flight: 'a', text: 'Do #4.', issue: 4 });
+    expect(moved.text).toMatch(/putting a flight on issue #4/);
+    expect((await starting).isError).toBeUndefined();
+  });
+
+  it('refuses a start whose card was answered after another flight took the issue', async () => {
+    const flights = [ME, ...Array.from({ length: MAX_UNASKED_FLIGHTS }, (_, i) => flight(`f${i}`))];
+    const { run, services, done } = setup({ flights });
+    services.ask = async () => {
+      // The user starts a flight on the issue while the card waits.
+      flights.push(flight('user', { issue: 12 }));
+      return 'allow';
+    };
+    const out = await run('start_launch', launch(row({ issue: 12 })));
+    expect(out.text).toMatch(/user already works on issue #12/);
+    expect(done.started).toEqual([]);
+  });
+
+  it('never lets two overlapping starts pass the running-flights limit without a card', async () => {
+    const flights = [
+      ME,
+      ...Array.from({ length: MAX_UNASKED_FLIGHTS - 1 }, (_, i) => flight(`f${i}`)),
+    ];
+    const { run, done } = slow(flights);
+    await Promise.all([run('start_launch', launch(row())), run('start_launch', launch(row()))]);
+    expect(done.asked).toHaveLength(1);
+    expect(done.asked[0]?.details[0]).toMatch(/running flights to 13/);
+  });
+
+  it('refuses when the user started flights past the limit while a card for something else waited', async () => {
+    const flights = [
+      ME,
+      ...Array.from({ length: MAX_UNASKED_FLIGHTS - 1 }, (_, i) => flight(`f${i}`)),
+    ];
+    const { run, services, done } = setup({ flights });
+    services.ask = async () => {
+      flights.push(flight('user'));
+      return 'allow';
+    };
+    const out = await run('start_launch', launch(row({ chrome: true })));
+    expect(out.text).toMatch(/grew to 12 meanwhile/);
+    expect(done.started).toEqual([]);
   });
 });
 

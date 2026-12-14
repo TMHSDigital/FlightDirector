@@ -397,6 +397,7 @@ function assistantActs(services: Services): AssistantActServices {
     setIssue: (flightId, issue) => registry.setIssue(flightId, issue),
     issueHolder: (folder, issue, except) =>
       registry.issueHolder(folder, issue, (dir) => services.git.cachedRoot(dir), except),
+    repoOf: async (folder) => (await services.git.cachedRoot(folder).catch(() => null)) ?? folder,
     followUp: (ids, decision, minutes) => services.changes.followUp(ids, decision, minutes),
     clearFollowUp: (flightId) => services.changes.clearFollowUp(flightId),
     hasDraft: (flightId) => registry.hasDraft(flightId),

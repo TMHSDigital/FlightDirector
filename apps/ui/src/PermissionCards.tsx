@@ -4,7 +4,29 @@ import {
   type PermissionCard,
   type PermissionChange,
 } from '@fd/shared';
-import { useState } from 'react';
+import { type KeyboardEvent, useRef, useState } from 'react';
+
+/** Marks a card the keyboard can answer (#527); "The Assistant asks" cards look alike but are not. */
+const CARD_KEYS = 'data-card-keys';
+
+/** Every card the keyboard can answer, in the order they show. */
+const keyCards = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(`[${CARD_KEYS}]`)];
+
+/**
+ * Move focus to the first permission card waiting on the user (#527, its hotkey). False when none
+ * shows.
+ */
+export function focusFirstCard(): boolean {
+  const first = keyCards()[0];
+  first?.focus();
+  return first !== undefined;
+}
+
+/** The card `by` places after (or before) this one, across every list of cards. */
+function neighbour(card: HTMLElement, by: 1 | -1): HTMLElement | undefined {
+  const all = keyCards();
+  return all[all.indexOf(card) + by];
+}
 
 /**
  * The permissions flights are waiting on, one card each: who, what, and Allow, Allow like this
@@ -54,18 +76,49 @@ function PermissionItem({
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const send = async (answer: PermissionAnswer) => {
+  const self = useRef<HTMLLIElement>(null);
+  /** Whether the answer was taken. */
+  const send = async (answer: PermissionAnswer): Promise<boolean> => {
     setBusy(true);
     setError(null);
     try {
       await onAnswer(answer);
+      return true;
     } catch (err) {
       setError(errorText(err));
       setBusy(false);
+      return false;
+    }
+  };
+  // Keys on the card itself, never from a button or field in it (#527): A allows, D opens Deny,
+  // Up and Down move between cards. An answered card goes, so focus moves on to the next.
+  const onKey = (e: KeyboardEvent<HTMLLIElement>) => {
+    if (e.target !== e.currentTarget || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+    const card = e.currentTarget;
+    const key = e.key.toLowerCase();
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      neighbour(card, e.key === 'ArrowDown' ? 1 : -1)?.focus();
+    } else if (key === 'a' && !busy) {
+      e.preventDefault();
+      const next = neighbour(card, 1) ?? neighbour(card, -1);
+      void send({ decision: 'allow' }).then((ok) => ok && next?.focus());
+    } else if (key === 'd' && !busy) {
+      e.preventDefault();
+      setDenying(true);
     }
   };
   return (
-    <li className="permission-card">
+    <li
+      ref={self}
+      className="permission-card"
+      // biome-ignore lint/a11y/noNoninteractiveTabindex: the card takes keys of its own (#527)
+      tabIndex={0}
+      {...{ [CARD_KEYS]: '' }}
+      aria-keyshortcuts="A D"
+      aria-label={`${card.member} wants to use ${card.tool}. A to allow, D to deny.`}
+      onKeyDown={onKey}
+    >
       <div className="permission-who">
         {onShow ? (
           <button
@@ -105,13 +158,21 @@ function PermissionItem({
             autoFocus
             onChange={(e) => setReason(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Escape') setDenying(false);
+              if (e.key !== 'Escape') return;
+              setDenying(false);
+              self.current?.focus();
             }}
           />
           <button type="submit" disabled={busy} title="Refuse this call">
             Deny
           </button>
-          <button type="button" onClick={() => setDenying(false)}>
+          <button
+            type="button"
+            onClick={() => {
+              setDenying(false);
+              self.current?.focus();
+            }}
+          >
             Cancel
           </button>
         </form>
@@ -121,7 +182,7 @@ function PermissionItem({
             type="button"
             className="primary"
             disabled={busy}
-            title="Let it make this one call"
+            title="Let it make this one call (A, with the card focused)"
             onClick={() => void send({ decision: 'allow' })}
           >
             Allow
@@ -139,7 +200,7 @@ function PermissionItem({
           <button
             type="button"
             disabled={busy}
-            title="Refuse it; you can say why"
+            title="Refuse it; you can say why (D, with the card focused)"
             onClick={() => setDenying(true)}
           >
             Deny...

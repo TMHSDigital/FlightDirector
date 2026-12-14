@@ -2,7 +2,7 @@
 import type { FlightInfo, PermissionAnswer, PermissionCard } from '@fd/shared';
 import { act } from 'react';
 import { describe, expect, it } from 'vitest';
-import { PermissionCards } from './PermissionCards';
+import { focusFirstCard, PermissionCards } from './PermissionCards';
 import { FlightRail, permissionsWaiting } from './Sidebar';
 import { click, find, render } from './testDom';
 
@@ -155,5 +155,69 @@ describe('FlightRail', () => {
     expect(opened).toBe(1);
     expect(document.querySelectorAll('.rail-flight')).toHaveLength(1);
     expect(permissionsWaiting(1)).toBe('1 permission is waiting on you');
+  });
+});
+
+describe('answering cards from the keyboard (#527)', () => {
+  const key = (el: Element, k: string, more: KeyboardEventInit = {}) =>
+    act(async () => {
+      el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, ...more }));
+    });
+  const setup = () => {
+    const answers: [string, PermissionAnswer][] = [];
+    render(
+      <PermissionCards
+        name="Flights"
+        cards={[card(), card({ id: 'card-2', member: 'web' }), card({ id: 'card-3' })]}
+        onAnswer={async (id, answer) => {
+          answers.push([id, answer]);
+        }}
+      />,
+    );
+    const cards = [...document.querySelectorAll<HTMLElement>('.permission-card')];
+    return { answers, cards };
+  };
+
+  it('focuses the first card, moves with Up and Down, and allows with A', async () => {
+    const { answers, cards } = setup();
+    expect(focusFirstCard()).toBe(true);
+    expect(document.activeElement).toBe(cards[0]);
+    await key(cards[0] as HTMLElement, 'ArrowDown');
+    expect(document.activeElement).toBe(cards[1]);
+    await key(cards[1] as HTMLElement, 'ArrowUp');
+    await key(cards[0] as HTMLElement, 'ArrowUp');
+    expect(document.activeElement).toBe(cards[0]);
+    await key(cards[0] as HTMLElement, 'a');
+    expect(answers).toEqual([['card-1', { decision: 'allow' }]]);
+    // The answered card goes; focus is on the next one.
+    expect(document.activeElement).toBe(cards[1]);
+  });
+
+  it('opens Deny with D, and Esc goes back to the card', async () => {
+    const { answers, cards } = setup();
+    const first = cards[0] as HTMLElement;
+    first.focus();
+    await key(first, 'd');
+    const input = find<HTMLInputElement>('input', first);
+    expect(document.activeElement).toBe(input);
+    await key(input, 'Escape');
+    expect(first.querySelector('input')).toBeNull();
+    expect(document.activeElement).toBe(first);
+    expect(answers).toEqual([]);
+  });
+
+  it('acts only on a focused card itself: not from a button in it, nor with a modifier', async () => {
+    const { answers, cards } = setup();
+    const first = cards[0] as HTMLElement;
+    await key(find('button.primary', first), 'a');
+    await key(first, 'a', { ctrlKey: true });
+    await key(first, 'A', { shiftKey: true });
+    expect(answers).toEqual([]);
+  });
+
+  it('finds no card to focus when none waits, and never one of the Assistant asks', () => {
+    render(<PermissionCards name="Flights" cards={[]} onAnswer={async () => {}} />);
+    document.body.insertAdjacentHTML('beforeend', '<ul><li class="permission-card">ask</li></ul>');
+    expect(focusFirstCard()).toBe(false);
   });
 });

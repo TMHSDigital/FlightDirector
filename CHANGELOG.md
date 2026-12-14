@@ -7,6 +7,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 ### Changed
 
 - **The Assistant asks before acting too much in one turn.** Past 20 acting calls, or 30 flights named, in one turn, its next action waits on a card, "Go on acting this turn", in Full too; Allow lets the rest of that turn go on. A turn the repeat started gets 5 calls or 10 flights. Reading the board never counts (#539).
+- **Answer permission cards from the keyboard.** `Ctrl+Alt+P` moves focus to the first card waiting on you; on a focused card, `A` allows, `D` opens Deny, and Up and Down move between cards. The keys act only on the card that has focus (#527).
 - **Slow hook answers are logged.** Claude Code goes on without a hook that has not answered in 2 seconds, so a late answer from FlightDirector would let a call through unchecked. An answer slower than half a second is now in the detailed trace, one past 2 seconds is said in `daemon.log`, and Copy diagnostics lists the slowest by event and time (#522).
 
 ### Fixed

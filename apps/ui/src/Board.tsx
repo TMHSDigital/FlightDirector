@@ -115,6 +115,7 @@ import { useListKeys } from './listKeys';
 import { useListReorder } from './listReorder';
 import { MissionHistory } from './MissionHistory';
 import type { MissionActions } from './MissionPanel';
+import { focusFirstCard } from './PermissionCards';
 import { PhoneKeys, PhoneNav } from './PhoneNav';
 import { acceptsFlight, components, FlightTab, TileStatus, Watermark } from './panels';
 import { onPhone } from './phone';
@@ -472,6 +473,21 @@ export function Board({
     focusListPending.current = false;
     listKeys.focus();
   });
+  // The first card hotkey (#527): the same, for the first permission card waiting.
+  const focusCardPending = useRef(false);
+  const focusFirstWaiting = () => {
+    if (!(useBoard.getState().layouts.sidebar ?? SIDEBAR_DEFAULT).collapsed) {
+      focusFirstCard();
+      return;
+    }
+    focusCardPending.current = true;
+    toggleSidebar();
+  };
+  useEffect(() => {
+    if (!focusCardPending.current || sidebar.collapsed) return;
+    focusCardPending.current = false;
+    focusFirstCard();
+  });
 
   // Every in-app hotkey's action, for its key and for the command palette (#251).
   const appActions: Partial<Record<HotkeyAction, () => void>> = {
@@ -484,6 +500,7 @@ export function Board({
     filesPanel: () => showView('files'),
     sidebar: () => toggleSidebar(),
     flightList: focusFlightList,
+    firstCard: focusFirstWaiting,
     // The closes waiting on Undo are sent only once the quit is confirmed (onFlushCloses).
     quit: () => window.fd.quit(),
     preset1: () => preset(1),
@@ -957,6 +974,7 @@ export function Board({
     'filesPanel',
     'sidebar',
     'flightList',
+    'firstCard',
     'help',
     'quit',
   ];

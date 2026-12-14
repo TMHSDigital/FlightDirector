@@ -161,6 +161,20 @@ describe('the Assistant tools', () => {
     expect(Object.keys(d)).not.toContain('waitsOn');
   });
 
+  it('app_status and changes_since mark a flight the user keeps hands off (#538)', async () => {
+    const s = services({
+      flights: () => [
+        ME,
+        flight('a', { handsOff: true }),
+        flight('b', { cwd: 'C:\\work\\billing\\web' }),
+        flight('c', { cwd: 'C:\\work\\shop' }),
+      ],
+      settings: async () => ({ assistant: { handsOff: ['C:\\work\\billing'] } }),
+    });
+    const [a, b, c] = (await run('app_status', {}, s)).json.flights;
+    expect([a.handsOff, b.handsOff, c.handsOff]).toEqual([true, true, undefined]);
+  });
+
   it('app_status says when the sign-in is not known', async () => {
     const { json } = await run('app_status', {}, services({ signIn: () => SIGN_IN_UNKNOWN }));
     expect(json.claudeCodeSignedIn).toBe('unknown');

@@ -47,6 +47,7 @@ import type { AskOutcome } from './assistant-asks.js';
 import {
   commandStart,
   flightsNamed,
+  handsOffFolder,
   launchNeedsUser,
   MAX_UNASKED_FLIGHTS,
   missionNeedsUser,
@@ -825,11 +826,42 @@ const describeRow = (row: LaunchRow) =>
  * What every Assistant act shares for one call: the services, the calling Assistant, the tool,
  * the level read once for the call, and the helpers that name flights, refuse, and ask the user.
  */
-function actContext(s: AssistantActServices, me: FlightInfo, tool: string, full: boolean) {
-  /** A flight the Assistant may act on: any but its own and the sign-in. */
-  const target = (id: string): FlightInfo | null =>
+function actContext(
+  s: AssistantActServices,
+  me: FlightInfo,
+  tool: string,
+  full: boolean,
+  /** The folders the user keeps hands off (#538), read once for the call. */
+  handsOffFolders: readonly string[],
+) {
+  /** Why a folder is the user's alone (#538), or null. */
+  const folderHandsOff = (folder: string): string | null => {
+    const root = handsOffFolder(folder, handsOffFolders);
+    return root ? `the user keeps ${shortPath(root)} hands off` : null;
+  };
+  /** Why a flight is the user's alone (#538): its own mark, or its repo's or folder's. Null if not. */
+  const handsOff = (f: Pick<FlightInfo, 'cwd' | 'handsOff' | 'worktree'>): string | null =>
+    f.handsOff
+      ? 'the user keeps that flight hands off'
+      : (folderHandsOff(f.worktree?.repo ?? f.cwd) ?? folderHandsOff(f.cwd));
+  /** Why a mission is the user's alone: its repo, or a flight of it, is hands off. Null if not. */
+  const missionHandsOff = (m: MissionInfo): string | null =>
+    folderHandsOff(m.repo) ??
+    (s.flights().some((f) => f.constellation?.id === m.id && f.handsOff)
+      ? `the user keeps a flight of ${m.name} hands off`
+      : null);
+  const found = (id: string): FlightInfo | null =>
     s.flights().find((f) => f.id === id && f.id !== me.id && !f.signIn) ?? null;
-  const unknown = (id: string) => error(`No flight has the id ${id}. app_status lists them.`);
+  /** A flight the Assistant may act on: any but its own, the sign-in, and one kept hands off. */
+  const target = (id: string): FlightInfo | null => {
+    const f = found(id);
+    return f && !handsOff(f) ? f : null;
+  };
+  /** Why `id` is not a target, for a batch's skipped list. */
+  const missing = (id: string): string => {
+    const f = found(id);
+    return (f && handsOff(f)) ?? 'no flight has this id';
+  };
   /**
    * How cards, answers, and the log name a flight (#540): as baseLabel, with its repo's folder name
    * added when another running flight reads the same ("api (shop)"), its short path when that is
@@ -849,6 +881,13 @@ function actContext(s: AssistantActServices, me: FlightInfo, tool: string, full:
   const refused = async (text: string, why: string): Promise<ToolResult> => {
     await s.log({ tool, text, outcome: `refused: ${why}` });
     return error(`Not done: ${why}.`);
+  };
+  /** The answer for an id `target` did not give: no such flight, or one kept hands off. */
+  const unknown = async (id: string): Promise<ToolResult> => {
+    const f = found(id);
+    const why = f && handsOff(f);
+    if (f && why) return refused(`${tool} on ${label(f)}`, `${why}; it can be read, not acted on`);
+    return error(`No flight has the id ${id}. app_status lists them.`);
   };
   /**
    * Put a card to the user; null when they allowed it, else what to answer. `details` are the
@@ -931,6 +970,10 @@ function actContext(s: AssistantActServices, me: FlightInfo, tool: string, full:
     full,
     target,
     unknown,
+    missing,
+    handsOff,
+    folderHandsOff,
+    missionHandsOff,
     label,
     refused,
     needsUser,
@@ -1092,7 +1135,11 @@ const windowAct =
 /** Every act tool's handler. Each runs only after callAssistantAct's checks: input, level, turn. */
 const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
   start_launch: async (c, input) => {
-    const { s, tool, full, refused } = c;
+    const { s, tool, full, refused, folderHandsOff } = c;
+    for (const row of input.flights) {
+      const off = folderHandsOff(row.folder);
+      if (off) return refused(`Start ${describeRow(row)}`, off);
+    }
     // Each row is what the app's own route would take, checked as it checks it.
     const bodies: CreateFlightRequest[] = [];
     for (const row of input.flights) {
@@ -1144,7 +1191,9 @@ const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
     }
   },
   start_mission: async (c, input) => {
-    const { s, tool, needsUser, worktreeRootReason } = c;
+    const { s, tool, refused, needsUser, worktreeRootReason, folderHandsOff } = c;
+    const off = folderHandsOff(input.repo);
+    if (off) return refused(`Start a mission in ${shortPath(input.repo)}`, off);
     const defaults = (await s.settings()).missionDefaults ?? {};
     // Unset options start from the user's mission defaults, as the dialog's Advanced does.
     const used = {
@@ -1237,14 +1286,14 @@ const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
     return ok(`Typed to ${label(flight)}. flight_detail shows what it answers.`);
   },
   prompt_flights: async (c, input) => {
-    const { s, tool, target, label, issueRefusal, moved } = c;
+    const { s, tool, target, missing, label, issueRefusal, moved } = c;
     // The Limited checks, in Full too: a batch never types into a flight that needs the user.
     const sent: { id: string; name: string }[] = [];
     const skipped: { id: string; name?: string; why: string }[] = [];
     for (const id of new Set(input.flights)) {
       const flight = target(id);
       if (!flight) {
-        skipped.push({ id, why: 'no flight has this id' });
+        skipped.push({ id, why: missing(id) });
         continue;
       }
       const no =
@@ -1324,7 +1373,7 @@ const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
     return ok(`Closed ${label(flight)}.`);
   },
   close_flights: async (c, input) => {
-    const { s, tool, target, label, needsUser } = c;
+    const { s, tool, target, missing, label, needsUser } = c;
     const running = new Set(
       s
         .missions()
@@ -1342,7 +1391,7 @@ const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
     const chosen: FlightInfo[] = [];
     for (const id of new Set(input.flights)) {
       const flight = target(id);
-      const why = flight ? notFinished(flight) : 'no flight has this id';
+      const why = flight ? notFinished(flight) : missing(id);
       if (flight && !why) chosen.push(flight);
       else skipped.push({ id, ...(flight ? { name: label(flight) } : {}), why: why as string });
     }
@@ -1426,7 +1475,7 @@ const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
     return ok(`Removed the worktree ${folderPath}. The branch ${branch} is still there.`);
   },
   answer_card: async (c, input) => {
-    const { s, me, tool, refused } = c;
+    const { s, me, tool, refused, handsOff, missionHandsOff } = c;
     const missions = s.missions();
     const mission = missions.find((m) => m.permissions.some((c) => c.id === input.card));
     const card =
@@ -1434,6 +1483,9 @@ const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
       s.flightCards().find((c) => c.id === input.card);
     if (!card) return error(`No card with the id ${input.card} is waiting. list_cards shows them.`);
     const about = `${card.member}'s ${card.tool} (${clip(card.summary, 300)})`;
+    const asker = s.flights().find((f) => f.id === card.flightId);
+    const off = (asker && handsOff(asker)) ?? (mission ? missionHandsOff(mission) : null);
+    if (off) return refused(`Answer ${about}`, off);
     // Its own prompts are the user's to answer, in either level.
     if (card.flightId === me.id)
       return refused(
@@ -1458,9 +1510,11 @@ const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
     return ok(`${did} ${about}.`);
   },
   approve_plan: async (c, input) => {
-    const { s, tool } = c;
+    const { s, tool, refused, missionHandsOff } = c;
     const mission = s.missions().find((m) => m.id === input.mission);
     if (!mission) return error(`No mission has the id ${input.mission}. app_status lists them.`);
+    const off = missionHandsOff(mission);
+    if (off) return refused(`approve_plan for ${mission.name}`, off);
     const why = await s.approvePlan(mission.id, input.plan);
     if (why) {
       await s.log({
@@ -1477,9 +1531,11 @@ const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
     return ok(`Approved the plan of ${mission.name}. Its Director starts the members.`);
   },
   land_mission: async (c, input) => {
-    const { s, tool } = c;
+    const { s, tool, refused, missionHandsOff } = c;
     const mission = s.missions().find((m) => m.id === input.mission);
     if (!mission) return error(`No mission has the id ${input.mission}. app_status lists them.`);
+    const off = missionHandsOff(mission);
+    if (off) return refused(`land_mission for ${mission.name}`, off);
     if (mission.landedAt !== null) return error(`${mission.name} has already landed.`);
     if (!mission.approved)
       return error(`${mission.name} has no approved plan yet, so there is nothing to land.`);
@@ -1491,9 +1547,11 @@ const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
     return ok(`Told the Director of ${mission.name} to land. mission_detail shows when it has.`);
   },
   abandon_mission: async (c, input) => {
-    const { s, tool } = c;
+    const { s, tool, refused, missionHandsOff } = c;
     const mission = s.missions().find((m) => m.id === input.mission);
     if (!mission) return error(`No mission has the id ${input.mission}. app_status lists them.`);
+    const off = missionHandsOff(mission);
+    if (off) return refused(`abandon_mission for ${mission.name}`, off);
     if (mission.landedAt !== null) return error(`${mission.name} has already landed.`);
     try {
       await s.abandon(mission.id);
@@ -1593,9 +1651,11 @@ const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
     });
   },
   resume_previous: async (c, input) => {
-    const { s, tool, label, resumeLimit } = c;
+    const { s, tool, label, refused, resumeLimit, handsOff } = c;
     const saved = s.previous().find((p) => p.id === input.id);
     if (saved) {
+      const off = handsOff({ ...saved, worktree: saved.worktree ?? null });
+      if (off) return refused(`Resume ${saved.name ?? shortPath(saved.cwd)}`, off);
       const stop = await resumeLimit(saved.name ?? saved.worktree?.branch ?? shortPath(saved.cwd));
       if (stop) return stop;
     }
@@ -1636,9 +1696,11 @@ const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
     return ok(`${input.muted ? 'Muted' : 'Unmuted'} ${label(flight)}.`);
   },
   change_plan: async (c, input) => {
-    const { s, tool } = c;
+    const { s, tool, refused, missionHandsOff } = c;
     const mission = s.missions().find((m) => m.id === input.mission);
     if (!mission) return error(`No mission has the id ${input.mission}. app_status lists them.`);
+    const off = missionHandsOff(mission);
+    if (off) return refused(`change_plan for ${mission.name}`, off);
     if (mission.approved) {
       return error(
         `The plan of ${mission.name} is already approved; its members may have started.`,
@@ -1705,7 +1767,7 @@ const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
     return ok(`Typed the first prompt of ${label(flight)}.`);
   },
   clone_repo: async (c, input) => {
-    const { s, tool, needsUser } = c;
+    const { s, tool, refused, needsUser, folderHandsOff } = c;
     // What the app's own Clone takes, checked as it checks it: an https or ssh URL, an
     // existing parent, and a plain new folder name.
     const request = CloneRequest.safeParse({
@@ -1715,6 +1777,8 @@ const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
     });
     if (!request.success) return error(badArguments(tool, request.error));
     const into = `${shortPath(request.data.parent)}\\${request.data.folder}`;
+    const off = folderHandsOff(path.join(request.data.parent, request.data.folder));
+    if (off) return refused(`Clone ${request.data.url} into ${into}`, off);
     // A clone into the app's own data asks, in Full too, as a start there does.
     const appData = await s.realPath(s.appData);
     const target = await s.realPath(path.join(request.data.parent, request.data.folder));
@@ -1806,7 +1870,7 @@ export async function callAssistantAct(
       `Not done: ${tool} needs Full ("act as me"), and the Assistant is in Limited. Only the user changes that, in Settings, Assistant. Ask them with ask_user, or tell them what to click in the app.`,
     );
   }
-  const c = actContext(s, me, tool, full);
+  const c = actContext(s, me, tool, full, (await s.settings()).assistant?.handsOff ?? []);
   const { needsUser } = c;
 
   // A runaway turn (#539): past the turn's limit the next acting call asks, in Full too. Counted

@@ -28,6 +28,9 @@ function handleClientMessage(
     case 'set-muted':
       registry.setMuted(msg.flightId, msg.muted);
       break;
+    case 'set-hands-off':
+      registry.setHandsOff(msg.flightId, msg.handsOff);
+      break;
     case 'set-name': {
       // A mission knows its Director and members by name (ownership, the Director's tools), so
       // theirs stay as they are.

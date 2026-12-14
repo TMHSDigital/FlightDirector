@@ -8,6 +8,11 @@ export interface MenuItem<Id extends string = string> {
   title: string;
   /** For an on/off action shown as a button: whether it is on. */
   pressed?: boolean;
+  /**
+   * The user's alone (docs/SPEC.md, Assistant): marked data-assistant-protected wherever it is
+   * shown, so the Assistant's window control refuses it.
+   */
+  protect?: boolean;
 }
 
 /** The item focus moves to for a key, or null when the key does not move it. Arrows wrap. */

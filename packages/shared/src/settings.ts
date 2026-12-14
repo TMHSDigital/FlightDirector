@@ -17,6 +17,9 @@ export const MAX_TEMPLATE_GOAL = 8000;
 export const ASSISTANT_LEVELS = ['limited', 'full'] as const;
 export type AssistantLevel = (typeof ASSISTANT_LEVELS)[number];
 
+/** How many folders the user keeps hands off for the Assistant (#538). */
+export const MAX_HANDS_OFF_FOLDERS = 50;
+
 /** How many quick actions of their own a user keeps for the Assistant, and how long one is. */
 export const MAX_QUICK_ACTIONS = 30;
 export const MAX_QUICK_ACTION_NAME = 40;
@@ -111,6 +114,15 @@ export const Settings = z.object({
       model: z.string().trim().min(1).max(100).optional(),
       /** Its own session may use Claude in Chrome (`claude --chrome`), from its next start. */
       chrome: z.boolean().optional(),
+      /**
+       * Folders whose flights the Assistant reads but never acts on (#538): none in them, or in a
+       * folder inside one, is prompted, stopped, closed, resumed, or started. The user's alone:
+       * `set_settings` refuses the whole section.
+       */
+      handsOff: z
+        .array(z.string().max(1024).regex(ABSOLUTE_PATH, 'must be an absolute path'))
+        .max(MAX_HANDS_OFF_FOLDERS)
+        .optional(),
       quickActions: z
         .array(
           z.object({

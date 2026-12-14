@@ -962,6 +962,21 @@ describe('FlightRegistry', () => {
     expect(registry.create(CWD, { muted: true }).muted).toBe(true);
   });
 
+  it('keeps a flight hands off and gives it back, pushing the list only on a change (#538)', () => {
+    const { registry } = setup();
+    const { id, handsOff } = registry.create(CWD);
+    expect(handsOff).toBeUndefined();
+    const sub = collector();
+    registry.subscribeFlights(sub);
+    registry.setHandsOff(id, true);
+    registry.setHandsOff(id, true);
+    expect(sub.msgs).toHaveLength(2);
+    expect(registry.info(id).handsOff).toBe(true);
+    registry.setHandsOff(id, false);
+    expect(registry.info(id).handsOff).toBeUndefined();
+    expect(registry.create(CWD, { handsOff: true }).handsOff).toBe(true);
+  });
+
   it('renames a flight and back to its folder name, pushing the list only on a change', () => {
     const { registry } = setup();
     const { id, name } = registry.create(CWD);

@@ -217,6 +217,11 @@ export class DaemonClient {
     this.#send({ type: 'set-muted', flightId, muted });
   }
 
+  /** Keep a flight to the user, or give it back to the Assistant (#538). */
+  setHandsOff(flightId: FlightId, handsOff: boolean): void {
+    this.#send({ type: 'set-hands-off', flightId, handsOff });
+  }
+
   /** Rename a flight; null goes back to its folder name. */
   setName(flightId: FlightId, name: string | null): void {
     this.#send({ type: 'set-name', flightId, name });

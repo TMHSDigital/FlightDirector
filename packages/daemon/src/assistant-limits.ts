@@ -84,6 +84,19 @@ export function reachesAppData(folder: string, appData: string): boolean {
   return isInside(resolved, data) || isInside(data, resolved);
 }
 
+/**
+ * The hands-off folder (#538) that `folder` is, or is inside, or null. The user keeps every flight
+ * there to themselves: the Assistant reads them and acts on none.
+ */
+export function handsOffFolder(
+  folder: string,
+  handsOff: readonly string[] | undefined,
+): string | null {
+  if (!handsOff?.length) return null;
+  const resolved = path.resolve(plainPath(folder.trim()));
+  return handsOff.find((root) => isInside(resolved, path.resolve(plainPath(root)))) ?? null;
+}
+
 /** How many flights may be running before another start by the Assistant asks the user. */
 export const MAX_UNASKED_FLIGHTS = 12;
 

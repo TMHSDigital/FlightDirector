@@ -1058,6 +1058,7 @@ export function Board({
         .map((a) => ({
           id: `flight:${flight.id}:${a.id}`,
           label: `${a.label.replace(/\.\.\.$/, '')}: ${flightLabel(flight)}`,
+          ...(a.protect ? { protected: true } : {}),
           run: () => runOnRow(flight, a.id),
         }));
     }),

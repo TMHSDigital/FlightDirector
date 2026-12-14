@@ -163,6 +163,7 @@ export function Menu<Id extends string>({
               role="menuitem"
               tabIndex={-1}
               title={item.title}
+              {...(item.protect ? { 'data-assistant-protected': '' } : {})}
               data-tip-side="right"
               onPointerMove={(e) => e.currentTarget.focus()}
               onClick={() => {

@@ -234,6 +234,11 @@ describe('resumableRecords settings', () => {
       hooksMissing: false,
       promptPending: false,
     };
+    // Kept hands off for the Assistant (#538): the record and the resume keep it.
+    const [kept] = resumableRecords([{ ...flight, handsOff: true }], 3);
+    expect(kept?.handsOff).toBe(true);
+    expect(restartOptions({ args: [], handsOff: true }).handsOff).toBe(true);
+    expect(Object.keys(restartOptions({ args: [] }))).not.toContain('handsOff');
     expect(resumableRecords([flight], 3)).toEqual([
       {
         id: 'a',

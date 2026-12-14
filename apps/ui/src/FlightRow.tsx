@@ -245,6 +245,7 @@ export function FlightRow({
           <span className="status-text">
             {rowStatus(flight, now)}
             {flight.muted && !flight.exit ? ' · muted' : ''}
+            {flight.handsOff ? ' · hands off' : ''}
           </span>
           {flight.startedBy === 'assistant' && (
             <span className="started-by" title="The Assistant started this flight for you">
@@ -483,6 +484,8 @@ function useFlightActions(flight: FlightInfo, api: DockviewApi | null, client: D
         return onSaveAsLaunch(flight);
       case 'mute':
         return client.setMuted(flight.id, !flight.muted);
+      case 'handsOff':
+        return client.setHandsOff(flight.id, flight.handsOff !== true);
       case 'cancelQueued':
         return useBoard.getState().cancelQueued(flight.id);
       case 'continueAt':

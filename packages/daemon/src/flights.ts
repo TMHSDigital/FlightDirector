@@ -269,6 +269,8 @@ export interface CreateOptions {
   /** The daemon itself adds `--resume <id>`; callers never pass --resume through args. */
   resumeSessionId?: string;
   muted?: boolean;
+  /** Kept hands off for the Assistant (#538), as the flight it resumes was. */
+  handsOff?: boolean;
   name?: string;
   /** Accent color; the next palette color when omitted. */
   color?: string;
@@ -491,6 +493,7 @@ export class FlightRegistry {
         sessionId: resumeSessionId ?? null,
         hasConversation: resumeSessionId !== undefined,
         muted,
+        ...(options.handsOff ? { handsOff: true } : {}),
         notice: null,
         name: options.name ?? null,
         color:
@@ -950,6 +953,18 @@ export class FlightRegistry {
     const flight = this.#get(flightId);
     if (flight.info.muted === muted) return;
     flight.info.muted = muted;
+    this.#pushList(flight);
+  }
+
+  /**
+   * Keep a flight hands off for the Assistant, or give it back (#538). Only the app sends this (a
+   * window or the user's phone); no tool of the Assistant's can.
+   */
+  setHandsOff(flightId: string, handsOff: boolean): void {
+    const flight = this.#get(flightId);
+    if ((flight.info.handsOff === true) === handsOff) return;
+    if (handsOff) flight.info.handsOff = true;
+    else delete flight.info.handsOff;
     this.#pushList(flight);
   }
 

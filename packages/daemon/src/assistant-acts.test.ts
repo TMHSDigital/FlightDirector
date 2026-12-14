@@ -1552,3 +1552,119 @@ describe("the Assistant's acts in one turn (#539)", () => {
     expect(t.done.asked[0]?.why).toContain('a turn the repeat started');
   });
 });
+
+describe('flights and folders the user keeps hands off (#538)', () => {
+  const OFF = 'D:\\repos\\billing';
+  const MISSION = '5f0c2a8e-3b1d-4e6f-9a7b-1c2d3e4f5a6b';
+  const handsOff = { assistant: { handsOff: [OFF] } } as Settings;
+  const flights = () => [
+    ME,
+    flight('api'),
+    flight('kept', { handsOff: true }),
+    flight('bill', { cwd: `${OFF}\\web` }),
+    flight('wt', {
+      cwd: 'D:\\repos\\.flights\\billing\\fix',
+      worktree: { ...WORKTREE, repo: OFF },
+    }),
+  ];
+
+  it('refuses every act on a flight kept hands off, by its mark, its folder, or its repo', async () => {
+    const t = setup({ flights: flights(), settings: handsOff, level: 'full', answer: 'allow' });
+    for (const id of ['kept', 'bill', 'wt']) {
+      for (const [tool, args] of [
+        ['prompt_flight', { flight: id, text: 'go on' }],
+        ['stop_flight', { flight: id }],
+        ['rename_flight', { flight: id, name: 'x' }],
+        ['mute_flight', { flight: id, muted: true }],
+      ] as const) {
+        const out = await t.run(tool, args);
+        expect([tool, id, out.isError]).toEqual([tool, id, true]);
+        expect(out.text).toMatch(/hands off; it can be read, not acted on/);
+      }
+    }
+    expect([t.done.typed, t.done.stopped, t.done.renamed, t.done.muted]).toEqual([[], [], [], []]);
+    expect(t.done.log.every((l) => l.outcome?.startsWith('refused: '))).toBe(true);
+    // Another flight is acted on as before.
+    expect((await t.run('rename_flight', { flight: 'api', name: 'y' })).isError).toBeUndefined();
+  });
+
+  it('skips them in a batch and says why', async () => {
+    const t = setup({ flights: flights(), settings: handsOff });
+    const out = await t.run('prompt_flights', {
+      flights: ['api', 'kept', 'bill'],
+      text: 'run the tests',
+      why: 'The user asked.',
+    });
+    const { sent, skipped } = JSON.parse(out.text);
+    expect(sent.map((f: { id: string }) => f.id)).toEqual(['api']);
+    expect(skipped).toEqual([
+      { id: 'kept', why: 'the user keeps that flight hands off' },
+      { id: 'bill', why: 'the user keeps D:\\repos\\billing hands off' },
+    ]);
+  });
+
+  it('starts nothing in a hands-off folder: a launch, a mission, a resume, or a clone', async () => {
+    const t = setup({ flights: flights(), settings: handsOff, level: 'full', answer: 'allow' });
+    const outs = [
+      await t.run('start_launch', launch(row(), row({ folder: `${OFF}\\api` }))),
+      await t.run('start_mission', { repo: OFF, goal: 'Refunds.', why: 'Asked.' }),
+      await t.run('clone_repo', { url: 'https://github.com/a/b.git', parent: OFF, why: 'Asked.' }),
+    ];
+    for (const out of outs) expect(out.text).toMatch(/the user keeps D:\\repos\\billing hands off/);
+    expect([t.done.started, t.done.missions, t.done.clones]).toEqual([[], [], []]);
+    const saved = setup({ settings: { assistant: { handsOff: [REPO] } } as Settings });
+    expect((await saved.run('resume_previous', { id: 'p1' })).text).toMatch(/hands off/);
+    expect(saved.done.again).toEqual([]);
+  });
+
+  it('in Full, answers no card and moves no mission of theirs', async () => {
+    const card = (id: string, flightId: string): PermissionCard => ({
+      id,
+      flightId,
+      member: flightId,
+      tool: 'Bash',
+      summary: 'pnpm test',
+      askedAt: 0,
+    });
+    const mission = {
+      id: MISSION,
+      name: 'Billing',
+      repo: OFF,
+      phase: 'approval',
+      approved: true,
+      landedAt: null,
+      permissions: [card('m1', 'member')],
+    } as unknown as MissionInfo;
+    const t = setup({
+      flights: flights(),
+      settings: handsOff,
+      level: 'full',
+      missions: [mission],
+      cards: [card('f1', 'kept')],
+    });
+    for (const [tool, args] of [
+      ['answer_card', { card: 'f1', decision: 'allow' }],
+      ['answer_card', { card: 'm1', decision: 'allow' }],
+      ['approve_plan', { mission: MISSION, plan: 'Two members.' }],
+      ['land_mission', { mission: MISSION }],
+      ['abandon_mission', { mission: MISSION, why: 'Wrong goal.' }],
+    ] as const) {
+      const out = await t.run(tool, args);
+      expect([tool, out.isError]).toEqual([tool, true]);
+      expect(out.text).toMatch(/hands off/);
+    }
+    expect([t.done.answered, t.done.approved, t.done.told, t.done.abandoned]).toEqual([
+      [],
+      [],
+      [],
+      [],
+    ]);
+  });
+
+  it('cannot change the marks: its settings are not its own to set', async () => {
+    const t = setup({ level: 'full' });
+    const out = await t.run('set_settings', { settings: { assistant: { handsOff: [] } } });
+    expect(out.isError).toBe(true);
+    expect(t.done.saved).toEqual([]);
+  });
+});

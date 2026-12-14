@@ -86,6 +86,17 @@ describe('protected controls', () => {
     }
   });
 
+  it("marks a menu item that is the user's alone, and Hands off is one, in the palette too (#538)", () => {
+    expect(source('Menu.tsx')).toMatch(
+      /\{\.\.\.\(item\.protect \? \{ 'data-assistant-protected': '' \} : \{\}\)\}/,
+    );
+    const rows = source('rowActions.ts');
+    const at = rows.indexOf("id: 'handsOff'");
+    expect(at).toBeGreaterThan(-1);
+    expect(rows.slice(at, rows.indexOf('});', at))).toContain('protect: true');
+    expect(source('Board.tsx')).toMatch(/\.\.\.\(a\.protect \? \{ protected: true \} : \{\}\)/);
+  });
+
   it("offers no Quit, nor the Assistant's own commands, in the palette while it drives (#496)", () => {
     const board = source('Board.tsx');
     expect(board).toMatch(/c\.id === 'app:quit' \? \{ \.\.\.c, protected: true \}/);

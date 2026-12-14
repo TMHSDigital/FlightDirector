@@ -44,7 +44,7 @@ describe('flightActionGroups', () => {
   it('gives a running flight Pop out, then Rename, Save as launch and Mute, with Stop last', () => {
     expect(ids(flightActionGroups(flight({ status: 'working' }), loose))).toEqual([
       ['popOut', 'place'],
-      ['rename', 'saveAsLaunch', 'mute'],
+      ['rename', 'saveAsLaunch', 'mute', 'handsOff'],
       ['stop'],
     ]);
   });
@@ -67,6 +67,7 @@ describe('flightActionGroups', () => {
       'saveAsLaunch',
       'cancelQueued',
       'mute',
+      'handsOff',
     ]);
     const exited = flight({ status: 'exited', queued: true, exit: { exitCode: 0 } });
     expect(ids(flightActionGroups(exited, loose)).flat()).not.toContain('cancelQueued');
@@ -96,7 +97,7 @@ describe('flightActionGroups', () => {
       ...loose,
       popped: true,
     });
-    expect(ids(groups)).toEqual([['rename', 'saveAsLaunch', 'mute'], ['stop']]);
+    expect(ids(groups)).toEqual([['rename', 'saveAsLaunch', 'mute', 'handsOff'], ['stop']]);
     expect(groups[0]?.[2]).toMatchObject({ label: 'Unmute', pressed: true });
   });
 
@@ -115,12 +116,12 @@ describe('flightActionGroups', () => {
     const resumable = flight({ exit, hasConversation: true, sessionId: 's1' });
     expect(ids(flightActionGroups(resumable, loose))).toEqual([
       ['resume', 'place'],
-      ['rename', 'saveAsLaunch'],
+      ['rename', 'saveAsLaunch', 'handsOff'],
       ['close'],
     ]);
     expect(ids(flightActionGroups(flight({ exit }), loose))).toEqual([
       ['restart', 'place'],
-      ['rename', 'saveAsLaunch'],
+      ['rename', 'saveAsLaunch', 'handsOff'],
       ['close'],
     ]);
   });
@@ -136,13 +137,34 @@ describe('flightActionGroups', () => {
     const at = { popped: false, inMission: true };
     expect(ids(flightActionGroups(flight(), at))).toEqual([
       ['popOut', 'place'],
-      ['mute'],
+      ['mute', 'handsOff'],
       ['stop'],
     ]);
     expect(ids(flightActionGroups(flight({ exit }), at))).toEqual([
       ['restart', 'place'],
+      ['handsOff'],
       ['close'],
     ]);
+  });
+
+  it("offers Hands off, marked as the user's alone, to every flight but the Assistant and the sign-in (#538)", () => {
+    const item = (f: FlightInfo) =>
+      flightActionGroups(f, loose)
+        .flat()
+        .find((a) => a.id === 'handsOff');
+    expect(item(flight())).toMatchObject({
+      label: 'Hands off for the Assistant',
+      pressed: false,
+      protect: true,
+    });
+    expect(item(flight({ handsOff: true }))).toMatchObject({
+      label: 'Let the Assistant act on it',
+      pressed: true,
+      protect: true,
+    });
+    expect(item(flight({ role: 'assistant' }))).toBeUndefined();
+    expect(item(flight({ signIn: true }))).toBeUndefined();
+    expect(item(flight({ exit, worktree, worktreeRemoved: true }))).toBeUndefined();
   });
 });
 

@@ -4,6 +4,10 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+### Changed
+
+- **Keep flights to yourself: Hands off for the Assistant.** A flight's row menu has **Hands off for the Assistant**, and Settings, Assistant a list of folders. The Assistant still reads those flights, marked hands off, but never prompts, stops, closes, resumes, or starts one there, and never answers their cards or moves their missions, in Full too; a batch skips them and says why. Only you set it: the Assistant can neither click the item nor change the setting (#538).
+
 ### Fixed
 
 - **A turn you stop with Esc ends at once.** It sent no `Stop`, so a flight showed working, or needs you, for about a minute until Claude Code's idle reminder. Claude Code 2.1.335 and later send an `Interrupt` hook, which now ends the turn: idle when you stopped it, its cards cleared, and a prompt you queued typed. An MCP server asking you to open a URL, and Claude Code waiting on you in a running turn (`agent_needs_input`), now show as needs you; a turn Claude Code starts by itself is marked in the detailed trace (#547).

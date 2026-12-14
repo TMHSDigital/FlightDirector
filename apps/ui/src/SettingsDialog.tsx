@@ -7,6 +7,7 @@ import {
   errorText,
   type LaunchWorktree,
   type LegalFile,
+  MAX_HANDS_OFF_FOLDERS,
   MAX_MEMBER_CAP,
   SECURITY_URL,
   type Settings,
@@ -109,6 +110,15 @@ export function SettingsDialog({
   const setFontSize = (size: number) => {
     const { terminalFontSize: _old, ...rest } = settings;
     void save(size === TERMINAL_FONT_SIZE.default ? rest : { ...rest, terminalFontSize: size });
+  };
+  // Folders the Assistant reads but never acts on (#538).
+  const handsOff = settings.assistant?.handsOff ?? [];
+  const setHandsOff = (folders: string[]) =>
+    saveAssistant({ handsOff: folders.length ? folders : undefined });
+  const addHandsOff = async () => {
+    const picked = await window.fd.pickFolder();
+    if (typeof picked === 'string' && !handsOff.includes(picked))
+      setHandsOff([...handsOff, picked]);
   };
   const chooseWorktreeRoot = async () => {
     const picked = await window.fd.pickFolder();
@@ -525,6 +535,41 @@ export function SettingsDialog({
                 />
                 Let it use Claude in Chrome
               </label>
+              <h4>Hands off</h4>
+              <p className="muted">
+                The Assistant reads the flights in these folders, and in folders inside them, but
+                never prompts, stops, closes, resumes, or starts one there, and never answers their
+                cards or moves their missions, in Full too. Keep a single flight to yourself from
+                its row menu.
+              </p>
+              {handsOff.length > 0 && (
+                <ul className="template-list">
+                  {handsOff.map((folder) => (
+                    <li key={folder}>
+                      <span className="template-goal" title={folder}>
+                        {folder}
+                      </span>
+                      <button
+                        type="button"
+                        title="Let the Assistant act on the flights in this folder again"
+                        onClick={() => setHandsOff(handsOff.filter((f) => f !== folder))}
+                      >
+                        Remove
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <div className="row">
+                <button
+                  type="button"
+                  title="Keep the flights in a folder to yourself: the Assistant reads them but acts on none"
+                  disabled={handsOff.length >= MAX_HANDS_OFF_FOLDERS}
+                  onClick={addHandsOff}
+                >
+                  Add folder
+                </button>
+              </div>
               <AssistantLevelSettings
                 level={level}
                 onLevel={onAssistantLevel}

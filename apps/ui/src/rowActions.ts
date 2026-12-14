@@ -18,6 +18,7 @@ export type FlightActionId =
   | 'rename'
   | 'saveAsLaunch'
   | 'mute'
+  | 'handsOff'
   | 'cancelQueued'
   | 'continueAt'
   | 'cancelContinue'
@@ -160,6 +161,19 @@ export function flightActionGroups(
         ? 'Turn Houston alerts back on for this flight'
         : 'No toast or tray alert for this flight',
       pressed: flight.muted,
+    });
+  }
+  // The user keeps it to themselves (#538): the Assistant reads it and acts on it in no way. Kept
+  // through a resume, so an ended flight offers it too.
+  if (flight.role !== 'assistant' && !flight.signIn && !(flight.exit && flight.worktreeRemoved)) {
+    own.push({
+      id: 'handsOff',
+      label: flight.handsOff ? 'Let the Assistant act on it' : 'Hands off for the Assistant',
+      title: flight.handsOff
+        ? 'The Assistant may prompt, stop, or close this flight again, within its limits'
+        : 'The Assistant still reads this flight, but never prompts, stops, closes, or resumes it',
+      pressed: flight.handsOff === true,
+      protect: true,
     });
   }
   return [run, own, end].filter((g) => g.length > 0);

@@ -18,6 +18,7 @@ import {
   type SignInState,
 } from '@fd/shared';
 import { z } from 'zod';
+import { handsOffFolder } from './assistant-limits.js';
 import type { ChangeDigest } from './changes.js';
 import { FlightError } from './flights.js';
 import { ISSUE_BODY_CHARS, type IssueDetail, type IssueQuery, MAX_ISSUE_ROWS } from './issues.js';
@@ -39,7 +40,7 @@ export const APP_STATUS_LIMIT = { default: 100, max: 200 } as const;
 export const ASSISTANT_TOOLS = [
   {
     name: 'app_status',
-    description: `Everything running in FlightDirector at a glance: the flights (id, name, folder, branch, status, since when, its mission, the issue it works on, the start of Claude's last message from its last finished turn, and when set: waitsOn, turnError, continuesAt (it continues by itself then, after the usage limit), promptQueued, firstPromptPending), the missions not over yet (id, name, repo, phase) and how many have ended (missions "all" lists those too; mission_detail reads one), how many permission cards wait on the user, and whether Claude Code is signed in. With many flights, page with offset and limit (${APP_STATUS_LIMIT.default} by default, at most ${APP_STATUS_LIMIT.max}; total says how many match), and narrow with status (a list) or repo (a folder). For a check, changes_since is cheaper.`,
+    description: `Everything running in FlightDirector at a glance: the flights (id, name, folder, branch, status, since when, its mission, the issue it works on, the start of Claude's last message from its last finished turn, and when set: waitsOn, turnError, continuesAt (it continues by itself then, after the usage limit), promptQueued, firstPromptPending, and handsOff: the user keeps that flight to themselves, so never act on it or ask them about it), the missions not over yet (id, name, repo, phase) and how many have ended (missions "all" lists those too; mission_detail reads one), how many permission cards wait on the user, and whether Claude Code is signed in. With many flights, page with offset and limit (${APP_STATUS_LIMIT.default} by default, at most ${APP_STATUS_LIMIT.max}; total says how many match), and narrow with status (a list) or repo (a folder). For a check, changes_since is cheaper.`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -209,7 +210,11 @@ const error = (text: string): ToolResult => ({ text, isError: true });
 const ok = (value: unknown): ToolResult => ({ text: JSON.stringify(value) });
 
 /** A flight as the Assistant sees it in a list. */
-function brief(f: FlightInfo, missions: readonly MissionInfo[]) {
+function brief(
+  f: FlightInfo,
+  missions: readonly MissionInfo[],
+  handsOffFolders: readonly string[],
+) {
   return {
     id: f.id,
     name: f.name ?? f.worktree?.branch ?? null,
@@ -229,6 +234,12 @@ function brief(f: FlightInfo, missions: readonly MissionInfo[]) {
     ...(f.queued ? { promptQueued: true } : {}),
     ...(f.promptPending ? { firstPromptPending: true } : {}),
     lastMessage: f.summary ?? null,
+    // The user keeps it to themselves (#538): read it, but never act on it or ask about it.
+    ...(f.handsOff ||
+    handsOffFolder(f.worktree?.repo ?? f.cwd, handsOffFolders) ||
+    handsOffFolder(f.cwd, handsOffFolders)
+      ? { handsOff: true }
+      : {}),
   };
 }
 
@@ -249,6 +260,7 @@ export async function callAssistantTool(
   // Its own flight and the sign-in flight are not the user's work.
   const flights = s.flights().filter((f) => f.id !== me.id && !f.signIn);
   const missions = s.missions();
+  const handsOffFolders = (await s.settings()).assistant?.handsOff ?? [];
   const cards = () =>
     [
       ...s.flightCards().map((c) => ({ ...c, mission: undefined as string | undefined })),
@@ -270,7 +282,9 @@ export async function callAssistantTool(
       return ok({
         total: matching.length,
         offset,
-        flights: matching.slice(offset, offset + limit).map((f) => brief(f, missions)),
+        flights: matching
+          .slice(offset, offset + limit)
+          .map((f) => brief(f, missions, handsOffFolders)),
         // Ended missions are kept by the hundred: only a count unless asked for (#537).
         missions: missions
           .filter((m) => input.missions === 'all' || !ENDED.includes(m.phase))
@@ -298,7 +312,7 @@ export async function callAssistantTool(
       // A folder that is not a repo, or a git that fails, is no reason to lose the rest.
       const git = await s.gitSummary(flight.cwd, flight.worktree?.base).catch(() => null);
       return ok({
-        ...brief(flight, missions),
+        ...brief(flight, missions, handsOffFolders),
         waitsOn: flight.notice,
         turnError: flight.turnError ?? null,
         exited: flight.exit !== null,
@@ -346,7 +360,7 @@ export async function callAssistantTool(
       const briefs = (ids: readonly string[]) =>
         ids.map((id) => {
           const f = all.get(id);
-          return f ? brief(f, missions) : { id };
+          return f ? brief(f, missions, handsOffFolders) : { id };
         });
       return ok({
         ...digest,

@@ -707,6 +707,11 @@ export const FlightInfo = z.object({
   hasConversation: z.boolean(),
   /** Houston stays quiet for this flight: no toast, taskbar badge, or tray dot. */
   muted: z.boolean(),
+  /**
+   * The user keeps this flight to themselves (#538): the Assistant reads it but acts on it in no
+   * way. Set only from the app (its row menu), never by a tool; kept through a resume.
+   */
+  handsOff: z.boolean().optional(),
   /** The notification message while needs-you, for the Houston toast. */
   notice: z.string().nullable(),
   /** Display name from a launch, or null to show the folder name. */
@@ -941,6 +946,8 @@ export const FlightRecord = z.object({
   savedAt: z.number(),
   /** Whether Houston was muted for the flight; resumed flights keep it. */
   muted: z.boolean().optional(),
+  /** Whether the user kept it hands off for the Assistant (#538); resumed flights keep it. */
+  handsOff: z.boolean().optional(),
   /** Display name and accent color, kept on resume. The first prompt is never kept. */
   name: FlightName.optional(),
   color: FlightColor.optional(),
@@ -1415,6 +1422,8 @@ export const ClientMessage = z.discriminatedUnion('type', [
   z.object({ type: z.literal('seen'), flightId: FlightId }),
   // Mute or unmute Houston for this flight.
   z.object({ type: z.literal('set-muted'), flightId: FlightId, muted: z.boolean() }),
+  // The Assistant has no socket: only a window of the app, or the user's phone, sends this.
+  z.object({ type: z.literal('set-hands-off'), flightId: FlightId, handsOff: z.boolean() }),
   // Rename the flight; null goes back to its folder name. Kept for resume.
   z.object({ type: z.literal('set-name'), flightId: FlightId, name: FlightName.nullable() }),
   // Type the flight's pending first prompt now, without waiting for SessionStart.

@@ -210,6 +210,7 @@ export class ResumeLog {
 interface StartAgainSource {
   args: string[];
   muted?: boolean;
+  handsOff?: boolean;
   name?: string | null;
   color?: string;
   worktree?: FlightWorktree | null;
@@ -230,6 +231,7 @@ export function restartOptions(src: StartAgainSource): CreateOptions {
   return {
     args: src.args,
     muted: src.muted ?? false,
+    ...(src.handsOff ? { handsOff: true } : {}),
     ...(src.name ? { name: src.name } : {}),
     color: src.color,
     ...(src.worktree ? { worktree: src.worktree } : {}),
@@ -273,6 +275,7 @@ export function resumableRecords(flights: readonly FlightInfo[], now: number): F
       args: f.args,
       sessionId: f.sessionId as string,
       muted: f.muted,
+      ...(f.handsOff ? { handsOff: true } : {}),
       ...(f.name ? { name: f.name } : {}),
       color: f.color,
       ...(f.worktree ? { worktree: f.worktree } : {}),

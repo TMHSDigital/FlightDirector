@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/brand/banner.png" alt="FlightDirector" width="860"></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/banner-dark.png"><img src="docs/brand/banner-light.png" alt="FlightDirector" width="640"></picture></p>
 
 <h3 align="center">Every coding session you run, on one board.</h3>
 

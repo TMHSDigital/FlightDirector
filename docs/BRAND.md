@@ -51,8 +51,8 @@ Rules:
 | --- | --- |
 | `docs/brand/mark.svg`, `mark.png`, `mark-1024x528.png` | The mark on a transparent ground (the last at twice the size, for sharp scaling) |
 | `docs/brand/lockup.svg`, `lockup.png` | Mark and wordmark side by side |
-| `docs/brand/banner.svg`, `banner.png` | The README banner |
-| `docs/brand/social-preview.svg`, `social-preview.png` | GitHub's social preview card (1280x640) |
+| `docs/brand/banner-dark.svg`, `banner-dark.png`, `banner-light.svg`, `banner-light.png` | The README banner on a transparent ground: light text for a dark page, Ops Black text for a light one |
+| `docs/brand/social-preview.svg`, `social-preview.png` | The social card (1280x640): the lockup on Ops Black, for the website and GitHub's social preview |
 | `apps/desktop/assets/` | App, installer, and tray icons |
 
 Everything is drawn in code, so it stays consistent and can be regenerated:

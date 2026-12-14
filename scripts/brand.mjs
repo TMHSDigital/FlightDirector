@@ -53,8 +53,19 @@ function wall(x0, y0, W) {
   return { svg, height: h * 2 + gap };
 }
 
-const wordmark = (x, y, size) =>
-  `<text x="${x}" y="${y}" font-family="${FONT}" font-stretch="semi-condensed" font-size="${size}" font-weight="600" letter-spacing="${size * 0.13}" fill="${C.text}">FLIGHT DIRECTOR</text>`;
+const wordmark = (x, y, size, fill = C.text) =>
+  `<text x="${x}" y="${y}" font-family="${FONT}" font-stretch="semi-condensed" font-size="${size}" font-weight="600" letter-spacing="${size * 0.13}" fill="${fill}">FLIGHT DIRECTOR</text>`;
+
+/**
+ * The lockup at scale `s`: the wall 260 wide, a 52 gap, and the wordmark at 72, its baseline a
+ * third of the way below the wall's middle, as in lockup.svg. About 930 by 126 at s = 1, from
+ * (x, y) at its top left.
+ */
+function lockup(x, y, s, fill) {
+  const W = 260 * s;
+  const { height } = wall(0, 0, W);
+  return `${wall(x, y, W).svg}${wordmark(x + W + 52 * s, y + height / 2 + 24.5 * s, 72 * s, fill)}`;
+}
 
 const svgDoc = (w, h, body, ground = true) =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img"><title>FlightDirector</title>${ground ? `<rect width="${w}" height="${h}" fill="${C.ground}"/>` : ''}${body}</svg>\n`;
@@ -65,6 +76,8 @@ function centeredWall(cx, cy, W) {
 }
 
 const MARK_H = Math.round(wall(0, 0, 480).height + 32);
+const BANNER_W = 1830;
+const BANNER_H = 304;
 
 const files = {
   // The mark alone on a transparent ground, for docs and anywhere the icon tile is too heavy.
@@ -72,14 +85,12 @@ const files = {
   'mark.svg': svgDoc(512, MARK_H, centeredWall(256, MARK_H / 2, 480), false),
   // Mark and wordmark side by side.
   'lockup.svg': svgDoc(1200, 260, `${centeredWall(242, 130, 260)}${wordmark(432, 157, 76)}`),
-  // The README banner: the lockup with more room around it.
-  'banner.svg': svgDoc(1280, 360, `${centeredWall(265, 180, 300)}${wordmark(475, 207, 80)}`),
-  // GitHub's social preview card (1280x640): the mark over the wordmark.
-  'social-preview.svg': svgDoc(
-    1280,
-    640,
-    `${centeredWall(640, 270, 420)}${wordmark(640, 520, 72).replace('<text ', '<text text-anchor="middle" ')}`,
-  ),
+  // The README banner, on a transparent ground at twice its shown size: light text for GitHub's
+  // dark theme, Ops Black text for its light theme. The README picks one with <picture>.
+  'banner-dark.svg': svgDoc(BANNER_W, BANNER_H, lockup(32, 32, 1.9), false),
+  'banner-light.svg': svgDoc(BANNER_W, BANNER_H, lockup(32, 32, 1.9, C.ground), false),
+  // GitHub's social preview card (1280x640): the lockup, centred on Ops Black.
+  'social-preview.svg': svgDoc(1280, 640, lockup(640 - 465 * 1.15, 320 - 63 * 1.15, 1.15)),
 };
 for (const [name, svg] of Object.entries(files)) writeFileSync(path.join(out, name), svg);
 
@@ -88,7 +99,8 @@ const electron = createRequire(path.join(root, 'apps', 'desktop', 'package.json'
 const jobs = [
   `${path.join(out, 'mark.svg')}:512x${MARK_H},1024x${MARK_H * 2}`,
   `${path.join(out, 'lockup.svg')}:1200x260`,
-  `${path.join(out, 'banner.svg')}:1280x360`,
+  `${path.join(out, 'banner-dark.svg')}:${BANNER_W}x${BANNER_H}`,
+  `${path.join(out, 'banner-light.svg')}:${BANNER_W}x${BANNER_H}`,
   `${path.join(out, 'social-preview.svg')}:1280x640`,
 ];
 const run = spawnSync(electron, [path.join(root, 'scripts', 'brand-render.cjs'), out, ...jobs], {

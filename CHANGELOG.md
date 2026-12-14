@@ -8,6 +8,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 - **The mission goal templates give the Flight Director clearer instructions.** Each one now says how to read its inputs, how to split the work so no two members share a file, how to show each change works, and what to report after landing. Dependency upgrades keep the lockfile with one member, issue fixes use `Fixes #<number>` and a changelog line, Docs runs every command it keeps, and New feature and Refactor a module ask when their blank is left empty (#514).
 - **The Assistant's quick actions ask first, and say what they read.** Check every flight's tests now asks before it prompts anyone, Tidy up finished flights asks with the question picker, actions that reach many flights leave a mission's own flights to its Director, and Work several issues at once... stays within the running-flight limit and leaves out issues likely to touch the same files (#515).
+- **A mission's members get the goal's rules.** A member sees only its own task, so the Flight Director now puts in each task what the goal asks of every member, and a member may run the package manager or formatter its task needs on the files it owns.
 
 ## 1.16.3 (2026-12-13)
 

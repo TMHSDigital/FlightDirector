@@ -49,6 +49,8 @@ export interface WindowControlDeps {
   onDriving: (on: boolean) => void;
   now?: () => number;
   later?: (fn: () => void, ms: number) => unknown;
+  /** Clears what `later` returned. */
+  cancel?: (timer: unknown) => void;
 }
 
 export interface WindowControl {
@@ -85,6 +87,10 @@ function checked<T>(
 export function createWindowControl(deps: WindowControlDeps): WindowControl {
   const now = deps.now ?? Date.now;
   const later = deps.later ?? ((fn: () => void, ms: number) => setTimeout(fn, ms));
+  // A timer of one's own is cleared once it is not needed; an injected one (tests) is left be.
+  const cancel: (timer: unknown) => void = deps.later
+    ? (deps.cancel ?? (() => undefined))
+    : (timer) => clearTimeout(timer as ReturnType<typeof setTimeout>);
   let pausedUntil = 0;
   /** Bumped when the user takes over, so an action part way through stops. */
   let turn = 0;
@@ -107,8 +113,12 @@ export function createWindowControl(deps: WindowControlDeps): WindowControl {
   /** A page that answers in time or not at all: a stalled one (a native dialog) holds nothing up. */
   const inTime = <T>(work: Promise<T>): Promise<T> =>
     new Promise((resolve, reject) => {
-      later(() => reject(new Refused('the window did not answer in time')), PAGE_ANSWER_MS);
-      work.then(resolve, reject);
+      const timer = later(
+        () => reject(new Refused('the window did not answer in time')),
+        PAGE_ANSWER_MS,
+      );
+      // Its timer goes once the page answers (#494), not 5 seconds after every look and ask.
+      work.then(resolve, reject).finally(() => cancel(timer));
     });
   const pageOf = (name: string | undefined): Page => {
     const pages = deps.pages();
@@ -235,6 +245,9 @@ export function createWindowControl(deps: WindowControlDeps): WindowControl {
         // Text only: nothing in it can act as a key.
         // biome-ignore lint/suspicious/noControlCharactersInRegex: removing control characters is the point
         const text = args.text.replace(/[\u0000-\u001f\u007f]/g, '');
+        // The page listens for no char event, so none is counted: this only tells it that main
+        // drives now, so the user's own input meanwhile stops the Assistant (#494).
+        await page.ask("window.__fdAssistant.expect('char', 0)");
         driving();
         for (const char of text) page.input({ type: 'char', keyCode: char });
         return {

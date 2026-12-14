@@ -10,6 +10,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - **A turn the repeating quick action started stays at Limited until a prompt of yours reaches the Assistant.** A prompt it skipped because it was working, or one you queued for the end of its turn, no longer lifted the limit while that turn ran (#474).
 - **The Assistant cannot reach its own commands through the command palette.** Go to the Assistant, Pop out the Assistant, and its quick actions are the user's alone, as Quit is: protected, and not offered or run there while the Assistant uses the window (#496).
 - **Signing in to Claude Code is yours alone.** The sign-in flight's row, tile, tab, and pop-out, and the controls that start the sign-in, are protected from the Assistant's window control, and turning Tailscale Serve on or off is refused while the Assistant uses the window (#482).
+- **Your own click or key stops the Assistant while it types in the app.** Typing with window control did not count as using the window, so input of yours during it, or a while after, did not make the Assistant stand down (#494).
 
 ## 1.16.1 (2026-12-13)
 

@@ -163,6 +163,28 @@ describe('window control in Electron main', () => {
     expect((await none.run('window_type', { text: 'hi' })).text).toMatch(/Click a field first/);
   });
 
+  it('tells the page it drives before it types, so the user can stop it (#494)', async () => {
+    const t = setup();
+    expect((await t.run('window_type', { text: 'hi' })).ok).toBe(true);
+    expect(t.asked.at(-1)).toBe("window.__fdAssistant.expect('char', 0)");
+  });
+
+  it('clears the wait for a page once it answers (#494)', async () => {
+    const board = fakePage();
+    const set: number[] = [];
+    const cleared: unknown[] = [];
+    const control = createWindowControl({
+      pages: () => new Map([['board', board.page]]),
+      update: () => ({ state: 'idle' }),
+      onDriving: () => undefined,
+      later: () => set.push(set.length + 1),
+      cancel: (timer) => void cleared.push(timer),
+    });
+    await control.handle({ type: 'window-request', id: 1, tool: 'window_look', args: {} });
+    expect(set.length).toBeGreaterThan(0);
+    expect(cleared).toEqual(set);
+  });
+
   it('types text only, and presses only the keys that cannot be a hotkey', async () => {
     const t = setup();
     expect((await t.run('window_type', { text: 'a\u0003b\r\n' })).ok).toBe(true);

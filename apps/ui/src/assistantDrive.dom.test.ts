@@ -124,4 +124,12 @@ describe('the page side of window control', () => {
     onInput('wheel', interrupted, 1000 + DRIVING_MS + 1);
     check(interrupted).toHaveBeenCalledTimes(1);
   });
+
+  it('counts the user in while main types, which announces no event of its own (#494)', () => {
+    const interrupted = vi.fn();
+    vi.spyOn(Date, 'now').mockReturnValue(50_000);
+    expectInput('char', 0);
+    onInput('mousedown', interrupted, 50_001);
+    check(interrupted).toHaveBeenCalledTimes(1);
+  });
 });

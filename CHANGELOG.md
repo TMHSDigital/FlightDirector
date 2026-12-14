@@ -4,6 +4,8 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+## 1.16.5 (2026-12-13)
+
 ### Changed
 
 - **A permission card for an edit shows the change, not only the file.** Edit, MultiEdit, Write, and NotebookEdit cards show what the call replaces and what it writes as a small diff, folded when long, so you can answer without opening the tile; the Assistant reads it too (#439).

@@ -4,6 +4,10 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+### Fixed
+
+- **The Assistant sees the flight on an issue from any folder of its repo.** A flight in a package folder of a repo, and a worktree flight of it, were taken for other repos, so the Assistant could start a second flight on an issue one already had (#529).
+
 ## 1.16.4 (2026-12-13)
 
 ### Changed

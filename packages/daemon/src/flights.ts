@@ -885,10 +885,27 @@ export class FlightRegistry {
    * The running flight, other than `except`, that works on this issue in this repo (its folder, or
    * the repo its worktree was made from), or null. No two flights take one issue.
    */
-  issueHolder(repo: string, issue: number, except?: string): FlightInfo | null {
-    for (const { info } of this.#flights.values()) {
-      if (info.id === except || info.exit || info.issue !== issue) continue;
-      if (samePath(info.worktree?.repo ?? info.cwd, repo)) return info;
+  /**
+   * The running flight, but `except`, that works on this issue in the repo `folder` is in, or
+   * null. Repos are compared by their git root (`rootOf`, null outside a repo), so a subfolder of
+   * a repo and a worktree flight of it are one repo (#529); a folder in no repo is its own.
+   */
+  async issueHolder(
+    folder: string,
+    issue: number,
+    rootOf: (dir: string) => Promise<string | null>,
+    except?: string,
+  ): Promise<FlightInfo | null> {
+    const holders = [...this.#flights.values()]
+      .map(({ info }) => info)
+      .filter((info) => info.id !== except && !info.exit && info.issue === issue);
+    if (holders.length === 0) return null;
+    const repoOf = async (dir: string) => (await rootOf(dir).catch(() => null)) ?? dir;
+    const repo = await repoOf(folder);
+    for (const info of holders) {
+      const theirs = await repoOf(info.worktree?.repo ?? info.cwd);
+      // It may have ended or moved on while the roots were read.
+      if (!info.exit && info.issue === issue && samePath(theirs, repo)) return info;
     }
     return null;
   }

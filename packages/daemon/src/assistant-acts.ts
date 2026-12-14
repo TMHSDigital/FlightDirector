@@ -654,8 +654,11 @@ export interface AssistantActServices {
   ) => Promise<{ error: string; changes?: number } | null>;
   /** The issue a flight works on now (null for none). */
   setIssue: (flightId: string, issue: number | null) => void;
-  /** The running flight, but `except`, that works on this issue in this repo, or null. */
-  issueHolder: (repo: string, issue: number, except?: string) => FlightInfo | null;
+  /**
+   * The running flight, but `except`, that works on this issue in the repo `folder` is in (any
+   * folder of it, or a worktree of it), or null.
+   */
+  issueHolder: (folder: string, issue: number, except?: string) => Promise<FlightInfo | null>;
   /** Record what the user decided about idle flights (changes.ts); returns the ids recorded. */
   followUp: (
     flightIds: readonly string[],
@@ -827,8 +830,8 @@ export async function callAssistantAct(
   };
 
   /** Why this flight may not move to this issue: another running flight in its repo has it. */
-  const issueRefusal = (flight: FlightInfo, issue: number): string | null => {
-    const holder = s.issueHolder(flight.worktree?.repo ?? flight.cwd, issue, flight.id);
+  const issueRefusal = async (flight: FlightInfo, issue: number): Promise<string | null> => {
+    const holder = await s.issueHolder(flight.worktree?.repo ?? flight.cwd, issue, flight.id);
     return holder ? issueTaken(holder, issue) : null;
   };
   /** A flight was prompted: it works on `issue` now when given, and nothing waits on the user's word about it. */
@@ -864,7 +867,7 @@ export async function callAssistantAct(
           // One flight per issue: never one another flight already works on, nor two in one start.
           const issue = row.issue ?? issueFromBranch(row.worktree?.branch);
           if (issue !== null) {
-            const holder = s.issueHolder(row.folder, issue);
+            const holder = await s.issueHolder(row.folder, issue);
             if (holder) return refused(`Start ${describeRow(row)}`, issueTaken(holder, issue));
             // The same number in another repo is another issue.
             const same = (b: CreateFlightRequest) =>
@@ -1037,7 +1040,7 @@ export async function callAssistantAct(
         const flight = target(input.flight);
         if (!flight) return unknown(input.flight);
         const typed = `Type to ${label(flight)}: ${input.text}`;
-        const taken = input.issue ? issueRefusal(flight, input.issue) : null;
+        const taken = input.issue ? await issueRefusal(flight, input.issue) : null;
         if (taken) return refused(typed, taken);
         if (s.hasDraft(flight.id)) return refused(typed, TYPING);
         // The Limited checks in Full too: only the user answers a flight that needs them, and
@@ -1063,7 +1066,7 @@ export async function callAssistantAct(
             continue;
           }
           const no =
-            (input.issue ? issueRefusal(flight, input.issue) : null) ??
+            (input.issue ? await issueRefusal(flight, input.issue) : null) ??
             (s.hasDraft(flight.id) ? TYPING : null) ??
             promptRefusal(input.text, flight.status, flight.exit !== null);
           if (no) {

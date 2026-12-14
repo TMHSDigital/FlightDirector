@@ -67,6 +67,8 @@ function setup(
     windowRefuses?: boolean;
     /** Flights the user is typing in. */
     drafting?: string[];
+    /** The git root of a folder, when it is not the folder itself. */
+    roots?: Record<string, string>;
   } = {},
 ) {
   const done = {
@@ -213,11 +215,18 @@ function setup(
       return null;
     },
     setIssue: (id, issue) => void done.issues.push([id, issue]),
-    issueHolder: (repo, issue, except) =>
-      flights.find(
-        (f) =>
-          f.issue === issue && !f.exit && f.id !== except && (f.worktree?.repo ?? f.cwd) === repo,
-      ) ?? null,
+    issueHolder: async (folder, issue, except) => {
+      const repo = (dir: string) => at.roots?.[dir] ?? dir;
+      return (
+        flights.find(
+          (f) =>
+            f.issue === issue &&
+            !f.exit &&
+            f.id !== except &&
+            repo(f.worktree?.repo ?? f.cwd) === repo(folder),
+        ) ?? null
+      );
+    },
     followUp: (ids, decision, minutes) => {
       done.followUps.push([[...ids], decision, minutes]);
       return [...ids];
@@ -1218,6 +1227,19 @@ describe('acting on many flights, and on issues', () => {
       [REPO, 4],
       [other, 4],
     ]);
+  });
+
+  it('finds the flight on an issue from a subfolder of its repo (#529)', async () => {
+    const pkg = `${REPO}\\packages\\web`;
+    const { run, done } = setup({
+      flights: [ME, idle('b', { cwd: pkg, issue: 7 }), idle('a')],
+      roots: { [pkg]: REPO },
+    });
+    const taken = await run('start_launch', launch(row({ issue: 7 })));
+    expect(taken.text).toMatch(/b already works on issue #7/);
+    const moved = await run('prompt_flight', { flight: 'a', text: 'Work on #7.', issue: 7 });
+    expect(moved.text).toMatch(/b already works on issue #7/);
+    expect([done.started, done.typed]).toEqual([[], []]);
   });
 
   it('set_followup records leave it and ask me later for flights it can see', async () => {

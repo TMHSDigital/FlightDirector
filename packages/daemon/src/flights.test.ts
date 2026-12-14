@@ -1524,12 +1524,34 @@ describe("a flight's issue", () => {
     const a = worktree('issue-3');
     const first = registry.create(a.path, { worktree: a });
     const repo = a.repo;
-    expect(registry.issueHolder(repo, 3)?.id).toBe(first.id);
-    expect(registry.issueHolder(repo, 3, first.id)).toBeNull();
-    expect(registry.issueHolder(repo, 4)).toBeNull();
-    expect(registry.issueHolder(CWD, 3)).toBeNull();
+    // No folder is in a repo here: each is its own.
+    const none = async () => null;
+    expect((await registry.issueHolder(repo, 3, none))?.id).toBe(first.id);
+    expect(await registry.issueHolder(repo, 3, none, first.id)).toBeNull();
+    expect(await registry.issueHolder(repo, 4, none)).toBeNull();
+    expect(await registry.issueHolder(CWD, 3, none)).toBeNull();
     ptys[0]?.emitExit(0);
-    await vi.waitFor(() => expect(registry.issueHolder(repo, 3)).toBeNull());
+    await vi.waitFor(async () => expect(await registry.issueHolder(repo, 3, none)).toBeNull());
+  });
+
+  it('is found from any folder of the repo, and a worktree flight is in its repo (#529)', async () => {
+    const { registry } = setup();
+    const a = worktree('issue-3');
+    registry.create(a.path, { worktree: a });
+    const pkg = path.join(a.repo, 'packages', 'web');
+    const plain = registry.create(pkg, { issue: 7 });
+    // The git root of a folder in the repo is the repo; the worktree's own folder is its own root.
+    const rootOf = async (dir: string) =>
+      dir.toLowerCase().startsWith(a.repo.toLowerCase()) ? a.repo : null;
+    expect((await registry.issueHolder(pkg, 3, rootOf))?.worktree?.branch).toBe('issue-3');
+    expect((await registry.issueHolder(a.repo, 7, rootOf))?.id).toBe(plain.id);
+    expect(await registry.issueHolder(CWD, 7, rootOf)).toBeNull();
+    // A root that cannot be read leaves the folder as its own repo.
+    const broken = async () => {
+      throw new Error('git is gone');
+    };
+    expect(await registry.issueHolder(pkg, 7, broken)).not.toBeNull();
+    expect(await registry.issueHolder(a.repo, 7, broken)).toBeNull();
   });
 });
 

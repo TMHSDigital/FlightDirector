@@ -47,6 +47,9 @@ export async function saveSettings(
 ): Promise<Settings> {
   // Neither the level nor the repeat is taken from what is saved: both as the daemon holds them.
   const { mode: _sent, repeat: _sentRepeat, ...assistant } = body.assistant ?? {};
+  // Not before the daemon has read what the last run saved: a save that comes first would drop
+  // a Full level or a repeat still waiting on the user (#503).
+  await Promise.all([services.assistant.ready(), services.repeat.ready()]);
   const mode = services.assistant.savedMode();
   const repeat = services.repeat.saved();
   const section = { ...assistant, ...(mode ? { mode } : {}), ...(repeat ? { repeat } : {}) };

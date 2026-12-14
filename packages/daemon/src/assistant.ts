@@ -206,7 +206,7 @@ export class AssistantService {
     try {
       if (this.#autoStarted || this.#deps.claudeMissing || this.#disposed) return;
       if (this.#deps.canStart && !this.#deps.canStart()) return;
-      if (this.#enabled === null || this.#level === null) {
+      if (this.#enabled === null || this.#wasFull === null) {
         const settings = await this.#deps.settings.get();
         this.#enabled ??= assistantEnabled(settings);
         this.#noteSaved(settings);

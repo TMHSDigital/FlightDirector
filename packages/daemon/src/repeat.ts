@@ -82,6 +82,8 @@ export class RepeatService {
   #timer: ReturnType<typeof setInterval> | null = null;
   /** The first look after the repeat is set, a second later (#478). */
   #first: ReturnType<typeof setTimeout> | null = null;
+  /** The read of what settings.json recorded, once started (load). */
+  #loading: Promise<void> | null = null;
   /** A tick is running: another waits for the next one. */
   #ticking = false;
 
@@ -91,10 +93,21 @@ export class RepeatService {
   }
 
   /** Read what settings.json recorded: it waits for the user's word, never fires by itself. */
-  async load(): Promise<void> {
-    const saved = (await this.#deps.settings.get()).assistant?.repeat;
-    this.#pending = saved ?? null;
-    this.#changed();
+  load(): Promise<void> {
+    this.#loading = (async () => {
+      const saved = (await this.#deps.settings.get()).assistant?.repeat;
+      this.#pending = saved ?? null;
+      this.#changed();
+    })();
+    return this.#loading;
+  }
+
+  /**
+   * Once what settings.json recorded has been read, so a save meanwhile does not drop it (#503).
+   * A read that failed counts as done: there is nothing to keep.
+   */
+  async ready(): Promise<void> {
+    await this.#loading?.catch(() => undefined);
   }
 
   /** Look once a minute. */

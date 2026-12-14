@@ -17,7 +17,7 @@ Do not post the details of a security problem in a public issue, a discussion, o
 
 ## What is in scope
 
-The rules FlightDirector keeps are in the README's [Security model](README.md#security-model) and in [`docs/SPEC.md`](docs/SPEC.md). A way to break one of them is in scope, for example:
+The rules FlightDirector keeps are in the [security model](docs/SECURITY-MODEL.md) and in [`docs/SPEC.md`](docs/SPEC.md). A way to break one of them is in scope, for example:
 
 - reaching the daemon without its per-run token, or from another machine other than a paired phone;
 - phone access (Settings, Phone, off by default; reached only through Tailscale Serve): pairing a phone without the one-time code and your Allow at the PC, using a phone's token with another tailnet login, getting in through Funnel or without Tailscale's login header, or a paired phone reaching a route outside its fixed list (saving settings, the Assistant's level, cloning, pairing phones, and so on);

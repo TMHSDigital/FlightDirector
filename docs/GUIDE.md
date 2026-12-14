@@ -1,6 +1,29 @@
-# Hotkeys and controls
+# Using FlightDirector
 
-Every key and action in FlightDirector. The guide in the app (`F1`) covers the same ground, with your own hotkeys.
+What the board shows, how permission cards work, phone access, and every key and action. The guide in the app (`F1`) covers the same ground, with your own hotkeys.
+
+## Status dots and permission cards
+
+Status dots: red means a flight is blocked on you (a permission prompt, a question from Claude, or an MCP server asking for input) and raises a toast; green means a run finished and you have not looked at it yet; pulsing blue means working; a hollow ring means idle; grey means starting, and a ring with a slash through it that it has exited; amber means the flight's `claude` process crashed, which raises one toast.
+
+When a flight asks for a permission, a card under **Waiting on you** at the top of the flight list shows the whole command, with tags for what a shell command may do beyond reading in its folder (deletes files, outside its folder, git writes, network), or for an edit the change it would make, with **Allow** and **Deny**, so you can answer every flight in one place. Each answer is for that one call. Claude's own prompt stays in the flight's tile, and answering there works too. With the flight list collapsed, a red count on the rail says how many wait. A mission's flights ask under their mission, where **Allow like this** is offered as well.
+
+## Phone access
+
+Usable but unstable: it works, but it is awkward by touch and has rough edges. With it on, a phone can watch and type into flights, answer permission cards, approve plans, start and stop flights and missions (and change or abandon a mission's plan), save files in a flight's folder with the Files view editor, schedule **Continue at...** and cancel queued prompts, and talk to the Assistant at whatever level it runs, Full included, where it acts as you. Settings, the Assistant's level, and pairing stay at the PC. A paired phone is nearly as powerful as sitting at the PC, so remove a lost phone at once (Settings, Phone).
+
+1. Install [Tailscale](https://tailscale.com/) on the PC and on the phone, signed in to the same tailnet.
+2. In **Settings**, **Phone (unstable)**, tick **Turn on phone access**, then **Set up for me**: FlightDirector runs the one `tailscale serve` command that sends your tailnet's https on port 8443 to it (or copy the command and run it yourself).
+3. **Pair a phone** shows a QR code. Scan it with the phone's camera, then press **Allow** at the PC after checking the phone's name and tailnet login. The code works once, for five minutes.
+
+It is off by default, never reachable from the public internet, and a paired phone can be removed at once in the same place. The [security model](SECURITY-MODEL.md) has the rest.
+
+| | |
+| --- | --- |
+| <img src="images/phone.png" width="300" alt="The phone page at a phone's size: the Assistant's reply and box, and a permission card for credit-notes under Waiting on you with Allow and Deny, above the saved launches and Recent; Flights, Terminal, and Files and Git along the bottom"> | ![Settings, Phone: the usable but unstable note, phone access turned on, Tailscale sending the demo tailnet's address to FlightDirector, and a pairing QR code with Cancel pairing](images/settings-phone.png) |
+| **The phone page.** Cards, the Assistant, and every flight, with a terminal one tap away. | **Settings, Phone.** Turn it on, let the app set up Tailscale Serve, and pair. |
+
+## Hotkeys and controls
 
 Every hotkey can be changed under **Settings**, at the bottom of the sidebar. Keys a terminal needs, such as `Ctrl+R`, `Ctrl+W`, and `Ctrl+K`, always go to the focused flight, so a hotkey needs two of Ctrl, Alt, and Shift, or a function key.
 

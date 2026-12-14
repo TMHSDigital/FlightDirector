@@ -43,7 +43,10 @@ export interface ChangeDigest {
   failed: string[];
   exited: string[];
   started: string[];
-  /** Every idle flight the user has not decided about, whenever it went idle. */
+  /**
+   * Every idle flight the user has not decided about, whenever it went idle, but those already in
+   * finished or failed: each flight is in one list (#537).
+   */
   idle: string[];
   missions: { id: string; name: string; from: string | null; to: string }[];
   cardsWaiting: number;
@@ -178,11 +181,11 @@ export class ChangeJournal {
       if (ids.length > DIGEST_CAP) digest.more[key] = ids.length - DIGEST_CAP;
       return ids.slice(0, DIGEST_CAP);
     };
-    digest.idle = cap(
-      'idle',
-      this.idle(board.flights, board.missions).map((f) => f.id),
-    );
-    if (from === undefined) return digest;
+    const idle = this.idle(board.flights, board.missions).map((f) => f.id);
+    if (from === undefined) {
+      digest.idle = cap('idle', idle);
+      return digest;
+    }
     const now = new Map(board.flights.map((f) => [f.id, f]));
     const changed: string[] = [];
     const started: string[] = [];
@@ -212,6 +215,11 @@ export class ChangeJournal {
     digest.needsYou = cap('needsYou', needsYou);
     digest.failed = cap('failed', failed);
     digest.exited = cap('exited', exited);
+    const listed = new Set([...finished, ...failed]);
+    digest.idle = cap(
+      'idle',
+      idle.filter((id) => !listed.has(id)),
+    );
     digest.started = cap('started', started);
     const names = new Map(board.missions.map((m) => [m.id, m.name]));
     digest.missions = [...phases]

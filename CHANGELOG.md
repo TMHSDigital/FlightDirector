@@ -7,6 +7,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 ### Fixed
 
 - **The Assistant never starts two flights on one issue when its starts overlap.** Two starts at once, or a start whose card you answered after you put a flight on the issue yourself, could both go through, and two overlapping starts could pass 12 running flights without asking (#528).
+- **The Assistant's checks are smaller on a big board.** A flight that just finished was listed twice in one check, as finished and as idle, and every check that read the board carried the whole history of up to 100 ended missions; now each flight is in one list, and only missions not over are sent, with a count of the rest (#537).
 - **The Assistant asks before a resume takes the running flights past 12, as a start does.** Resuming an exited flight, or one from the last run, never asked, so it could start the last run's flights one after another (#535).
 - **The Assistant sees the flight on an issue from any folder of its repo.** A flight in a package folder of a repo, and a worktree flight of it, were taken for other repos, so the Assistant could start a second flight on an issue one already had (#529).
 

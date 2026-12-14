@@ -113,6 +113,20 @@ describe('the change journal', () => {
     expect(journal.read(5, board).truncated).toBe(true);
   });
 
+  it('puts each flight in one list: one that just finished or failed is not in idle too (#537)', () => {
+    see([flight('a', 'working'), flight('b', 'working'), flight('c', 'idle')]);
+    const from = journal.cursor();
+    const board = see([
+      flight('a', 'done'),
+      flight('b', 'done', { turnError: 'API Error: 500' }),
+      flight('c', 'idle'),
+    ]);
+    const read = journal.read(from, board);
+    expect([read.finished, read.failed, read.idle]).toEqual([['a'], ['b'], ['c']]);
+    // From the next cursor they are only idle and undecided.
+    expect(journal.read(read.cursor, board).idle).toEqual(['a', 'b', 'c']);
+  });
+
   it('caps each list at 200 and counts the rest', () => {
     const many = Array.from({ length: 250 }, (_, i) => flight(`f${i}`, 'working'));
     see(many);
@@ -121,8 +135,11 @@ describe('the change journal', () => {
     const read = journal.read(from, board);
     expect(read.finished).toHaveLength(200);
     expect(read.more.finished).toBe(50);
-    expect(read.idle).toHaveLength(200);
-    expect(read.more.idle).toBe(50);
+    // All 250 are in finished, so none is in idle too; without a cursor, idle is capped.
+    expect(read.idle).toEqual([]);
+    const first = journal.read(undefined, board);
+    expect(first.idle).toHaveLength(200);
+    expect(first.more.idle).toBe(50);
   });
 });
 

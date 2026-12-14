@@ -11,6 +11,7 @@ import {
   type IssueList,
   type LaunchesState,
   type MissionInfo,
+  type MissionPhase,
   type MissionPlan,
   type PermissionCard,
   type Settings,
@@ -38,7 +39,7 @@ export const APP_STATUS_LIMIT = { default: 100, max: 200 } as const;
 export const ASSISTANT_TOOLS = [
   {
     name: 'app_status',
-    description: `Everything running in FlightDirector at a glance: the flights (id, name, folder, branch, status, since when, its mission, the issue it works on, the start of Claude's last message), every mission (id, name, repo, phase), how many permission cards wait on the user, and whether Claude Code is signed in. With many flights, page with offset and limit (${APP_STATUS_LIMIT.default} by default, at most ${APP_STATUS_LIMIT.max}; total says how many match), and narrow with status (a list) or repo (a folder). For a check, changes_since is cheaper.`,
+    description: `Everything running in FlightDirector at a glance: the flights (id, name, folder, branch, status, since when, its mission, the issue it works on, the start of Claude's last message), the missions not over yet (id, name, repo, phase) and how many have ended (missions "all" lists those too; mission_detail reads one), how many permission cards wait on the user, and whether Claude Code is signed in. With many flights, page with offset and limit (${APP_STATUS_LIMIT.default} by default, at most ${APP_STATUS_LIMIT.max}; total says how many match), and narrow with status (a list) or repo (a folder). For a check, changes_since is cheaper.`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -46,6 +47,7 @@ export const ASSISTANT_TOOLS = [
         repo: { type: 'string', maxLength: 1024 },
         limit: { type: 'integer', minimum: 1, maximum: APP_STATUS_LIMIT.max },
         offset: { type: 'integer', minimum: 0 },
+        missions: { type: 'string', enum: ['open', 'all'] },
       },
       additionalProperties: false,
     },
@@ -144,6 +146,7 @@ export const ASSISTANT_INPUTS = {
     repo: RepoFolder.optional(),
     limit: z.number().int().min(1).max(APP_STATUS_LIMIT.max).optional(),
     offset: z.number().int().min(0).optional(),
+    missions: z.enum(['open', 'all']).optional(),
   }),
   changes_since: z.object({ cursor: z.number().int().min(0).optional() }),
   flight_detail: z.object({
@@ -198,6 +201,9 @@ export interface AssistantToolServices {
   /** The app's update state, from Electron main; null when it cannot be asked. */
   update: () => Promise<unknown>;
 }
+
+/** The phases of a mission that is over. */
+const ENDED: readonly MissionPhase[] = ['landed', 'stopped', 'abandoned'];
 
 const error = (text: string): ToolResult => ({ text, isError: true });
 const ok = (value: unknown): ToolResult => ({ text: JSON.stringify(value) });
@@ -259,7 +265,11 @@ export async function callAssistantTool(
         total: matching.length,
         offset,
         flights: matching.slice(offset, offset + limit).map((f) => brief(f, missions)),
-        missions: missions.map((m) => ({ id: m.id, name: m.name, repo: m.repo, phase: m.phase })),
+        // Ended missions are kept by the hundred: only a count unless asked for (#537).
+        missions: missions
+          .filter((m) => input.missions === 'all' || !ENDED.includes(m.phase))
+          .map((m) => ({ id: m.id, name: m.name, repo: m.repo, phase: m.phase })),
+        endedMissions: missions.filter((m) => ENDED.includes(m.phase)).length,
         cardsWaiting: cards().length,
         claudeCodeSignedIn: signIn.known ? signIn.loggedIn : 'unknown',
         update: await s.update(),

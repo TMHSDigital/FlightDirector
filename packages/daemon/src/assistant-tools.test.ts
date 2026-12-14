@@ -134,6 +134,16 @@ describe('the Assistant tools', () => {
     expect(json.claudeCodeSignedIn).toBe(true);
   });
 
+  it('app_status lists the missions not over, and only counts the ended ones unless asked (#537)', async () => {
+    const ended = { ...mission(), id: 'old', phase: 'landed' } as MissionInfo;
+    const s = services({ missions: () => [mission(), ended] });
+    const { json } = await run('app_status', {}, s);
+    expect(json.missions.map((m: { id: string }) => m.id)).toEqual([MISSION_ID]);
+    expect(json.endedMissions).toBe(1);
+    const all = await run('app_status', { missions: 'all' }, s);
+    expect(all.json.missions.map((m: { id: string }) => m.id)).toEqual([MISSION_ID, 'old']);
+  });
+
   it('app_status says when the sign-in is not known', async () => {
     const { json } = await run('app_status', {}, services({ signIn: () => SIGN_IN_UNKNOWN }));
     expect(json.claudeCodeSignedIn).toBe('unknown');

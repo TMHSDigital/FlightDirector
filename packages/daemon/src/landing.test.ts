@@ -548,6 +548,34 @@ describe('cleanupMission', () => {
     expect(git(repo, 'branch', '--list', 'constellation/*')).toBe('');
   });
 
+  it('cleans up once the Director exits, with no board change between landing and exit (#504)', async () => {
+    const missions = await landed();
+    // Before the landing: the Director runs, and the board last changed then.
+    await missions.update(ID, (r) => ({ ...r, landedAt: null }));
+    const flights = [
+      flight('dir', {
+        role: 'director',
+        exit: null,
+        status: 'done',
+        worktree: { repo, path: director, branch: 'constellation/refunds/landing' },
+      }),
+    ];
+    const { s, changed } = services(missions, flights);
+    const { cleanup } = wireMissionCleanup(s, 10);
+    changed();
+    // It lands, and the first pass keeps the Director; nothing on the board changes after.
+    await missions.update(ID, (r) => ({ ...r, landedAt: 1 }));
+    await cleanup(ID);
+    expect(existsSync(director)).toBe(true);
+    // The Director exits (/exit in its tile): the rest goes.
+    Object.assign(flights[0] as FlightInfo, { exit: { exitCode: 0 }, status: 'exited' });
+    changed();
+    await vi.waitFor(() => expect(missions.get(ID)?.cleanedAt).toEqual(expect.any(Number)), {
+      timeout: 20_000,
+    });
+    expect(existsSync(director)).toBe(false);
+  });
+
   it('keeps the Director of a landed mission while it is offered for resume', async () => {
     const missions = await landed();
     // The app was quit with the Director running: at the next start no flight is on the board,

@@ -21,6 +21,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - **daemon.log keeps being written when it cannot start a new file.** If daemon.old.log was held open (an antivirus scan, an editor showing it), every later line of the daemon was lost; it now goes on in daemon.log, and a new file is tried again a minute later (#492).
 - **Settings, Phone says when Tailscale could not stop, and never locks up.** Turning phone access off hid Tailscale's error at once, and a failed call to Tailscale left every control on the page disabled until Settings was closed (#498).
 - **The Files editor drops its warning once the file on disk is back as you opened it.** After an undo or a checkout put the file back, "This file changed on disk" stayed on screen (#499).
+- **A landed mission is cleaned up when its Flight Director ends.** If nothing changed on the board between the landing and the Director's exit, its worktree and landing branch stayed on disk until the app restarted (#504).
 
 ## 1.16.3 (2026-12-13)
 

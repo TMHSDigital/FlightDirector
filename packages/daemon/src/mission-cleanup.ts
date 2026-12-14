@@ -196,16 +196,20 @@ export function wireMissionCleanup(
     if (entry.kind === 'landing' && s.missions.get(missionId)?.landedAt != null)
       void run(missionId);
   });
-  // A landed mission's Director has ended: the rest can go.
+  // A landed mission's Director has ended: the rest can go. Whether it runs is noted from the
+  // start, not only once landed, so an exit with no board change since the landing counts (#504).
   const directorRan = new Map<string, boolean>();
   s.registry.onChange(() => {
     const flights = s.registry.list();
     for (const m of s.missions.list()) {
-      if (m.landedAt === null || m.cleanedAt !== undefined) continue;
+      if (m.cleanedAt !== undefined) {
+        directorRan.delete(m.id);
+        continue;
+      }
       const runs = flights.some(
         (f) => f.constellation?.id === m.id && f.role === 'director' && live(f),
       );
-      if (directorRan.get(m.id) && !runs) {
+      if (m.landedAt !== null && directorRan.get(m.id) && !runs) {
         tries.delete(m.id);
         void run(m.id);
       }

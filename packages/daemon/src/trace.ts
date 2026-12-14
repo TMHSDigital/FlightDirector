@@ -71,6 +71,8 @@ export class Tracer {
   #part = 0;
   #size = 0;
   #level: TraceLevel = 'off';
+  /** A level held for a while by Record a bug (#521), on top of the user's; never saved. */
+  #floor: TraceLevel | null = null;
   #content = false;
   #seq = 0;
   #queue: string[] = [];
@@ -113,7 +115,12 @@ export class Tracer {
   }
 
   on(at: TraceAt): boolean {
-    return traceLevelOn(this.#level, at);
+    return traceLevelOn(this.#level, at) || (this.#floor !== null && traceLevelOn(this.#floor, at));
+  }
+
+  /** Write at least at `level` until it is set back to null, whatever the user's setting (#521). */
+  setFloor(level: TraceLevel | null): void {
+    this.#floor = level;
   }
 
   /** The file being written now, or null while nothing has been. */
@@ -179,6 +186,11 @@ export class Tracer {
     for (const ev of events) {
       this.emit('debug', ev.proc, ev.c, ev.e, ev.id ?? {}, ev.d, ev.t);
     }
+  }
+
+  /** The events from `since` to `until`, for the report of a recording (#521). */
+  between(since: number, until: number): TraceLine[] {
+    return this.#recent.filter((l) => l.t >= since && l.t <= until);
   }
 
   /** The events of the last `ms`, for the diagnostics report. */

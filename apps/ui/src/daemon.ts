@@ -42,6 +42,7 @@ import {
   PrResponse,
   type RecentFolder,
   RecentFolderList,
+  RecordingState,
   RepeatState,
   RepoMissionDefaults,
   type SaveFileRequest,
@@ -326,8 +327,14 @@ export interface LaunchApi {
   cancelClone(id: string): Promise<CloneStatus>;
   /** The user's GitHub repositories, through gh, for Clone's list. */
   githubRepos(): Promise<GitHubRepoList>;
-  /** The daemon's report for a bug report, with private details already removed. */
-  diagnostics(): Promise<string>;
+  /**
+   * The daemon's report for a bug report, with private details already removed; with
+   * `recording`, its trace is the last recording's (#521).
+   */
+  diagnostics(recording?: boolean): Promise<string>;
+  /** Record a bug (#521): Debug for `minutes`, then back to the user's setting. */
+  record(minutes?: number): Promise<RecordingState>;
+  stopRecording(): Promise<RecordingState>;
   /** The daemon's last errors, redacted, now marked seen (#524). */
   seenDaemonErrors(): Promise<DaemonErrors>;
 }
@@ -412,7 +419,16 @@ export function launchApi(conn: DaemonConnection): LaunchApi {
       MissionLogEntry.array().parse(
         await request(conn, 'GET', `/missions/${encodeURIComponent(id)}/log`),
       ),
-    diagnostics: async () => Diagnostics.parse(await request(conn, 'GET', '/diagnostics')).report,
+    diagnostics: async (recording) =>
+      Diagnostics.parse(
+        await request(conn, 'GET', recording ? '/diagnostics?recording=last' : '/diagnostics'),
+      ).report,
+    record: async (minutes) =>
+      RecordingState.parse(
+        await request(conn, 'POST', '/logging/record', minutes ? { minutes } : {}),
+      ),
+    stopRecording: async () =>
+      RecordingState.parse(await request(conn, 'DELETE', '/logging/record')),
     seenDaemonErrors: async () =>
       DaemonErrors.parse(await request(conn, 'POST', '/diagnostics/errors/seen', {})),
   };

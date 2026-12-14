@@ -3,6 +3,7 @@ import type { Settings } from '@fd/shared';
 import { act } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { LoggingSettings } from './LoggingSettings';
+import { timeLeftText } from './RecordingLeft';
 import { render } from './testDom';
 
 function show(settings: Settings) {
@@ -45,5 +46,57 @@ describe('Settings, Logs: detailed logging', () => {
     for (const el of host.querySelectorAll('select, input')) {
       expect(el.closest('[data-assistant-protected]')).not.toBeNull();
     }
+  });
+});
+
+describe('Settings, Logs: Record a bug (#521)', () => {
+  const buttons = (host: HTMLElement) =>
+    [...host.querySelectorAll('button')].map((b) => b.textContent);
+
+  it('starts a recording, and is inside what window control refuses', async () => {
+    const onRecord = vi.fn();
+    const { host } = render(
+      <LoggingSettings settings={{}} onSaveSettings={() => {}} onRecord={onRecord} />,
+    );
+    expect(buttons(host)).toEqual(['Record a bug']);
+    await act(async () => (host.querySelector('button') as HTMLButtonElement).click());
+    expect(onRecord).toHaveBeenCalledOnce();
+    for (const el of host.querySelectorAll('button')) {
+      expect(el.closest('[data-assistant-protected]')).not.toBeNull();
+    }
+  });
+
+  it('counts down while it runs with Stop, then offers the copy for that time', async () => {
+    const onStop = vi.fn();
+    const onCopy = vi.fn();
+    const until = Date.now() + 90_000;
+    const props = {
+      settings: {},
+      onSaveSettings: () => {},
+      onRecord: () => {},
+      onStopRecording: onStop,
+      onCopyRecording: onCopy,
+    };
+    const view = render(
+      <LoggingSettings {...props} recording={{ active: { since: 0, until }, last: null }} />,
+    );
+    expect(view.host.textContent).toMatch(/Recording, 1:(30|29) left/);
+    expect(buttons(view.host)).toEqual(['Stop recording']);
+    await act(async () => (view.host.querySelector('button') as HTMLButtonElement).click());
+    expect(onStop).toHaveBeenCalledOnce();
+    view.rerender(
+      <LoggingSettings {...props} recording={{ active: null, last: { since: 0, until: 1 } }} />,
+    );
+    expect(buttons(view.host)).toEqual(['Record a bug', 'Copy diagnostics for the recording']);
+    await act(async () =>
+      ([...view.host.querySelectorAll('button')][1] as HTMLButtonElement).click(),
+    );
+    expect(onCopy).toHaveBeenCalledOnce();
+  });
+
+  it('says the time left in minutes and seconds, never below zero', () => {
+    expect(timeLeftText(1_000 + 754_000, 1_000)).toBe('12:34');
+    expect(timeLeftText(1_000, 5_000)).toBe('0:00');
+    expect(timeLeftText(60_500, 0)).toBe('1:01');
   });
 });

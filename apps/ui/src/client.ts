@@ -10,6 +10,7 @@ import {
   type MissionLogEntry,
   type PermissionCard,
   parseMessage,
+  type RecordingState,
   type RepeatState,
   ServerMessage,
   type Settings,
@@ -52,6 +53,8 @@ export interface ClientEvents {
   onAssistantRepeat?: (state: RepeatState) => void;
   /** How many daemon errors the user has not seen in Settings, Logs (#524). */
   onDaemonErrors?: (unseen: number) => void;
+  /** Record a bug, running or last ended (#521). */
+  onRecording?: (state: RecordingState) => void;
   /**
    * An `error` message: the answer to a bad request from this window, or, with `stray`, the daemon
    * saying it hit an unexpected error outside any request and carried on. Always written to the
@@ -167,6 +170,7 @@ export class DaemonClient {
       else if (msg.type === 'assistant-level') events.onAssistantLevel?.(msg.state);
       else if (msg.type === 'assistant-repeat') events.onAssistantRepeat?.(msg.state);
       else if (msg.type === 'daemon-errors') events.onDaemonErrors?.(msg.unseen);
+      else if (msg.type === 'recording') events.onRecording?.(msg.state);
       else if (msg.type === 'error') {
         console.error('daemon:', msg.message);
         events.onError?.(msg.message, msg.stray === true);

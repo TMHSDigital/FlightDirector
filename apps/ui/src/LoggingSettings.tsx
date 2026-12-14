@@ -1,5 +1,12 @@
-import { errorText, type Settings, type TraceLevel } from '@fd/shared';
+import {
+  errorText,
+  RECORD_MINUTES,
+  type RecordingState,
+  type Settings,
+  type TraceLevel,
+} from '@fd/shared';
 import { useState } from 'react';
+import { RecordingLeft } from './RecordingLeft';
 
 const LEVELS: readonly { value: TraceLevel; label: string }[] = [
   { value: 'off', label: 'Off' },
@@ -16,9 +23,19 @@ const LEVELS: readonly { value: TraceLevel; label: string }[] = [
 export function LoggingSettings({
   settings,
   onSaveSettings,
+  recording = { active: null, last: null },
+  onRecord,
+  onStopRecording,
+  onCopyRecording,
 }: {
   settings: Settings;
   onSaveSettings: (settings: Settings) => Promise<void> | void;
+  /** Record a bug (#521): running, or the last that ended. */
+  recording?: RecordingState;
+  onRecord?: () => void;
+  onStopRecording?: () => void;
+  /** Copy diagnostics with the last recording's trace. */
+  onCopyRecording?: () => void;
 }) {
   const [error, setError] = useState<string | null>(null);
   const level = settings.logging?.level ?? 'off';
@@ -69,6 +86,45 @@ export function LoggingSettings({
         </label>
       )}
       {error && <p className="error">{error}</p>}
+      {onRecord && (
+        <>
+          <h4>Record a bug</h4>
+          <p className="muted">
+            Logs at Debug for {RECORD_MINUTES.default} minutes, or until you stop it, then goes back
+            to your setting above, even if the app is closed meanwhile. Make the problem happen
+            while it records, then copy the diagnostics for that time into your bug report.
+          </p>
+          <div className="row">
+            {recording.active ? (
+              <>
+                <span role="status">
+                  Recording, <RecordingLeft until={recording.active.until} /> left
+                </span>
+                <button type="button" title="Stop recording now" onClick={onStopRecording}>
+                  Stop recording
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                title={`Log at Debug for ${RECORD_MINUTES.default} minutes, then go back to your setting`}
+                onClick={onRecord}
+              >
+                Record a bug
+              </button>
+            )}
+            {!recording.active && recording.last && (
+              <button
+                type="button"
+                title="Put the diagnostics on the clipboard, with what was logged while it recorded"
+                onClick={onCopyRecording}
+              >
+                Copy diagnostics for the recording
+              </button>
+            )}
+          </div>
+        </>
+      )}
     </div>
   );
 }

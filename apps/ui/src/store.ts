@@ -10,6 +10,7 @@ import type {
   MissionLogEntry,
   PermissionCard,
   QuickAction,
+  RecordingState,
   RepeatState,
   Settings,
   SignInState,
@@ -92,6 +93,10 @@ interface BoardState extends CloseState {
   repeatApi: RepeatApi | null;
   /** Daemon errors since it started that the user has not seen in Settings, Logs (#524). */
   daemonErrors: number;
+  /** Record a bug (#521): the one running, and the last that ended. */
+  recording: RecordingState;
+  /** The end of the last recording whose diagnostics were copied, so the foot stops asking. */
+  recordingCopied: number | null;
   /** On a phone: which of its three screens shows (docs/SPEC.md, Phone access). */
   phoneView: PhoneView;
   /** Types one of the Assistant's quick actions to it; set by the board. */
@@ -153,6 +158,8 @@ export const useBoard = create<BoardState>()(() => ({
   assistantRepeat: { repeat: null, pending: null, paused: null, nextAt: null, lastAt: null },
   repeatApi: null,
   daemonErrors: 0,
+  recording: { active: null, last: null },
+  recordingCopied: null,
   runQuickAction: () => {},
   openSignIn: () => {},
   cancelQueued: () => {},

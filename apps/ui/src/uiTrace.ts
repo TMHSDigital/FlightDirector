@@ -37,7 +37,11 @@ export function traceUi(
   id: Record<string, string> = {},
   d?: Record<string, unknown>,
 ): void {
-  if (!sender || !traceLevelOn(useBoard.getState().settings.logging?.level, 'debug')) return;
+  const state = useBoard.getState();
+  // At Debug, or while Record a bug runs (#521).
+  const on =
+    traceLevelOn(state.settings.logging?.level, 'debug') || state.recording.active !== null;
+  if (!sender || !on) return;
   queue.push({
     t: Date.now(),
     proc,

@@ -27,6 +27,7 @@ import { missionList } from './mission-start.js';
 import { missionFlightsKey } from './missions.js';
 import { PhoneService } from './phone.js';
 import { servePhone } from './phone-server.js';
+import { RecordingService } from './recording.js';
 import { RepeatService } from './repeat.js';
 import { APP_PATHS, APP_ROUTES } from './routes/app.js';
 import { FLIGHT_PATHS, FLIGHT_ROUTES } from './routes/flights.js';
@@ -69,6 +70,7 @@ export function createDaemonServer(token: string, given: DaemonServices): http.S
     phone: given.phone ?? new PhoneService({ file: null }),
     // What changed on the board, for the Assistant's checks (changes.ts).
     changes: given.changes ?? new ChangeJournal(),
+    recording: given.recording ?? new RecordingService(trace),
   };
   const services = { ...base, repeat: repeatFor(base) };
   wireSignIn(services.registry, services.signIn);
@@ -84,15 +86,18 @@ export function createDaemonServer(token: string, given: DaemonServices): http.S
     versionOf: async () => null,
   };
   // The report for Copy diagnostics, with this run's token and every hook token taken out.
-  const report = async () =>
+  const report = async (window?: { since: number; until: number }) =>
     daemonDiagnostics(diagnostics, {
       tokens: [token, ...given.registry.hookTokens()],
       flights: given.registry.list(),
       missions: missionList(services),
       preflight: given.preflight ?? { missing: [] },
       signIn: services.signIn.state(),
-      // The last ten minutes of the detailed trace, at most 300 events, when it is on.
-      trace: trace.recent(10 * 60_000).slice(-300),
+      // The last ten minutes of the detailed trace, at most 300 events, when it is on; for a
+      // recording (#521), its own time.
+      trace: (window ? trace.between(window.since, window.until) : trace.recent(10 * 60_000)).slice(
+        -300,
+      ),
       phones: services.phone.state().devices,
       features: await features(),
       slowHooks: hookTimes.summary(),
@@ -244,6 +249,9 @@ function wirePushes(services: Services): void {
   });
   services.repeat.onChange(() =>
     registry.announce({ type: 'assistant-repeat', state: services.repeat.state() }),
+  );
+  services.recording.onChange(() =>
+    registry.announce({ type: 'recording', state: services.recording.state() }),
   );
   services.assistant.onLevel(() =>
     registry.announce({ type: 'assistant-level', state: services.assistant.state() }),

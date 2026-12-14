@@ -1434,6 +1434,20 @@ export const ClientMessage = z.discriminatedUnion('type', [
 ]);
 export type ClientMessage = z.infer<typeof ClientMessage>;
 
+/** Record a bug (#521): how long one runs, in minutes, unless the user stops it first. */
+export const RECORD_MINUTES = { default: 15, max: 60 } as const;
+/** POST /logging/record: start one, or move the end of the one running. */
+export const RecordRequest = z.object({
+  minutes: z.number().int().min(1).max(RECORD_MINUTES.max).optional(),
+});
+const RecordWindow = z.object({ since: z.number(), until: z.number() });
+/** The recording running (its end is when it stops by itself), and the last one that ended. */
+export const RecordingState = z.object({
+  active: RecordWindow.nullable(),
+  last: RecordWindow.nullable(),
+});
+export type RecordingState = z.infer<typeof RecordingState>;
+
 export const ServerMessage = z.discriminatedUnion('type', [
   // The whole flight list: on subscribing, and when a flight is added or closed.
   z.object({ type: z.literal('flights'), flights: FlightList }),
@@ -1495,6 +1509,8 @@ export const ServerMessage = z.discriminatedUnion('type', [
   // How many daemon errors the user has not seen in Settings, Logs (#524): on subscribing, and
   // whenever that changes.
   z.object({ type: z.literal('daemon-errors'), unseen: z.number().int().min(0) }),
+  // Record a bug (#521): on subscribing, and when one starts or ends.
+  z.object({ type: z.literal('recording'), state: RecordingState }),
   // A new line in a mission's log, as it is written (the mission view adds it live).
   z.object({
     type: z.literal('mission-log'),

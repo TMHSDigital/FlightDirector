@@ -14,6 +14,7 @@ import {
   FlightInfo,
   FlightList,
   landingBranch,
+  RecordingState,
   type ServerMessage,
   SIGN_IN_UNKNOWN,
   type SignInState,
@@ -871,6 +872,23 @@ describe('diagnostics API', () => {
     expect(seen.unseen).toBe(0);
     expect((await call('GET', '/diagnostics/errors', undefined, 'x'.repeat(64))).status).toBe(401);
     expect((await call('POST', '/diagnostics/errors/seen', {}, 'x'.repeat(64))).status).toBe(401);
+  });
+
+  it('records at Debug and stops, and the report can cover that time only (#521)', async () => {
+    const started = RecordingState.parse(
+      await (await call('POST', '/logging/record', { minutes: 5 })).json(),
+    );
+    expect(started.active?.until).toBeGreaterThan(started.active?.since ?? 0);
+    expect(trace.on('debug')).toBe(true);
+    expect((await call('POST', '/logging/record', { minutes: 61 })).status).toBe(400);
+    const stopped = RecordingState.parse(await (await call('DELETE', '/logging/record')).json());
+    expect(stopped.active).toBeNull();
+    expect(stopped.last?.since).toBe(started.active?.since);
+    expect(trace.on('debug')).toBe(false);
+    const out = await call('GET', '/diagnostics?recording=last');
+    expect(out.status).toBe(200);
+    expect((await call('POST', '/logging/record', {}, 'x'.repeat(64))).status).toBe(401);
+    expect((await call('DELETE', '/logging/record', undefined, 'x'.repeat(64))).status).toBe(401);
   });
 
   it('is read-only and needs the token', async () => {
@@ -3019,6 +3037,11 @@ describe('websocket', () => {
     });
     // And how many daemon errors the user has not seen (#524).
     expect(await socket.next()).toMatchObject({ type: 'daemon-errors' });
+    // And Record a bug, not running (#521).
+    expect(await socket.next()).toEqual({
+      type: 'recording',
+      state: { active: null, last: null },
+    });
     const s = { terminalFontSize: 16 };
     expect((await call('PUT', '/settings', s)).status).toBe(200);
     expect(await socket.next()).toEqual({ type: 'settings', settings: s });
@@ -3050,6 +3073,7 @@ describe('websocket', () => {
         'assistant-level',
         'assistant-repeat',
         'daemon-errors',
+        'recording',
       ].includes(msg.type)
     ) {
       msg = await socket.next();

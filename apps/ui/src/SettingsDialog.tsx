@@ -153,10 +153,24 @@ export function SettingsDialog({
   };
   const [copied, setCopied] = useState<{ ok: boolean; text: string } | null>(null);
   // The daemon builds and redacts the report; the page only puts it on the clipboard.
-  const copyDiagnostics = () => {
+  const recording = useBoard((s) => s.recording);
+  const recordFailed = (err: unknown) =>
+    setCopied({ ok: false, text: `Could not change the recording: ${errorText(err)}` });
+  const record = () =>
+    void launches.record().then((state) => useBoard.setState({ recording: state }), recordFailed);
+  const stopRecording = () =>
+    void launches
+      .stopRecording()
+      .then((state) => useBoard.setState({ recording: state }), recordFailed);
+  // With the last recording's trace (#521); the foot stops asking once it is copied.
+  const copyDiagnostics = (fromRecording = false) => {
+    const until = fromRecording ? recording.last?.until : undefined;
     launches
-      .diagnostics()
+      .diagnostics(fromRecording)
       .then((report) => navigator.clipboard.writeText(report))
+      .then(() => {
+        if (until !== undefined) useBoard.setState({ recordingCopied: until });
+      })
       .then(
         () => setCopied({ ok: true, text: 'Copied. Paste it into your bug report.' }),
         (err: unknown) =>
@@ -654,7 +668,14 @@ export function SettingsDialog({
 
             <section id="settings-logs" role="tabpanel" hidden={page !== 'logs'}>
               <h3>Logs</h3>
-              <LoggingSettings settings={settings} onSaveSettings={onSaveSettings} />
+              <LoggingSettings
+                settings={settings}
+                onSaveSettings={onSaveSettings}
+                recording={recording}
+                onRecord={record}
+                onStopRecording={stopRecording}
+                onCopyRecording={() => copyDiagnostics(true)}
+              />
               <DaemonErrorsList shown={page === 'logs'} read={launches.seenDaemonErrors} />
               <p className="muted">
                 The daemon's messages and errors are kept in daemon.log. For a bug report, copy the
@@ -672,7 +693,7 @@ export function SettingsDialog({
                 <button
                   type="button"
                   title="Put a short report on the clipboard to paste into a bug report. Paths, repo, branch, flight, and mission names, and tokens are replaced by placeholders."
-                  onClick={copyDiagnostics}
+                  onClick={() => copyDiagnostics()}
                 >
                   Copy diagnostics
                 </button>

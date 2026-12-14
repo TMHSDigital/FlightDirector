@@ -19,6 +19,7 @@ import { flightLabel, PRESETS, type Preset } from './layout';
 import { NewFlightIcon } from './NewFlightIcon';
 import { PermissionCards } from './PermissionCards';
 import { clearExitedTitle } from './pendingClose';
+import { RecordingLeft } from './RecordingLeft';
 import type { SettingsPage } from './SettingsDialog';
 import { SignInStatus } from './SignInStatus';
 import { clearFinishedConfirm } from './selection';
@@ -168,6 +169,14 @@ export function SidebarFoot({
   // Errors the daemon hit and carried on from, until read in Settings, Logs (#524). Amber: red is
   // for a flight that needs you.
   const errors = useBoard((s) => s.daemonErrors);
+  // Record a bug (#521): its countdown in place of Logging, then a reminder to copy it.
+  const recording = useBoard((s) => s.recording);
+  const recordedUncopied = useBoard(
+    (s) =>
+      s.recording.active === null &&
+      s.recording.last !== null &&
+      s.recordingCopied !== s.recording.last.until,
+  );
   return (
     <>
       <div className="sidebar-controls">
@@ -239,14 +248,35 @@ export function SidebarFoot({
           Settings
         </button>
         {update && <span className="version">v{update.current}</span>}
-        {logging && (
+        {recording.active ? (
           <button
             type="button"
             className="sidebar-link logging-on"
-            title="Detailed logging is on: what the app does is written to the logs folder, up to 100 MB a run. Settings, Logs turns it off."
+            title="Record a bug is logging at Debug. Settings, Logs stops it and copies the diagnostics."
             onClick={() => onSettings('logs')}
           >
-            Logging
+            Recording <RecordingLeft until={recording.active.until} />
+          </button>
+        ) : (
+          logging && (
+            <button
+              type="button"
+              className="sidebar-link logging-on"
+              title="Detailed logging is on: what the app does is written to the logs folder, up to 100 MB a run. Settings, Logs turns it off."
+              onClick={() => onSettings('logs')}
+            >
+              Logging
+            </button>
+          )
+        )}
+        {recordedUncopied && (
+          <button
+            type="button"
+            className="sidebar-link logging-on"
+            title="The recording has ended. Settings, Logs copies its diagnostics for your bug report."
+            onClick={() => onSettings('logs')}
+          >
+            Recorded
           </button>
         )}
         {errors > 0 && (

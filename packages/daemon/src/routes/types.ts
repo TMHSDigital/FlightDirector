@@ -13,6 +13,7 @@ import type { IssueDetail, IssueQuery } from '../issues.js';
 import type { LaunchStore, LayoutStore } from '../layouts.js';
 import type { MissionBase, MissionServices } from '../mission-services.js';
 import type { PhoneService } from '../phone.js';
+import type { RecordingService } from '../recording.js';
 import type { RepeatService } from '../repeat.js';
 import type { SignInWatch } from '../sign-in.js';
 import type { WindowBridge } from '../window-bridge.js';
@@ -33,6 +34,8 @@ export interface DaemonServices extends MissionBase {
   preflight?: Preflight;
   /** What changed on the board, for the Assistant's checks; one that keeps nothing when omitted. */
   changes?: ChangeJournal;
+  /** Record a bug (#521); one on the daemon's own trace when omitted. */
+  recording?: RecordingService;
   /** Clones into new folders (#102); a real one that adds to Recent when omitted. */
   clones?: CloneService;
   /** The user's GitHub repositories for Clone; gh when omitted. */
@@ -79,8 +82,13 @@ export type Services = DaemonServices &
     changes: ChangeJournal;
     /** The repeating quick action (repeat.ts). */
     repeat: RepeatService;
-    /** The diagnostics report, already redacted. */
-    report: () => Promise<string>;
+    /** Record a bug (recording.ts, #521). */
+    recording: RecordingService;
+    /**
+     * The diagnostics report, already redacted; with `window`, its trace is that time's (a
+     * recording, #521) in place of the last ten minutes.
+     */
+    report: (window?: { since: number; until: number }) => Promise<string>;
     /** The daemon's errors since it started (#524): the count the user has not seen, and marking them seen. */
     errorLog: Pick<ErrorLog, 'unseen' | 'markSeen' | 'onChange'>;
     /** Its last errors and warnings, redacted as the report is (#524). */

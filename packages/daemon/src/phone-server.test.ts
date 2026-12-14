@@ -60,6 +60,8 @@ describe('what a phone may ask', () => {
       ['GET', '/diagnostics'],
       ['GET', '/diagnostics/errors'],
       ['POST', '/diagnostics/errors/seen'],
+      ['POST', '/logging/record'],
+      ['DELETE', '/logging/record'],
       ['POST', '/sign-in'],
       ['DELETE', '/flights/abc/worktree'],
       ['POST', '/worktrees/remove'],

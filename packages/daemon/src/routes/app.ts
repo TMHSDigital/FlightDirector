@@ -10,6 +10,8 @@ import {
   type PageError,
   PageErrorBatch,
   type Preflight,
+  type RecordingState,
+  RecordRequest,
   RepeatConfirmRequest,
   Settings,
   TraceBatch,
@@ -200,9 +202,25 @@ export const APP_PATHS: Record<string, FixedRoute> = {
       sendJson(res, again ? 200 : 201, flight);
     },
   },
+  // ?recording=last: the report with the last recording's trace in place of the last ten
+  // minutes (#521).
   '/diagnostics': {
-    GET: async ({ res, services }) =>
-      sendJson(res, 200, { report: await services.report() } satisfies Diagnostics),
+    GET: async ({ res, services, searchParams }) => {
+      const last = services.recording.state().last;
+      const window = searchParams.get('recording') === 'last' && last ? last : undefined;
+      sendJson(res, 200, { report: await services.report(window) } satisfies Diagnostics);
+    },
+  },
+  // Record a bug (#521): Debug for a while, then back to the user's setting. The app's token
+  // only: never a phone (PHONE_ALLOWED), and no tool of the Assistant's starts or stops it.
+  '/logging/record': {
+    POST: async ({ req, res, services }) => {
+      const body = await readJson(req, res, RecordRequest);
+      if (!body) return;
+      sendJson(res, 200, services.recording.start(body.minutes) satisfies RecordingState);
+    },
+    DELETE: async ({ res, services }) =>
+      sendJson(res, 200, services.recording.stop() satisfies RecordingState),
   },
   // The daemon's last errors for Settings, Logs (#524), and the user having read them. The app's
   // token only: a phone never reads them (PHONE_ALLOWED), nor does any tool.

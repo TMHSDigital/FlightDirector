@@ -815,6 +815,15 @@ describe('diagnostics API', () => {
     errorLog.add(
       `daemon: the hook for payments-api failed in ${previous.cwd}: Bearer ${hookToken} is not ${TOKEN}`,
     );
+    const secretFolder = 'D:\\Client Work\\worktrees';
+    expect(
+      (
+        await call('PUT', '/settings', {
+          worktreeRoot: secretFolder,
+          missionTemplates: [{ name: 'Acme refunds', goal: 'Refund the acme orders.' }],
+        })
+      ).status,
+    ).toBe(200);
 
     const out = await call('GET', '/diagnostics');
     expect(out.status).toBe(200);
@@ -823,7 +832,14 @@ describe('diagnostics API', () => {
     expect(report).toContain('Programs: claude found, git 2.47.1, curl found, gh not found');
     expect(report).toContain('Flights: 1 (starting 1)');
     expect(report).toContain('daemon: the hook for <flight> failed in <path>');
+    // Which features are on, as levels and counts (#523).
+    expect(report).toMatch(
+      /^Features: Assistant (on|off)[^\n]*, worktree folder chosen, 0 saved launches, 1 own goal template, 0 own quick actions$/m,
+    );
     for (const secret of [
+      secretFolder,
+      'Client Work',
+      'Acme refunds',
       TOKEN,
       hookToken,
       previous.cwd,

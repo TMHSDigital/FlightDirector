@@ -6,6 +6,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { format } from 'node:util';
 import {
+  type AssistantLevel,
   type FlightInfo,
   FlightStatus,
   landingBranch,
@@ -17,6 +18,7 @@ import {
   SIGN_IN_UNKNOWN,
   type SignInState,
   ToolName,
+  type TraceLevel,
   timeLeft,
 } from '@fd/shared';
 import { runGh } from './gh.js';
@@ -307,6 +309,41 @@ function duration(ms: number): string {
   return hours ? `${hours} h ${minutes % 60} min` : `${minutes} min`;
 }
 
+/** Which of the app's features are in use: levels and counts only, never a path or a name (#523). */
+export interface FeatureFacts {
+  assistant: { on: boolean; level: AssistantLevel; repeatMinutes: number | null };
+  phone: { on: boolean; paired: number };
+  /** Detailed logging's level, and whether it includes content. */
+  logging: { level: TraceLevel; content: boolean };
+  /** Whether the user chose a worktree folder (its path is never said). */
+  worktreeFolder: boolean;
+  launches: number;
+  goalTemplates: number;
+  quickActions: number;
+}
+
+/** "Features: Assistant on (Limited), repeat every 15 min, phone access on (2 paired), ..." */
+export function featuresLine(f: FeatureFacts): string {
+  const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+  const parts = [
+    f.assistant.on
+      ? `Assistant on (${f.assistant.level === 'full' ? 'Full' : 'Limited'})`
+      : 'Assistant off',
+    f.assistant.repeatMinutes === null
+      ? 'no repeat'
+      : `repeat every ${f.assistant.repeatMinutes} min`,
+    f.phone.on ? `phone access on (${f.phone.paired} paired)` : 'phone access off',
+    f.logging.level === 'off'
+      ? 'detailed logging off'
+      : `detailed logging ${f.logging.level}${f.logging.content ? ' with content' : ''}`,
+    f.worktreeFolder ? 'worktree folder chosen' : 'worktree folder default',
+    count(f.launches, 'saved launch', 'saved launches'),
+    count(f.goalTemplates, 'own goal template'),
+    count(f.quickActions, 'own quick action'),
+  ];
+  return `Features: ${parts.join(', ')}`;
+}
+
 /** Everything the report says. Only `errors` is free text; the rest is counts and fixed words. */
 export interface DiagnosticsFacts {
   /** The app's version, from Electron main; null when the daemon was started without it. */
@@ -332,6 +369,8 @@ export interface DiagnosticsFacts {
    * (#470): when, its exit code, and its last lines. Free text, so it goes through `redact`.
    */
   previousRun?: string;
+  /** Which features are in use (#523). */
+  features?: FeatureFacts;
 }
 
 /** "signed in (claude.ai, firstParty), ends in 3 days", "not signed in", or "not known". */
@@ -377,6 +416,7 @@ export function diagnosticsReport(facts: DiagnosticsFacts): string {
       MissionPhase.options,
     )}`,
     `Daemon: running for ${duration(facts.uptimeMs)}`,
+    ...(facts.features ? [featuresLine(facts.features)] : []),
     // The error that brought the last daemon down is not this one's: Electron main passed it on.
     ...(facts.previousRun
       ? [
@@ -453,6 +493,7 @@ export async function daemonDiagnostics(
     signIn?: SignInState;
     trace?: readonly TraceLine[];
     phones?: readonly { name: string; login: string }[];
+    features?: FeatureFacts;
   },
   now: number = Date.now(),
 ): Promise<string> {
@@ -472,6 +513,7 @@ export async function daemonDiagnostics(
     ...(state.signIn ? { signIn: state.signIn } : {}),
     ...(state.trace?.length ? { trace: state.trace } : {}),
     ...(source.previousRun ? { previousRun: source.previousRun } : {}),
+    ...(state.features ? { features: state.features } : {}),
     now,
     details: privateDetails({
       tokens: state.tokens,

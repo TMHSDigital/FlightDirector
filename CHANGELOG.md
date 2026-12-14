@@ -6,6 +6,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ### Changed
 
+- **Copy diagnostics says which features are on.** One line gives the Assistant and its level, the repeat, phone access, detailed logging, and counts of saved launches and your own templates, never a path or a name (#523).
 - **The Assistant tells apart flights that share a name.** Its cards, answers, and log add the repo's folder name, or the folder, when another running flight has the same name: "Typed to api (billing)", not "Typed to api" for one of three (#540).
 
 ### Fixed

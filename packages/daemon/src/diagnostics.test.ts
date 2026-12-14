@@ -4,6 +4,7 @@ import {
   daemonDiagnostics,
   diagnosticsReport,
   ErrorLog,
+  featuresLine,
   type PrivateDetails,
   parseToolVersion,
   privateDetails,
@@ -469,6 +470,36 @@ describe('parseToolVersion', () => {
     ).toBe('2.63.0');
     expect(parseToolVersion('command not found')).toBeNull();
     expect(parseToolVersion('')).toBeNull();
+  });
+});
+
+describe('featuresLine (#523)', () => {
+  it('says which features are on, as levels and counts', () => {
+    const on = {
+      assistant: { on: true, level: 'limited' as const, repeatMinutes: 15 },
+      phone: { on: true, paired: 2 },
+      logging: { level: 'debug' as const, content: false },
+      worktreeFolder: true,
+      launches: 3,
+      goalTemplates: 2,
+      quickActions: 1,
+    };
+    expect(featuresLine(on)).toBe(
+      'Features: Assistant on (Limited), repeat every 15 min, phone access on (2 paired), detailed logging debug, worktree folder chosen, 3 saved launches, 2 own goal templates, 1 own quick action',
+    );
+    expect(
+      featuresLine({
+        assistant: { on: false, level: 'full', repeatMinutes: null },
+        phone: { on: false, paired: 0 },
+        logging: { level: 'off', content: false },
+        worktreeFolder: false,
+        launches: 1,
+        goalTemplates: 0,
+        quickActions: 0,
+      }),
+    ).toBe(
+      'Features: Assistant off, no repeat, phone access off, detailed logging off, worktree folder default, 1 saved launch, 0 own goal templates, 0 own quick actions',
+    );
   });
 });
 

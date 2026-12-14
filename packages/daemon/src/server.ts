@@ -3,14 +3,19 @@
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { errorText, SIGN_IN_UNKNOWN } from '@fd/shared';
+import { assistantEnabled, errorText, SIGN_IN_UNKNOWN } from '@fd/shared';
 import { AssistantService, AssistantStore } from './assistant.js';
 import { AssistantAsks } from './assistant-asks.js';
 import { AssistantLog } from './assistant-log.js';
 import { requestToken, tokensMatch } from './auth.js';
 import { ChangeJournal } from './changes.js';
 import { CloneService, readGitHubRepos } from './clone.js';
-import { type DiagnosticsSource, daemonDiagnostics, ErrorLog } from './diagnostics.js';
+import {
+  type DiagnosticsSource,
+  daemonDiagnostics,
+  ErrorLog,
+  type FeatureFacts,
+} from './diagnostics.js';
 import { RequestError } from './errors.js';
 import { GitError, isGitWrite } from './git.js';
 import { CORS, sendJson } from './http-body.js';
@@ -77,7 +82,7 @@ export function createDaemonServer(token: string, given: DaemonServices): http.S
     versionOf: async () => null,
   };
   // The report for Copy diagnostics, with this run's token and every hook token taken out.
-  const report = () =>
+  const report = async () =>
     daemonDiagnostics(diagnostics, {
       tokens: [token, ...given.registry.hookTokens()],
       flights: given.registry.list(),
@@ -87,7 +92,29 @@ export function createDaemonServer(token: string, given: DaemonServices): http.S
       // The last ten minutes of the detailed trace, at most 300 events, when it is on.
       trace: trace.recent(10 * 60_000).slice(-300),
       phones: services.phone.state().devices,
+      features: await features(),
     });
+  /** Which features are in use, for the report: levels and counts only (#523). */
+  const features = async (): Promise<FeatureFacts> => {
+    const settings = await services.settings.get();
+    const { launches } = await services.launches.get();
+    return {
+      assistant: {
+        on: assistantEnabled(settings),
+        level: services.assistant.level(),
+        repeatMinutes: services.repeat.state().repeat?.minutes ?? null,
+      },
+      phone: { on: services.phone.enabled(), paired: services.phone.state().devices.length },
+      logging: {
+        level: settings.logging?.level ?? 'off',
+        content: settings.logging?.content === true,
+      },
+      worktreeFolder: settings.worktreeRoot !== undefined,
+      launches: launches.length,
+      goalTemplates: settings.missionTemplates?.length ?? 0,
+      quickActions: settings.assistant?.quickActions?.length ?? 0,
+    };
+  };
   const full: Services = { ...services, report };
   wirePushes(full);
   const server = http.createServer((req, res) => {

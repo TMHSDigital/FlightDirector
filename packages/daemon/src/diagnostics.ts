@@ -22,6 +22,7 @@ import {
   timeLeft,
 } from '@fd/shared';
 import { runGh } from './gh.js';
+import { SLOW_HOOK_MS } from './hook-timing.js';
 import type { TraceLine } from './trace.js';
 
 /** The kinds of name the report replaces, each by its own placeholder (`<repo>`, `<branch>`). */
@@ -371,6 +372,15 @@ export interface DiagnosticsFacts {
   previousRun?: string;
   /** Which features are in use (#523). */
   features?: FeatureFacts;
+  /** Hooks the daemon was slow to answer this run (#522): event names and times only. */
+  slowHooks?: { slow: number; slowest: readonly { event: string; ms: number }[] };
+}
+
+/** "none", or "3 past 500 ms; slowest PreToolUse 2400 ms, Stop 700 ms". */
+export function slowHooksLine(hooks: NonNullable<DiagnosticsFacts['slowHooks']>): string {
+  if (hooks.slow === 0) return `Slow hook answers: none past ${SLOW_HOOK_MS} ms`;
+  const slowest = hooks.slowest.map((h) => `${h.event} ${h.ms} ms`).join(', ');
+  return `Slow hook answers: ${hooks.slow} past ${SLOW_HOOK_MS} ms; slowest ${slowest}`;
 }
 
 /** "signed in (claude.ai, firstParty), ends in 3 days", "not signed in", or "not known". */
@@ -417,6 +427,7 @@ export function diagnosticsReport(facts: DiagnosticsFacts): string {
     )}`,
     `Daemon: running for ${duration(facts.uptimeMs)}`,
     ...(facts.features ? [featuresLine(facts.features)] : []),
+    ...(facts.slowHooks ? [slowHooksLine(facts.slowHooks)] : []),
     // The error that brought the last daemon down is not this one's: Electron main passed it on.
     ...(facts.previousRun
       ? [
@@ -494,6 +505,7 @@ export async function daemonDiagnostics(
     trace?: readonly TraceLine[];
     phones?: readonly { name: string; login: string }[];
     features?: FeatureFacts;
+    slowHooks?: DiagnosticsFacts['slowHooks'];
   },
   now: number = Date.now(),
 ): Promise<string> {
@@ -514,6 +526,7 @@ export async function daemonDiagnostics(
     ...(state.trace?.length ? { trace: state.trace } : {}),
     ...(source.previousRun ? { previousRun: source.previousRun } : {}),
     ...(state.features ? { features: state.features } : {}),
+    ...(state.slowHooks ? { slowHooks: state.slowHooks } : {}),
     now,
     details: privateDetails({
       tokens: state.tokens,

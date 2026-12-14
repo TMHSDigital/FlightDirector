@@ -18,6 +18,7 @@ import {
 } from './diagnostics.js';
 import { RequestError } from './errors.js';
 import { GitError, isGitWrite } from './git.js';
+import { hookTimes } from './hook-timing.js';
 import { CORS, sendJson } from './http-body.js';
 import { readIssueDetail, readIssues } from './issues.js';
 import { createMissionServices } from './mission-services.js';
@@ -93,6 +94,7 @@ export function createDaemonServer(token: string, given: DaemonServices): http.S
       trace: trace.recent(10 * 60_000).slice(-300),
       phones: services.phone.state().devices,
       features: await features(),
+      slowHooks: hookTimes.summary(),
     });
   /** Which features are in use, for the report: levels and counts only (#523). */
   const features = async (): Promise<FeatureFacts> => {

@@ -10,6 +10,7 @@ import {
   privateDetails,
   redact,
   signInLine,
+  slowHooksLine,
 } from './diagnostics.js';
 
 const DAEMON_TOKEN = '9f3c'.repeat(16);
@@ -706,5 +707,20 @@ daemon exited unexpectedly (code 1)`,
     expect(report).toContain('\n  daemon exited unexpectedly (code 1)');
     expect(report).not.toContain('acme-billing');
     expect(diagnosticsReport(base)).not.toContain('Daemon restarted');
+  });
+});
+
+describe('slowHooksLine (#522)', () => {
+  it('says there were none, or how many and the slowest, with no more than event and time', () => {
+    expect(slowHooksLine({ slow: 0, slowest: [] })).toBe('Slow hook answers: none past 500 ms');
+    expect(
+      slowHooksLine({
+        slow: 3,
+        slowest: [
+          { event: 'PreToolUse', ms: 2400 },
+          { event: 'Stop', ms: 700 },
+        ],
+      }),
+    ).toBe('Slow hook answers: 3 past 500 ms; slowest PreToolUse 2400 ms, Stop 700 ms');
   });
 });

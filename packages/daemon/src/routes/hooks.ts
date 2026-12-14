@@ -25,6 +25,7 @@ import { createFlight, resumeOffer, startExitedAgain, startFlight } from '../fli
 import type { FlightRegistry } from '../flights.js';
 import { flightRoot } from '../flights.js';
 import { HTTP_HOOK_EVENTS } from '../hook-settings.js';
+import { hookTimes } from '../hook-timing.js';
 import {
   HOOK_HEAD,
   hookEventInHead,
@@ -220,7 +221,14 @@ export async function handleHook(
   presented: string | null,
 ): Promise<void> {
   const { registry } = services;
+  const started = performance.now();
   const id = decodeURIComponent(match[1] as string);
+  /** How long this hook took to answer, from its arrival (#522). */
+  const timed = (event: string, tool?: string) =>
+    hookTimes.record(KNOWN_HOOK_EVENTS.has(event) ? event : 'other', performance.now() - started, {
+      flightId: id,
+      ...(tool ? { tool } : {}),
+    });
   if (!registry.hookTokenMatches(id, presented) && !tokensMatch(token, presented)) {
     logHookTrouble(
       id,
@@ -243,6 +251,7 @@ export async function handleHook(
       settlePermissions(services.permissions, id, event.data);
     }
     sendJson(res, 200, {});
+    if (event.success) timed(event.data.hook_event_name);
     return;
   }
   const body = parseJson(res, raw, HookPayload, (why) =>
@@ -267,6 +276,7 @@ export async function handleHook(
     200,
     assistantHookAnswer(services, id, body) ?? (await missionHookAnswer(services, id, body)),
   );
+  timed(body.hook_event_name, body.tool_name);
 }
 
 /**

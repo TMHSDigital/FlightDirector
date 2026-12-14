@@ -30,6 +30,7 @@ import { ErrorLog } from './diagnostics.js';
 import { FileService } from './files.js';
 import { FlightRegistry, type PtyLike, promptPaste } from './flights.js';
 import { GitError, GitService, type RunGit } from './git.js';
+import { hookTimes } from './hook-timing.js';
 import { hookEventInHead } from './http-body.js';
 import { LaunchStore, LayoutStore, SettingsStore } from './layouts.js';
 import { MissionService } from './missions.js';
@@ -876,6 +877,37 @@ describe('flights API', () => {
 });
 
 describe('hooks API', () => {
+  it('times each answer, and Copy diagnostics gives the slowest (#522)', async () => {
+    const { id } = registry.create(path.join(os.tmpdir(), 'Jane Doe', 'repo'));
+    const record = vi.spyOn(hookTimes, 'record');
+    try {
+      const res = await call('POST', `/hooks/${id}`, {
+        hook_event_name: 'PreToolUse',
+        tool_name: 'Edit',
+        tool_input: { file_path: 'C:\\secret\\plan.md' },
+      });
+      expect(res.status).toBe(200);
+      expect(record).toHaveBeenCalledWith('PreToolUse', expect.any(Number), {
+        flightId: id,
+        tool: 'Edit',
+      });
+      // An event the daemon does not know is timed by no name of its own.
+      await call('POST', `/hooks/${id}`, { hook_event_name: 'C:\\secret\\plan.md' });
+      expect(record).toHaveBeenLastCalledWith('other', expect.any(Number), { flightId: id });
+    } finally {
+      record.mockRestore();
+    }
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      hookTimes.record('PreToolUse', 2600, { flightId: id, tool: 'Edit' });
+    } finally {
+      warn.mockRestore();
+    }
+    const { report } = Diagnostics.parse(await (await call('GET', '/diagnostics')).json());
+    expect(report).toContain('slowest PreToolUse 2600 ms');
+    expect(report).not.toContain('plan.md');
+  });
+
   it('feeds hook events to the flight and answers 200 with an empty object', async () => {
     // Absolute on every platform, with spaces.
     const { id } = registry.create(path.join(os.tmpdir(), 'Jane Doe', 'repo'));

@@ -284,6 +284,20 @@ describe('LandingService', () => {
     expect(writes).toEqual(['update-ref']);
   });
 
+  it('refuses, and does not throw, when the base moved before its ref could be (#501)', async () => {
+    git(repo, 'checkout', '-q', '-b', 'elsewhere');
+    const before = git(repo, 'rev-parse', 'main');
+    const raced: GitExec = async (cwd, args) =>
+      args[0] === 'update-ref'
+        ? { code: 1, stdout: '', stderr: 'fatal: cannot lock ref: is at another value' }
+        : execGit(cwd, args);
+    expect(await new LandingService(execGit, raced).land(m(), crew())).toMatchObject({
+      landed: false,
+      reason: expect.stringMatching(/^main could not be moved: fatal: cannot lock ref/),
+    });
+    expect(git(repo, 'rev-parse', 'main')).toBe(before);
+  });
+
   it('moves the base ref when it is checked out nowhere', async () => {
     git(repo, 'checkout', '-q', '-b', 'elsewhere');
     const out = await new LandingService().land(m(), crew());

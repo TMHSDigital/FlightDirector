@@ -380,6 +380,47 @@ describe('Director tools', () => {
     expect(removed).toEqual(['slow-checkout-api', 'slow-checkout-web', 'slow-checkout-web']);
   });
 
+  it('does not start a member that started meanwhile, or past the cap, during its checkout (#501)', async () => {
+    const t = await setup('Busy Checkout', 1);
+    await t.missions.update(t.mission.id, (r) => ({
+      ...r,
+      plan: {
+        summary: '',
+        members: [
+          { name: 'api', task: 'Endpoint.', owns: ['src/api/**'] },
+          { name: 'web', task: 'Form.', owns: ['web'] },
+        ],
+      },
+      approved: true,
+    }));
+    const ensure = t.s.worktrees.ensure.bind(t.s.worktrees);
+    let during: () => void = () => {};
+    t.s.worktrees.ensure = async (...args) => {
+      const made = await ensure(...args);
+      during();
+      return made;
+    };
+    const constellation = { id: t.mission.id, name: t.mission.name };
+    const before = t.created.length;
+    // The user resumed api's old row while its worktree was made.
+    during = () => {
+      t.flights.push(flight('resumed', { name: 'api', constellation }, 'D:\\x\\api'));
+    };
+    expect((await t.call('start_member', { name: 'api' })).text).toMatch(/api is already running/);
+    // web's check passed with nobody running; by the time its worktree is made, api runs.
+    t.flights.splice(
+      t.flights.findIndex((f) => f.id === 'resumed'),
+      1,
+    );
+    during = () => {
+      t.flights.push(flight('resumed', { name: 'api', constellation }, 'D:\\x\\api'));
+    };
+    expect((await t.call('start_member', { name: 'web' })).text).toMatch(
+      /1 members are running, the most this mission allows/,
+    );
+    expect(t.created.length).toBe(before);
+  });
+
   it('refuses a plan whose members would share a branch or take the Director folder', async () => {
     const t = await setup('Names', 3);
     const two = (a: string, b: string) => ({

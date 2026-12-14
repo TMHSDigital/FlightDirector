@@ -4,6 +4,10 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+### Fixed
+
+- **A mission member never starts twice, or past its crew size.** A member resumed, or another started, while its worktree was being made is now seen before it starts. A landing whose base branch moved at the last moment is refused with the reason in the mission's log, instead of failing with no record (#501).
+
 ## 1.16.2 (2026-12-13)
 
 ### Fixed

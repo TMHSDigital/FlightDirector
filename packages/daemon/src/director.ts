@@ -304,6 +304,17 @@ async function startMember(
         // As the plan has it now: a new plan may keep the name with another task or files (#373).
         const current = now.plan.members.find((m) => sameMemberName(m.name, member.name));
         if (!current) throw new MemberRefused(`${member.name} is no longer in the approved plan.`);
+        // The user may have resumed this member, or others may have started, meanwhile (#501).
+        const flights = s.registry.list();
+        if (memberFlight(now, flights, current.name)) {
+          throw new MemberRefused(`${current.name} is already running.`);
+        }
+        const running = missionFlights(now.id, flights).members.filter(live).length;
+        if (running >= now.cap) {
+          throw new MemberRefused(
+            `${running} members are running, the most this mission allows. Stop one first.`,
+          );
+        }
         // Branched from the Director's branch, which is also what its conflicts and branch
         // changes are measured against (the worktree's base).
         return s.create(made.cwd, {
@@ -429,7 +440,8 @@ export async function callDirectorTool(
         const result = await startMember(s, mission, member);
         // Started again: no longer left out of the landing.
         const branch = memberBranch(mission.name, member.name);
-        if (!result.isError && mission.leftOut?.includes(branch)) {
+        // As the record is now: it may have changed while the worktree was made (#501).
+        if (!result.isError && s.missions.get(mission.id)?.leftOut?.includes(branch)) {
           await s.missions.update(mission.id, (r) => ({
             ...r,
             leftOut: (r.leftOut ?? []).filter((b) => b !== branch),

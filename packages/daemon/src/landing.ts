@@ -237,7 +237,12 @@ export class LandingService {
     }
     // Checked out nowhere: move the ref, only if it is still where it was.
     const moved = await this.#write(repo, ['update-ref', baseRef, tip, baseTip]);
-    if (moved.code !== 0) throw new Error(moved.stderr.trim() || 'git update-ref failed');
+    // Refused, as a failed merge is, so the mission's log and record say why (#501).
+    if (moved.code !== 0) {
+      return refuse(
+        `${mission.base} could not be moved: ${moved.stderr.trim() || 'git update-ref failed'}. It may have moved meanwhile: land again.`,
+      );
+    }
     return { landed: true, commits, base: mission.base, how: 'ref' };
   }
 

@@ -5,6 +5,7 @@ export const STATUS_LABEL: Record<FlightStatus, string> = {
   working: 'working',
   'needs-you': 'needs you',
   background: 'background',
+  scheduled: 'scheduled',
   done: 'done',
   idle: 'idle',
   exited: 'exited',

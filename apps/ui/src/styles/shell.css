@@ -813,6 +813,12 @@
   animation: status-pulse 3.2s ease-in-out infinite;
 }
 
+.status-scheduled {
+  background: transparent;
+  border: 1px dashed var(--text-2);
+  box-sizing: border-box;
+}
+
 .status-needs-you {
   background: var(--red);
   box-shadow: 0 0 0 2px rgba(255, 59, 48, 0.35);
@@ -884,6 +890,11 @@
   .status-idle {
     background: Canvas;
     border: 1px solid CanvasText;
+  }
+  /* A dashed ring: idle until its schedule starts a turn. */
+  .status-scheduled {
+    background: Canvas;
+    border: 1px dashed CanvasText;
   }
   /* A thick ring: still at work, with nothing in the middle. */
   .status-background {

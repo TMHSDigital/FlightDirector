@@ -78,8 +78,10 @@ function fromHook(current: FlightStatus, payload: HookPayload, waiting: number):
     case 'Stop':
     case 'StopFailure':
       // Background work it started still runs, and Claude Code starts a turn by itself when that
-      // work finishes (#544); the Stop that ends with none running is done.
-      return payload.background_tasks?.length ? 'background' : 'done';
+      // work finishes (#544); the Stop that ends with none running is done, or scheduled.
+      if (payload.background_tasks?.length) return 'background';
+      // A schedule it set will start a turn in it later (#546).
+      return payload.session_crons ? 'scheduled' : 'done';
     default:
       return current;
   }

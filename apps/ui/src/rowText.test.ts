@@ -116,6 +116,14 @@ describe('rowDetail', () => {
     expect(rowDetail({ ...base, background: [] })).toBeNull();
   });
 
+  it('says a scheduled flight starts again by itself (#546)', () => {
+    const base = { status: 'scheduled' as const, exit: null, notice: null };
+    expect(rowDetail({ ...base, summary: 'Checked the build' })).toBe(
+      'Starts again by itself: Checked the build',
+    );
+    expect(rowDetail(base)).toBe('Starts again by itself');
+  });
+
   it('gives why a finished turn ended on an API error before its last message (#300)', () => {
     expect(
       rowDetail({

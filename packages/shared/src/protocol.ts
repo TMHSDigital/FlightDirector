@@ -639,6 +639,11 @@ export const FlightStatus = z.enum([
    * starts a turn by itself when that work finishes (#544).
    */
   'background',
+  /**
+   * Its turn ended with a schedule set (`/loop`, `ScheduleWakeup`, `CronCreate`): Claude Code
+   * starts a turn in it by itself later (#546).
+   */
+  'scheduled',
   'done',
   'idle',
   'exited',
@@ -659,9 +664,11 @@ export type BackgroundTask = z.infer<typeof BackgroundTask>;
 
 /**
  * The statuses a follow-up prompt may be typed into: Claude is waiting for the next prompt. Never
- * needs-you (it could answer a permission prompt or question), working, or starting.
+ * needs-you (it could answer a permission prompt or question), working, starting, or background
+ * (its turn is not over). A scheduled flight waits at its prompt too, between the turns its
+ * schedule starts (#546).
  */
-export const PROMPTABLE: readonly FlightStatus[] = ['idle', 'done'];
+export const PROMPTABLE: readonly FlightStatus[] = ['idle', 'done', 'scheduled'];
 
 /** Whether a follow-up prompt reaches this flight now: it runs, and waits for the next prompt. */
 export function promptable(f: Pick<FlightInfo, 'exit' | 'status'>): boolean {
@@ -870,6 +877,15 @@ export const HookPayload = z.looseObject({
    * hook.
    */
   background_tasks: z.array(z.unknown()).transform(runningTasks).optional().catch(undefined),
+  /**
+   * Stop: the schedules set in the session (`/loop`, `ScheduleWakeup`, `CronCreate`), read only
+   * for how many there are (#546); a malformed list counts as none.
+   */
+  session_crons: z
+    .array(z.unknown())
+    .transform((list) => list.length)
+    .optional()
+    .catch(undefined),
 });
 export type HookPayload = z.infer<typeof HookPayload>;
 

@@ -161,10 +161,46 @@ describe('background work (#544)', () => {
   });
 });
 
+describe('a schedule set in the session (#546)', () => {
+  const stop = (crons: unknown): StatusEvent => ({
+    type: 'hook',
+    payload: HookPayload.parse({
+      hook_event_name: 'Stop',
+      background_tasks: [],
+      session_crons: crons,
+    }),
+  });
+
+  it('is scheduled after a Stop that lists one, and working when the turn it starts begins', () => {
+    let s: FlightStatus = 'working';
+    s = nextStatus(s, stop([{ id: 'c1', cron: '*/5 * * * *', prompt: 'check the build' }]));
+    expect(s).toBe('scheduled');
+    s = nextStatus(s, { type: 'seen' });
+    s = nextStatus(s, hook('Notification', { notification_type: 'idle_prompt' }));
+    expect(s).toBe('scheduled');
+    s = nextStatus(s, hook('UserPromptSubmit'));
+    expect(s).toBe('working');
+    s = nextStatus(s, stop([]));
+    expect(s).toBe('done');
+  });
+
+  it('counts a malformed list as none', () => {
+    expect(nextStatus('working', stop('soon'))).toBe('done');
+  });
+});
+
 describe('every status against every event', () => {
   // docs/SPEC.md, Status model, as one table: what each event makes of each live status. A row
   // names only the statuses it changes; the rest stay as they are.
-  const live: FlightStatus[] = ['starting', 'idle', 'working', 'needs-you', 'background', 'done'];
+  const live: FlightStatus[] = [
+    'starting',
+    'idle',
+    'working',
+    'needs-you',
+    'background',
+    'scheduled',
+    'done',
+  ];
   const all = (to: FlightStatus) => Object.fromEntries(live.map((s) => [s, to]));
   const rows: [string, StatusEvent, Partial<Record<FlightStatus, FlightStatus>>][] = [
     ['SessionStart', hook('SessionStart'), { starting: 'idle' }],
@@ -198,6 +234,18 @@ describe('every status against every event', () => {
       all('background'),
     ],
     ['Stop with none running', hook('Stop', { background_tasks: [] }), all('done')],
+    ['Stop with a schedule set', hook('Stop', { session_crons: 1 }), all('scheduled')],
+    [
+      'StopFailure with a schedule set',
+      hook('StopFailure', { session_crons: 2 }),
+      all('scheduled'),
+    ],
+    [
+      'Stop with work running and a schedule set',
+      hook('Stop', { background_tasks: RUNNING, session_crons: 1 }),
+      all('background'),
+    ],
+    ['Stop with no schedule', hook('Stop', { session_crons: 0 }), all('done')],
     ['SessionEnd', hook('SessionEnd'), {}],
     ['PermissionRequest', hook('PermissionRequest', { tool_name: 'Bash' }), all('needs-you')],
     ['seen', { type: 'seen' }, { done: 'idle' }],

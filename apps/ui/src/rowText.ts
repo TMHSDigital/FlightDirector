@@ -40,7 +40,9 @@ export function rowDetail(
         ? (flight.turnError ?? flight.summary)
         : flight.status === 'background'
           ? backgroundText(flight.background ?? [])
-          : null;
+          : flight.status === 'scheduled'
+            ? `Starts again by itself${flight.summary ? `: ${flight.summary}` : ''}`
+            : null;
   const line = text?.replace(/\s+/g, ' ').trim().slice(0, DETAIL_MAX);
   return line ? line : null;
 }

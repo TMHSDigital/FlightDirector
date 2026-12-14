@@ -248,6 +248,15 @@ describe('idle flights and follow-ups', () => {
     expect(journal.relevantSince(from, board)).toBe(false);
   });
 
+  it('does not count a flight its own schedule will wake as finished or idle (#546)', () => {
+    see([flight('a', 'working')]);
+    const from = journal.cursor();
+    const board = see([flight('a', 'scheduled')]);
+    expect(journal.read(from, board).finished).toEqual([]);
+    expect(journal.idle(board.flights, [])).toEqual([]);
+    expect(journal.relevantSince(from, board)).toBe(false);
+  });
+
   it('never counts an exited flight as idle', () => {
     expect(journal.idle([flight('a', 'idle', { exit: { exitCode: 0 } })], [])).toEqual([]);
   });

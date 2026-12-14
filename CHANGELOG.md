@@ -7,6 +7,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 ### Fixed
 
 - **A flight whose turn ended while background work still runs is not shown as done.** When Claude starts a subagent or a shell command in the background and ends its turn, Claude Code starts another turn by itself once that work finishes. The flight showed done, raised a done toast, and the Assistant offered it for a next prompt or for closing. It now has its own status, **background**: a blue ring, sorted after working, with its row naming what still runs ("Sleep 20 and reply, 1 shell"), no toast, and a mission with a member in it is still working (#544).
+- **A flight with a schedule set is not shown as done.** A flight that set up `/loop`, a wakeup, or a cron ends its turn, and Claude Code starts its next turn by itself later. It showed done, then idle, and the Assistant offered it a next step or a close. It now shows **scheduled**: a dashed ring, its row saying it starts again by itself, with no done toast. You can still send it a prompt (#546).
 
 ## 1.16.5 (2026-12-13)
 

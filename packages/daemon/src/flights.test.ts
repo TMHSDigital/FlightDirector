@@ -699,6 +699,25 @@ describe('FlightRegistry', () => {
     expect(pastes()).toEqual(['\u001b[200~next\u001b[201~']);
   });
 
+  it('types a held prompt when a turn ends with a schedule set, which waits at its prompt (#546)', () => {
+    const pty = new FakePty();
+    const registry = new FlightRegistry(() => pty, {
+      isDirectory: () => true,
+      later: () => {},
+      noSessionStart: false,
+      soon: (fn) => fn(),
+    });
+    const { id } = registry.create(CWD);
+    registry.hook(id, { hook_event_name: 'SessionStart' });
+    registry.hook(id, { hook_event_name: 'UserPromptSubmit' });
+    registry.promptFlights([id], 'next', true);
+    registry.hook(id, { hook_event_name: 'Stop', session_crons: 1 });
+    expect(registry.info(id).status).toBe('scheduled');
+    expect(pty.writes.filter((w) => w.startsWith('\u001b[200~'))).toEqual([
+      '\u001b[200~next\u001b[201~',
+    ]);
+  });
+
   it('keeps the running turn, its tool, and the count of turns from hooks (#197)', () => {
     const { registry, clock } = setup();
     const { id } = registry.create(CWD);

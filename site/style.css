@@ -110,17 +110,27 @@ code {
 .top nav {
   display: flex;
   flex: 1;
-  gap: 24px;
+  justify-content: center;
+  gap: 28px;
+  font-size: 14px;
+}
+
+.top-actions {
+  display: flex;
+  align-items: center;
+  gap: 20px;
   font-size: 14px;
 }
 
 .top nav a,
+.top-actions .github,
 footer nav a {
   color: var(--text-2);
   text-decoration: none;
 }
 
 .top nav a:hover,
+.top-actions .github:hover,
 footer nav a:hover {
   color: var(--live);
 }
@@ -274,13 +284,23 @@ h3 {
   text-align: center;
 }
 
-/* Sections */
-.section,
-.statement,
-.cta {
+/* Sections: full width with a rule between them, content held to the page width. Bands
+   alternate with the raised color so each section reads as its own block. */
+.statement {
   max-width: var(--page);
   margin: 0 auto;
-  padding: 112px 24px 0;
+  padding: 112px 24px;
+}
+
+.section,
+.cta {
+  --gutter: max(24px, calc((100% - var(--page)) / 2 + 24px));
+  padding: 112px var(--gutter);
+  border-top: 1px solid var(--bezel);
+}
+
+.band {
+  background: var(--raised);
 }
 
 .statement p {
@@ -360,7 +380,6 @@ h3 {
 
 /* Closing call to action */
 .cta {
-  padding-bottom: 112px;
   text-align: center;
 }
 
@@ -428,12 +447,31 @@ footer nav h2 {
 
 /* Narrow screens */
 @media (max-width: 900px) {
-  .top nav {
-    display: none;
+  html {
+    scroll-padding-top: 108px;
   }
 
+  /* The section links move to their own row under the brand, scrolling sideways if they must. */
   .top-inner {
+    flex-wrap: wrap;
     justify-content: space-between;
+    row-gap: 0;
+    padding-bottom: 0;
+  }
+
+  .top nav {
+    order: 3;
+    flex: 1 0 100%;
+    justify-content: flex-start;
+    gap: 22px;
+    margin: 0 -24px;
+    padding: 10px 24px 12px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .top nav a {
+    white-space: nowrap;
   }
 
   .row {
@@ -464,6 +502,12 @@ footer nav h2 {
   .section,
   .statement,
   .cta {
-    padding-top: 80px;
+    padding-block: 80px;
+  }
+}
+
+@media (max-width: 520px) {
+  .top-actions .github {
+    display: none;
   }
 }

@@ -102,9 +102,30 @@ export async function startExitedAgain(
 }
 
 /**
- * Why a resume offer cannot start, or null when it can: its folder is gone, its mission is over, or
- * a running flight is in its folder. A member's worktree folder comes from the mission and member
- * names, so a new mission of the same name puts its own member in the old one's folder (#371).
+ * The running flight in a resume offer's worktree, if any (#485): one whose folder is in it, or
+ * whose own worktree is it or holds it. A plain flight in a folder above it is not counted.
+ */
+function runningInWorktree(
+  registry: Pick<Services['registry'], 'list'>,
+  record: FlightRecord,
+): FlightInfo | undefined {
+  const wt = record.worktree?.path;
+  if (!wt) return undefined;
+  return registry
+    .list()
+    .find(
+      (f) =>
+        f.exit === null &&
+        (isInside(f.cwd, wt) ||
+          (f.worktree != null && (isInside(f.worktree.path, wt) || isInside(wt, f.worktree.path)))),
+    );
+}
+
+/**
+ * Why a resume offer cannot start, or null when it can: its folder is gone, its mission is over
+ * (except a landed mission's Director, kept to talk to, #485), or a running flight is in its
+ * worktree. A member's worktree folder comes from the mission and member names, so a new mission
+ * of the same name puts its own member in the old one's folder (#371).
  */
 export async function resumeRefusal(
   services: Pick<Services, 'registry' | 'missions'>,
@@ -114,12 +135,14 @@ export async function resumeRefusal(
   if (!(await registry.isDirectory(record.cwd)))
     return `this flight's folder is gone: ${record.cwd}`;
   const mission = record.constellation && missions?.get(record.constellation.id);
-  if (mission && missionEnded(mission)) {
+  // A landed mission keeps its Director's worktree and branch while it waits here
+  // (mission-cleanup.ts), so the user can resume it and keep talking to it (#485).
+  const keptDirector = record.role === 'director' && mission && mission.landedAt !== null;
+  if (mission && missionEnded(mission) && !keptDirector) {
     return `its mission ${mission.name} is over, so this flight cannot resume`;
   }
   // Plain flights may share a folder; a worktree is one flight's own.
-  const running =
-    record.worktree && registry.list().find((f) => f.exit === null && isInside(f.cwd, record.cwd));
+  const running = runningInWorktree(registry, record);
   if (running)
     return `${running.name ?? 'another flight'} is running in this flight's worktree now`;
   return null;
@@ -142,6 +165,13 @@ export async function resumeOffer(
     still: () => {
       if (!resume.pending().some((r) => r.id === id)) {
         throw new UnknownFlightError(`nothing to resume with id ${id}`);
+      }
+      // Another flight may have started in its worktree while its folder was checked (#485).
+      const running = runningInWorktree(services.registry, record);
+      if (running) {
+        throw new FlightError(
+          `${running.name ?? 'another flight'} is running in this flight's worktree now`,
+        );
       }
     },
     take: () => resume.take(id),

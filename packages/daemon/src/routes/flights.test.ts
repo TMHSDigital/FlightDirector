@@ -1,6 +1,6 @@
 import type { FlightInfo, FlightRecord } from '@fd/shared';
-import { describe, expect, it } from 'vitest';
-import { resumeRefusal } from '../flight-start.js';
+import { describe, expect, it, vi } from 'vitest';
+import { resumeOffer, resumeRefusal } from '../flight-start.js';
 import type { MissionRecord } from '../missions.js';
 import type { Services } from './types.js';
 
@@ -43,6 +43,28 @@ describe('resumeRefusal (#371)', () => {
     expect(await resumeRefusal(services({ abandonedAt: 5 }), record)).toMatch(/Refunds is over/);
   });
 
+  it("lets a landed mission's Director resume, but not an abandoned one's (#485)", async () => {
+    const director = {
+      ...record,
+      role: 'director' as const,
+      name: 'Flight Director',
+      cwd: 'C:\\Work Repos\\.flights\\api\\refunds-director',
+    };
+    expect(await resumeRefusal(services({ landedAt: 5 }), director)).toBeNull();
+    expect(await resumeRefusal(services({ abandonedAt: 5 }), director)).toMatch(/Refunds is over/);
+  });
+
+  it('finds a flight in a folder of the worktree, or in the same worktree from a folder of it (#485)', async () => {
+    const inside = { name: 'web', cwd: `${cwd}\\src`, exit: null };
+    expect(await resumeRefusal(services({}, [inside]), record)).toMatch(/web is running/);
+    const sub = { ...record, cwd: `${cwd}\\src` };
+    const same = { name: 'api2', cwd, worktree: record.worktree, exit: null };
+    expect(await resumeRefusal(services({}, [same]), sub)).toMatch(/api2 is running/);
+    // A plain flight in a folder above the worktree is not in it.
+    const above = { name: 'repo', cwd: 'C:\\Work Repos', exit: null };
+    expect(await resumeRefusal(services({}, [above]), record)).toBeNull();
+  });
+
   it('refuses a worktree another flight runs in, but not a plain folder two flights share', async () => {
     const other = { name: 'api', cwd, exit: null };
     expect(await resumeRefusal(services({}, [other]), record)).toMatch(/api is running/);
@@ -51,5 +73,26 @@ describe('resumeRefusal (#371)', () => {
     expect(
       await resumeRefusal(services({}, [{ ...other, exit: { exitCode: 0 } }]), record),
     ).toBeNull();
+  });
+});
+
+describe('resumeOffer (#485)', () => {
+  it('does not start when another flight started in its worktree while its folder was checked', async () => {
+    const running: Partial<FlightInfo>[] = [];
+    const create = vi.fn();
+    const base = services({}, running);
+    const all = {
+      ...base,
+      registry: {
+        ...base.registry,
+        // Another start lands in the worktree during the wait.
+        requireFolder: async () => void running.push({ name: 'api', cwd, exit: null }),
+        create,
+      },
+      recent: { add: async () => undefined },
+      resume: { pending: () => [record], take: vi.fn() },
+    } as unknown as Parameters<typeof resumeOffer>[0];
+    await expect(resumeOffer(all, record.id)).rejects.toThrow(/api is running/);
+    expect(create).not.toHaveBeenCalled();
   });
 });

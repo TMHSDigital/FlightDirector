@@ -15,6 +15,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - **The Assistant's search of terminal text leaves out the sign-in flight**, as its other tools do, so what `claude auth login` printed is not in what it finds (#477).
 - **Copy diagnostics leaves out paired phones and tailnet logins.** A phone's name, and a login that is not an email address (`user@github`, `tag:...`), are replaced by placeholders, and the detailed trace no longer records the login of a phone that is not paired (#476).
 - **Copy diagnostics works with detailed logging on.** The report holds as much of the recent trace as fits, newest first, and says how many events it left out; before, a long trace made the copy fail (#475).
+- **A landed mission's Flight Director can be resumed after Quit.** Its worktree and branch were kept for it, but Resume refused it because its mission was over. A resume also now sees a flight running in a folder of the same worktree, or one that started there while it was getting ready (#485).
 
 ## 1.16.1 (2026-12-13)
 

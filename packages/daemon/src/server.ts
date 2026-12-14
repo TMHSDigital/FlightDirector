@@ -29,6 +29,7 @@ import { PhoneService } from './phone.js';
 import { servePhone } from './phone-server.js';
 import { RecordingService } from './recording.js';
 import { RepeatService } from './repeat.js';
+import { ReportBack } from './report-back.js';
 import { APP_PATHS, APP_ROUTES } from './routes/app.js';
 import { FLIGHT_PATHS, FLIGHT_ROUTES } from './routes/flights.js';
 import { GIT_PATHS, GIT_ROUTES } from './routes/git.js';
@@ -72,12 +73,14 @@ export function createDaemonServer(token: string, given: DaemonServices): http.S
     changes: given.changes ?? new ChangeJournal(),
     recording: given.recording ?? new RecordingService(trace),
   };
-  const services = { ...base, repeat: repeatFor(base) };
+  const repeat = repeatFor(base);
+  const services = { ...base, repeat, assistantReports: reportsFor(base, repeat) };
   wireSignIn(services.registry, services.signIn);
   void services.repeat
     .load()
     .catch((err: unknown) => console.error('daemon: could not read the repeat:', err));
   services.repeat.start();
+  services.assistantReports.start();
   wireChanges(services);
   const diagnostics: DiagnosticsSource = given.diagnostics ?? {
     appVersion: null,
@@ -159,8 +162,28 @@ export function createDaemonServer(token: string, given: DaemonServices): http.S
 }
 
 /** The repeating quick action, typed through the app's own prompt path (repeat.ts). */
+/** Reports to the Assistant on the flights it prompted with report: true (#534). */
+function reportsFor(
+  services: Omit<Services, 'report' | 'repeat' | 'assistantReports' | 'errorLog' | 'daemonErrors'>,
+  repeat: RepeatService,
+): ReportBack {
+  return new ReportBack({
+    flights: () => services.registry.list(),
+    hasDraft: (flightId) => services.registry.hasDraft(flightId),
+    asksWaiting: () => services.asks.cards().length,
+    repeatBusy: () => repeat.busyForNote(),
+    type: (flightId, text) =>
+      services.registry.promptFlights([flightId], text, false, true).sent.length > 0,
+    appTyped: () => repeat.appTyped(),
+    log: (entry) => {
+      trace.info('repeat', entry.text);
+      return services.assistantLog.add(entry);
+    },
+  });
+}
+
 function repeatFor(
-  services: Omit<Services, 'report' | 'repeat' | 'errorLog' | 'daemonErrors'>,
+  services: Omit<Services, 'report' | 'repeat' | 'assistantReports' | 'errorLog' | 'daemonErrors'>,
 ): RepeatService {
   return new RepeatService({
     flights: () => services.registry.list(),
@@ -190,6 +213,7 @@ function wireChanges(services: Omit<Services, 'report' | 'errorLog' | 'daemonErr
   services.registry.onChange(() => {
     look();
     services.repeat.flightsChanged();
+    services.assistantReports.check();
   });
   // The Assistant's own hooks start and end the repeat's turn (its Limited window).
   services.registry.onHook((flightId, payload) => services.repeat.hook(flightId, payload));

@@ -252,6 +252,23 @@ export class RepeatService {
   }
 
   /**
+   * The app typed the Assistant a note of its own (a report, #534): as after the repeat's prompt,
+   * its turns run at Limited until the user sends it something themselves.
+   */
+  appTyped(): void {
+    if (this.#limited) return;
+    this.#limited = true;
+    this.#changed();
+  }
+
+  /** Whether a note from the app should wait: the repeat's own turn is open, or the user just wrote. */
+  busyForNote(): boolean {
+    return (
+      this.#turnAt !== null || (this.#userAt !== null && this.#now() - this.#userAt < USER_SENT_MS)
+    );
+  }
+
+  /**
    * The user sent a flight something from the app, a tile, or a phone (Enter, or a prompt): for
    * the Assistant, the turns from here on are the user's, at their level.
    */

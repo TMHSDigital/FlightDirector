@@ -305,6 +305,25 @@ describe('a turn the repeat started', () => {
     expect(repeat.inRepeatTurn()).toBe(false);
   });
 
+  it('runs a turn a report note started at Limited too, until the user sends something (#534)', () => {
+    expect(repeat.inRepeatTurn()).toBe(false);
+    repeat.appTyped();
+    expect(repeat.inRepeatTurn()).toBe(true);
+    assistant('working');
+    assistant('done');
+    expect(repeat.inRepeatTurn()).toBe(true);
+    repeat.userActed('me');
+    expect(repeat.inRepeatTurn()).toBe(false);
+  });
+
+  it('holds a note while the user has just written to the Assistant (#534)', () => {
+    expect(repeat.busyForNote()).toBe(false);
+    repeat.userActed('me');
+    expect(repeat.busyForNote()).toBe(true);
+    now += 31_000;
+    expect(repeat.busyForNote()).toBe(false);
+  });
+
   it('stays Limited while a question waits, whatever its status says', async () => {
     await repeat.set({ action: 'needs-me', minutes: 15 });
     work('a', 'done');

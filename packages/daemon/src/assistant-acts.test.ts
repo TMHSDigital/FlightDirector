@@ -100,6 +100,7 @@ function setup(
     issues: [] as [string, number | null][],
     followUps: [] as [string[], string, number | undefined][],
     cleared: [] as string[],
+    reports: [] as [string[], string][],
   };
   const world = { level: at.level ?? ('limited' as AssistantLevel), plan: 'Two members.' };
   const flights = at.flights ?? [ME, flight('api')];
@@ -240,6 +241,10 @@ function setup(
     clearFollowUp: (id) => void done.cleared.push(id),
     hasDraft: (id) => at.drafting?.includes(id) ?? false,
     repeatTurn: () => at.repeat ?? false,
+    reportBack: (ids, what) => {
+      done.reports.push([[...ids], what]);
+      return null;
+    },
   };
   const run = (tool: string, args: Record<string, unknown>) =>
     callAssistantAct(services, me, tool, args);
@@ -1666,5 +1671,46 @@ describe('flights and folders the user keeps hands off (#538)', () => {
     const out = await t.run('set_settings', { settings: { assistant: { handsOff: [] } } });
     expect(out.isError).toBe(true);
     expect(t.done.saved).toEqual([]);
+  });
+});
+
+describe('hearing back from the flights it prompted (#534)', () => {
+  it('asks for a report on a prompt, prompts, or the started flights given a prompt', async () => {
+    const t = setup({ flights: [ME, flight('api'), flight('web', { status: 'done' })] });
+    const one = await t.run('prompt_flight', {
+      flight: 'api',
+      text: 'run the tests',
+      report: true,
+    });
+    expect(one.text).toMatch(/A note comes when it has finished; end your turn now/);
+    const many = await t.run('prompt_flights', {
+      flights: ['api', 'web'],
+      text: 'run the tests',
+      why: 'The user asked.',
+      report: true,
+    });
+    expect(JSON.parse(many.text).report).toMatch(/a note comes/);
+    const started = await t.run('start_launch', {
+      ...launch(row({ prompt: 'Fix #12' }), row()),
+      report: true,
+    });
+    expect(JSON.parse(started.text).report).toMatch(/a note comes/);
+    expect(t.done.reports.map(([ids]) => ids.length)).toEqual([1, 2, 1]);
+    expect(t.done.reports[0]?.[1]).toBe('your prompt to api');
+  });
+
+  it('asks for none without report, nor for a launch given no prompt', async () => {
+    const t = setup();
+    await t.run('prompt_flight', { flight: 'api', text: 'run the tests' });
+    const started = await t.run('start_launch', { ...launch(row()), report: true });
+    expect(JSON.parse(started.text).report).toBe('none of them was given a prompt');
+    expect(t.done.reports).toEqual([]);
+  });
+
+  it('says when no report can be made', async () => {
+    const t = setup();
+    t.services.reportBack = () => '10 reports already wait';
+    const out = await t.run('prompt_flight', { flight: 'api', text: 'go', report: true });
+    expect(out.text).toBe('Typed to api. No report: 10 reports already wait.');
   });
 });

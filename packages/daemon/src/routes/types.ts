@@ -15,6 +15,7 @@ import type { MissionBase, MissionServices } from '../mission-services.js';
 import type { PhoneService } from '../phone.js';
 import type { RecordingService } from '../recording.js';
 import type { RepeatService } from '../repeat.js';
+import type { ReportBack } from '../report-back.js';
 import type { SignInWatch } from '../sign-in.js';
 import type { WindowBridge } from '../window-bridge.js';
 import type { WorktreeRepoStore } from '../worktrees.js';
@@ -84,6 +85,8 @@ export type Services = DaemonServices &
     repeat: RepeatService;
     /** Record a bug (recording.ts, #521). */
     recording: RecordingService;
+    /** Reports to the Assistant on flights it prompted (report-back.ts, #534). */
+    assistantReports: ReportBack;
     /**
      * The diagnostics report, already redacted; with `window`, its trace is that time's (a
      * recording, #521) in place of the last ten minutes.

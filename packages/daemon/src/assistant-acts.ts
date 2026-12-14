@@ -93,7 +93,11 @@ type LaunchRow = z.infer<typeof LaunchRow>;
 
 /** Each act tool's arguments, checked before it runs. They must say what ACT_TOOLS tells the model. */
 export const ACT_INPUTS = {
-  start_launch: z.object({ flights: z.array(LaunchRow).min(1).max(MAX_LAUNCH_ROWS), why }),
+  start_launch: z.object({
+    flights: z.array(LaunchRow).min(1).max(MAX_LAUNCH_ROWS),
+    why,
+    report: z.boolean().optional(),
+  }),
   start_mission: z.object({
     repo: folder,
     goal: z.string().trim().min(1).max(8000),
@@ -108,6 +112,7 @@ export const ACT_INPUTS = {
     flight: FlightId,
     text: z.string().trim().min(1).max(20_000),
     issue: IssueNumber.optional(),
+    report: z.boolean().optional(),
   }),
   prompt_flights: z
     .object({
@@ -115,6 +120,7 @@ export const ACT_INPUTS = {
       text: z.string().trim().min(1).max(20_000),
       why,
       issue: IssueNumber.optional(),
+      report: z.boolean().optional(),
     })
     // An issue goes to one flight.
     .refine((i) => i.issue === undefined || i.flights.length === 1, {
@@ -197,7 +203,7 @@ export const FULL_TOOLS: ReadonlySet<string> = new Set([
 export const ACT_TOOLS = [
   {
     name: 'start_launch',
-    description: `Start one to ${MAX_LAUNCH_ROWS} flights, as the Launch dialog does: each in a folder, optionally with a name, a first prompt, a model, extra folders (addDirs), its own git worktree on a branch (worktree.branch, from worktree.base or the checked-out branch), and the GitHub issue it works on (issue; no two running flights in a repo take one issue). Leave mode unset to use the user's own permission mode, or choose plan. chrome: true lets the flight use Claude in Chrome (the user's own Chrome, with their sign-ins). Any other mode, a whole drive, the user's home folder, or chrome is put to the user as a card first, and starts only if they allow it.`,
+    description: `Start one to ${MAX_LAUNCH_ROWS} flights, as the Launch dialog does: each in a folder, optionally with a name, a first prompt, a model, extra folders (addDirs), its own git worktree on a branch (worktree.branch, from worktree.base or the checked-out branch), and the GitHub issue it works on (issue; no two running flights in a repo take one issue). Leave mode unset to use the user's own permission mode, or choose plan. chrome: true lets the flight use Claude in Chrome (the user's own Chrome, with their sign-ins). Any other mode, a whole drive, the user's home folder, or chrome is put to the user as a card first, and starts only if they allow it. Set report to true to get one note from FlightDirector when the flights have finished the turn this starts, need the user, or ended (at most 30 minutes): end your turn then instead of checking on them; the turn the note starts runs at Limited.`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -228,6 +234,7 @@ export const ACT_TOOLS = [
           },
         },
         why: WHY,
+        report: { type: 'boolean' },
       },
       required: ['flights', 'why'],
       additionalProperties: false,
@@ -256,13 +263,14 @@ export const ACT_TOOLS = [
   {
     name: 'prompt_flight',
     description:
-      'Type a prompt into a flight that is idle or done, as the user would. Text only. Refused while the flight is working, starting, or waiting on the user (only they answer its permission prompts and questions), and for text that starts with /, !, or #, which Claude Code reads as a command. flight is an id from app_status.',
+      'Type a prompt into a flight that is idle or done, as the user would. Text only. Refused while the flight is working, starting, or waiting on the user (only they answer its permission prompts and questions), and for text that starts with /, !, or #, which Claude Code reads as a command. flight is an id from app_status. Set report to true to get one note from FlightDirector when the flights have finished the turn this starts, need the user, or ended (at most 30 minutes): end your turn then instead of checking on them; the turn the note starts runs at Limited.',
     inputSchema: {
       type: 'object',
       properties: {
         flight: { type: 'string' },
         text: text(20_000),
         issue: { type: 'integer', minimum: 1 },
+        report: { type: 'boolean' },
       },
       required: ['flight', 'text'],
       additionalProperties: false,
@@ -270,7 +278,7 @@ export const ACT_TOOLS = [
   },
   {
     name: 'prompt_flights',
-    description: `Type one prompt into each of 1 to ${MAX_PROMPT_FLIGHTS} flights, as prompt_flight does, for the same next step in many at once. Each must be idle or done: a flight that is working, starting, ended, or waiting on the user is skipped (in Full too), and the answer says which got it and why each other did not. Give issue only with one flight (an issue goes to one flight): that flight then works on it.`,
+    description: `Type one prompt into each of 1 to ${MAX_PROMPT_FLIGHTS} flights, as prompt_flight does, for the same next step in many at once. Each must be idle or done: a flight that is working, starting, ended, or waiting on the user is skipped (in Full too), and the answer says which got it and why each other did not. Give issue only with one flight (an issue goes to one flight): that flight then works on it. Set report to true to get one note from FlightDirector when the flights have finished the turn this starts, need the user, or ended (at most 30 minutes): end your turn then instead of checking on them; the turn the note starts runs at Limited.`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -283,6 +291,7 @@ export const ACT_TOOLS = [
         text: text(20_000),
         why: WHY,
         issue: { type: 'integer', minimum: 1 },
+        report: { type: 'boolean' },
       },
       required: ['flights', 'text', 'why'],
       additionalProperties: false,
@@ -696,6 +705,8 @@ export interface AssistantActServices {
   hasDraft: (flightId: string) => boolean;
   /** Whether the Assistant's current turn was started by the repeat (#539); false if not given. */
   repeatTurn?: () => boolean;
+  /** Report back on these flights once they have done the turn just given (#534): why not, or null. */
+  reportBack?: (flightIds: string[], what: string) => string | null;
 }
 
 /** The settings no tool changes: the Assistant's own section, the hotkeys, and detailed logging. */
@@ -1091,6 +1102,8 @@ async function launch(
     );
   }
   const started: { id: string; name: string; folder: string }[] = [];
+  /** The started flights given a first prompt: what a report waits on (#534). */
+  const prompted: string[] = [];
   const failed: { folder: string; error: string }[] = [];
   for (const [i, body] of bodies.entries()) {
     const row = input.flights[i] as LaunchRow;
@@ -1099,6 +1112,7 @@ async function launch(
         startsUnderway.set(order, (startsUnderway.get(order) ?? 1) - 1);
       });
       started.push({ id: flight.id, name: label(flight), folder: flight.cwd });
+      if (row.prompt) prompted.push(flight.id);
       await s.log({
         tool,
         text: `Started ${describeRow(row)}${row.prompt ? `, with the prompt: ${row.prompt}` : ''}. ${input.why}`,
@@ -1113,7 +1127,23 @@ async function launch(
       });
     }
   }
-  const out = { started, ...(failed.length ? { failed } : {}) };
+  const report =
+    input.report && prompted.length > 0
+      ? reportOn(
+          s,
+          prompted,
+          `the ${prompted.length} flight${prompted.length === 1 ? '' : 's'} you started (${input.why})`,
+        )
+      : input.report
+        ? 'none of them was given a prompt'
+        : null;
+  const out = {
+    started,
+    ...(failed.length ? { failed } : {}),
+    ...(input.report
+      ? { report: report ?? 'a note comes when they have finished; end your turn now' }
+      : {}),
+  };
   return started.length > 0 ? ok(out) : error(JSON.stringify(out));
 }
 
@@ -1131,6 +1161,10 @@ const windowAct =
     });
     return out.ok ? ok(out.text) : error(out.text);
   };
+
+/** Ask for a report on these flights (#534): why there will be none, or null when one comes. */
+const reportOn = (s: AssistantActServices, ids: string[], what: string): string | null =>
+  s.reportBack ? s.reportBack(ids, what) : 'reports are off';
 
 /** Every act tool's handler. Each runs only after callAssistantAct's checks: input, level, turn. */
 const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
@@ -1283,6 +1317,14 @@ const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
     if (!sent) return refused(typed, `that flight is ${status ?? 'gone'} now`);
     moved(flight.id, input.issue);
     await s.log({ tool, text: `Typed to ${label(flight)}: ${input.text}` });
+    if (input.report) {
+      const no = reportOn(s, [flight.id], `your prompt to ${label(flight)}`);
+      return ok(
+        no
+          ? `Typed to ${label(flight)}. No report: ${no}.`
+          : `Typed to ${label(flight)}. A note comes when it has finished; end your turn now.`,
+      );
+    }
     return ok(`Typed to ${label(flight)}. flight_detail shows what it answers.`);
   },
   prompt_flights: async (c, input) => {
@@ -1317,7 +1359,21 @@ const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
       sent.push({ id, name: label(flight) });
       await s.log({ tool, text: `Typed to ${label(flight)}: ${input.text} (${input.why})` });
     }
-    const out = { sent, skipped };
+    const report =
+      input.report && sent.length > 0
+        ? reportOn(
+            s,
+            sent.map((f) => f.id),
+            `your prompt to ${sent.length} flight${sent.length === 1 ? '' : 's'} (${input.why})`,
+          )
+        : null;
+    const out = {
+      sent,
+      skipped,
+      ...(input.report && sent.length > 0
+        ? { report: report ?? 'a note comes when they have finished; end your turn now' }
+        : {}),
+    };
     return sent.length > 0 ? ok(out) : error(JSON.stringify(out));
   },
   set_followup: async (c, input) => {

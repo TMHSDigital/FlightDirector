@@ -50,7 +50,7 @@ export const ASSISTANT_QUICK_ACTIONS: readonly Required<QuickAction>[] = [
     group: 'Board',
     name: "Check every flight's tests",
     prompt:
-      "Which flights' tests pass? Read app_status for the flights that are idle or done, leaving out a mission's flights (their Director runs their tests) and any flight that needs me. Ask me with the AskUserQuestion tool whether to have them run their tests, naming how many, recommended answer first. On yes, send them one prompt with prompt_flights: run the tests and report in one line whether they pass. When they have finished, read their last messages with flight_detail and tell me which pass and which fail.",
+      "Which flights' tests pass? Read app_status for the flights that are idle or done, leaving out a mission's flights (their Director runs their tests) and any flight that needs me. Ask me with the AskUserQuestion tool whether to have them run their tests, naming how many, recommended answer first. On yes, send them one prompt with prompt_flights and report set to true: run the tests and report in one line whether they pass. Then end your turn. FlightDirector types you a note when they have finished, with each one's last message: from it, tell me which pass and which fail.",
   },
   // Wrap up
   {

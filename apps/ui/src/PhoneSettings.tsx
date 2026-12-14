@@ -80,31 +80,51 @@ export function PhoneSettings({ phone, shown }: { phone: PhoneApi; shown: boolea
     };
   }, [shown, phone, readServe]);
 
-  const run = async (act: () => Promise<PhoneState>) => {
+  // Nothing is set once the page has closed meanwhile (#498).
+  const run = async (act: () => Promise<PhoneState>): Promise<string | null> => {
     setBusy(true);
     setError(null);
+    let failed: string | null = null;
     try {
-      setState(await act());
+      const next = await act();
+      if (alive.current) setState(next);
     } catch (err) {
-      setError(errorText(err));
+      failed = errorText(err);
+      if (alive.current) setError(failed);
     } finally {
-      setBusy(false);
+      if (alive.current) setBusy(false);
     }
+    return failed;
   };
-  const changeServe = async (on: boolean) => {
+  /** Turn Tailscale Serve on or off; the error it ended with, or null. Never leaves it busy. */
+  const changeServe = async (on: boolean): Promise<string | null> => {
     setBusy(true);
     setError(null);
-    const parsed = PhoneServeStatus.safeParse(await window.fd.phoneServe(on));
-    if (parsed.success) {
-      setServe(parsed.data);
-      if (parsed.data.error) setError(`Tailscale: ${parsed.data.error}`);
+    let failed: string | null = null;
+    try {
+      const parsed = PhoneServeStatus.safeParse(await window.fd.phoneServe(on));
+      if (parsed.success) {
+        if (alive.current) setServe(parsed.data);
+        if (parsed.data.error) failed = `Tailscale: ${parsed.data.error}`;
+      }
+    } catch (err) {
+      failed = `Tailscale: ${errorText(err)}`;
+    } finally {
+      if (alive.current) {
+        setError(failed);
+        setBusy(false);
+      }
     }
-    setBusy(false);
+    return failed;
   };
   const turnOff = async () => {
     // Stop Serve first, while the daemon can still say which port it was pointed at.
-    if (serve?.serving) await changeServe(false);
-    await run(() => phone.setEnabled(false));
+    const serveFailed = serve?.serving ? await changeServe(false) : null;
+    const offFailed = await run(() => phone.setEnabled(false));
+    // What Tailscale said stays in sight: Serve may still point at the old port (#498).
+    if (serveFailed && alive.current) {
+      setError(offFailed ? `${serveFailed} ${offFailed}` : serveFailed);
+    }
     void readServe();
   };
 

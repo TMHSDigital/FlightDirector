@@ -159,4 +159,27 @@ describe('Settings, Phone', () => {
       phone.setEnabled.mock.invocationCallOrder[0] as number,
     );
   });
+
+  it('turned off, keeps in sight what Tailscale said when Serve could not stop (#498)', async () => {
+    state = ON;
+    phoneServe.mockImplementation(async () => ({ ...SERVING, error: 'serve off failed' }));
+    const { host } = await show();
+    await act(async () => {
+      (host.querySelector('input[type=checkbox]') as HTMLInputElement).click();
+    });
+    expect(phone.setEnabled).toHaveBeenCalledWith(false);
+    expect(host.textContent).toContain('Tailscale: serve off failed');
+  });
+
+  it('is never left busy when the call to Tailscale fails (#498)', async () => {
+    state = ON;
+    serve = NOT_SERVING;
+    phoneServe.mockImplementation(async () => {
+      throw new Error('main did not answer');
+    });
+    const { host, button } = await show();
+    await act(async () => click(button('Set up for me') as HTMLElement));
+    expect(host.textContent).toContain('Tailscale: main did not answer');
+    expect((host.querySelector('input[type=checkbox]') as HTMLInputElement).disabled).toBe(false);
+  });
 });

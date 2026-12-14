@@ -18,13 +18,46 @@ The above copyright notice and this permission notice shall be included in all c
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.`;
 
-/** Whether a licence expression lets FlightDirector ship the package. */
+/**
+ * Whether a licence expression (SPDX) lets FlightDirector ship the package: `A OR B` when either
+ * is allowed, `A AND B` only when both are, with parentheses (#481). Anything it cannot read,
+ * such as an unbalanced parenthesis or a WITH exception, is not allowed: it is looked at first.
+ */
 export function allowed(expr) {
-  // "(MPL-2.0 OR Apache-2.0)": one allowed choice is enough.
-  return expr
-    .replace(/[()]/g, '')
-    .split(/\s+OR\s+/)
-    .some((one) => ALLOWED.has(one.trim()));
+  if (typeof expr !== 'string') return false;
+  const tokens = expr.match(/\(|\)|[^\s()]+/g) ?? [];
+  let at = 0;
+  // or := and ('OR' and)* ; and := term ('AND' term)* ; term := id | '(' or ')'
+  const term = () => {
+    const t = tokens[at++];
+    if (t === '(') {
+      const inner = or();
+      if (inner === null || tokens[at++] !== ')') return null;
+      return inner;
+    }
+    if (t === undefined || t === ')' || t === 'AND' || t === 'OR' || t === 'WITH') return null;
+    return ALLOWED.has(t);
+  };
+  const and = () => {
+    let ok = term();
+    while (ok !== null && tokens[at] === 'AND') {
+      at++;
+      const next = term();
+      ok = next === null ? null : ok && next;
+    }
+    return ok;
+  };
+  const or = () => {
+    let ok = and();
+    while (ok !== null && tokens[at] === 'OR') {
+      at++;
+      const next = and();
+      ok = next === null ? null : ok || next;
+    }
+    return ok;
+  };
+  const result = or();
+  return result === true && at === tokens.length;
 }
 
 function licenceText(dir, pkg) {

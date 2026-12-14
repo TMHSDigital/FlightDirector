@@ -23,6 +23,23 @@ describe('release gates', () => {
     for (const no of ['GPL-3.0', 'MIT AND GPL-3.0', 'UNKNOWN', 'AGPL-3.0-only']) {
       expect([no, allowed(no)]).toEqual([no, false]);
     }
+    // AND needs every part, OR one, and parentheses group them (#481).
+    for (const ok of ['MIT AND Apache-2.0', '(MIT AND Apache-2.0) OR GPL-3.0', 'MIT  OR  ISC']) {
+      expect([ok, allowed(ok)]).toEqual([ok, true]);
+    }
+    for (const no of [
+      '(MIT OR BSD-2-Clause) AND GPL-3.0',
+      'GPL-3.0 AND (MIT OR ISC)',
+      '(MIT',
+      'MIT)',
+      'MIT OR',
+      'AND MIT',
+      '',
+      'GPL-2.0 WITH Classpath-exception-2.0',
+      undefined,
+    ]) {
+      expect([no, allowed(no)]).toEqual([no, false]);
+    }
   });
 
   it('has every production dependency under one of them', { timeout: 60_000 }, () => {

@@ -127,6 +127,41 @@ describe('the change journal', () => {
     expect(journal.read(read.cursor, board).idle).toEqual(['a', 'b', 'c']);
   });
 
+  it("reports a running mission's flights under the mission, not as the user's to direct (#530)", () => {
+    const crew = { constellation: { id: 'm', name: 'm' } };
+    see(
+      [
+        flight('member', 'working', crew),
+        flight('asker', 'working', crew),
+        flight('a', 'working'),
+        flight('lead', 'working', { constellation: { id: 'old', name: 'old' } }),
+      ],
+      [mission('m', 'working'), mission('old', 'integrating')],
+    );
+    const from = journal.cursor();
+    const board = see(
+      [
+        flight('member', 'done', crew),
+        flight('asker', 'needs-you', crew),
+        flight('a', 'done'),
+        flight('lead', 'done', { constellation: { id: 'old', name: 'old' } }),
+      ],
+      [mission('m', 'working'), mission('old', 'landed')],
+    );
+    const read = journal.read(from, board);
+    expect([read.finished, read.needsYou]).toEqual([['a', 'lead'], []]);
+    expect(read.missions).toEqual([
+      { id: 'old', name: 'old', from: 'integrating', to: 'landed' },
+      {
+        id: 'm',
+        name: 'm',
+        from: 'working',
+        to: 'working',
+        crew: { finished: ['member'], needsYou: ['asker'] },
+      },
+    ]);
+  });
+
   it('caps each list at 200 and counts the rest', () => {
     const many = Array.from({ length: 250 }, (_, i) => flight(`f${i}`, 'working'));
     see(many);

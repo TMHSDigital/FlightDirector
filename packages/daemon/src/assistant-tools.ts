@@ -55,7 +55,7 @@ export const ASSISTANT_TOOLS = [
   {
     name: 'changes_since',
     description:
-      'What changed on the board since your last check, by what to do about it: finished (done or idle now), needsYou, failed (an error or a turn that ended on one), exited, started, missions whose phase changed, and idle: every flight doing nothing that the user has not decided about yet, however long ago it went idle (record their answer with set_followup). Give the cursor the last call returned; it returns the next one. Without a cursor it returns only the cursor and the idle flights. truncated means the cursor is too old: read app_status instead. Each list holds at most 200; more says how many it left out.',
+      'What changed on the board since your last check, by what to do about it: finished (done or idle now), needsYou, failed (an error or a turn that ended on one), exited, started, missions whose phase changed or whose crew finished, needs the user, or failed (crew: the flights of a running mission are listed there and nowhere else, since its Director steers them; point the user at the mission, never prompt them), and idle: every flight doing nothing that the user has not decided about yet, however long ago it went idle (record their answer with set_followup). Give the cursor the last call returned; it returns the next one. Without a cursor it returns only the cursor and the idle flights. truncated means the cursor is too old: read app_status instead. Each list holds at most 200; more says how many it left out.',
     inputSchema: {
       type: 'object',
       properties: { cursor: { type: 'integer', minimum: 0 } },
@@ -346,6 +346,16 @@ export async function callAssistantTool(
         exited: briefs(digest.exited),
         started: briefs(digest.started),
         idle: briefs(digest.idle),
+        missions: digest.missions.map(({ crew, ...m }) =>
+          crew
+            ? {
+                ...m,
+                crew: Object.fromEntries(
+                  Object.entries(crew).map(([list, ids]) => [list, briefs(ids ?? [])]),
+                ),
+              }
+            : m,
+        ),
       });
     }
     case 'list_issues':

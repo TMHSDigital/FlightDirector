@@ -48,12 +48,25 @@ export interface ChangeDigest {
    * finished or failed: each flight is in one list (#537).
    */
   idle: string[];
-  missions: { id: string; name: string; from: string | null; to: string }[];
+  /**
+   * Missions whose phase changed (from, to), or whose crew finished, needs the user, or failed:
+   * a running mission's flights are listed here and not in finished, needsYou, or failed, since
+   * its Director steers them (#530). from and to are the same when only its crew changed.
+   */
+  missions: {
+    id: string;
+    name: string;
+    from: string | null;
+    to: string;
+    crew?: Partial<Record<CrewList, string[]>>;
+  }[];
   cardsWaiting: number;
   asksWaiting: number;
   /** How many more each capped list had. */
   more: Record<string, number>;
 }
+
+type CrewList = 'finished' | 'needsYou' | 'failed';
 
 /** The most of each list one read returns. */
 export const DIGEST_CAP = 200;
@@ -62,6 +75,10 @@ export const JOURNAL_MAX = 10_000;
 
 const IDLE: readonly FlightStatus[] = ['done', 'idle'];
 const RUNNING_MISSION: readonly MissionPhase[] = ['planning', 'approval', 'working', 'integrating'];
+
+/** The ids of the missions still running: their Director decides about their flights. */
+const runningMissions = (missions: readonly Pick<MissionInfo, 'id' | 'phase'>[]) =>
+  new Set(missions.filter((m) => RUNNING_MISSION.includes(m.phase)).map((m) => m.id));
 
 /** A flight the journal follows: not the Assistant's own, not the sign-in. */
 const followed = (f: FlightInfo) => f.role !== 'assistant' && !f.signIn;
@@ -204,12 +221,29 @@ export class ChangeJournal {
     const finished: string[] = [];
     const needsYou: string[] = [];
     const failed: string[] = [];
+    const running = runningMissions(board.missions);
+    const crews = new Map<string, Partial<Record<CrewList, string[]>>>();
     for (const id of changed) {
       const f = now.get(id);
       if (!f) continue;
-      if (f.status === 'needs-you') needsYou.push(id);
-      else if (f.status === 'error' || (IDLE.includes(f.status) && f.turnError)) failed.push(id);
-      else if (IDLE.includes(f.status) && !f.exit) finished.push(id);
+      const list: CrewList | null =
+        f.status === 'needs-you'
+          ? 'needsYou'
+          : f.status === 'error' || (IDLE.includes(f.status) && f.turnError)
+            ? 'failed'
+            : IDLE.includes(f.status) && !f.exit
+              ? 'finished'
+              : null;
+      if (!list) continue;
+      const mission =
+        f.constellation && running.has(f.constellation.id) ? f.constellation.id : null;
+      if (!mission) {
+        ({ finished, needsYou, failed })[list].push(id);
+        continue;
+      }
+      const crew = crews.get(mission) ?? {};
+      crew[list] = [...(crew[list] ?? []), id];
+      crews.set(mission, crew);
     }
     digest.finished = cap('finished', finished);
     digest.needsYou = cap('needsYou', needsYou);
@@ -221,11 +255,23 @@ export class ChangeJournal {
       idle.filter((id) => !listed.has(id)),
     );
     digest.started = cap('started', started);
-    const names = new Map(board.missions.map((m) => [m.id, m.name]));
-    digest.missions = [...phases]
-      .filter(([, p]) => p.from !== p.to)
-      .slice(0, DIGEST_CAP)
-      .map(([id, p]) => ({ id, name: names.get(id) ?? id, ...p }));
+    const known = new Map(board.missions.map((m) => [m.id, m]));
+    const ids = [...new Set([...phases.keys(), ...crews.keys()])];
+    digest.missions = ids
+      .map((id) => {
+        const phase = phases.get(id);
+        const to = phase?.to ?? known.get(id)?.phase ?? '';
+        const crew = crews.get(id);
+        return {
+          id,
+          name: known.get(id)?.name ?? id,
+          from: phase ? phase.from : to,
+          to,
+          ...(crew ? { crew } : {}),
+        };
+      })
+      .filter((m) => m.from !== m.to || m.crew)
+      .slice(0, DIGEST_CAP);
     return digest;
   }
 
@@ -255,9 +301,7 @@ export class ChangeJournal {
     flights: readonly FlightInfo[],
     missions: readonly Pick<MissionInfo, 'id' | 'phase'>[],
   ): FlightInfo[] {
-    const running = new Set(
-      missions.filter((m) => RUNNING_MISSION.includes(m.phase)).map((m) => m.id),
-    );
+    const running = runningMissions(missions);
     const now = this.#now();
     return flights.filter((f) => {
       if (!followed(f) || f.exit || !IDLE.includes(f.status)) return false;

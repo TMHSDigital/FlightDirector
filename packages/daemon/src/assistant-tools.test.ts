@@ -281,6 +281,26 @@ describe('reading the board at scale', () => {
     expect((await run('changes_since', {})).json.cursor).toBe(11);
   });
 
+  it("changes_since names a running mission's crew as flights under the mission (#530)", async () => {
+    const base = services();
+    const s = services({
+      changes: (cursor) => ({
+        ...base.changes(cursor),
+        finished: [],
+        idle: [],
+        missions: [
+          { id: 'm', name: 'Refunds', from: 'working', to: 'working', crew: { finished: ['a'] } },
+        ],
+      }),
+    });
+    const out = await run('changes_since', { cursor: 10 }, s);
+    expect(out.json.finished).toEqual([]);
+    expect(out.json.missions[0]).toMatchObject({
+      id: 'm',
+      crew: { finished: [{ id: 'a', name: 'api' }] },
+    });
+  });
+
   it('issue_detail reads one issue, its body cut to 4000 characters', async () => {
     const out = await run('issue_detail', { repo: SHOP_DIR, issue: 3 });
     expect(out.json).toMatchObject({ number: 3, labels: ['bug'], state: 'OPEN' });

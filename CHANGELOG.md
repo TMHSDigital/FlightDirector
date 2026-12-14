@@ -17,6 +17,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - **The next start says rightly whether an update took.** The version written down before the installer ran came from the latest check, which a check during the download could change or blank, so the next start could say an update did not finish when it had, or say nothing (#484).
 - **A flight with two subagents asking the same thing stays red until both are answered.** Answering one subagent's card, or its call running, took the other's identical call off too, so the flight showed working while a prompt still waited on you (#489).
 - **The Git view shows the pull request of the branch checked out now.** After a switch to another branch, it showed the old branch's pull request for up to 30 seconds (#490).
+- **A mission's log keeps every commit on its branch.** When reading them failed for a moment (git busy with a lock), those commits were never written to the log (#491).
 
 ## 1.16.3 (2026-12-13)
 

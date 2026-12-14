@@ -77,6 +77,60 @@ describe('LandingWatch', () => {
   });
 });
 
+describe('LandingWatch looks (#491)', () => {
+  const mission = (id: string, name: string) => ({
+    id,
+    name,
+    goal: 'g',
+    repo,
+    base: 'main',
+    args: [],
+    cap: 6,
+    plan: null,
+    approved: true,
+    owners: [],
+    createdAt: 0,
+    landedAt: null,
+  });
+
+  it('logs the commits again after a git log that failed', async () => {
+    const id = '6f0c2a8e-3b1d-4e6f-9a7b-1c2d3e4f5a6b';
+    const missions = new MissionService(null, null);
+    await missions.add(mission(id, 'Retry'));
+    git('checkout', '-q', '-b', 'constellation/retry/landing');
+    commit('retry.txt', 'retry work');
+    git('checkout', '-q', 'main');
+    let fail = true;
+    const flaky: typeof runGit = (cwd, args) => {
+      if (args[0] === 'log' && fail) {
+        fail = false;
+        return Promise.reject(new Error('index.lock exists'));
+      }
+      return runGit(cwd, args);
+    };
+    const watch = new LandingWatch(missions, flaky, 0);
+    await expect(watch.check(id)).rejects.toThrow('index.lock');
+    await watch.check(id);
+    expect((await missions.readLog(id)).map((e) => e.text.replace(/[0-9a-f]{7,} /, ''))).toEqual([
+      'Your branch: retry work',
+    ]);
+    watch.dispose();
+  });
+
+  it('logs each commit once when looks overlap', async () => {
+    const id = '7f0c2a8e-3b1d-4e6f-9a7b-1c2d3e4f5a6b';
+    const missions = new MissionService(null, null);
+    await missions.add(mission(id, 'Overlap'));
+    git('checkout', '-q', '-b', 'constellation/overlap/landing');
+    commit('overlap.txt', 'overlap work');
+    git('checkout', '-q', 'main');
+    const watch = new LandingWatch(missions, runGit, 0);
+    await Promise.all([watch.check(id), watch.check(id), watch.check(id)]);
+    expect(await missions.readLog(id)).toHaveLength(1);
+    watch.dispose();
+  });
+});
+
 describe('LandingWatch priming (#400)', () => {
   it('lets the daemon go on while it primes, and a look waits for it', async () => {
     const missions = new MissionService(null, null);

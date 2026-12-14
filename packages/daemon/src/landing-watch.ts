@@ -25,6 +25,9 @@ export class LandingWatch {
   readonly #delay: number;
   readonly #seen = new Map<string, string>();
   readonly #timers = new Map<string, ReturnType<typeof setTimeout>>();
+  /** The look running for a mission, and those asked for meanwhile, which make one more (#491). */
+  readonly #running = new Map<string, Promise<void>>();
+  readonly #again = new Set<string>();
   // Priming, which a look waits for so it never logs a commit twice.
   #primed: Promise<void> = Promise.resolve();
 
@@ -75,15 +78,37 @@ export class LandingWatch {
     );
   }
 
-  /** Log the commits on the mission's branch since the last look (since the base, the first time). */
-  async check(missionId: string): Promise<void> {
+  /**
+   * Log the commits on the mission's branch since the last look (since the base, the first time).
+   * One look at a time per mission: one asked for meanwhile runs once this one ends (#491).
+   */
+  check(missionId: string): Promise<void> {
+    const running = this.#running.get(missionId);
+    if (running) {
+      this.#again.add(missionId);
+      return running;
+    }
+    const run = (async () => {
+      try {
+        do {
+          this.#again.delete(missionId);
+          await this.#look(missionId);
+        } while (this.#again.has(missionId));
+      } finally {
+        this.#running.delete(missionId);
+      }
+    })();
+    this.#running.set(missionId, run);
+    return run;
+  }
+
+  async #look(missionId: string): Promise<void> {
     await this.#primed.catch(() => {});
     const mission = this.#missions.get(missionId);
     if (!mission || missionEnded(mission)) return;
     const tip = await this.#tip(mission.repo, mission.name);
     if (!tip) return;
     const from = this.#seen.get(missionId) ?? mission.base;
-    this.#seen.set(missionId, tip);
     if (from === tip) return;
     const out = await this.#run(mission.repo, [
       'log',
@@ -95,6 +120,8 @@ export class LandingWatch {
     for (const line of parseCommitLines(out)) {
       await this.#missions.log(missionId, { kind: 'git', text: `Your branch: ${line}` });
     }
+    // Only once they are logged: a git log that failed is tried again on the next look (#491).
+    this.#seen.set(missionId, tip);
   }
 
   dispose(): void {

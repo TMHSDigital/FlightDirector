@@ -265,6 +265,8 @@ describe('CloneService (#102)', () => {
       Object.assign(child, { stderr: new PassThrough(), kill: () => {} });
       setTimeout(() => {
         child.emit('error', Object.assign(new Error('spawn git ENOENT'), { code: 'ENOENT' }));
+        // Node follows it with 'close' at once: the reason stays the first one (#495).
+        child.emit('close', -2);
       }, 5);
       return child;
     };
@@ -275,6 +277,23 @@ describe('CloneService (#102)', () => {
     expect(end?.state).toBe('failed');
     expect(end?.error).toBe('Could not start git: spawn git ENOENT');
     expect(existsSync(path.join(parent, 'app'))).toBe(false);
+  });
+
+  it('removes its folder, and keeps no job, when git cannot even be asked (#495)', async () => {
+    const svc = new CloneService(
+      async () => {},
+      () => {
+        throw Object.assign(new Error('spawn EPERM'), { code: 'EPERM' });
+      },
+    );
+    await expect(svc.start({ url, parent, folder: 'app' })).rejects.toThrow(
+      'Could not start git: spawn EPERM',
+    );
+    expect(existsSync(path.join(parent, 'app'))).toBe(false);
+    // The name is free again.
+    const again = new CloneService(async () => {}, fakeGit(0, '', []));
+    const second = await again.start({ url, parent, folder: 'app' });
+    expect((await settle(again, second.id))?.state).toBe('done');
   });
 
   it('leaves a finished clone alone when cancel is asked, and answers null for an unknown id', async () => {

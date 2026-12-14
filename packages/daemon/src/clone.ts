@@ -138,17 +138,29 @@ export class CloneService {
     };
     this.#jobs.set(id, job);
     this.#trim();
-    const child = this.#spawn(
-      ['clone', '--progress', '--no-recurse-submodules', '--', url, target],
-      parent,
-    );
+    let child: ChildProcess;
+    try {
+      child = this.#spawn(
+        ['clone', '--progress', '--no-recurse-submodules', '--', url, target],
+        parent,
+      );
+    } catch (err) {
+      // git could not even be asked (#495): nothing of this clone is left behind.
+      this.#jobs.delete(id);
+      await removeOwnFolder(target);
+      throw new RequestError(`Could not start git: ${errorText(err)}`);
+    }
     job.child = child;
     child.stderr?.setEncoding('utf8');
     child.stderr?.on('data', (chunk: string) => {
       job.stderr = (job.stderr + chunk).slice(-16_000);
       job.status = { ...job.status, ...cloneProgress(job.stderr) };
     });
+    // Once only: a git that cannot start emits 'error' and then 'close' (#495).
+    let finished = false;
     const finish = async (code: number | null, err?: Error) => {
+      if (finished) return;
+      finished = true;
       job.child = null;
       if (job.status.state !== 'cloning') return;
       if (code === 0 && !err) {

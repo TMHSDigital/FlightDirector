@@ -7,17 +7,19 @@ import { ABSOLUTE_PATH } from './limits.js';
 import { trimChars } from './trim.js';
 
 /** An scp-like ssh address: user@host:path, as GitHub, GitLab, and others give it. */
-const SCP_LIKE = /^[A-Za-z0-9._-]+@[A-Za-z0-9.-]+:(?!-)[^\s:][^\s]*$/;
+const SCP_LIKE = /^[A-Za-z0-9._-]+@[A-Za-z0-9][A-Za-z0-9.-]*:(?!-)[^\s:][^\s]*$/;
 
 /**
  * Whether Clone takes this URL: `https://host/owner/repo`, `ssh://[user@]host/path`, or
  * `user@host:path`. Never one that starts with `-` (git would read it as an option), one with
- * `::` (git's `ext::` and other remote helpers run commands), whitespace or control characters,
+ * `::` (git's `ext::` and other remote helpers run commands), a host that starts with `-` or `.`,
+ * whitespace or control characters,
  * or any other transport (`file`, `git`, `http`).
  */
 export function validCloneUrl(url: string): boolean {
   // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are refused
-  if (url.startsWith('-') || url.includes('::') || /[\s\u0000-\u001f]/.test(url)) return false;
+  if (url.startsWith('-') || url.includes('::') || /[\s\u0000-\u001f\u007f]/.test(url))
+    return false;
   if (SCP_LIKE.test(url)) return true;
   let parsed: URL;
   try {

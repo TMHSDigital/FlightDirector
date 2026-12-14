@@ -34,6 +34,11 @@ describe('validCloneUrl (#102)', () => {
       'https://github.com',
       'https://github.com/a b',
       'git@github.com:-oProxyCommand=calc',
+      // A host git hands to ssh as an option (#495), and DEL, a control character.
+      'git@-oProxyCommand=calc:owner/repo',
+      'git@-evil:owner/repo',
+      'git@.evil:owner/repo',
+      'https://github.com/a/b\u007f',
       '',
     ]) {
       expect(validCloneUrl(url), url).toBe(false);

@@ -807,6 +807,12 @@
   animation: status-pulse 1.6s ease-in-out infinite;
 }
 
+.status-background {
+  background: transparent;
+  box-shadow: inset 0 0 0 2px var(--blue);
+  animation: status-pulse 3.2s ease-in-out infinite;
+}
+
 .status-needs-you {
   background: var(--red);
   box-shadow: 0 0 0 2px rgba(255, 59, 48, 0.35);
@@ -843,7 +849,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .status-working {
+  .status-working,
+  .status-background {
     animation: none;
   }
 }
@@ -877,6 +884,11 @@
   .status-idle {
     background: Canvas;
     border: 1px solid CanvasText;
+  }
+  /* A thick ring: still at work, with nothing in the middle. */
+  .status-background {
+    background: Canvas;
+    border: 2px solid CanvasText;
   }
   .status-exited {
     background: linear-gradient(

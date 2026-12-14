@@ -92,6 +92,30 @@ describe('rowStatus', () => {
 });
 
 describe('rowDetail', () => {
+  it('names what still runs for a background flight (#544)', () => {
+    const base = { status: 'background' as const, exit: null, notice: null, summary: 'Started' };
+    expect(
+      rowDetail({
+        ...base,
+        background: [
+          { type: 'subagent', description: 'Sleep 20 and reply' },
+          { type: 'shell', description: 'sleep 30' },
+        ],
+      }),
+    ).toBe('Sleep 20 and reply, 1 shell');
+    expect(
+      rowDetail({
+        ...base,
+        background: [
+          { type: 'subagent', description: '' },
+          { type: 'shell', description: 'a' },
+          { type: 'shell', description: 'b' },
+        ],
+      }),
+    ).toBe('1 subagent, 2 shells');
+    expect(rowDetail({ ...base, background: [] })).toBeNull();
+  });
+
   it('gives why a finished turn ended on an API error before its last message (#300)', () => {
     expect(
       rowDetail({

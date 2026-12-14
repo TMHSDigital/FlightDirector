@@ -1,4 +1,4 @@
-import type { FlightStatus, HookPayload } from '@fd/shared';
+import { type FlightStatus, HookPayload } from '@fd/shared';
 import { describe, expect, it } from 'vitest';
 import {
   ASK_TOOL,
@@ -15,6 +15,7 @@ const hook = (hook_event_name: string, extra: Record<string, unknown> = {}): Sta
   type: 'hook',
   payload: { hook_event_name, ...extra },
 });
+const RUNNING = [{ type: 'subagent', description: 'Sleep 20 and reply' }];
 const permission = hook('Notification', { notification_type: 'permission_prompt' });
 
 describe('nextStatus', () => {
@@ -94,10 +95,76 @@ describe('nextStatus', () => {
   });
 });
 
+describe('background work (#544)', () => {
+  // The payloads a real Claude Code 2.1.346 session sent: a background subagent and a background
+  // shell, then the turn Claude Code starts by itself when they finish.
+  const stop = (tasks: unknown): StatusEvent => ({
+    type: 'hook',
+    payload: HookPayload.parse({
+      hook_event_name: 'Stop',
+      background_tasks: tasks,
+      session_crons: [],
+    }),
+  });
+  const subagent = {
+    id: 'a1',
+    type: 'subagent',
+    status: 'running',
+    description: 'Sleep 20 and reply',
+    agent_type: 'general-purpose',
+  };
+  const shell = {
+    id: 'b2',
+    type: 'shell',
+    status: 'running',
+    description: '',
+    command: 'sleep 30',
+  };
+
+  it('stays background while that work runs, and is done after the turn it wakes ends', () => {
+    let s: FlightStatus = 'working';
+    s = nextStatus(s, stop([subagent, shell]));
+    expect(s).toBe('background');
+    // The subagent's own calls arrive after the Stop.
+    s = nextStatus(s, hook('PreToolUse', { tool_name: 'Bash', agent_id: 'a1' }));
+    s = nextStatus(s, hook('PostToolUse', { tool_name: 'Bash', agent_id: 'a1' }));
+    s = nextStatus(s, hook('PostToolBatch', { agent_id: 'a1' }));
+    s = nextStatus(s, hook('Notification', { notification_type: 'idle_prompt' }));
+    s = nextStatus(s, { type: 'seen' });
+    expect(s).toBe('background');
+    s = nextStatus(s, hook('UserPromptSubmit', { prompt: '<task-notification>' }));
+    expect(s).toBe('working');
+    s = nextStatus(s, stop([]));
+    expect(s).toBe('done');
+  });
+
+  it('is done when every entry has finished', () => {
+    expect(nextStatus('working', stop([{ ...subagent, status: 'completed' }]))).toBe('done');
+  });
+
+  it('drops a malformed list or entry rather than the hook', () => {
+    expect(nextStatus('working', stop('nope'))).toBe('done');
+    expect(nextStatus('working', stop([null, 3, subagent]))).toBe('background');
+  });
+
+  it('keeps a few running entries, described, with a shell by its command', () => {
+    const parsed = HookPayload.parse({
+      hook_event_name: 'Stop',
+      background_tasks: [shell, ...Array.from({ length: 9 }, () => subagent)],
+    });
+    expect(parsed.background_tasks).toHaveLength(5);
+    expect(parsed.background_tasks?.[0]).toEqual({ type: 'shell', description: 'sleep 30' });
+    expect(parsed.background_tasks?.[1]).toEqual({
+      type: 'subagent',
+      description: 'Sleep 20 and reply',
+    });
+  });
+});
+
 describe('every status against every event', () => {
   // docs/SPEC.md, Status model, as one table: what each event makes of each live status. A row
   // names only the statuses it changes; the rest stay as they are.
-  const live: FlightStatus[] = ['starting', 'idle', 'working', 'needs-you', 'done'];
+  const live: FlightStatus[] = ['starting', 'idle', 'working', 'needs-you', 'background', 'done'];
   const all = (to: FlightStatus) => Object.fromEntries(live.map((s) => [s, to]));
   const rows: [string, StatusEvent, Partial<Record<FlightStatus, FlightStatus>>][] = [
     ['SessionStart', hook('SessionStart'), { starting: 'idle' }],
@@ -125,6 +192,12 @@ describe('every status against every event', () => {
     ['PostToolBatch', hook('PostToolBatch'), { 'needs-you': 'working' }],
     ['Stop', hook('Stop'), all('done')],
     ['StopFailure', hook('StopFailure'), all('done')],
+    [
+      'Stop with background work running',
+      hook('Stop', { background_tasks: RUNNING }),
+      all('background'),
+    ],
+    ['Stop with none running', hook('Stop', { background_tasks: [] }), all('done')],
     ['SessionEnd', hook('SessionEnd'), {}],
     ['PermissionRequest', hook('PermissionRequest', { tool_name: 'Bash' }), all('needs-you')],
     ['seen', { type: 'seen' }, { done: 'idle' }],

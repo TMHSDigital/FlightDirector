@@ -673,6 +673,32 @@ describe('FlightRegistry', () => {
     expect(registry.list()[0]?.summary).toBeUndefined();
   });
 
+  it('keeps what still runs in the background until the next prompt, and holds a queued one (#544)', () => {
+    const pty = new FakePty();
+    const registry = new FlightRegistry(() => pty, {
+      isDirectory: () => true,
+      later: () => {},
+      noSessionStart: false,
+      soon: (fn) => fn(),
+    });
+    const { id } = registry.create(CWD);
+    registry.hook(id, { hook_event_name: 'SessionStart' });
+    registry.hook(id, { hook_event_name: 'UserPromptSubmit' });
+    const running = [{ type: 'subagent', description: 'Sleep 20 and reply' }];
+    registry.hook(id, { hook_event_name: 'Stop', background_tasks: running });
+    expect(registry.info(id)).toMatchObject({ status: 'background', background: running });
+    // Not typed into while that work runs: held for the turn's real end.
+    expect(registry.promptFlights([id], 'next', true).queued).toEqual([id]);
+    const pastes = () => pty.writes.filter((w) => w.startsWith('\u001b[200~'));
+    expect(pastes()).toEqual([]);
+    registry.hook(id, { hook_event_name: 'UserPromptSubmit' });
+    expect(registry.info(id).background).toBeUndefined();
+    registry.hook(id, { hook_event_name: 'Stop', background_tasks: [] });
+    expect(registry.info(id)).toMatchObject({ status: 'done' });
+    expect(registry.info(id).background).toBeUndefined();
+    expect(pastes()).toEqual(['\u001b[200~next\u001b[201~']);
+  });
+
   it('keeps the running turn, its tool, and the count of turns from hooks (#197)', () => {
     const { registry, clock } = setup();
     const { id } = registry.create(CWD);

@@ -144,7 +144,10 @@ export function summarize(message: string): string | undefined {
 }
 
 /** The facts about a flight's last turn that hook events set; undefined for one it no longer has. */
-export type TurnFacts = Pick<FlightInfo, 'reply' | 'turnError' | 'limit' | 'signedOut' | 'summary'>;
+export type TurnFacts = Pick<
+  FlightInfo,
+  'reply' | 'turnError' | 'limit' | 'signedOut' | 'summary' | 'background'
+>;
 
 /**
  * What a flight's last turn leaves after this hook event, for the list view. A turn's end sets
@@ -153,7 +156,8 @@ export type TurnFacts = Pick<FlightInfo, 'reply' | 'turnError' | 'limit' | 'sign
  * - reply (the Assistant only): that message whole, to a cap, which the list view shows in place;
  * - turnError: why it ended on an API error, until a turn finishes or the next prompt;
  * - limit: that the usage limit stopped it, with the reset time Claude Code gave (Continue at);
- * - signedOut: that it ended because Claude Code is not signed in, while that error stands.
+ * - signedOut: that it ended because Claude Code is not signed in, while that error stands;
+ * - background: the background work still running when it ended (#544).
  */
 export function turnFacts(info: FlightInfo, payload: HookPayload, now: number): TurnFacts {
   const event = payload.hook_event_name;
@@ -189,6 +193,13 @@ export function turnFacts(info: FlightInfo, payload: HookPayload, now: number): 
           : info.limit,
     signedOut: signedOut || undefined,
     summary: ended ? summarize(message) : prompted ? undefined : info.summary,
+    background: ended
+      ? payload.background_tasks?.length
+        ? payload.background_tasks
+        : undefined
+      : prompted
+        ? undefined
+        : info.background,
   };
 }
 

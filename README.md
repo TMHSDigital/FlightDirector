@@ -289,6 +289,7 @@ Every hotkey can be changed under **Settings**, at the bottom of the sidebar. Ke
 | `Notification` (`idle_prompt`, Claude's prompt has waited about a minute) | `done`, if the flight was still working or needed you (a turn you interrupted with Esc sends no `Stop`) |
 | `PreToolUse` for `AskUserQuestion` (Claude asks you a question) | `needs-you` (raises Houston) |
 | The call that waited runs or fails, or its batch of calls ends | `working`, once no call of the flight still waits on you |
+| `Stop` while a background subagent or shell it started still runs | `background`: not done yet, since Claude starts a turn by itself when that work finishes |
 | `Stop` | `done` until you look at it, then `idle` |
 | PTY exits 0 / non-zero | `exited` / `error` |
 | **Stop** in the flight list | `exited` (shown as stopped, and resumable) |

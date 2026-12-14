@@ -634,12 +634,28 @@ export const FlightStatus = z.enum([
   'starting',
   'working',
   'needs-you',
+  /**
+   * Its turn ended while background work it started (a subagent, a shell) still runs; Claude Code
+   * starts a turn by itself when that work finishes (#544).
+   */
+  'background',
   'done',
   'idle',
   'exited',
   'error',
 ]);
 export type FlightStatus = z.infer<typeof FlightStatus>;
+
+/** The most background tasks a flight keeps from its last Stop, and of each description. */
+export const MAX_BACKGROUND_TASKS = 5;
+export const MAX_BACKGROUND_TEXT = 120;
+
+/** One piece of background work still running when a turn ended: a subagent or a shell. */
+export const BackgroundTask = z.object({
+  type: z.string().max(32),
+  description: z.string().max(MAX_BACKGROUND_TEXT),
+});
+export type BackgroundTask = z.infer<typeof BackgroundTask>;
 
 /**
  * The statuses a follow-up prompt may be typed into: Claude is waiting for the next prompt. Never
@@ -730,6 +746,11 @@ export const FlightInfo = z.object({
   sessionStartMissing: z.boolean().optional(),
   /** The start of Claude's last message when a run finished; gone once a new prompt is sent. */
   summary: z.string().optional(),
+  /**
+   * While background: what still runs, from its last Stop (#544); gone with the next prompt or a
+   * turn that ends with none running.
+   */
+  background: z.array(BackgroundTask).max(MAX_BACKGROUND_TASKS).optional(),
   /**
    * For the Assistant only: its whole last reply (up to MAX_ASSISTANT_REPLY characters), so the
    * list view can show an answer without its tile. Gone once a new prompt is sent.
@@ -843,8 +864,34 @@ export const HookPayload = z.looseObject({
    */
   error: clipped(64).catch(undefined),
   error_details: clipped(1000).catch(undefined),
+  /**
+   * Stop: the background work still in flight (#544), each `{ id, type, status, description }`.
+   * Only running entries are kept, cut to a few; a malformed list or entry is dropped, never the
+   * hook.
+   */
+  background_tasks: z.array(z.unknown()).transform(runningTasks).optional().catch(undefined),
 });
 export type HookPayload = z.infer<typeof HookPayload>;
+
+/** The running entries of a Stop's `background_tasks`, as a flight keeps them. */
+function runningTasks(list: readonly unknown[]): BackgroundTask[] {
+  const out: BackgroundTask[] = [];
+  for (const item of list) {
+    if (out.length === MAX_BACKGROUND_TASKS) break;
+    if (typeof item !== 'object' || item === null) continue;
+    const { type, status, description, command } = item as Record<string, unknown>;
+    if (status !== 'running') continue;
+    const text = typeof description === 'string' && description.trim() ? description : command;
+    out.push({
+      type: typeof type === 'string' ? type.slice(0, 32) : 'task',
+      description:
+        typeof text === 'string'
+          ? text.replace(/\s+/g, ' ').trim().slice(0, MAX_BACKGROUND_TEXT)
+          : '',
+    });
+  }
+  return out;
+}
 
 // Resume. A Claude session id is a UUID; only that shape is passed to `claude --resume`.
 

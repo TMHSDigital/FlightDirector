@@ -185,15 +185,18 @@ export function AssistantListPanel({ assistant }: { assistant: AssistantInList }
         {running && flight.status === 'needs-you' && flight.notice && (
           <p className="notice">{flight.notice}</p>
         )}
-        {running && (flight.status === 'done' || flight.status === 'idle') && (
-          // Its whole reply, as it wrote it: the answer is read here, without its tile.
-          <p className={`assistant-reply${flight.turnError ? ' turn-error' : ''}`}>
-            {flight.turnError ??
-              flight.reply ??
-              flight.summary ??
-              'Ask it what needs you, or what your flights did.'}
-          </p>
-        )}
+        {running &&
+          (flight.status === 'done' ||
+            flight.status === 'idle' ||
+            flight.status === 'background') && (
+            // Its whole reply, as it wrote it: the answer is read here, without its tile.
+            <p className={`assistant-reply${flight.turnError ? ' turn-error' : ''}`}>
+              {flight.turnError ??
+                flight.reply ??
+                flight.summary ??
+                'Ask it what needs you, or what your flights did.'}
+            </p>
+          )}
         {running && flight.status === 'working' && (
           <p className="assistant-reply working">Working on it...</p>
         )}

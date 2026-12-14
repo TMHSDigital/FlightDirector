@@ -30,7 +30,7 @@ export function rowStatus(
  * of Claude's last message. Null otherwise.
  */
 export function rowDetail(
-  flight: Pick<FlightInfo, 'status' | 'exit' | 'notice' | 'summary' | 'turnError'>,
+  flight: Pick<FlightInfo, 'status' | 'exit' | 'notice' | 'summary' | 'turnError' | 'background'>,
 ): string | null {
   if (flight.exit) return null;
   const text =
@@ -38,9 +38,27 @@ export function rowDetail(
       ? flight.notice
       : flight.status === 'done' || flight.status === 'idle'
         ? (flight.turnError ?? flight.summary)
-        : null;
+        : flight.status === 'background'
+          ? backgroundText(flight.background ?? [])
+          : null;
   const line = text?.replace(/\s+/g, ' ').trim().slice(0, DETAIL_MAX);
   return line ? line : null;
+}
+
+/**
+ * What still runs for a background flight (#544): each subagent by what it was asked, then the
+ * shells by count, as "Sleep 20 and reply, 1 shell".
+ */
+export function backgroundText(tasks: NonNullable<FlightInfo['background']>): string | null {
+  const named = tasks.filter((t) => t.type !== 'shell' && t.description).map((t) => t.description);
+  const unnamed = tasks.filter((t) => t.type !== 'shell' && !t.description).length;
+  const shells = tasks.filter((t) => t.type === 'shell').length;
+  const parts = [
+    ...named,
+    ...(unnamed ? [`${unnamed} ${unnamed === 1 ? 'subagent' : 'subagents'}`] : []),
+    ...(shells ? [`${shells} ${shells === 1 ? 'shell' : 'shells'}`] : []),
+  ];
+  return parts.length ? parts.join(', ') : null;
 }
 
 /** Where a flight is on screen. */

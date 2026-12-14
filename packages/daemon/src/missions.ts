@@ -132,7 +132,11 @@ export function missionPhase(r: MissionRecord, flights: readonly FlightInfo[]): 
   if (!r.approved) return 'approval';
   const busy = members.some(
     (m) =>
-      live(m) && (m.status === 'working' || m.status === 'starting' || m.status === 'needs-you'),
+      live(m) &&
+      (m.status === 'working' ||
+        m.status === 'starting' ||
+        m.status === 'needs-you' ||
+        m.status === 'background'),
   );
   if (busy || members.length === 0) return 'working';
   return 'integrating';

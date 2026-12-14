@@ -15,7 +15,11 @@ export type LandResult =
 
 const live = (f: FlightInfo) => f.exit === null;
 const busy = (f: FlightInfo) =>
-  live(f) && (f.status === 'working' || f.status === 'starting' || f.status === 'needs-you');
+  live(f) &&
+  (f.status === 'working' ||
+    f.status === 'starting' ||
+    f.status === 'needs-you' ||
+    f.status === 'background');
 
 /** Up to five files from `git status --porcelain`, for a refusal. */
 function someFiles(porcelain: string): string {

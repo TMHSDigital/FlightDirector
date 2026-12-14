@@ -24,10 +24,15 @@ export function fuzzyScore(query: string, text: string): number | null {
 }
 
 /** Order with no query: what wants the user first. */
-const URGENCY: Partial<Record<FlightStatus, number>> = { 'needs-you': 0, done: 1, working: 2 };
+const URGENCY: Partial<Record<FlightStatus, number>> = {
+  'needs-you': 0,
+  done: 1,
+  working: 2,
+  background: 3,
+};
 
-/** Where a status comes in that order: needs you, done, working, then the rest. Lower is first. */
-export const urgency = (status: FlightStatus): number => URGENCY[status] ?? 3;
+/** Where a status comes in that order: needs you, done, working, background, then the rest. Lower is first. */
+export const urgency = (status: FlightStatus): number => URGENCY[status] ?? 4;
 
 /**
  * Flights for the switcher. With a query, those whose folder name (preferred) or path matches,

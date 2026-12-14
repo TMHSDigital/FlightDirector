@@ -16,6 +16,10 @@ const STATUS_HELP: [FlightStatus, string][] = [
   ['starting', 'Claude is starting up in the folder.'],
   ['working', 'Claude is busy. Leave it be.'],
   [
+    'background',
+    'Its turn ended, but a subagent or shell command it started still runs. Claude starts a turn by itself when that finishes, so it is not done yet. You can still type to it.',
+  ],
+  [
     'needs-you',
     'Claude is waiting on you: a permission prompt, a question, or an MCP server asking for input. The tile turns red, and Houston raises a toast (when FlightDirector is not in front) and a tray alert.',
   ],

@@ -8,13 +8,21 @@ import { urgency } from './fuzzy';
 import { flightLabel } from './layout';
 
 /** What the list counts and filters a flight as: its status while it runs, or ended. */
-export type FlightBucket = 'needs-you' | 'done' | 'working' | 'idle' | 'starting' | 'ended';
+export type FlightBucket =
+  | 'needs-you'
+  | 'done'
+  | 'working'
+  | 'background'
+  | 'idle'
+  | 'starting'
+  | 'ended';
 
 /** The buckets in the order their chips show, which is also the order of the status sort. */
 export const BUCKETS: readonly FlightBucket[] = [
   'needs-you',
   'done',
   'working',
+  'background',
   'idle',
   'starting',
   'ended',
@@ -26,7 +34,7 @@ export function flightBucket(f: Pick<FlightInfo, 'status' | 'exit'>): FlightBuck
 }
 
 /** Where a bucket comes in the status sort: the list view's order (fuzzy.ts), with ended last. */
-const bucketRank = (b: FlightBucket): number => (b === 'ended' ? 4 : urgency(b));
+const bucketRank = (b: FlightBucket): number => (b === 'ended' ? 5 : urgency(b));
 
 export interface StatusChip {
   bucket: FlightBucket;

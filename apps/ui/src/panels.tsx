@@ -118,6 +118,9 @@ function FlightPanel({ api, params }: IDockviewPanelProps<FlightParams>) {
   const assistantTile = useBoard(
     (s) => s.flights.find((f) => f.id === params.flightId)?.role === 'assistant',
   );
+  const signInTile = useBoard(
+    (s) => s.flights.find((f) => f.id === params.flightId)?.signIn === true,
+  );
   const hasNews = useBoard((s) => {
     const flight = s.flights.find((f) => f.id === params.flightId);
     return flight !== undefined && unseen(flight);
@@ -149,6 +152,14 @@ function FlightPanel({ api, params }: IDockviewPanelProps<FlightParams>) {
   // coming back from it repaints nothing, and the focused one takes the keyboard again.
   if (!client || !visible || boardHidden) return null;
   const tile = <Tile client={client} flightId={params.flightId} focused={active && !covered} />;
+  // The sign-in flight's terminal is the user's alone (#482): window control refuses it.
+  if (signInTile) {
+    return (
+      <div className="sign-in-tile" data-assistant-protected>
+        {tile}
+      </div>
+    );
+  }
   // The Assistant's tile has its quick actions above the terminal.
   if (!assistantTile) return tile;
   return (
@@ -169,6 +180,7 @@ export function FlightTab(props: IDockviewPanelHeaderProps) {
   const status = useBoard((s) => s.flights.find((f) => f.id === flightId)?.status);
   const color = useBoard((s) => s.flights.find((f) => f.id === flightId)?.color);
   const role = useBoard((s) => s.flights.find((f) => f.id === flightId)?.role);
+  const signIn = useBoard((s) => s.flights.find((f) => f.id === flightId)?.signIn === true);
   const director = role === 'director';
   const assistant = role === 'assistant';
   // Its tab says Full as its panel above the flight list does: the level the daemon holds.
@@ -200,8 +212,9 @@ export function FlightTab(props: IDockviewPanelHeaderProps) {
       ref={root}
       className={`fd-tab ${color ? 'accented' : ''} ${director ? 'director' : ''} ${assistant ? 'assistant' : ''}`}
       data-level={assistant ? (full ? 'full' : 'limited') : undefined}
-      // The Assistant's own tab, like its tile, is not its to use (window control).
-      {...(role === 'assistant' ? { 'data-assistant-protected': '' } : {})}
+      // The Assistant's own tab, like its tile, is not its to use (window control), nor is the
+      // sign-in flight's (#482).
+      {...(role === 'assistant' || signIn ? { 'data-assistant-protected': '' } : {})}
       style={color ? ({ '--accent': color } as React.CSSProperties) : undefined}
     >
       {status && <StatusDot status={status} />}
@@ -297,7 +310,11 @@ export function Watermark() {
         <div className="preflight sign-in-note">
           <p>
             Claude Code is not signed in, so flights cannot start turns.{' '}
-            <button type="button" onClick={() => useBoard.getState().openSignIn()}>
+            <button
+              type="button"
+              onClick={() => useBoard.getState().openSignIn()}
+              data-assistant-protected
+            >
               Sign in to Claude Code
             </button>
           </p>

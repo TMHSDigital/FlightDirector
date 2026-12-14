@@ -544,7 +544,13 @@ export function SettingsDialog({
               <PhoneSettings phone={phone} shown={page === 'phone'} />
             </section>
 
-            <section id="settings-claude" role="tabpanel" hidden={page !== 'claude'}>
+            <section
+              id="settings-claude"
+              role="tabpanel"
+              hidden={page !== 'claude'}
+              // Signing in is the user's alone (#482): window control refuses it.
+              data-assistant-protected
+            >
               <h3>Claude Code</h3>
               <SignInSettings onOpen={onClose} />
             </section>

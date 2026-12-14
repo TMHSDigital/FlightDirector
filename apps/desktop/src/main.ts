@@ -327,8 +327,9 @@ app
         ? phoneServe(await tailscale, await daemonPhonePort(connection), null)
         : null,
     );
+    // Never while the Assistant is using the window (#482): phone access is the user's alone.
     ipcMain.handle('fd:phone-serve', async (event, raw: unknown) =>
-      fromWindow(event, win.webContents) && typeof raw === 'boolean'
+      fromWindow(event, win.webContents) && typeof raw === 'boolean' && !windowControl?.driving()
         ? phoneServe(await tailscale, await daemonPhonePort(connection), raw ? 'on' : 'off').then(
             (status) => {
               if (status.error) {

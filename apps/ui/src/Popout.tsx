@@ -81,8 +81,9 @@ export function Popout({ flightId }: { flightId: string }) {
   return (
     <div
       className="popout"
-      // The Assistant's own pop-out is not its to use: window control refuses all of it.
-      {...(flight.role === 'assistant' ? { 'data-assistant-protected': '' } : {})}
+      // The Assistant's own pop-out is not its to use: window control refuses all of it. Nor is the
+      // sign-in flight's (#482).
+      {...(flight.role === 'assistant' || flight.signIn ? { 'data-assistant-protected': '' } : {})}
     >
       {driving && (
         <p

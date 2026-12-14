@@ -27,6 +27,13 @@ describe('protected controls', () => {
     ['SettingsDialog.tsx', /<section\s+id="settings-assistant"/, 'Settings, Assistant'],
     ['SettingsDialog.tsx', /<section\s+id="settings-phone"/, 'Settings, Phone'],
     ['SettingsDialog.tsx', /<section\s+id="settings-updates"/, 'Settings, Updates'],
+    ['SettingsDialog.tsx', /<section\s+id="settings-claude"/, 'Settings, Claude Code (#482)'],
+    [
+      'SignInStatus.tsx',
+      /<button\s+type="button"\s+className=\{`sign-in-status/,
+      'the sign-in status',
+    ],
+    ['panels.tsx', /<div className="sign-in-tile"/, "the sign-in flight's tile (#482)"],
     ['PhoneSettings.tsx', /<div className="phone-settings"/, 'phone access and pairing'],
     ['LoggingSettings.tsx', /<div className="logging-settings"/, 'detailed logging'],
     ['AssistantLevelSettings.tsx', /<div className="assistant-level"/, 'the level and the warning'],
@@ -46,12 +53,15 @@ describe('protected controls', () => {
     expect(tag).toContain('data-assistant-protected');
   });
 
-  it("marks the Assistant's tab and its pop-out, and only the Assistant's", () => {
+  it("marks the Assistant's tab and its pop-out, and the sign-in flight's (#482)", () => {
     for (const file of ['panels.tsx', 'Popout.tsx']) {
       expect(source(file)).toMatch(
-        /\{\.\.\.\((?:flight\.)?role === 'assistant' \? \{ 'data-assistant-protected': '' \} : \{\}\)\}/,
+        /\{\.\.\.\((?:flight\.)?role === 'assistant' \|\| (?:flight\.)?signIn \? \{ 'data-assistant-protected': '' \} : \{\}\)\}/,
       );
     }
+    expect(source('FlightRow.tsx')).toMatch(
+      /\{\.\.\.\(flight\.signIn \? \{ 'data-assistant-protected': '' \} : \{\}\)\}/,
+    );
   });
 
   it('marks every note about the Assistant on the board, and the banner in each window', () => {

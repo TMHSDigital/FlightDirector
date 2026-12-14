@@ -483,3 +483,8 @@
 .assistant-list .assistant-asks {
   padding: 8px 0 0;
 }
+
+/* The sign-in flight's tile is wrapped only to carry its protection mark (#482). */
+.sign-in-tile {
+  display: contents;
+}

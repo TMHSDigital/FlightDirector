@@ -40,6 +40,8 @@ export function SignInStatus() {
     <button
       type="button"
       className={`sign-in-status sign-in-${level}`}
+      // Signing in is the user's alone (#482): window control refuses it.
+      data-assistant-protected
       title={signInTitle(state, now)}
       onClick={() => useBoard.getState().openSignIn()}
     >

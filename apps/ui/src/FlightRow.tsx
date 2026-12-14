@@ -143,6 +143,8 @@ export function FlightRow({
   ].filter((note): note is string => Boolean(note));
   return (
     <li
+      // The sign-in flight's row is the user's alone (#482): window control refuses it.
+      {...(flight.signIn ? { 'data-assistant-protected': '' } : {})}
       className={`flight-item ${flight.muted ? 'muted' : ''} ${hovering ? 'hovering' : ''} ${selected ? 'selected' : ''} ${dropLine ? `drop-${dropLine}` : ''}`}
       onPointerEnter={(e) => {
         if (e.pointerType === 'touch') return;

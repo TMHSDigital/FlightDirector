@@ -9,6 +9,7 @@ import {
   CreateMissionRequest,
   CreateMissionResponse,
   DaemonConnection,
+  DaemonErrors,
   Diagnostics,
   DiffResponse,
   type DiffSpec,
@@ -327,6 +328,8 @@ export interface LaunchApi {
   githubRepos(): Promise<GitHubRepoList>;
   /** The daemon's report for a bug report, with private details already removed. */
   diagnostics(): Promise<string>;
+  /** The daemon's last errors, redacted, now marked seen (#524). */
+  seenDaemonErrors(): Promise<DaemonErrors>;
 }
 
 export function launchApi(conn: DaemonConnection): LaunchApi {
@@ -410,6 +413,8 @@ export function launchApi(conn: DaemonConnection): LaunchApi {
         await request(conn, 'GET', `/missions/${encodeURIComponent(id)}/log`),
       ),
     diagnostics: async () => Diagnostics.parse(await request(conn, 'GET', '/diagnostics')).report,
+    seenDaemonErrors: async () =>
+      DaemonErrors.parse(await request(conn, 'POST', '/diagnostics/errors/seen', {})),
   };
 }
 

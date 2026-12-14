@@ -9,6 +9,7 @@ import {
   type CloneStatus,
   CreateMissionRequest,
   CreateMissionResponse,
+  DaemonErrors,
   Diagnostics,
   FlightInfo,
   FlightList,
@@ -850,6 +851,26 @@ describe('diagnostics API', () => {
     ]) {
       expect(report).not.toContain(secret);
     }
+  });
+
+  it('lists the last errors redacted, newest first, and counts them until seen (#524)', async () => {
+    const res = await call('POST', '/flights', { cwd: previous.cwd, name: 'payments-api' });
+    const hookToken = hookTokens.get((await res.json()).id) ?? '';
+    errorLog.add(`daemon: payments-api failed in ${previous.cwd} with ${hookToken}`);
+    errorLog.add('daemon: slow', 'warn');
+    const out = DaemonErrors.parse(await (await call('GET', '/diagnostics/errors')).json());
+    expect(out.unseen).toBeGreaterThan(0);
+    expect(out.errors[0]).toMatchObject({ level: 'warn', text: 'daemon: slow' });
+    const text = JSON.stringify(out);
+    for (const secret of [previous.cwd, hookToken, 'payments-api']) {
+      expect(text).not.toContain(secret);
+    }
+    const seen = DaemonErrors.parse(
+      await (await call('POST', '/diagnostics/errors/seen', {})).json(),
+    );
+    expect(seen.unseen).toBe(0);
+    expect((await call('GET', '/diagnostics/errors', undefined, 'x'.repeat(64))).status).toBe(401);
+    expect((await call('POST', '/diagnostics/errors/seen', {}, 'x'.repeat(64))).status).toBe(401);
   });
 
   it('is read-only and needs the token', async () => {
@@ -2996,6 +3017,8 @@ describe('websocket', () => {
       type: 'assistant-repeat',
       state: { repeat: null, pending: null, paused: null, nextAt: null, lastAt: null },
     });
+    // And how many daemon errors the user has not seen (#524).
+    expect(await socket.next()).toMatchObject({ type: 'daemon-errors' });
     const s = { terminalFontSize: 16 };
     expect((await call('PUT', '/settings', s)).status).toBe(200);
     expect(await socket.next()).toEqual({ type: 'settings', settings: s });
@@ -3026,6 +3049,7 @@ describe('websocket', () => {
         'assistant-asks',
         'assistant-level',
         'assistant-repeat',
+        'daemon-errors',
       ].includes(msg.type)
     ) {
       msg = await socket.next();

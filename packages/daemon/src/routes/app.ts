@@ -204,6 +204,17 @@ export const APP_PATHS: Record<string, FixedRoute> = {
     GET: async ({ res, services }) =>
       sendJson(res, 200, { report: await services.report() } satisfies Diagnostics),
   },
+  // The daemon's last errors for Settings, Logs (#524), and the user having read them. The app's
+  // token only: a phone never reads them (PHONE_ALLOWED), nor does any tool.
+  '/diagnostics/errors': {
+    GET: async ({ res, services }) => sendJson(res, 200, services.daemonErrors()),
+  },
+  '/diagnostics/errors/seen': {
+    POST: async ({ res, services }) => {
+      services.errorLog.markSeen();
+      sendJson(res, 200, services.daemonErrors());
+    },
+  },
   '/layouts': {
     GET: async ({ res, services }) => sendJson(res, 200, await services.layouts.get()),
     PUT: async ({ req, res, services }) => {

@@ -1,12 +1,12 @@
 // What every route handler gets: the daemon's services and the request.
 import type http from 'node:http';
-import type { GitHubRepoList, IssueList, Preflight } from '@fd/shared';
+import type { DaemonErrors, GitHubRepoList, IssueList, Preflight } from '@fd/shared';
 import type { AssistantService } from '../assistant.js';
 import type { AssistantAsks } from '../assistant-asks.js';
 import type { AssistantLog } from '../assistant-log.js';
 import type { ChangeJournal } from '../changes.js';
 import type { CloneService } from '../clone.js';
-import type { DiagnosticsSource } from '../diagnostics.js';
+import type { DiagnosticsSource, ErrorLog } from '../diagnostics.js';
 import type { FileService } from '../files.js';
 import type { GitService } from '../git.js';
 import type { IssueDetail, IssueQuery } from '../issues.js';
@@ -81,6 +81,10 @@ export type Services = DaemonServices &
     repeat: RepeatService;
     /** The diagnostics report, already redacted. */
     report: () => Promise<string>;
+    /** The daemon's errors since it started (#524): the count the user has not seen, and marking them seen. */
+    errorLog: Pick<ErrorLog, 'unseen' | 'markSeen' | 'onChange'>;
+    /** Its last errors and warnings, redacted as the report is (#524). */
+    daemonErrors: () => DaemonErrors;
   };
 
 /** One HTTP request, as every route handler gets it. */

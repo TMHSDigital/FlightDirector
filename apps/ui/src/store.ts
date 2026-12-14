@@ -90,6 +90,8 @@ interface BoardState extends CloseState {
   assistantRepeat: RepeatState;
   /** Sets and stops the repeat; set once the app has connected. */
   repeatApi: RepeatApi | null;
+  /** Daemon errors since it started that the user has not seen in Settings, Logs (#524). */
+  daemonErrors: number;
   /** On a phone: which of its three screens shows (docs/SPEC.md, Phone access). */
   phoneView: PhoneView;
   /** Types one of the Assistant's quick actions to it; set by the board. */
@@ -150,6 +152,7 @@ export const useBoard = create<BoardState>()(() => ({
   phoneView: 'list',
   assistantRepeat: { repeat: null, pending: null, paused: null, nextAt: null, lastAt: null },
   repeatApi: null,
+  daemonErrors: 0,
   runQuickAction: () => {},
   openSignIn: () => {},
   cancelQueued: () => {},

@@ -13,6 +13,7 @@ import { CloneService, readGitHubRepos } from './clone.js';
 import {
   type DiagnosticsSource,
   daemonDiagnostics,
+  daemonErrors,
   ErrorLog,
   type FeatureFacts,
 } from './diagnostics.js';
@@ -117,7 +118,20 @@ export function createDaemonServer(token: string, given: DaemonServices): http.S
       quickActions: settings.assistant?.quickActions?.length ?? 0,
     };
   };
-  const full: Services = { ...services, report };
+  /** The last errors for Settings, Logs (#524), redacted with the same private details as the report. */
+  const errorList = () =>
+    daemonErrors(diagnostics, {
+      tokens: [token, ...given.registry.hookTokens()],
+      flights: given.registry.list(),
+      missions: missionList(services),
+      phones: services.phone.state().devices,
+    });
+  const full: Services = {
+    ...services,
+    report,
+    errorLog: diagnostics.errors,
+    daemonErrors: errorList,
+  };
   wirePushes(full);
   const server = http.createServer((req, res) => {
     handleHttp(req, res, token, full).catch((err: unknown) => answerFailure(res, err, req));
@@ -140,7 +154,9 @@ export function createDaemonServer(token: string, given: DaemonServices): http.S
 }
 
 /** The repeating quick action, typed through the app's own prompt path (repeat.ts). */
-function repeatFor(services: Omit<Services, 'report' | 'repeat'>): RepeatService {
+function repeatFor(
+  services: Omit<Services, 'report' | 'repeat' | 'errorLog' | 'daemonErrors'>,
+): RepeatService {
   return new RepeatService({
     flights: () => services.registry.list(),
     missions: () => missionList(services),
@@ -158,7 +174,7 @@ function repeatFor(services: Omit<Services, 'report' | 'repeat'>): RepeatService
 }
 
 /** The change journal looks at the board whenever flights, missions, cards, or asks change. */
-function wireChanges(services: Omit<Services, 'report'>): void {
+function wireChanges(services: Omit<Services, 'report' | 'errorLog' | 'daemonErrors'>): void {
   const look = () =>
     services.changes.observe({
       flights: services.registry.list(),
@@ -241,6 +257,20 @@ function wirePushes(services: Services): void {
     registry.announce({ type: 'board-notes', constellationId, notes: list }),
   );
   resume.onSaved(() => registry.announce({ type: 'resume-unsaved', unsaved: false }));
+  // The count of daemon errors in the flight list's foot (#524), at most once a second: pushed
+  // after a pause, never from inside console.error, so a push that logs cannot call itself.
+  let errorsPush: ReturnType<typeof setTimeout> | null = null;
+  let lastUnseen = services.errorLog.unseen();
+  services.errorLog.onChange(() => {
+    errorsPush ??= setTimeout(() => {
+      errorsPush = null;
+      const unseen = services.errorLog.unseen();
+      if (unseen === lastUnseen) return;
+      lastUnseen = unseen;
+      registry.announce({ type: 'daemon-errors', unseen });
+    }, 1000);
+    errorsPush.unref?.();
+  });
 }
 
 /**

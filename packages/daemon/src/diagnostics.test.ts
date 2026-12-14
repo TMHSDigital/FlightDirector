@@ -447,7 +447,23 @@ describe('ErrorLog', () => {
     expect(warn).toHaveBeenCalledExactlyOnceWith('daemon: slow');
     const [first, second] = log.list();
     expect(first?.text).toMatch(/^daemon: saving flights\.json failed: Error: disk full\n\s+at /);
-    expect(second).toEqual({ at: 5, text: 'daemon: slow' });
+    expect(second).toEqual({ at: 5, text: 'daemon: slow', level: 'warn' });
+    expect(first?.level).toBe('error');
+  });
+
+  it('counts the errors since the start, not warnings, until the user has seen them (#524)', () => {
+    const log = new ErrorLog(() => 0);
+    let changes = 0;
+    log.onChange(() => changes++);
+    for (let i = 0; i < 12; i++) log.add(`error ${i}`);
+    log.add('slow', 'warn');
+    // Counted past the ten it keeps.
+    expect([log.unseen(), changes]).toEqual([12, 12]);
+    log.markSeen();
+    log.markSeen();
+    expect([log.unseen(), changes]).toEqual([0, 13]);
+    log.add('again');
+    expect(log.unseen()).toBe(1);
   });
 
   it('hands each to the detailed trace too, with its method (#466)', () => {

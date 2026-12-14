@@ -21,6 +21,7 @@ import {
 import { useCallback, useEffect, useState } from 'react';
 import markUrl from '../../../docs/brand/mark.svg';
 import { AssistantLevelSettings } from './AssistantLevelSettings';
+import { DaemonErrorsList } from './DaemonErrorsList';
 import type { LaunchApi, PhoneApi } from './daemon';
 import { useDialogFocus } from './dialogFocus';
 import { HotkeysEditor } from './HotkeysEditor';
@@ -654,6 +655,7 @@ export function SettingsDialog({
             <section id="settings-logs" role="tabpanel" hidden={page !== 'logs'}>
               <h3>Logs</h3>
               <LoggingSettings settings={settings} onSaveSettings={onSaveSettings} />
+              <DaemonErrorsList shown={page === 'logs'} read={launches.seenDaemonErrors} />
               <p className="muted">
                 The daemon's messages and errors are kept in daemon.log. For a bug report, copy the
                 diagnostics instead: versions, counts, and the last daemon errors, with folder

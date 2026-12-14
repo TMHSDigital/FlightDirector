@@ -149,6 +149,7 @@ export function attachWebSocket(
             sub.send({ type: 'assistant-asks', asks: services.asks.cards() });
             sub.send({ type: 'assistant-level', state: services.assistant.state() });
             sub.send({ type: 'assistant-repeat', state: services.repeat.state() });
+            sub.send({ type: 'daemon-errors', unseen: services.errorLog.unseen() });
           }
         } catch (err) {
           // One flight's failure must never take down the daemon and every other flight.

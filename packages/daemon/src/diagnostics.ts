@@ -7,6 +7,7 @@ import { pathToFileURL } from 'node:url';
 import { format } from 'node:util';
 import {
   type AssistantLevel,
+  type DaemonErrors,
   type FlightInfo,
   FlightStatus,
   landingBranch,
@@ -217,6 +218,8 @@ export function privateDetails(known: {
 export interface LoggedError {
   at: number;
   text: string;
+  /** console.error or console.warn; an error unless said. */
+  level?: 'error' | 'warn';
 }
 
 const MAX_ERRORS = 10;
@@ -229,16 +232,50 @@ const MAX_REPORT_ERROR = 1500;
 export class ErrorLog {
   readonly #entries: LoggedError[] = [];
   readonly #now: () => number;
+  /** Errors (not warnings) since the daemon started, and how many of them the user has seen (#524). */
+  #errors = 0;
+  #seen = 0;
+  readonly #listeners: (() => void)[] = [];
 
   constructor(now: () => number = Date.now) {
     this.#now = now;
   }
 
   /** Keep a message: its first lines only, so a long stack does not fill the report. */
-  add(text: string): void {
+  add(text: string, level: 'error' | 'warn' = 'error'): void {
     const short = text.split(/\r?\n/).slice(0, MAX_ERROR_LINES).join('\n');
-    this.#entries.push({ at: this.#now(), text: short.slice(0, MAX_ERROR_CHARS) });
+    this.#entries.push({ at: this.#now(), text: short.slice(0, MAX_ERROR_CHARS), level });
     if (this.#entries.length > MAX_ERRORS) this.#entries.shift();
+    if (level !== 'error') return;
+    this.#errors += 1;
+    this.#changed();
+  }
+
+  /** Errors since the daemon started that the user has not seen in Settings, Logs (#524). */
+  unseen(): number {
+    return this.#errors - this.#seen;
+  }
+
+  /** The user opened the list: what is there now no longer counts. */
+  markSeen(): void {
+    if (this.#seen === this.#errors) return;
+    this.#seen = this.#errors;
+    this.#changed();
+  }
+
+  /** Called whenever the unseen count changes. */
+  onChange(listener: () => void): void {
+    this.#listeners.push(listener);
+  }
+
+  #changed(): void {
+    for (const listener of this.#listeners) {
+      try {
+        listener();
+      } catch {
+        // A listener that fails must not stop the error from being kept.
+      }
+    }
   }
 
   /** Oldest first. */
@@ -259,7 +296,7 @@ export class ErrorLog {
       target[method] = (...args: unknown[]) => {
         try {
           const text = format(...args);
-          this.add(text);
+          this.add(text, method);
           also?.(method, text);
         } catch {
           // Keeping it failed; printing it matters more.
@@ -493,6 +530,51 @@ function userName(): string {
   }
 }
 
+/** What is private on this PC, to take out of what the daemon shows of itself. */
+function detailsFor(
+  source: Pick<DiagnosticsSource, 'appDir'>,
+  state: {
+    tokens: readonly string[];
+    flights: readonly FlightInfo[];
+    missions: readonly MissionInfo[];
+    phones?: readonly { name: string; login: string }[];
+  },
+): PrivateDetails {
+  return privateDetails({
+    tokens: state.tokens,
+    flights: state.flights,
+    missions: state.missions,
+    user: userName(),
+    home: os.homedir(),
+    host: os.hostname(),
+    ...(source.appDir ? { appDir: source.appDir } : {}),
+    ...(state.phones ? { phones: state.phones } : {}),
+  });
+}
+
+/**
+ * The daemon's last errors and warnings for Settings, Logs (#524), newest first, redacted as Copy
+ * diagnostics is, with how many errors the user has not seen.
+ */
+export function daemonErrors(
+  source: Pick<DiagnosticsSource, 'errors' | 'appDir'>,
+  state: Parameters<typeof detailsFor>[1],
+): DaemonErrors {
+  const details = detailsFor(source, state);
+  return {
+    unseen: source.errors.unseen(),
+    errors: source.errors
+      .list()
+      .reverse()
+      .map((e) => ({
+        at: e.at,
+        level: e.level ?? 'error',
+        // Cut again: a placeholder can be longer than what it stands for.
+        text: redact(e.text, details).slice(0, MAX_REPORT_ERROR),
+      })),
+  };
+}
+
 /** The report for this daemon, now. Only the two `--version` queries are run, for tools found. */
 export async function daemonDiagnostics(
   source: DiagnosticsSource,
@@ -528,15 +610,6 @@ export async function daemonDiagnostics(
     ...(state.features ? { features: state.features } : {}),
     ...(state.slowHooks ? { slowHooks: state.slowHooks } : {}),
     now,
-    details: privateDetails({
-      tokens: state.tokens,
-      flights: state.flights,
-      missions: state.missions,
-      user: userName(),
-      home: os.homedir(),
-      host: os.hostname(),
-      ...(source.appDir ? { appDir: source.appDir } : {}),
-      ...(state.phones ? { phones: state.phones } : {}),
-    }),
+    details: detailsFor(source, state),
   });
 }

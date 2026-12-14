@@ -1492,6 +1492,9 @@ export const ServerMessage = z.discriminatedUnion('type', [
   // restart (docs/SPEC.md, Assistant). The board shows this, never the level in the settings.
   z.object({ type: z.literal('assistant-level'), state: AssistantLevelState }),
   z.object({ type: z.literal('assistant-repeat'), state: RepeatState }),
+  // How many daemon errors the user has not seen in Settings, Logs (#524): on subscribing, and
+  // whenever that changes.
+  z.object({ type: z.literal('daemon-errors'), unseen: z.number().int().min(0) }),
   // A new line in a mission's log, as it is written (the mission view adds it live).
   z.object({
     type: z.literal('mission-log'),
@@ -1608,3 +1611,21 @@ export type Preflight = z.infer<typeof Preflight>;
 export const MAX_DIAGNOSTICS = 20_000;
 export const Diagnostics = z.object({ report: z.string().max(MAX_DIAGNOSTICS) });
 export type Diagnostics = z.infer<typeof Diagnostics>;
+
+/**
+ * The daemon's last errors and warnings, newest first, redacted as the report is, and how many
+ * errors since it started the user has not seen (#524). GET /diagnostics/errors, the app's token only.
+ */
+export const DaemonErrors = z.object({
+  unseen: z.number().int().min(0),
+  errors: z
+    .array(
+      z.object({
+        at: z.number(),
+        level: z.enum(['error', 'warn']),
+        text: z.string().max(2000),
+      }),
+    )
+    .max(10),
+});
+export type DaemonErrors = z.infer<typeof DaemonErrors>;

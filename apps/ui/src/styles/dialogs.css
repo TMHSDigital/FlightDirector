@@ -499,3 +499,23 @@
   background: rgba(78, 148, 206, 0.12);
   border-radius: 4px;
 }
+
+/* The daemon's last errors in Settings, Logs (#524). */
+.daemon-errors ul {
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.daemon-errors li {
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+}
+
+.daemon-errors pre {
+  margin: 2px 0 0;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

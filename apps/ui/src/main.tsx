@@ -227,6 +227,7 @@ function App() {
           onAssistantAsks: (assistantAsks) => useBoard.setState({ assistantAsks }),
           onAssistantLevel: (assistantLevel) => useBoard.setState({ assistantLevel }),
           onAssistantRepeat: (assistantRepeat) => useBoard.setState({ assistantRepeat }),
+          onDaemonErrors: (daemonErrors) => useBoard.setState({ daemonErrors }),
           // Only an error the daemon carried on from becomes a notice (see daemonError.ts).
           onError: (message, stray) =>
             useBoard.setState((s) => ({

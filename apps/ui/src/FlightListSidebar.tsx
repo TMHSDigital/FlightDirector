@@ -165,6 +165,9 @@ export function SidebarFoot({
   const update = useBoard((s) => s.update);
   // Detailed logging writes to disk at any level but Off: the foot says so while it is on (#453).
   const logging = useBoard((s) => (s.settings.logging?.level ?? 'off') !== 'off');
+  // Errors the daemon hit and carried on from, until read in Settings, Logs (#524). Amber: red is
+  // for a flight that needs you.
+  const errors = useBoard((s) => s.daemonErrors);
   return (
     <>
       <div className="sidebar-controls">
@@ -244,6 +247,16 @@ export function SidebarFoot({
             onClick={() => onSettings('logs')}
           >
             Logging
+          </button>
+        )}
+        {errors > 0 && (
+          <button
+            type="button"
+            className="sidebar-link logging-on"
+            title="The daemon hit errors and carried on. Settings, Logs lists them, with Copy diagnostics for a bug report."
+            onClick={() => onSettings('logs')}
+          >
+            {errors === 1 ? '1 error' : `${errors} errors`}
           </button>
         )}
         {update?.available && (

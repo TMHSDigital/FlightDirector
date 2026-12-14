@@ -50,6 +50,8 @@ export interface ClientEvents {
   onAssistantLevel?: (state: AssistantLevelState) => void;
   /** The repeating quick action as the daemon holds it. */
   onAssistantRepeat?: (state: RepeatState) => void;
+  /** How many daemon errors the user has not seen in Settings, Logs (#524). */
+  onDaemonErrors?: (unseen: number) => void;
   /**
    * An `error` message: the answer to a bad request from this window, or, with `stray`, the daemon
    * saying it hit an unexpected error outside any request and carried on. Always written to the
@@ -164,6 +166,7 @@ export class DaemonClient {
       else if (msg.type === 'assistant-asks') events.onAssistantAsks?.(msg.asks);
       else if (msg.type === 'assistant-level') events.onAssistantLevel?.(msg.state);
       else if (msg.type === 'assistant-repeat') events.onAssistantRepeat?.(msg.state);
+      else if (msg.type === 'daemon-errors') events.onDaemonErrors?.(msg.unseen);
       else if (msg.type === 'error') {
         console.error('daemon:', msg.message);
         events.onError?.(msg.message, msg.stray === true);

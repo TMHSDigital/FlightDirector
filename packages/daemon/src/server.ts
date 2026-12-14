@@ -18,6 +18,7 @@ import {
   type FeatureFacts,
 } from './diagnostics.js';
 import { RequestError } from './errors.js';
+import { FlightRecords } from './flight-record.js';
 import { GitError, isGitWrite } from './git.js';
 import { hookTimes } from './hook-timing.js';
 import { CORS, sendJson } from './http-body.js';
@@ -65,6 +66,11 @@ export function createDaemonServer(token: string, given: DaemonServices): http.S
       }),
     asks: given.asks ?? new AssistantAsks(),
     assistantLog: given.assistantLog ?? new AssistantLog(null),
+    flightRecords: new FlightRecords({
+      dir: given.activityDir ?? null,
+      on: async () => (await given.settings.get()).activityRecord !== false,
+      secrets: () => [token, ...given.registry.hookTokens()],
+    }),
     // With no Electron main above (tests, a bare daemon) nothing answers, and it says so at once.
     window: given.window ?? new WindowBridge(() => {}, 0),
     // Off, with nothing on disk: no phone listener ever starts.
@@ -81,6 +87,7 @@ export function createDaemonServer(token: string, given: DaemonServices): http.S
     .catch((err: unknown) => console.error('daemon: could not read the repeat:', err));
   services.repeat.start();
   services.assistantReports.start();
+  wireFlightRecords(services);
   // Each line of the Assistant log says which of its turns it was in, and who started it (#542).
   services.assistantLog.setTurnSource(() => {
     const me = services.registry.list().find((f) => f.role === 'assistant' && !f.exit);
@@ -169,6 +176,28 @@ export function createDaemonServer(token: string, given: DaemonServices): http.S
 }
 
 /** The repeating quick action, typed through the app's own prompt path (repeat.ts). */
+/**
+ * Each flight's activity record (#517): its hooks and its permissions' outcomes are appended, and
+ * its record goes when it is closed. Records left by earlier runs go once they are old.
+ */
+function wireFlightRecords(
+  services: Pick<Services, 'registry' | 'permissions' | 'flightRecords'>,
+): void {
+  const { registry, permissions, flightRecords } = services;
+  registry.onHook((flightId, payload) => {
+    const flight = registry.find(flightId);
+    if (flight && !flight.exit && !flight.signIn) flightRecords.hook(flight, payload);
+  });
+  permissions.onOutcome((o) => flightRecords.permission(o));
+  let known = new Set(registry.list().map((f) => f.id));
+  registry.onChange(() => {
+    const now = new Set(registry.list().map((f) => f.id));
+    for (const id of known) if (!now.has(id)) void flightRecords.remove(id);
+    known = now;
+  });
+  void flightRecords.prune(known);
+}
+
 /** Reports to the Assistant on the flights it prompted with report: true (#534). */
 function reportsFor(
   services: Omit<Services, 'report' | 'repeat' | 'assistantReports' | 'errorLog' | 'daemonErrors'>,

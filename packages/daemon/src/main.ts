@@ -204,6 +204,7 @@ const server = createDaemonServer(token, {
   // Electron main says where the built UI is; the phone listener serves it as the phone page.
   phoneUiDir: process.env.FD_UI_DIR ?? null,
   assistantLog: new AssistantLog(dataDir ? path.join(dataDir, 'assistant-log.jsonl') : null),
+  activityDir: dataDir ? path.join(dataDir, 'activity') : null,
   diagnostics: {
     // Electron main passes the app's version; the daemon has none of its own.
     appVersion: process.env.FD_APP_VERSION ?? null,

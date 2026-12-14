@@ -113,6 +113,7 @@ Everything FlightDirector keeps is in `%APPDATA%\FlightDirector`:
 | `missions\` | One log per mission (`<mission id>.jsonl`): every step from start to landing and cleanup. Kept after the mission ends. |
 | `assistant.json`, `assistant\` | The Assistant's last Claude session, so it keeps its conversation, your answers about idle flights (Leave it, Ask me later), and the folder it runs in. |
 | `assistant-log.jsonl` | Everything the Assistant did in the app, with the prompts it typed. Past 4 MiB it starts again, and the one before is kept as `assistant-log.old.jsonl`. It stays on this machine. |
+| `activity\` | Each flight's activity record, `<flight id>.jsonl`: the commands it ran, the files it edited, its turns, and how its permissions were decided, with secrets taken out; never a prompt, a reply, or a file's contents. At most 2 MB a flight, removed when the flight is closed, and off in Settings, Logs. |
 | `window-state.json` | Where the board and the last pop-out were on screen, so they reopen there. |
 | `last-update.json` | Written just before an update's installer runs: the version it ran from, the one it installs, and when, so the next start can say in `daemon.log` whether the update took. Removed at that start. |
 | `devices.json` | Phone access: whether it is on, the phone listener's port, and each paired phone's name, tailnet login, and a hash of its token (never the token). |

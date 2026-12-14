@@ -18,6 +18,7 @@ import {
 } from '@fd/shared';
 import { z } from 'zod';
 import { bashSignals } from './bash-signals.js';
+import type { PermissionOutcome } from './flight-record.js';
 import { flightRoot } from './flights.js';
 import { isGitPath } from './path-list.js';
 import { EDIT_TOOLS, insideRoot, readings } from './touched.js';
@@ -608,6 +609,13 @@ export class PermissionDesk {
     const root = flightRoot(flight);
     if (missionId !== null && rules.some((r) => matchesRule(r, tool, input, root))) {
       trace.info('cards', 'allowed by a rule', { flightId: flight.id, missionId }, { tool });
+      this.#outcome({
+        flightId: flight.id,
+        tool,
+        summary,
+        decision: 'allow',
+        how: 'by an Allow like this rule',
+      });
       return { id: null, auto: true, answer: Promise.resolve(allowAnswer()) };
     }
     const id = randomUUID();
@@ -668,6 +676,7 @@ export class PermissionDesk {
         ? denyPermission(a.reason || 'The user denied this. Do not try to get around it.')
         : allowAnswer(),
       'answered',
+      a.decision === 'deny' ? 'deny' : 'allow',
     );
     return { missionId: p.missionId, card: p.card, rule };
   }
@@ -695,9 +704,21 @@ export class PermissionDesk {
     for (const id of [...this.#pending.keys()]) this.#settle(id, {}, 'shutdown');
   }
 
-  #settle(id: string, answer: HookAnswer, how: string): void {
+  #settle(
+    id: string,
+    answer: HookAnswer,
+    how: string,
+    decision: 'allow' | 'deny' | null = null,
+  ): void {
     const p = this.#pending.get(id);
     if (!p) return;
+    this.#outcome({
+      flightId: p.card.flightId,
+      tool: p.card.tool,
+      summary: p.card.summary,
+      decision,
+      how: how === 'answered' ? 'in the app' : how,
+    });
     // Every card's end in the trace, so none is seen raised and never finished (#466). The user's
     // answer has its own event, `answered`, with the decision.
     if (how !== 'answered') {
@@ -714,5 +735,22 @@ export class PermissionDesk {
 
   #changed(): void {
     for (const listener of this.#listeners) listener();
+  }
+
+  readonly #outcomes: ((o: PermissionOutcome) => void)[] = [];
+
+  /** How each permission ended, for the flight's activity record (#517). */
+  onOutcome(listener: (o: PermissionOutcome) => void): void {
+    this.#outcomes.push(listener);
+  }
+
+  #outcome(o: PermissionOutcome): void {
+    for (const listener of this.#outcomes) {
+      try {
+        listener(o);
+      } catch (err) {
+        console.error('daemon: a permission listener failed:', err);
+      }
+    }
   }
 }

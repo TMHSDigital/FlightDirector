@@ -645,6 +645,13 @@ The Assistant keeps every flight moving without being watched: what changed is r
 - **Touch.** A row's menu button always shows (a finger does not hover), rows do not drag, the menu leaves out Pop out, Show in tile, and Remove worktree, and the page follows the visible part of the screen so the line being typed stays above the keyboard. A dropped connection (the page put away) is made again when the page is back.
 - **Limits:** at most 5 paired phones; each phone may make 120 requests at once and earns 20 more a second, past which it is answered 429 (a guard against a runaway page, not a quota); a phone that leaves before the user has answered its pairing ends that pairing; a WebSocket message that is not one of the app's own is answered with an error, as for a window.
 
+## Activity record (#517)
+
+- The daemon keeps a short record of what each flight did, one JSON line per event in `activity\<flight id>.jsonl` in the app's data (`flight-record.ts`), appended as hooks arrive: a shell command that ran or failed (`PostToolUse` or `PostToolUseFailure` of Bash or PowerShell, its command), a file an edit tool wrote (relative to the flight's folder or worktree), a turn's start (marked when Claude Code started it itself), end, error, or interrupt, and how each permission it asked for ended (`PermissionDesk.onOutcome`: allowed or denied in the app, by an "Allow like this" rule, answered in its tile, the flight moved on, the request ended, or the time ran out). Never a prompt, a message of Claude's, or a file's contents.
+- Secrets are taken out before a line is written (`scrubSecrets`: the daemon's token and every flight's hook token, a URL's user and password, bearer headers, `token=` and the like, GitHub and `sk-` keys, hex of 48 or more, random base64); a commit's hash, paths, and names stay, since the file stays on this PC. A command or summary is cut at 2,000 characters.
+- A flight's record grows to 2 MB, then keeps its newest half. It is removed when the flight is closed, and a record no flight of this run has, untouched for 14 days, is removed when the daemon starts. The sign-in flight has none.
+- On unless the user turns it off in Settings, Logs (`activityRecord: false`, read for each line). The switch is in the protected area, and `set_settings` refuses `activityRecord`, in Full too. No tool serves the file, and the Assistant's guard refuses its edits, shell, and reads in the app's data outside its own folder.
+
 ## Detailed logging (#406)
 
 A structured trace of what the app does, so a bug can be found from the log alone: what happened, in what order, from which process, connection, or flight, with what outcome. Off unless the user turns it on.

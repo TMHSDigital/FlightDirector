@@ -719,7 +719,13 @@ export interface AssistantActServices {
 }
 
 /** The settings no tool changes: the Assistant's own section, the hotkeys, and detailed logging. */
-export const PROTECTED_SETTINGS: readonly string[] = ['assistant', 'hotkeys', 'logging'];
+export const PROTECTED_SETTINGS: readonly string[] = [
+  'assistant',
+  'hotkeys',
+  'logging',
+  // The flights' activity record (#517): an audit trail, not the Assistant's to turn off.
+  'activityrecord',
+];
 
 const error = (text: string): ToolResult => ({ text, isError: true });
 const ok = (value: unknown): ToolResult => ({

@@ -10,8 +10,13 @@ function show(settings: Settings) {
   const save = vi.fn(async (_next: Settings) => {});
   const view = render(<LoggingSettings settings={settings} onSaveSettings={save} />);
   const level = view.host.querySelector('select') as HTMLSelectElement;
-  const content = view.host.querySelector('input[type=checkbox]') as HTMLInputElement | null;
-  return { ...view, save, level, content };
+  const box = (label: string) =>
+    ([...view.host.querySelectorAll('input[type=checkbox]')].find((i) =>
+      i.closest('label')?.textContent?.includes(label),
+    ) ?? null) as HTMLInputElement | null;
+  const content = box('Include content');
+  const activity = box('Keep a record');
+  return { ...view, save, level, content, activity };
 }
 
 describe('Settings, Logs: detailed logging', () => {
@@ -38,6 +43,17 @@ describe('Settings, Logs: detailed logging', () => {
       level.dispatchEvent(new Event('change', { bubbles: true }));
     });
     expect(save).toHaveBeenLastCalledWith({});
+  });
+
+  it('keeps the activity record unless turned off, and saves the switch (#517)', async () => {
+    const { activity, save } = show({ toastOnDone: true });
+    expect(activity?.checked).toBe(true);
+    await act(async () => (activity as HTMLInputElement).click());
+    expect(save).toHaveBeenLastCalledWith({ toastOnDone: true, activityRecord: false });
+    const off = show({ activityRecord: false });
+    expect(off.activity?.checked).toBe(false);
+    await act(async () => (off.activity as HTMLInputElement).click());
+    expect(off.save).toHaveBeenLastCalledWith({});
   });
 
   it("is the user's alone: window control refuses it", () => {

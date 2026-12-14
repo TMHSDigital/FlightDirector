@@ -8,6 +8,7 @@ import type { ChangeJournal } from '../changes.js';
 import type { CloneService } from '../clone.js';
 import type { DiagnosticsSource, ErrorLog } from '../diagnostics.js';
 import type { FileService } from '../files.js';
+import type { FlightRecords } from '../flight-record.js';
 import type { GitService } from '../git.js';
 import type { IssueDetail, IssueQuery } from '../issues.js';
 import type { LaunchStore, LayoutStore } from '../layouts.js';
@@ -57,6 +58,8 @@ export interface DaemonServices extends MissionBase {
   asks?: AssistantAsks;
   /** The Assistant log (assistant-log.ts); kept in memory when omitted. */
   assistantLog?: AssistantLog;
+  /** Where each flight's activity record goes (flight-record.ts, #517); none kept when omitted. */
+  activityDir?: string | null;
   /** Asks Electron main to look at or use the window (window-bridge.ts); none above when omitted. */
   window?: WindowBridge;
   /** Phone access (phone.ts); one that is off and kept in memory when omitted. */
@@ -77,6 +80,8 @@ export type Services = DaemonServices &
     assistant: AssistantService;
     asks: AssistantAsks;
     assistantLog: AssistantLog;
+    /** Each flight's activity record (#517). */
+    flightRecords: FlightRecords;
     window: WindowBridge;
     phone: PhoneService;
     /** What changed on the board, for the Assistant's checks. */

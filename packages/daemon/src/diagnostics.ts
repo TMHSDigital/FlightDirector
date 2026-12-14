@@ -98,6 +98,33 @@ function looksRandom(run: string): boolean {
 }
 
 /**
+ * `text` with only its secrets replaced (#517): the known tokens, a URL's user and password, a
+ * bearer header, `token=` and the like, GitHub and `sk-` keys, and long hex or random base64.
+ * Paths and names stay: for what is kept on this PC, unlike the diagnostics report.
+ */
+export function scrubSecrets(text: string, known: readonly string[] = []): string {
+  let out = text;
+  const tokens = known.filter((t) => t.length >= 8);
+  if (tokens.length) out = out.replace(new RegExp(anyOf(tokens), 'g'), '<token>');
+  return (
+    out
+      .replace(/(\b[a-z][a-z0-9+.-]*:\/\/)[^\s/@"'<>]+@/gi, '$1<token>@')
+      .replace(/\bBearer\s+[^\s"',;]+/gi, 'Bearer <token>')
+      .replace(
+        /\b(token|secret|password|passwd|api[_-]?key)(["']?\s*[=:]\s*["']?)[^\s"',;&]+/gi,
+        '$1$2<token>',
+      )
+      .replace(/\b(?:gh[pousr]_|github_pat_|sk-|xox[a-z]-)[A-Za-z0-9_-]{8,}/g, '<token>')
+      // From 48: a git commit's 40 stay, a 64-character token goes.
+      .replace(/\b[0-9a-f]{48,}\b/gi, '<token>')
+      // A commit (hex, at most 40) stays; other random runs go.
+      .replace(/[A-Za-z0-9+/_-]{24,}={0,2}/g, (run) =>
+        /^[0-9a-f]{24,40}$/i.test(run) || !looksRandom(run) ? run : '<token>',
+      )
+  );
+}
+
+/**
  * `text` with everything private replaced by a placeholder: the known secrets, paths, URLs,
  * anything shaped like a token (a bearer header, a GitHub or `sk-` key, an id, long hex or
  * base64), email addresses, git refs, and the known names. Pure. Where it cannot tell, it removes

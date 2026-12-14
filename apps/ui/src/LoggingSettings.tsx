@@ -85,6 +85,25 @@ export function LoggingSettings({
           </span>
         </label>
       )}
+      <h4>Activity record</h4>
+      <label className="row">
+        <input
+          type="checkbox"
+          checked={settings.activityRecord !== false}
+          onChange={(e) => {
+            setError(null);
+            const { activityRecord: _old, ...rest } = settings;
+            void Promise.resolve(
+              onSaveSettings(e.target.checked ? rest : { ...rest, activityRecord: false }),
+            ).catch((err: unknown) => setError(errorText(err)));
+          }}
+        />
+        <span>
+          Keep a record of what each flight ran and edited, and how its permissions were decided, in
+          the activity folder of the app's data, with secrets taken out. Never a prompt, a reply, or
+          a file's contents. A flight's record goes when you close it.
+        </span>
+      </label>
       {error && <p className="error">{error}</p>}
       {onRecord && (
         <>

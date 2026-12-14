@@ -98,6 +98,11 @@ export const Settings = z.object({
   /** Standing instructions given to the Director of every mission. */
   directorInstructions: z.string().trim().min(1).max(4000).optional(),
   /**
+   * Keep a record of what each flight ran, edited, and was allowed (#517): on unless false. The
+   * user's alone: the Assistant's set_settings refuses it.
+   */
+  activityRecord: z.boolean().optional(),
+  /**
    * The Assistant (docs/SPEC.md, Assistant): on unless `enabled` is false. Its own Claude Code
    * permission mode and model apply the next time it starts. Quick actions are saved prompts for
    * it: the user's own, and the built-in ones they hid, by id.

@@ -1666,6 +1666,13 @@ describe('flights and folders the user keeps hands off (#538)', () => {
     ]);
   });
 
+  it("cannot turn off the flights' activity record, in Full too (#517)", async () => {
+    const t = setup({ level: 'full' });
+    const out = await t.run('set_settings', { settings: { activityRecord: false } });
+    expect(out.isError).toBe(true);
+    expect(t.done.saved).toEqual([]);
+  });
+
   it('cannot change the marks: its settings are not its own to set', async () => {
     const t = setup({ level: 'full' });
     const out = await t.run('set_settings', { settings: { assistant: { handsOff: [] } } });

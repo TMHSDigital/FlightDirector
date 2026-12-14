@@ -646,6 +646,30 @@ describe('PermissionDesk', () => {
     }
   });
 
+  it('says how each permission ended, for the activity record (#517)', async () => {
+    const desk = new PermissionDesk(60_000);
+    const outcomes: unknown[] = [];
+    desk.onOutcome((o) => outcomes.push([o.flightId, o.tool, o.summary, o.decision, o.how]));
+    const allowed = desk.ask(M, flight('f1', 'api'), bash('npm install'));
+    desk.answer(allowed.id as string, { decision: 'allow-mission' });
+    const denied = desk.ask(M, flight('f1', 'api'), bash('rm -rf dist'));
+    desk.answer(denied.id as string, { decision: 'deny', reason: 'no' });
+    desk.ask(M, flight('f2', 'web'), bash('ls'));
+    desk.clear('f2');
+    const { rule } = desk.answer(desk.ask(M, flight('f3', 'db'), bash('npm test')).id as string, {
+      decision: 'allow-mission',
+    }) ?? { rule: null };
+    desk.ask(M, flight('f3', 'db'), bash('npm test'), rule ? [rule] : []);
+    expect(outcomes).toEqual([
+      ['f1', 'Bash', 'npm install', 'allow', 'in the app'],
+      ['f1', 'Bash', 'rm -rf dist', 'deny', 'in the app'],
+      ['f2', 'Bash', 'ls', null, 'flight moved on'],
+      ['f3', 'Bash', 'npm test', 'allow', 'in the app'],
+      ['f3', 'Bash', 'npm test', 'allow', 'by an Allow like this rule'],
+    ]);
+    desk.dispose();
+  });
+
   it('gives no decision when the request ends another way, or times out', async () => {
     const desk = new PermissionDesk(20);
     const ran = desk.ask(M, flight('f1', 'api'), bash('npm install'));

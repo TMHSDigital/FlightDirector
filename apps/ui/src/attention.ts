@@ -57,6 +57,37 @@ const asking = (f: FlightInfo, asks: readonly AssistantAsk[]): boolean =>
  * What Houston tells Electron main: the flights that need the user, the crashes not yet seen, and
  * the finished runs, each without muted flights, plus how many flights are still running.
  */
+/**
+ * What the board's live region says when flights newly need the user (#441), from the same state
+ * Houston's toasts come from, so a muted flight says nothing: "api needs you: Allow Bash?", or one
+ * line for a burst ("3 flights need you: api, web, docs, and 1 more"). Flights that finished are
+ * said too when the user asked for done toasts. Empty when nothing is new.
+ */
+export function announcement(
+  before: { blocked: ReadonlySet<string>; done: ReadonlySet<string> },
+  state: HoustonState,
+): string {
+  const names = (list: readonly { name: string }[]) =>
+    list.length > 3
+      ? `${list
+          .slice(0, 3)
+          .map((f) => f.name)
+          .join(', ')}, and ${list.length - 3} more`
+      : list.map((f) => f.name).join(', ');
+  const blocked = state.blocked.filter((f) => !before.blocked.has(f.id));
+  const done = state.toastDone ? state.done.filter((f) => !before.done.has(f.id)) : [];
+  const parts: string[] = [];
+  const one = blocked[0];
+  if (blocked.length === 1 && one) {
+    parts.push(`${one.name} needs you: ${one.notice ?? 'Claude is waiting for you.'}`);
+  } else if (blocked.length > 1) {
+    parts.push(`${blocked.length} flights need you: ${names(blocked)}.`);
+  }
+  if (done.length === 1 && done[0]) parts.push(`${done[0].name} finished.`);
+  else if (done.length > 1) parts.push(`${done.length} flights finished: ${names(done)}.`);
+  return parts.join(' ');
+}
+
 export function houstonState(
   flights: readonly FlightInfo[],
   toastDone = false,

@@ -9,7 +9,14 @@ import {
   type SignInState,
 } from '@fd/shared';
 import { describe, expect, it } from 'vitest';
-import { houstonState, missionNews, nextFlight, signInNews, unseen } from './attention';
+import {
+  announcement,
+  houstonState,
+  missionNews,
+  nextFlight,
+  signInNews,
+  unseen,
+} from './attention';
 
 const flight = (id: string, status: FlightStatus, statusSince: number): FlightInfo => ({
   id,
@@ -259,5 +266,34 @@ describe('signInNews (#335)', () => {
     const ended = { ...flight('t', 'error', 1), signIn: true as const, exit: { exitCode: 1 } };
     const state = houstonState([signIn, ended, flight('a', 'working', 1)], false, [], NOW);
     expect(state).toMatchObject({ active: 1, crashed: [], signIn: null });
+  });
+});
+
+describe('announcement (#441)', () => {
+  const none = { blocked: new Set<string>(), done: new Set<string>() };
+  const blocked = (id: string, notice: string | null = null) => ({ id, name: id, notice });
+
+  it('says a flight that newly needs you, with what it waits on, and nothing already said', () => {
+    const state = houstonState([]);
+    const one = { ...state, blocked: [blocked('api', 'Allow Bash: pnpm test?')] };
+    expect(announcement(none, one)).toBe('api needs you: Allow Bash: pnpm test?');
+    expect(announcement({ ...none, blocked: new Set(['api']) }, one)).toBe('');
+    expect(announcement(none, { ...state, blocked: [blocked('web')] })).toBe(
+      'web needs you: Claude is waiting for you.',
+    );
+  });
+
+  it('says a burst in one line, and finished flights only when done toasts are on', () => {
+    const state = houstonState([]);
+    const many = { ...state, blocked: ['a', 'b', 'c', 'd', 'e'].map((id) => blocked(id)) };
+    expect(announcement(none, many)).toBe('5 flights need you: a, b, c, and 2 more.');
+    const done = { ...state, done: [{ id: 'x', name: 'x' }] };
+    expect(announcement(none, done)).toBe('');
+    expect(announcement(none, { ...done, toastDone: true })).toBe('x finished.');
+  });
+
+  it('says nothing for a muted flight, as Houston does', () => {
+    const muted = { ...flight('m', 'needs-you', 1), muted: true };
+    expect(announcement(none, houstonState([muted]))).toBe('');
   });
 });

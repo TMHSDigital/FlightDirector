@@ -6,6 +6,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ### Changed
 
+- **A screen reader hears when a flight needs you while the app is in front.** Houston's toasts wait until the window is not focused, and the board's red dots and cards were not announced; a hidden status line now says which flight needs you and what it waits on, one line for several at once, and finished flights when done toasts are on (#441).
 - **Copy diagnostics says which features are on.** One line gives the Assistant and its level, the repeat, phone access, detailed logging, and counts of saved launches and your own templates, never a path or a name (#523).
 - **The Assistant tells apart flights that share a name.** Its cards, answers, and log add the repo's folder name, or the folder, when another running flight has the same name: "Typed to api (billing)", not "Typed to api" for one of three (#540).
 

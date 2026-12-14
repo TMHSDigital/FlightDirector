@@ -10,7 +10,7 @@ import {
 } from '@fd/shared';
 import type { DockviewApi } from 'dockview-react';
 import { useEffect, useRef, useState } from 'react';
-import { houstonState, nextFlight } from './attention';
+import { announcement, houstonState, nextFlight } from './attention';
 import { FLIGHT } from './dock';
 import { hotkeyStandsDown } from './hotkeyScope';
 import { revealFlight } from './reveal';
@@ -62,10 +62,14 @@ export function useUnsavedSync(): void {
 /**
  * Houston: tell Electron main which flights need the user, which crashed and which finished and
  * are not yet seen, and which missions have news (a plan to approve, a landing), whenever those
- * change. Muted flights are left out of the flight lists.
+ * change. Muted flights are left out of the flight lists. Returns what the board's live region
+ * says for flights that newly need the user (#441): toasts wait until the window is not focused,
+ * and a screen reader in it hears nothing of the red dots.
  */
-export function useHoustonSync(flights: FlightInfo[]): void {
+export function useHoustonSync(flights: FlightInfo[]): string {
   const sent = useRef('');
+  const heard = useRef({ blocked: new Set<string>(), done: new Set<string>() });
+  const [said, setSaid] = useState('');
   const toastDone = useBoard((s) => s.settings.toastOnDone === true);
   const missions = useBoard((s) => s.missions);
   const signIn = useBoard((s) => s.signIn);
@@ -85,7 +89,14 @@ export function useHoustonSync(flights: FlightInfo[]): void {
     if (key === sent.current) return;
     sent.current = key;
     window.fd.setHouston(state);
+    const text = announcement(heard.current, state);
+    heard.current = {
+      blocked: new Set(state.blocked.map((f) => f.id)),
+      done: new Set(state.done.map((f) => f.id)),
+    };
+    if (text) setSaid(text);
   }, [flights, toastDone, missions, signIn, asks, cards, minute]);
+  return said;
 }
 
 /**

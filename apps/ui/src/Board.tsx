@@ -352,7 +352,7 @@ export function Board({
 
   usePopoutSync();
   useUpdateStatusSync();
-  useHoustonSync(everyFlight);
+  const heard = useHoustonSync(everyFlight);
   useUnsavedSync();
   // Every jump to a tile leaves the list view first, or the tile opens hidden behind it (#497).
   const showTiles = useCallback(() => setListView(false), []);
@@ -1167,6 +1167,10 @@ export function Board({
                   <div
                     className={`board ${reorder.dragged === null ? '' : 'dragging-flight'}${onPhone ? ` phone-${phoneView}` : ''}`}
                   >
+                    {/* Always there, so a screen reader hears a flight that newly needs you (#441). */}
+                    <div className="sr-only" role="status">
+                      {heard}
+                    </div>
                     {sidebar.collapsed && (
                       <aside className="flight-rail" aria-label="Flights">
                         <button

@@ -271,6 +271,20 @@ describe('missions', () => {
     expect(brief).toContain("name that command in each member's task");
   });
 
+  it("has the Director carry the goal's rules for every member into each task", () => {
+    // A member is briefed with its task alone, so what a template asks of every member
+    // (reading issues, proving a change, commit messages) reaches it only this way.
+    const brief = directorBrief({ name: 'R', base: 'main', goal: 'g', cap: 3 });
+    expect(brief).toContain('A member sees only its own task, never the goal');
+    const member = memberBrief(
+      { name: 'R', base: 'main', goal: 'Secret goal.', cap: 3 },
+      { name: 'deps', task: 'Upgrade.', owns: ['package.json', 'pnpm-lock.yaml'] },
+    );
+    expect(member).not.toContain('Secret goal.');
+    // The member that owns the lockfile may run the package manager that writes it.
+    expect(member).toContain('a tool your task needs, such as a package manager');
+  });
+
   it('tells the Director to ask the user with the question prompt', () => {
     const brief = directorBrief({ name: 'R', base: 'main', goal: 'g', cap: 3 });
     expect(brief).toContain('ask with the AskUserQuestion tool');

@@ -76,7 +76,17 @@ describe('protected controls', () => {
     }
   });
 
-  it('offers no Quit in the palette while the Assistant drives', () => {
-    expect(source('Board.tsx')).toMatch(/assistantDriving && c\.id === 'app:quit'/);
+  it("offers no Quit, nor the Assistant's own commands, in the palette while it drives (#496)", () => {
+    const board = source('Board.tsx');
+    expect(board).toMatch(/c\.id === 'app:quit' \? \{ \.\.\.c, protected: true \}/);
+    expect(board).toMatch(/assistantDriving && c\.protected/);
+    for (const id of [/id: 'app:assistant',/, /id: 'app:assistantPopOut',/, /id: `assistant:/]) {
+      const at = id.exec(board)?.index ?? -1;
+      expect(at, String(id)).toBeGreaterThan(-1);
+      expect(board.slice(at, board.indexOf('run:', at)), String(id)).toContain('protected: true');
+    }
+    expect(source('Switcher.tsx')).toMatch(
+      /\{\.\.\.\(c\.protected \? \{ 'data-assistant-protected': '' \} : \{\}\)\}/,
+    );
   });
 });

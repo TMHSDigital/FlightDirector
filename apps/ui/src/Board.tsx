@@ -949,11 +949,12 @@ export function Board({
     'quit',
   ];
   // Built only while the switcher is open, not on every render (#294).
-  // While the Assistant uses the window, Quit is not offered here: it is the user's alone.
+  // While the Assistant uses the window, Quit and its own commands are not offered here: they
+  // are the user's alone (#496).
   const paletteCommands = (): Command[] =>
-    allPaletteCommands().filter(
-      (c) => !(useBoard.getState().assistantDriving && c.id === 'app:quit'),
-    );
+    allPaletteCommands()
+      .map((c) => (c.id === 'app:quit' ? { ...c, protected: true } : c))
+      .filter((c) => !(useBoard.getState().assistantDriving && c.protected));
   const allPaletteCommands = (): Command[] => [
     ...PALETTE.flatMap((id) => {
       const run = appActions[id];
@@ -965,14 +966,23 @@ export function Board({
             id: 'app:assistant',
             label: 'Go to the Assistant',
             hotkey: hotkeys.assistant,
+            protected: true,
             run: goToAssistant,
           },
           ...(popOutAssistant
-            ? [{ id: 'app:assistantPopOut', label: 'Pop out the Assistant', run: popOutAssistant }]
+            ? [
+                {
+                  id: 'app:assistantPopOut',
+                  label: 'Pop out the Assistant',
+                  protected: true,
+                  run: popOutAssistant,
+                },
+              ]
             : []),
           ...quickActions(useBoard.getState().settings).map((action) => ({
             id: `assistant:${action.id ?? `own:${action.name}`}`,
             label: `Assistant: ${action.name}`,
+            protected: true,
             run: () => runQuickAction(action),
           })),
         ]

@@ -96,7 +96,7 @@ export function Switcher({
   // After the switcher has closed and handed focus back, so a command that moves focus (a row's
   // question, a dialog) keeps it.
   const runCommand = (command: Command | undefined) => {
-    if (!command) return;
+    if (!command || (command.protected && useBoard.getState().assistantDriving)) return;
     onClose();
     requestAnimationFrame(() => command.run());
   };
@@ -162,6 +162,7 @@ export function Switcher({
                   ref={i === index ? selected : undefined}
                   type="button"
                   className={`command ${i === index ? 'selected' : ''}`}
+                  {...(c.protected ? { 'data-assistant-protected': '' } : {})}
                   onMouseEnter={() => setIndex(i)}
                   onClick={() => runCommand(c)}
                 >

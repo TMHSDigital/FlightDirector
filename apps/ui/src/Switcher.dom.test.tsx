@@ -80,6 +80,38 @@ describe('Switcher', () => {
     vi.useRealTimers();
   });
 
+  it('marks the user-only commands, and runs none while the Assistant uses the window (#496)', () => {
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame'] });
+    const mine = vi.fn();
+    const commands = [
+      { id: 'assistant:today', label: 'Assistant: Today', protected: true, run: mine },
+      { id: 'app:settings', label: 'Settings', run: vi.fn() },
+    ];
+    render(
+      <Switcher
+        onPick={vi.fn()}
+        onClose={vi.fn()}
+        commands={commands}
+        onSearch={noSearch}
+        onFind={vi.fn()}
+      />,
+    );
+    const input = find<HTMLInputElement>('input');
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+    act(() => {
+      set?.call(input, '> assistant');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const buttons = [...document.querySelectorAll<HTMLButtonElement>('.command')];
+    expect(buttons.map((b) => b.hasAttribute('data-assistant-protected'))).toEqual([true]);
+    useBoard.setState({ assistantDriving: true });
+    press(input, 'Enter');
+    vi.runAllTimers();
+    expect(mine).not.toHaveBeenCalled();
+    useBoard.setState({ assistantDriving: false });
+    vi.useRealTimers();
+  });
+
   it("searches every flight's text after ?, and finds it in the chosen flight (#331)", async () => {
     vi.useFakeTimers();
     const flight = {

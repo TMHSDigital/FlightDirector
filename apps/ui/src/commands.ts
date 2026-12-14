@@ -6,6 +6,11 @@ export interface Command {
   label: string;
   /** Its hotkey, shown beside it, when it has one. */
   hotkey?: string;
+  /**
+   * Only the user's (#496): quitting, and the Assistant's own commands. Marked
+   * data-assistant-protected, left out while the Assistant uses the window, and not run then.
+   */
+  protected?: boolean;
   run: () => void;
 }
 

@@ -175,6 +175,20 @@ describe('the Assistant tools', () => {
     expect([a.handsOff, b.handsOff, c.handsOff]).toEqual([true, true, undefined]);
   });
 
+  it('board_digest reads the same journal as changes_since, grouped for a decision (#541)', async () => {
+    const { json } = await run('board_digest', { cursor: 0 });
+    expect(json.cursor).toBeTypeOf('number');
+    expect(Object.keys(json.next)).toEqual([
+      'failed',
+      'usageLimit',
+      'finishedIssue',
+      'finished',
+      'idle',
+      'exited',
+    ]);
+    expect(json.waitsOnYou).toMatchObject({ flights: [], flightCards: 0 });
+  });
+
   it('app_status says when the sign-in is not known', async () => {
     const { json } = await run('app_status', {}, services({ signIn: () => SIGN_IN_UNKNOWN }));
     expect(json.claudeCodeSignedIn).toBe('unknown');

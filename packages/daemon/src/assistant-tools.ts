@@ -19,6 +19,7 @@ import {
 } from '@fd/shared';
 import { z } from 'zod';
 import { handsOffFolder } from './assistant-limits.js';
+import { boardDigest } from './board-digest.js';
 import type { ChangeDigest } from './changes.js';
 import { FlightError } from './flights.js';
 import { ISSUE_BODY_CHARS, type IssueDetail, type IssueQuery, MAX_ISSUE_ROWS } from './issues.js';
@@ -50,6 +51,16 @@ export const ASSISTANT_TOOLS = [
         offset: { type: 'integer', minimum: 0 },
         missions: { type: 'string', enum: ['open', 'all'] },
       },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'board_digest',
+    description:
+      'One compact read of what needs a decision, for a check on a large board: from the cursor you kept (as changes_since takes it), each flight once, grouped by what would come next: failed, usageLimit (waiting to continue, with when), finishedIssue (finished with an issue set: the next open issue?), finished, idle (doing nothing and not decided about yet: record the answer with set_followup), exited; each with its id, name, repo, issue, and the first line of its last message. waitsOnYou lists the flights that need the user and counts their cards and the asks, by mission: point to them, never answer them. missions are those whose phase changed, with counts of their crew (their Director steers them). counts says how many others are working, in the background, and so on, and how many the user keeps hands off (never listed). Each group lists at most 20; more says how many it left out. Keep the cursor it returns for the next check.',
+    inputSchema: {
+      type: 'object',
+      properties: { cursor: { type: 'integer', minimum: 0 } },
       additionalProperties: false,
     },
   },
@@ -150,6 +161,7 @@ export const ASSISTANT_INPUTS = {
     missions: z.enum(['open', 'all']).optional(),
   }),
   changes_since: z.object({ cursor: z.number().int().min(0).optional() }),
+  board_digest: z.object({ cursor: z.number().int().min(0).optional() }),
   flight_detail: z.object({
     flight: FlightId,
     lines: z.number().int().min(1).max(DETAIL_LINES.max).optional(),
@@ -352,6 +364,22 @@ export async function callAssistantTool(
       return ok(await s.settings());
     case 'list_launches':
       return ok(await s.launches());
+    case 'board_digest': {
+      const { cursor } = checked.data as z.infer<typeof ASSISTANT_INPUTS.board_digest>;
+      const digest = s.changes(cursor);
+      return ok(
+        boardDigest(
+          digest,
+          flights,
+          missions,
+          {
+            flightCards: s.flightCards().filter((c) => c.flightId !== me.id).length,
+            asks: digest.asksWaiting,
+          },
+          handsOffFolders,
+        ),
+      );
+    }
     case 'changes_since': {
       const { cursor } = checked.data as z.infer<typeof ASSISTANT_INPUTS.changes_since>;
       const digest = s.changes(cursor);

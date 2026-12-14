@@ -141,7 +141,7 @@ describe('firing', () => {
     expect(typed).toHaveLength(1);
     expect(typed[0]).toMatch(/^What needs me right now\?/);
     expect(typed[0]).toMatch(
-      /Repeating every 15 minutes\. What changed since the last check: changes_since with cursor \d+\.\)$/,
+      /Repeating every 15 minutes\. What changed since the last check: board_digest or changes_since with cursor \d+\.\)$/,
     );
     expect(repeat.state().lastAt).toBe(now);
     expect(repeat.state().nextAt).toBe(now + 15 * MIN);

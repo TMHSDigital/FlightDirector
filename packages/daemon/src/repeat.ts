@@ -44,7 +44,7 @@ export interface RepeatDeps {
 
 /** An action that checks what changed: it fires only when something needs it. */
 function isCheck(action: QuickAction): boolean {
-  return action.id === 'needs-me' || /changes_since/.test(action.prompt);
+  return action.id === 'needs-me' || /changes_since|board_digest/.test(action.prompt);
 }
 
 const assistantOf = (flights: readonly FlightInfo[]) =>
@@ -409,7 +409,7 @@ export class RepeatService {
     const filled = fillQuickAction(action.prompt, repeat.repo ? { repo: repeat.repo } : {});
     if (!filled) return void this.#skip(`"${action.name}" cannot be filled in`);
     const cursor = this.#cursor ?? this.#deps.journal.cursor();
-    const text = `${filled.text}\n\n(Repeating every ${repeat.minutes} minutes. What changed since the last check: changes_since with cursor ${cursor}.)`;
+    const text = `${filled.text}\n\n(Repeating every ${repeat.minutes} minutes. What changed since the last check: board_digest or changes_since with cursor ${cursor}.)`;
     if (!this.#deps.type(me.id, text))
       return void this.#skip('the Assistant did not take the prompt');
     this.#turnAt = now;

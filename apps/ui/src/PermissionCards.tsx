@@ -1,4 +1,9 @@
-import { errorText, type PermissionAnswer, type PermissionCard } from '@fd/shared';
+import {
+  errorText,
+  type PermissionAnswer,
+  type PermissionCard,
+  type PermissionChange,
+} from '@fd/shared';
 import { useState } from 'react';
 
 /**
@@ -81,6 +86,7 @@ function PermissionItem({
           {card.summary}
         </code>
       )}
+      {card.change && <CardChange change={card.change} />}
       {card.description && <p className="permission-why">{card.description}</p>}
       {denying ? (
         <form
@@ -145,5 +151,30 @@ function PermissionItem({
       )}
       {error && <p className="error">{error}</p>}
     </li>
+  );
+}
+
+/** Lines open at once; a longer change starts folded, its size in the line that opens it. */
+const OPEN_LINES = 12;
+
+/**
+ * What an edit would change (#439), as a small diff: the text it replaces with a - before each
+ * line, then the text it writes with a +. A new file's content has only + lines.
+ */
+export function CardChange({ change }: { change: PermissionChange }) {
+  const out = change.before ? change.before.split('\n') : [];
+  const into = change.after.split('\n');
+  const lines = [...out.map((l) => `- ${l}`), ...into.map((l) => `+ ${l}`)];
+  const size = out.length
+    ? `${out.length} line${out.length === 1 ? '' : 's'} out, ${into.length} in`
+    : `${into.length} line${into.length === 1 ? '' : 's'}`;
+  return (
+    <details className="permission-change" open={lines.length <= OPEN_LINES}>
+      <summary>The change: {size}</summary>
+      <pre>{lines.join('\n')}</pre>
+      {change.cut && (
+        <p className="permission-like">Cut short here; the flight's tile shows all of it.</p>
+      )}
+    </details>
   );
 }

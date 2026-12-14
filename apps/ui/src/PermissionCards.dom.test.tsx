@@ -53,6 +53,39 @@ describe('PermissionCards', () => {
     expect(answers).toEqual([['card-1', { decision: 'allow' }]]);
   });
 
+  it("shows an edit's change as a diff, folded when it is long (#439)", () => {
+    render(
+      <PermissionCards
+        name="Flights"
+        cards={[
+          card({
+            tool: 'Edit',
+            summary: 'src/a.ts',
+            change: { before: 'a = 1', after: 'a = 2\nb = 3' },
+          }),
+          card({
+            id: 'card-2',
+            tool: 'Write',
+            summary: 'src/big.ts',
+            change: {
+              before: '',
+              after: Array.from({ length: 20 }, (_, i) => `line ${i}`).join('\n'),
+              cut: true,
+            },
+          }),
+        ]}
+        onAnswer={async () => {}}
+      />,
+    );
+    const [edit, write] = [...document.querySelectorAll<HTMLDetailsElement>('.permission-change')];
+    expect(edit?.querySelector('summary')?.textContent).toBe('The change: 1 line out, 2 in');
+    expect(edit?.querySelector('pre')?.textContent).toBe('- a = 1\n+ a = 2\n+ b = 3');
+    expect(edit?.open).toBe(true);
+    expect(write?.querySelector('summary')?.textContent).toBe('The change: 20 lines');
+    expect(write?.open).toBe(false);
+    expect(write?.textContent).toContain("Cut short here; the flight's tile shows all of it.");
+  });
+
   it("keeps Allow like this on a mission's card, and names its member in plain text", async () => {
     const answers: PermissionAnswer[] = [];
     render(

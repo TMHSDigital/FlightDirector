@@ -425,6 +425,20 @@ export const MissionPhase = z.enum([
 ]);
 export type MissionPhase = z.infer<typeof MissionPhase>;
 
+/** How many characters of each side of an edit a card carries (PermissionCard.change). */
+export const MAX_CARD_CHANGE = 2000;
+
+/**
+ * What an edit would change, for a card (#439): the text it replaces and the text it writes (an
+ * empty `before` for a new file's content), each cut to MAX_CARD_CHANGE, `cut` when either was.
+ */
+export const PermissionChange = z.object({
+  before: z.string().max(MAX_CARD_CHANGE),
+  after: z.string().max(MAX_CARD_CHANGE),
+  cut: z.literal(true).optional(),
+});
+export type PermissionChange = z.infer<typeof PermissionChange>;
+
 /**
  * A permission a flight is waiting on (docs/SPEC.md, Hook wiring, and Flight Director, step 4):
  * which flight, the tool, what it would do, and Claude's own description. Only the user answers.
@@ -437,6 +451,8 @@ export const PermissionCard = z.object({
   /** The command, file, or URL, in short. */
   summary: z.string().max(1000),
   description: z.string().max(1000).optional(),
+  /** For Edit, MultiEdit, Write, and NotebookEdit: what it would change in the file. */
+  change: PermissionChange.optional(),
   /** What "Allow like this" would cover, in words. Absent when no rule can cover this call. */
   like: z.string().max(300).optional(),
   askedAt: z.number(),

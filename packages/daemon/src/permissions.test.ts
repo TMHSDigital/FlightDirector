@@ -1,5 +1,5 @@
 import path from 'node:path';
-import type { FlightInfo, HookPayload } from '@fd/shared';
+import { type FlightInfo, type HookPayload, MAX_CARD_CHANGE } from '@fd/shared';
 import { describe, expect, it } from 'vitest';
 import {
   addRule,
@@ -42,6 +42,41 @@ describe('what a permission is for', () => {
         tool_input: { url: 'https://example.com' },
       }).summary,
     ).toBe('https://example.com');
+  });
+
+  it('carries what an edit would change, cut and with hidden characters shown (#439)', () => {
+    const call = (tool_name: string, tool_input: Record<string, unknown>) =>
+      permissionSummary({ hook_event_name: 'PermissionRequest', tool_name, tool_input });
+    expect(
+      call('Edit', { file_path: 'C:\\a.ts', old_string: 'a = 1', new_string: 'a = 2' }),
+    ).toEqual({
+      tool: 'Edit',
+      summary: 'C:\\a.ts',
+      change: { before: 'a = 1', after: 'a = 2' },
+    });
+    expect(
+      call('MultiEdit', {
+        file_path: 'C:\\a.ts',
+        edits: [{ old_string: 'x', new_string: 'y' }, { old_string: 'p', new_string: 'q' }, 'junk'],
+      }).change,
+    ).toEqual({ before: 'x\n...\np\n...\n', after: 'y\n...\nq\n...\n' });
+    expect(call('Write', { file_path: 'C:\\b.ts', content: 'new file' }).change).toEqual({
+      before: '',
+      after: 'new file',
+    });
+    expect(
+      call('NotebookEdit', { notebook_path: 'n.ipynb', new_source: 'print(1)' }).change,
+    ).toEqual({
+      before: '',
+      after: 'print(1)',
+    });
+    expect(call('Bash', { command: 'ls' }).change).toBeUndefined();
+    const big = call('Write', { file_path: 'C:\\b.ts', content: 'x'.repeat(MAX_CARD_CHANGE + 5) });
+    expect(big.change?.after).toHaveLength(MAX_CARD_CHANGE);
+    expect(big.change?.cut).toBe(true);
+    expect(call('Edit', { old_string: 'ok', new_string: 'rm\u202e -rf' }).change?.after).toBe(
+      'rm[U+202E] -rf',
+    );
   });
 
   it('marks every line break, so a second command never reads as arguments of the first', () => {

@@ -558,6 +558,30 @@
   overflow-wrap: anywhere;
 }
 
+/* An edit's change (#439): what it replaces and what it writes, readable without the tile. */
+.permission-change {
+  margin: 4px 0;
+  font-size: 11px;
+}
+
+.permission-change summary {
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.permission-change pre {
+  margin: 4px 0 0;
+  padding: 3px 6px;
+  border-radius: 3px;
+  background: var(--surface-0);
+  color: var(--text);
+  font-family: var(--font-mono);
+  max-height: 14em;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .permission-like {
   margin: 4px 0 0;
   color: var(--text-3);

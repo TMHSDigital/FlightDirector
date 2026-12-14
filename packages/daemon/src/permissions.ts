@@ -8,11 +8,13 @@ import path from 'node:path';
 import {
   type FlightInfo,
   type HookPayload,
+  MAX_CARD_CHANGE,
   MAX_FLIGHT_CARDS,
   memberLabel,
   PERMISSION_HOLD_MS,
   type PermissionAnswer,
   type PermissionCard,
+  type PermissionChange,
 } from '@fd/shared';
 import { z } from 'zod';
 import { flightRoot } from './flights.js';
@@ -96,11 +98,45 @@ type Input = Record<string, unknown> | undefined;
 
 const text = (v: unknown) => (typeof v === 'string' ? v : '');
 
+/**
+ * What an edit call would change (#439): Edit's old and new text, MultiEdit's edits joined, Write's
+ * content, NotebookEdit's new cell source. Hidden characters are shown, as in the summary, and each
+ * side is cut to MAX_CARD_CHANGE. Undefined for any other tool.
+ */
+export function permissionChange(tool: string, input: Input): PermissionChange | undefined {
+  let before: string;
+  let after: string;
+  if (tool === 'Edit') {
+    before = text(input?.old_string);
+    after = text(input?.new_string);
+  } else if (tool === 'MultiEdit' && Array.isArray(input?.edits)) {
+    const edits = (input.edits as unknown[]).map((e) =>
+      e && typeof e === 'object' ? e : {},
+    ) as Record<string, unknown>[];
+    before = edits.map((e) => text(e.old_string)).join('\n...\n');
+    after = edits.map((e) => text(e.new_string)).join('\n...\n');
+  } else if (tool === 'Write') {
+    before = '';
+    after = text(input?.content);
+  } else if (tool === 'NotebookEdit') {
+    before = '';
+    after = text(input?.new_source);
+  } else return undefined;
+  const side = (s: string) => {
+    const shown = showHidden(s);
+    return shown.length > MAX_CARD_CHANGE ? shown.slice(0, MAX_CARD_CHANGE) : shown;
+  };
+  const cut =
+    showHidden(before).length > MAX_CARD_CHANGE || showHidden(after).length > MAX_CARD_CHANGE;
+  return { before: side(before), after: side(after), ...(cut ? { cut: true as const } : {}) };
+}
+
 /** What a permission is for, in short: the command, file, or URL, and Claude's description. */
 export function permissionSummary(payload: HookPayload): {
   tool: string;
   summary: string;
   description?: string;
+  change?: PermissionChange;
 } {
   const tool = payload.tool_name ?? 'a tool';
   const input = payload.tool_input as Input;
@@ -112,10 +148,12 @@ export function permissionSummary(payload: HookPayload): {
     text(input?.pattern) ||
     (input ? JSON.stringify(input) : '');
   const description = showHidden(text(input?.description).trim());
+  const change = permissionChange(tool, input);
   return {
     tool,
     summary: cutSummary(showHidden(oneLine(summary))),
     ...(description ? { description: description.slice(0, 1000) } : {}),
+    ...(change ? { change } : {}),
   };
 }
 
@@ -565,7 +603,7 @@ export class PermissionDesk {
     rules: readonly PermissionRule[] = [],
   ): { id: string | null; auto: boolean; answer: Promise<HookAnswer> } {
     const input = payload.tool_input as Input;
-    const { tool, summary, description } = permissionSummary(payload);
+    const { tool, summary, description, change } = permissionSummary(payload);
     const root = flightRoot(flight);
     if (missionId !== null && rules.some((r) => matchesRule(r, tool, input, root))) {
       trace.info('cards', 'allowed by a rule', { flightId: flight.id, missionId }, { tool });
@@ -581,6 +619,7 @@ export class PermissionDesk {
       tool,
       summary,
       ...(description ? { description } : {}),
+      ...(change ? { change } : {}),
       ...(rule ? { like: ruleText(rule) } : {}),
       askedAt: this.#now(),
     };

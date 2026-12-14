@@ -327,6 +327,8 @@ export async function callAssistantTool(
           tool: c.tool,
           wants: c.summary,
           ...(c.description ? { description: c.description } : {}),
+          // An edit's change, so an answer in Full is made on what it writes, not the path (#439).
+          ...(c.change ? { change: c.change } : {}),
           asked: new Date(c.askedAt).toISOString(),
         })),
       });

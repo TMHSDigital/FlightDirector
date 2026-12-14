@@ -9,6 +9,9 @@ import path from 'node:path';
  * Every line in it starts with the time it was written (ISO, UTC), so an error can be placed
  * against a mission's log or a flight's transcript.
  */
+/** How long after a failed rename to daemon.old.log the next one is tried. */
+export const ROTATE_RETRY_MS = 60_000;
+
 export class DaemonLog {
   readonly file: string;
   readonly #old: string;
@@ -19,6 +22,8 @@ export class DaemonLog {
   #recent = '';
   /** The last write ended inside a line, so what comes next continues it. */
   #midLine = false;
+  /** Not before this does a rename to daemon.old.log try again, after one failed. */
+  #rotateAt = new Date(0);
 
   constructor(dir: string, maxBytes = 1024 * 1024, now: () => Date = () => new Date()) {
     this.file = path.join(dir, 'daemon.log');
@@ -78,12 +83,18 @@ export class DaemonLog {
   }
 
   #append(text: string): void {
-    try {
-      const bytes = Buffer.byteLength(text);
-      if (this.#size > 0 && this.#size + bytes > this.#maxBytes) {
+    const bytes = Buffer.byteLength(text);
+    if (this.#size > 0 && this.#size + bytes > this.#maxBytes && this.#now() >= this.#rotateAt) {
+      // Apart from the write (#492): a file held open (an antivirus scan, an editor showing
+      // daemon.old.log) fails the rename, and the line still goes in, past the cap for a while.
+      try {
         renameSync(this.file, this.#old);
         this.#size = 0;
+      } catch {
+        this.#rotateAt = new Date(this.#now().getTime() + ROTATE_RETRY_MS);
       }
+    }
+    try {
       appendFileSync(this.file, text);
       this.#size += bytes;
     } catch {

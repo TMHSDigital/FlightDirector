@@ -18,6 +18,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - **A flight with two subagents asking the same thing stays red until both are answered.** Answering one subagent's card, or its call running, took the other's identical call off too, so the flight showed working while a prompt still waited on you (#489).
 - **The Git view shows the pull request of the branch checked out now.** After a switch to another branch, it showed the old branch's pull request for up to 30 seconds (#490).
 - **A mission's log keeps every commit on its branch.** When reading them failed for a moment (git busy with a lock), those commits were never written to the log (#491).
+- **daemon.log keeps being written when it cannot start a new file.** If daemon.old.log was held open (an antivirus scan, an editor showing it), every later line of the daemon was lost; it now goes on in daemon.log, and a new file is tried again a minute later (#492).
 
 ## 1.16.3 (2026-12-13)
 

@@ -1,8 +1,8 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { DaemonLog, lastLines } from './daemon-log.js';
+import { DaemonLog, lastLines, ROTATE_RETRY_MS } from './daemon-log.js';
 
 describe('lastLines', () => {
   it('keeps the last non-empty lines', () => {
@@ -93,6 +93,23 @@ describe('DaemonLog', () => {
     expect(readFileSync(log.file, 'utf8')).toBe(`${at} klmnopqrst\n`);
     expect(readFileSync(path.join(dir, 'daemon.old.log'), 'utf8')).toBe(`${at} abcdefghij\n`);
     expect(log.tail(3)).toBe('0123456789\nabcdefghij\nklmnopqrst');
+  });
+
+  it('keeps writing when the old file cannot be replaced, and tries again later (#492)', () => {
+    dir = mkdtempSync(path.join(os.tmpdir(), 'fd-log-'));
+    let clock = Date.parse('2026-01-01T00:00:00.000Z');
+    const log = new DaemonLog(dir, 40, () => new Date(clock));
+    // A folder in the old file's place: the rename fails, as a file held open does on Windows.
+    mkdirSync(path.join(dir, 'daemon.old.log'));
+    log.write('0123456789\n');
+    log.write('abcdefghij\n');
+    log.write('klmnopqrst\n');
+    expect(readFileSync(log.file, 'utf8')).toMatch(/0123456789\n.*abcdefghij\n.*klmnopqrst\n$/s);
+    rmSync(path.join(dir, 'daemon.old.log'), { recursive: true });
+    clock += ROTATE_RETRY_MS;
+    log.write('uvwxyz\n');
+    expect(readFileSync(log.file, 'utf8')).toMatch(/uvwxyz\n$/);
+    expect(readFileSync(path.join(dir, 'daemon.old.log'), 'utf8')).toMatch(/klmnopqrst/);
   });
 
   it('never throws when the folder cannot be written', () => {

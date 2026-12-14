@@ -80,6 +80,10 @@ export class RepeatService {
   #errorPending = false;
   #lastSkip: string | null = null;
   #timer: ReturnType<typeof setInterval> | null = null;
+  /** The first look after the repeat is set, a second later (#478). */
+  #first: ReturnType<typeof setTimeout> | null = null;
+  /** A tick is running: another waits for the next one. */
+  #ticking = false;
 
   constructor(deps: RepeatDeps) {
     this.#deps = deps;
@@ -102,6 +106,12 @@ export class RepeatService {
   dispose(): void {
     if (this.#timer) clearInterval(this.#timer);
     this.#timer = null;
+    this.#clearFirst();
+  }
+
+  #clearFirst(): void {
+    if (this.#first) clearTimeout(this.#first);
+    this.#first = null;
   }
 
   onChange(listener: () => void): void {
@@ -127,10 +137,10 @@ export class RepeatService {
     return this.#repeat ?? this.#pending ?? undefined;
   }
 
-  async #save(): Promise<void> {
+  /** Write `repeat` to settings.json; the state changes only once it is written (#478). */
+  async #save(repeat: AssistantRepeat | undefined): Promise<void> {
     const settings = await this.#deps.settings.get();
     const { repeat: _old, ...assistant } = settings.assistant ?? {};
-    const repeat = this.saved();
     const section = repeat ? { ...assistant, repeat } : assistant;
     const { assistant: _gone, ...rest } = settings;
     await this.#deps.settings.put(
@@ -145,13 +155,14 @@ export class RepeatService {
     if (!action) throw new RequestError(`There is no quick action "${next.action}" to repeat.`);
     const why = repeatRefusal(action, next.repo);
     if (why) throw new RequestError(`"${action.name}" cannot repeat: ${why}.`);
-    this.#repeat =
+    const repeat =
       next.repo && /\{repo\}/.test(action.prompt)
         ? next
         : { action: next.action, minutes: next.minutes };
+    await this.#save(repeat);
+    this.#repeat = repeat;
     this.#pending = null;
     this.#begin();
-    await this.#save();
     await this.#deps.log({
       tool: 'repeat',
       text: `The user set "${action.name}" to repeat every ${next.minutes} minutes${this.#repeat.repo ? `, in ${this.#repeat.repo}` : ''}.`,
@@ -162,7 +173,14 @@ export class RepeatService {
 
   #begin(): void {
     // Running (not in a test that ticks by hand): the first look comes in a second, not a minute.
-    if (this.#timer) setTimeout(() => void this.tick(), 1000).unref?.();
+    this.#clearFirst();
+    if (this.#timer) {
+      this.#first = setTimeout(() => {
+        this.#first = null;
+        void this.tick();
+      }, 1000);
+      this.#first.unref?.();
+    }
     this.#nextAt = this.#now();
     this.#cursor = this.#deps.journal.cursor();
     this.#error = null;
@@ -172,11 +190,12 @@ export class RepeatService {
 
   async stop(): Promise<RepeatState> {
     const had = this.#repeat ?? this.#pending;
+    await this.#save(undefined);
     this.#repeat = null;
     this.#pending = null;
     this.#nextAt = null;
+    this.#clearFirst();
     // A turn it already started stays at Limited until that turn ends.
-    await this.#save();
     if (had)
       await this.#deps.log({
         tool: 'repeat',
@@ -303,9 +322,21 @@ export class RepeatService {
 
   /** Look whether the repeat is due, and fire it when it may. */
   async tick(): Promise<void> {
+    if (this.#ticking) return;
+    this.#ticking = true;
+    try {
+      await this.#tick();
+    } finally {
+      this.#ticking = false;
+    }
+  }
+
+  async #tick(): Promise<void> {
     const repeat = this.#repeat;
     if (!repeat) return;
     const settings = await this.#deps.settings.get();
+    // Stopped or changed while the settings were read (#478).
+    if (this.#repeat !== repeat) return;
     const flights = this.#deps.flights();
     const me = assistantOf(flights);
     const action = quickActionByKey(settings, repeat.action);

@@ -1,5 +1,5 @@
 import type { FlightInfo, FlightStatus, Settings } from '@fd/shared';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChangeJournal } from './changes.js';
 import { RequestError } from './errors.js';
 import { RepeatService } from './repeat.js';
@@ -480,5 +480,112 @@ describe('after a restart', () => {
     expect(repeat.saved()).toEqual({ action: 'needs-me', minutes: 15 });
     await repeat.stop();
     expect(repeat.saved()).toBeUndefined();
+  });
+});
+
+describe('saving and timers (#478)', () => {
+  const failing = () =>
+    new RepeatService({
+      flights: () => flights,
+      missions: () => [],
+      hasDraft: () => false,
+      type: () => true,
+      asksWaiting: () => 0,
+      settings: {
+        get: async () => settings,
+        put: async () => {
+          throw new Error('disk full');
+        },
+      },
+      journal,
+      log: async () => undefined,
+      now: () => now,
+    });
+
+  it('changes nothing when the repeat cannot be saved', async () => {
+    const r = failing();
+    await expect(r.set({ action: 'needs-me', minutes: 15 })).rejects.toThrow('disk full');
+    expect(r.state().repeat).toBeNull();
+    // One in force stays in force when stopping it cannot be saved.
+    await repeat.set({ action: 'needs-me', minutes: 15 });
+    const kept = repeat.state().repeat;
+    const stop = new RepeatService({
+      flights: () => flights,
+      missions: () => [],
+      hasDraft: () => false,
+      type: () => true,
+      asksWaiting: () => 0,
+      settings: { get: async () => settings, put: async () => Promise.reject(new Error('no')) },
+      journal,
+      log: async () => undefined,
+      now: () => now,
+    });
+    await stop.load();
+    await stop.confirm(true);
+    await expect(stop.stop()).rejects.toThrow('no');
+    expect(stop.state().repeat).toEqual(kept);
+  });
+
+  it('cancels its first look when disposed, and when stopped', async () => {
+    vi.useFakeTimers();
+    try {
+      const r = service();
+      r.start();
+      const tick = vi.spyOn(r, 'tick');
+      await r.set({ action: 'needs-me', minutes: 15 });
+      r.dispose();
+      vi.advanceTimersByTime(2000);
+      expect(tick).not.toHaveBeenCalled();
+      r.start();
+      await r.set({ action: 'needs-me', minutes: 15 });
+      await r.stop();
+      vi.advanceTimersByTime(2000);
+      expect(tick).not.toHaveBeenCalled();
+      r.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not fire a repeat stopped while it read the settings', async () => {
+    await repeat.set({ action: 'needs-me', minutes: 15 });
+    work('a', 'done');
+    let hold: Promise<void> | null = null;
+    const slow = new RepeatService({
+      flights: () => flights,
+      missions: () => [],
+      hasDraft: () => false,
+      type: (_id, text) => {
+        typed.push(text);
+        return true;
+      },
+      asksWaiting: () => 0,
+      settings: {
+        get: async () => {
+          if (hold) await hold;
+          return settings;
+        },
+        put: async (next) => {
+          settings = next;
+        },
+      },
+      journal,
+      log: async () => undefined,
+      now: () => now,
+    });
+    await slow.load();
+    await slow.confirm(true);
+    let release: () => void = () => {};
+    hold = new Promise<void>((go) => {
+      release = go;
+    });
+    const pending = slow.tick();
+    // A second tick while the first runs does nothing.
+    await slow.tick();
+    hold = null;
+    await slow.stop();
+    release();
+    await pending;
+    expect(typed).toEqual([]);
   });
 });

@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {
@@ -10,7 +10,7 @@ import {
   MAX_SAVED_LAYOUTS,
   Settings,
 } from '@fd/shared';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReadText } from './json-file.js';
 import {
   JsonStore,
@@ -144,6 +144,32 @@ describe('SettingsStore', () => {
     const aside = (await readdir(dir)).filter((f) => f.startsWith('settings.corrupt-'));
     expect(aside).toHaveLength(1);
     expect(await readFile(path.join(dir, aside[0] as string), 'utf8')).toBe(original);
+  });
+});
+
+describe('SettingsStore holds only what was written (#478)', () => {
+  it('keeps the settings it had when a save fails', async () => {
+    const file = path.join(dir, 'held settings.json');
+    await writeFile(file, JSON.stringify({ toastOnDone: true }));
+    const store = new SettingsStore(file);
+    expect(await store.get()).toEqual({ toastOnDone: true });
+    // The file's place is taken by a folder: the save cannot replace it.
+    await rm(file);
+    await mkdir(file);
+    await expect(store.put({ toastOnDone: false })).rejects.toThrow();
+    expect(await store.get()).toEqual({ toastOnDone: true });
+    await rm(file, { recursive: true });
+  });
+
+  it('reads the file once for first reads that come together', async () => {
+    const file = path.join(dir, 'once settings.json');
+    await writeFile(file, JSON.stringify({ toastOnDone: true }));
+    const store = new SettingsStore(file);
+    const read = vi.spyOn(Object.getPrototypeOf(SettingsStore.prototype), 'get');
+    const [a, b] = await Promise.all([store.get(), store.get()]);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(a).toBe(b);
+    read.mockRestore();
   });
 });
 

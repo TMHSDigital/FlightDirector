@@ -209,6 +209,8 @@ export class SettingsStore extends JsonStore<Settings> {
    * shell: a settings.json written behind the app's back must change nothing while the app runs.
    */
   #held: Settings | null = null;
+  /** The first read, shared by every get() that comes while it runs (#478). */
+  #reading: Promise<Settings> | null = null;
 
   constructor(file: string | null) {
     super(file, Settings, {}, salvageSettings);
@@ -216,13 +218,24 @@ export class SettingsStore extends JsonStore<Settings> {
 
   /** A read that fails is not kept: the next one tries the file again. */
   override async get(): Promise<Settings> {
-    this.#held ??= await super.get();
-    return this.#held;
+    if (this.#held) return this.#held;
+    this.#reading ??= super
+      .get()
+      .then((read) => {
+        // A save that finished while the file was read is newer than what was read.
+        this.#held ??= read;
+        return this.#held;
+      })
+      .finally(() => {
+        this.#reading = null;
+      });
+    return this.#reading;
   }
 
-  override put(value: Settings): Promise<void> {
+  /** Held only once written: a save that fails leaves the settings as they were (#478). */
+  override async put(value: Settings): Promise<void> {
+    await super.put(value);
     this.#held = value;
-    return super.put(value);
   }
 }
 

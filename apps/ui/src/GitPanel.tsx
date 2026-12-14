@@ -74,6 +74,13 @@ export function GitPanel({
 }) {
   const tick = useLiveTick(flightId);
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
+  // Another flight: its repo is read afresh, so nothing of the last one is shown, or clicked
+  // with this flight's id, meanwhile (#479). A live refresh of the same flight keeps its view.
+  const [shownFor, setShownFor] = useState(flightId);
+  if (shownFor !== flightId) {
+    setShownFor(flightId);
+    setLoad({ kind: 'loading' });
+  }
   const removed = useBoard((s) => s.flights.find((f) => f.id === flightId)?.worktreeRemoved);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: tick only triggers a refetch when the daemon says the repo changed
@@ -237,6 +244,12 @@ function PrSection({
 }) {
   const tick = useLiveTick(flightId);
   const [pr, setPr] = useState<PrInfo | null>(null);
+  // Another flight's pull request is never shown under this one while gh answers (#479).
+  const [prFor, setPrFor] = useState(flightId);
+  if (prFor !== flightId) {
+    setPrFor(flightId);
+    setPr(null);
+  }
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: branch and tick only trigger a refetch (the daemon caches gh for 30 seconds)
   useEffect(() => {

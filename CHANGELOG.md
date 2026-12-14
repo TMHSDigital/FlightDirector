@@ -10,6 +10,10 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - **The Assistant's quick actions ask first, and say what they read.** Check every flight's tests now asks before it prompts anyone, Tidy up finished flights asks with the question picker, actions that reach many flights leave a mission's own flights to its Director, and Work several issues at once... stays within the running-flight limit and leaves out issues likely to touch the same files (#515).
 - **A mission's members get the goal's rules.** A member sees only its own task, so the Flight Director now puts in each task what the goal asks of every member, and a member may run the package manager or formatter its task needs on the files it owns.
 
+### Fixed
+
+- **The Git view never shows the last flight's repo under the next one.** Moving to another flight showed the previous branch, changes, commits, and pull request until the new one was read, and a click there opened the old files against the new flight (#479).
+
 ## 1.16.3 (2026-12-13)
 
 ### Fixed

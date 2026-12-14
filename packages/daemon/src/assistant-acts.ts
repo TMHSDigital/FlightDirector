@@ -56,9 +56,9 @@ import {
   TURN_LIMITS,
   UNCOUNTED_ACTS,
 } from './assistant-limits.js';
-import { badArguments, type ToolResult } from './director.js';
 import { RequestError } from './errors.js';
 import { FlightError } from './flights.js';
+import { badArguments, type ToolResult } from './mcp-tools.js';
 import { pathKey, samePath } from './path-list.js';
 import type { WindowTool } from './window-bridge.js';
 

@@ -5,18 +5,13 @@ import path from 'node:path';
 import { AFTER_LANDING, type FlightInfo, type HookPayload } from '@fd/shared';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { NoteBoard } from './board.js';
-import {
-  CrewState,
-  callDirectorTool,
-  DIRECTOR_INPUTS,
-  type DirectorServices,
-  toolArguments,
-} from './director.js';
+import { CrewState, callDirectorTool, DIRECTOR_INPUTS, type DirectorServices } from './director.js';
 import { DirectorInbox, MAX_HELD_NOTE, MAX_QUEUED_NOTES, MemberOutbox } from './director-mail.js';
 import type { CreateOptions, FlightRegistry } from './flights.js';
 import { GitService, runGit } from './git.js';
 import { LandingService, type LandResult } from './landing.js';
 import { SettingsStore } from './layouts.js';
+import { toolArguments } from './mcp-tools.js';
 import {
   MAX_TURN_REPORT,
   type MemberReports,

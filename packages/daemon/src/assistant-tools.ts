@@ -19,9 +19,9 @@ import {
 } from '@fd/shared';
 import { z } from 'zod';
 import type { ChangeDigest } from './changes.js';
-import { badArguments, type ToolResult } from './director.js';
 import { FlightError } from './flights.js';
 import { ISSUE_BODY_CHARS, type IssueDetail, type IssueQuery, MAX_ISSUE_ROWS } from './issues.js';
+import { badArguments, type ToolResult } from './mcp-tools.js';
 import { isInside } from './path-list.js';
 
 /** A plan's fingerprint: every member, task, and owned path goes into it. */

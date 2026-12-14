@@ -29,6 +29,7 @@ import type { CreateOptions, FlightRegistry } from './flights.js';
 import type { RunGit } from './git.js';
 import type { LandingService } from './landing.js';
 import type { SettingsStore } from './layouts.js';
+import { type ToolResult, toolArguments } from './mcp-tools.js';
 import type { MemberReports } from './member-reports.js';
 import {
   MAX_OWNERS,
@@ -39,14 +40,6 @@ import {
 } from './missions.js';
 import type { RefusedEdits } from './ownership.js';
 import { startInWorktree, type WorktreeService } from './worktrees.js';
-
-/** What a tool call answers: text for the model, and whether it is an error. */
-export interface ToolResult {
-  text: string;
-  isError?: boolean;
-  /** A PNG as base64, for a tool that shows something. */
-  image?: string;
-}
 
 const error = (text: string): ToolResult => ({ text, isError: true });
 const ok = (value: unknown): ToolResult => ({
@@ -178,29 +171,6 @@ export const DIRECTOR_INPUTS = {
   land: z.object({ summary: z.string().trim() }),
   log: z.object({ text: z.string().trim() }),
 } satisfies Record<(typeof DIRECTOR_TOOLS)[number]['name'], z.ZodType>;
-
-/** Why a tool's arguments are refused, for the model: the first field that is wrong. */
-export function badArguments(tool: string, error: z.ZodError): string {
-  const issue = error.issues[0];
-  const where = issue?.path.length ? issue.path.join('.') : 'the arguments';
-  return `${tool} was called with wrong arguments: ${where}: ${issue?.message ?? 'invalid'}.`;
-}
-
-/**
- * A tool's arguments as its input schema leaves them, or why they are wrong: the one check the
- * board's tools and the Director's share (#343). A tool with no schema gets them as sent.
- */
-export function toolArguments(
-  inputs: Readonly<Record<string, z.ZodType>>,
-  tool: string,
-  args: Record<string, unknown>,
-): { args: Record<string, unknown> } | { error: string } {
-  if (!Object.hasOwn(inputs, tool)) return { args };
-  const checked = (inputs[tool] as z.ZodType).safeParse(args);
-  return checked.success
-    ? { args: checked.data as Record<string, unknown> }
-    : { error: badArguments(tool, checked.error) };
-}
 
 /** What the Director's tools use. */
 export interface DirectorServices {

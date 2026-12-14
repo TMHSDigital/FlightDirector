@@ -10,7 +10,8 @@ import {
   MAX_NOTES,
 } from '@fd/shared';
 import { z } from 'zod';
-import { DIRECTOR_TOOLS, toolArguments } from './director.js';
+import { DIRECTOR_TOOLS } from './director.js';
+import { toolArguments } from './mcp-tools.js';
 
 export { MAX_NOTE, MAX_NOTES };
 

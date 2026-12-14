@@ -822,28 +822,10 @@ const describeRow = (row: LaunchRow) =>
   `${row.name ?? row.worktree?.branch ?? 'a flight'} in ${row.folder}${row.mode ? ` (mode ${row.mode})` : ''}${row.addDirs?.length ? `, with ${row.addDirs.join(', ')}` : ''}${row.chrome ? ', with Claude in Chrome' : ''}`;
 
 /**
- * Run one of the Assistant's act tools for `me`, the Assistant's own flight. A refusal, a card the
- * user did not allow, and a start that failed are errors the model can read; nothing throws for
- * what the model sent.
+ * What every Assistant act shares for one call: the services, the calling Assistant, the tool,
+ * the level read once for the call, and the helpers that name flights, refuse, and ask the user.
  */
-export async function callAssistantAct(
-  s: AssistantActServices,
-  me: FlightInfo,
-  tool: string,
-  args: Record<string, unknown>,
-): Promise<ToolResult> {
-  if (!Object.hasOwn(ACT_INPUTS, tool)) return error(`Unknown tool: ${tool}`);
-  const name = tool as keyof typeof ACT_INPUTS;
-  const checked = ACT_INPUTS[name].safeParse(args);
-  if (!checked.success) return error(badArguments(tool, checked.error));
-  // Read once for this call: turning Full off applies from the next call on.
-  const full = s.level() === 'full';
-  if (FULL_TOOLS.has(tool) && !full) {
-    await s.log({ tool, text: `Tried ${tool} in Limited`, outcome: 'refused' });
-    return error(
-      `Not done: ${tool} needs Full ("act as me"), and the Assistant is in Limited. Only the user changes that, in Settings, Assistant. Ask them with ask_user, or tell them what to click in the app.`,
-    );
-  }
+function actContext(s: AssistantActServices, me: FlightInfo, tool: string, full: boolean) {
   /** A flight the Assistant may act on: any but its own and the sign-in. */
   const target = (id: string): FlightInfo | null =>
     s.flights().find((f) => f.id === id && f.id !== me.id && !f.signIn) ?? null;
@@ -903,30 +885,6 @@ export async function callAssistantAct(
     return outcome === 'allow' ? null : notAllowed(outcome);
   };
 
-  // A runaway turn (#539): past the turn's limit the next acting call asks, in Full too. Counted
-  // before any await, so calls made at once all count.
-  if (!UNCOUNTED_ACTS.has(tool)) {
-    if (turnActs.turn !== me.turnSince) {
-      turnActs = { turn: me.turnSince, calls: 0, flights: 0, allowed: false };
-    }
-    const repeat = s.repeatTurn?.() ?? false;
-    const limit = TURN_LIMITS[repeat ? 'repeat' : 'user'];
-    const done = { calls: turnActs.calls, flights: turnActs.flights };
-    turnActs.calls += 1;
-    turnActs.flights += flightsNamed(checked.data);
-    if (!turnActs.allowed && (turnActs.calls > limit.calls || turnActs.flights > limit.flights)) {
-      const turn = turnActs.turn;
-      const asked = await needsUser(
-        `Go on acting this turn: ${tool}`,
-        `The Assistant has acted ${done.calls} times this turn, on ${done.flights} flights${repeat ? ', in a turn the repeat started' : ''}. Allow lets it go on for the rest of this turn.`,
-        [],
-        true,
-      );
-      if (asked) return asked;
-      if (turnActs.turn === turn) turnActs.allowed = true;
-    }
-  }
-
   /**
    * Why a start with a worktree needs the user because of where its worktree goes: the worktree
    * folder setting reaches FlightDirector's own data. Null when it does not, or is not set.
@@ -966,844 +924,922 @@ export async function callAssistantAct(
     if (issue) s.setIssue(flightId, issue);
     s.clearFollowUp(flightId);
   };
+  return {
+    s,
+    me,
+    tool,
+    full,
+    target,
+    unknown,
+    label,
+    refused,
+    needsUser,
+    worktreeRootReason,
+    issueRefusal,
+    resumeLimit,
+    moved,
+  };
+}
 
-  try {
-    return await act();
-  } catch (err) {
-    // What the model sent never throws; this is the app failing, and the log says so too.
-    await s.log({ tool, text: `${tool} did not finish`, outcome: `failed: ${errorText(err)}` });
-    throw err;
-  }
+type ActContext = ReturnType<typeof actContext>;
 
-  /** Wait until these flights have exited (a stop ends them in a moment), for at most EXIT_WAIT_MS. */
-  async function exitedAll(ids: readonly string[]): Promise<void> {
-    const until = Date.now() + EXIT_WAIT_MS;
-    const ended = () => {
-      const now = new Map(s.flights().map((f) => [f.id, f]));
-      return ids.every((id) => now.get(id)?.exit !== null);
-    };
-    while (!ended() && Date.now() < until) await new Promise((r) => setTimeout(r, 100));
-  }
+/** One act tool's handler, given the input its own schema in ACT_INPUTS parsed. */
+type ActHandler<K extends keyof typeof ACT_INPUTS> = (
+  c: ActContext,
+  input: z.infer<(typeof ACT_INPUTS)[K]>,
+) => Promise<ToolResult>;
 
-  /**
-   * The rest of start_launch, once its issues are claimed (#528): the limits, the card, a second
-   * look at what may have changed while the card waited, and the starts. `order` is its place in
-   * `startsUnderway`, counted down as each flight's start is over.
-   */
-  async function launch(
-    input: z.infer<typeof ACT_INPUTS.start_launch>,
-    bodies: CreateFlightRequest[],
-    issues: readonly { issue: number; row: LaunchRow }[],
-    order: number,
-  ): Promise<ToolResult> {
-    /** Why a row may not start: a running flight already works on its issue. */
-    const taken = async (): Promise<ToolResult | null> => {
-      for (const { issue, row } of issues) {
-        const holder = await s.issueHolder(row.folder, issue);
-        if (holder) return refused(`Start ${describeRow(row)}`, issueTaken(label(holder), issue));
-      }
-      return null;
-    };
-    const first = await taken();
-    if (first) return first;
-    /** The running flights but the Assistant's own, and those the starts before this one will start. */
-    const running = () => {
-      let ahead = 0;
-      for (const [other, left] of startsUnderway) if (other < order) ahead += left;
-      return s.flights().filter((f) => !f.exit && !f.signIn && f.id !== me.id).length + ahead;
-    };
-    // The limits look at the folders as the disk has them: a short name, a link, or another
-    // spelling of the home folder is still the home folder.
-    const home = await s.realPath(s.home);
-    const appData = await s.realPath(s.appData);
-    const reasons: string[] = [];
-    // A start that reaches the app's own data asks in Full too.
-    let dataReached = false;
-    const rootReason = input.flights.some((row) => row.worktree)
-      ? await worktreeRootReason(appData)
-      : null;
-    for (const row of input.flights) {
-      const real = {
-        ...row,
-        folder: await s.realPath(row.folder),
-        addDirs: await Promise.all((row.addDirs ?? []).map((dir) => s.realPath(dir))),
-      };
-      reasons.push(...launchNeedsUser(real, home, appData));
-      for (const folder of [real.folder, ...real.addDirs]) {
-        if (!reachesAppData(folder, appData)) continue;
-        // Said even when a whole drive or the home folder was said first.
-        reasons.push(`${shortPath(folder)} reaches FlightDirector's own data folder`);
-        dataReached = true;
-      }
+/** Wait until these flights have exited (a stop ends them in a moment), for at most EXIT_WAIT_MS. */
+async function exitedAll(c: ActContext, ids: readonly string[]): Promise<void> {
+  const { s } = c;
+  const until = Date.now() + EXIT_WAIT_MS;
+  const ended = () => {
+    const now = new Map(s.flights().map((f) => [f.id, f]));
+    return ids.every((id) => now.get(id)?.exit !== null);
+  };
+  while (!ended() && Date.now() < until) await new Promise((r) => setTimeout(r, 100));
+}
+
+/**
+ * The rest of start_launch, once its issues are claimed (#528): the limits, the card, a second
+ * look at what may have changed while the card waited, and the starts. `order` is its place in
+ * `startsUnderway`, counted down as each flight's start is over.
+ */
+async function launch(
+  c: ActContext,
+  input: z.infer<typeof ACT_INPUTS.start_launch>,
+  bodies: CreateFlightRequest[],
+  issues: readonly { issue: number; row: LaunchRow }[],
+  order: number,
+): Promise<ToolResult> {
+  const { s, me, tool, full, label, refused, needsUser, worktreeRootReason } = c;
+  /** Why a row may not start: a running flight already works on its issue. */
+  const taken = async (): Promise<ToolResult | null> => {
+    for (const { issue, row } of issues) {
+      const holder = await s.issueHolder(row.folder, issue);
+      if (holder) return refused(`Start ${describeRow(row)}`, issueTaken(label(holder), issue));
     }
-    if (rootReason) {
-      reasons.push(rootReason);
+    return null;
+  };
+  const first = await taken();
+  if (first) return first;
+  /** The running flights but the Assistant's own, and those the starts before this one will start. */
+  const running = () => {
+    let ahead = 0;
+    for (const [other, left] of startsUnderway) if (other < order) ahead += left;
+    return s.flights().filter((f) => !f.exit && !f.signIn && f.id !== me.id).length + ahead;
+  };
+  // The limits look at the folders as the disk has them: a short name, a link, or another
+  // spelling of the home folder is still the home folder.
+  const home = await s.realPath(s.home);
+  const appData = await s.realPath(s.appData);
+  const reasons: string[] = [];
+  // A start that reaches the app's own data asks in Full too.
+  let dataReached = false;
+  const rootReason = input.flights.some((row) => row.worktree)
+    ? await worktreeRootReason(appData)
+    : null;
+  for (const row of input.flights) {
+    const real = {
+      ...row,
+      folder: await s.realPath(row.folder),
+      addDirs: await Promise.all((row.addDirs ?? []).map((dir) => s.realPath(dir))),
+    };
+    reasons.push(...launchNeedsUser(real, home, appData));
+    for (const folder of [real.folder, ...real.addDirs]) {
+      if (!reachesAppData(folder, appData)) continue;
+      // Said even when a whole drive or the home folder was said first.
+      reasons.push(`${shortPath(folder)} reaches FlightDirector's own data folder`);
       dataReached = true;
     }
-    const over = (n: number) => !full && n + input.flights.length > MAX_UNASKED_FLIGHTS;
-    const countAsked = over(running());
-    if (countAsked) {
-      reasons.push(
-        `it would bring the running flights to ${running() + input.flights.length}, more than ${MAX_UNASKED_FLIGHTS}`,
-      );
+  }
+  if (rootReason) {
+    reasons.push(rootReason);
+    dataReached = true;
+  }
+  const over = (n: number) => !full && n + input.flights.length > MAX_UNASKED_FLIGHTS;
+  const countAsked = over(running());
+  if (countAsked) {
+    reasons.push(
+      `it would bring the running flights to ${running() + input.flights.length}, more than ${MAX_UNASKED_FLIGHTS}`,
+    );
+  }
+  const count = `${input.flights.length} flight${input.flights.length === 1 ? '' : 's'}`;
+  if (reasons.length > 0) {
+    const stop = await needsUser(
+      `Start ${count}`,
+      input.why,
+      [
+        `It asks because ${[...new Set(reasons)].join('; ')}.`,
+        ...input.flights.map((row, i) => `Flight ${i + 1}: ${rowFacts(row)}`),
+      ],
+      dataReached,
+    );
+    if (stop) return stop;
+    // The board went on while the card waited: an issue may be taken now.
+    const late = await taken();
+    if (late) return late;
+  }
+  // Flights the user started meanwhile count too; a count the card did not name is asked again.
+  if (!countAsked && over(running())) {
+    return refused(
+      `Start ${count}`,
+      `the running flights grew to ${running()} meanwhile, and past ${MAX_UNASKED_FLIGHTS} the user is asked; call start_launch again`,
+    );
+  }
+  const started: { id: string; name: string; folder: string }[] = [];
+  const failed: { folder: string; error: string }[] = [];
+  for (const [i, body] of bodies.entries()) {
+    const row = input.flights[i] as LaunchRow;
+    try {
+      const flight = await s.startFlight(body).finally(() => {
+        startsUnderway.set(order, (startsUnderway.get(order) ?? 1) - 1);
+      });
+      started.push({ id: flight.id, name: label(flight), folder: flight.cwd });
+      await s.log({
+        tool,
+        text: `Started ${describeRow(row)}${row.prompt ? `, with the prompt: ${row.prompt}` : ''}. ${input.why}`,
+      });
+    } catch (err) {
+      if (!(err instanceof RequestError)) throw err;
+      failed.push({ folder: row.folder, error: err.message });
+      await s.log({
+        tool,
+        text: `Start ${describeRow(row)}`,
+        outcome: `failed: ${err.message}`,
+      });
     }
-    const count = `${input.flights.length} flight${input.flights.length === 1 ? '' : 's'}`;
+  }
+  const out = { started, ...(failed.length ? { failed } : {}) };
+  return started.length > 0 ? ok(out) : error(JSON.stringify(out));
+}
+
+/** window_click, window_type, window_key, window_scroll: one handler, each call checked by its own tool's schema. */
+const windowAct =
+  (tool: 'window_click' | 'window_type' | 'window_key' | 'window_scroll') =>
+  async (c: ActContext, args: Record<string, unknown>) => {
+    const { s } = c;
+    const out = await s.window(tool, args);
+    // Every click and keystroke is the user's to see afterwards, with the text it typed.
+    await s.log({
+      tool,
+      text: `${tool.replace('window_', 'Window ')}, for the user: ${clip(JSON.stringify(args), 4000)}`,
+      ...(out.ok ? {} : { outcome: `refused: ${clip(out.text, 150)}` }),
+    });
+    return out.ok ? ok(out.text) : error(out.text);
+  };
+
+/** Every act tool's handler. Each runs only after callAssistantAct's checks: input, level, turn. */
+const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
+  start_launch: async (c, input) => {
+    const { s, tool, full, refused } = c;
+    // Each row is what the app's own route would take, checked as it checks it.
+    const bodies: CreateFlightRequest[] = [];
+    for (const row of input.flights) {
+      const body = CreateFlightRequest.safeParse({
+        cwd: row.folder,
+        ...(row.name ? { name: row.name } : {}),
+        ...(row.prompt ? { prompt: row.prompt } : {}),
+        args: claudeArgs(row),
+        ...(row.worktree ? { worktree: row.worktree } : {}),
+        ...(row.issue ? { issue: row.issue } : {}),
+      });
+      if (!body.success) return error(badArguments(tool, body.error));
+      // A first prompt is typed like any other: never one Claude Code reads as a command.
+      const command = row.prompt ? commandStart(row.prompt) : null;
+      if (command && !full) {
+        return refused(
+          `Start ${describeRow(row)}`,
+          `a first prompt may not start with ${command}: Claude Code would read it as a command`,
+        );
+      }
+      bodies.push(body.data);
+    }
+    // One flight per issue: never one another flight already works on, nor two in one start.
+    // The same number in another repo is another issue.
+    const issues: { key: string; issue: number; row: LaunchRow }[] = [];
+    for (const row of input.flights) {
+      const issue = row.issue ?? issueFromBranch(row.worktree?.branch);
+      if (issue === null) continue;
+      const key = issueKey(await s.repoOf(row.folder), issue);
+      if (issues.some((i) => i.key === key)) {
+        return refused(
+          `Start ${describeRow(row)}`,
+          `two flights of this start would work on issue #${issue}; start one per issue`,
+        );
+      }
+      issues.push({ key, issue, row });
+    }
+    // Claimed with no wait between the look and the claim, so overlapping starts see each other.
+    const busy = issues.find((i) => claimedIssues.has(i.key));
+    if (busy) return refused(`Start ${describeRow(busy.row)}`, issueStarting(busy.issue));
+    for (const i of issues) claimedIssues.add(i.key);
+    const order = ++lastStart;
+    startsUnderway.set(order, input.flights.length);
+    try {
+      return await launch(c, input, bodies, issues, order);
+    } finally {
+      for (const i of issues) claimedIssues.delete(i.key);
+      startsUnderway.delete(order);
+    }
+  },
+  start_mission: async (c, input) => {
+    const { s, tool, needsUser, worktreeRootReason } = c;
+    const defaults = (await s.settings()).missionDefaults ?? {};
+    // Unset options start from the user's mission defaults, as the dialog's Advanced does.
+    const used = {
+      mode: input.mode ?? defaults.mode,
+      model: input.model ?? defaults.model,
+      cap: input.cap ?? defaults.cap,
+    };
+    const body = CreateMissionRequest.safeParse({
+      repo: input.repo,
+      goal: input.goal,
+      ...(input.name ? { name: input.name } : {}),
+      ...(input.base ? { base: input.base } : {}),
+      args: claudeArgs(used),
+      ...(used.cap ? { cap: used.cap } : {}),
+    });
+    if (!body.success) return error(badArguments(tool, body.error));
+    const what = `Start a mission in ${shortPath(input.repo)}`;
+    // Only a mode the Assistant chose is checked: the user's own default is theirs.
+    const appData = await s.realPath(s.appData);
+    const realRepo = await s.realPath(input.repo);
+    const reasons = missionNeedsUser(
+      { repo: realRepo, mode: input.mode },
+      defaults.mode,
+      await s.realPath(s.home),
+      appData,
+    );
+    // A mission's flights work in worktrees; one that reaches the app's own data asks in Full too.
+    const rootReason = await worktreeRootReason(appData);
+    if (rootReason) reasons.push(rootReason);
+    const repoReached = reachesAppData(realRepo, appData);
+    const repoReason = `${shortPath(realRepo)} reaches FlightDirector's own data folder`;
+    if (repoReached && !reasons.includes(repoReason)) reasons.push(repoReason);
+    const dataReached = rootReason !== null || repoReached;
     if (reasons.length > 0) {
       const stop = await needsUser(
-        `Start ${count}`,
+        what,
         input.why,
         [
-          `It asks because ${[...new Set(reasons)].join('; ')}.`,
-          ...input.flights.map((row, i) => `Flight ${i + 1}: ${rowFacts(row)}`),
+          `It asks because ${reasons.join('; ')}.`,
+          [
+            used.mode ? `mode ${used.mode}` : 'your own permission mode',
+            used.model ? `model ${used.model}` : null,
+            used.cap ? `at most ${used.cap} members` : null,
+            input.base ? `from ${input.base}` : null,
+            input.name ? `named ${input.name}` : null,
+          ]
+            .filter(Boolean)
+            .join(', '),
+          `Goal: ${clip(input.goal, 300)}`,
         ],
         dataReached,
       );
       if (stop) return stop;
-      // The board went on while the card waited: an issue may be taken now.
-      const late = await taken();
-      if (late) return late;
     }
-    // Flights the user started meanwhile count too; a count the card did not name is asked again.
-    if (!countAsked && over(running())) {
-      return refused(
-        `Start ${count}`,
-        `the running flights grew to ${running()} meanwhile, and past ${MAX_UNASKED_FLIGHTS} the user is asked; call start_launch again`,
+    try {
+      const { mission, director } = await s.startMission(body.data);
+      await s.log({
+        tool,
+        text: `Started a mission in ${input.repo}${input.mode ? ` (mode ${input.mode})` : ''}: ${input.goal}. ${input.why}`,
+      });
+      return ok({
+        mission: mission.id,
+        name: mission.name,
+        director: director.id,
+        next: 'The Director proposes a plan. The user approves it in the app before any member starts.',
+      });
+    } catch (err) {
+      if (!(err instanceof RequestError)) throw err;
+      await s.log({ tool, text: what, outcome: `failed: ${err.message}` });
+      return error(`The mission did not start: ${err.message}`);
+    }
+  },
+  prompt_flight: async (c, input) => {
+    const { s, tool, target, unknown, label, refused, issueRefusal, moved } = c;
+    const flight = target(input.flight);
+    if (!flight) return unknown(input.flight);
+    const typed = `Type to ${label(flight)}: ${input.text}`;
+    const taken = input.issue ? await issueRefusal(flight, input.issue) : null;
+    if (taken) return refused(typed, taken);
+    if (s.hasDraft(flight.id)) return refused(typed, TYPING);
+    // The Limited checks in Full too: only the user answers a flight that needs them, and
+    // a command is never typed for them.
+    const no = promptRefusal(input.text, flight.status, flight.exit !== null, flight);
+    if (no) return refused(typed, no);
+    const { sent, status } = s.prompt(flight.id, input.text);
+    // Its status changed between the look and the typing: the registry's own rule held.
+    if (!sent) return refused(typed, `that flight is ${status ?? 'gone'} now`);
+    moved(flight.id, input.issue);
+    await s.log({ tool, text: `Typed to ${label(flight)}: ${input.text}` });
+    return ok(`Typed to ${label(flight)}. flight_detail shows what it answers.`);
+  },
+  prompt_flights: async (c, input) => {
+    const { s, tool, target, label, issueRefusal, moved } = c;
+    // The Limited checks, in Full too: a batch never types into a flight that needs the user.
+    const sent: { id: string; name: string }[] = [];
+    const skipped: { id: string; name?: string; why: string }[] = [];
+    for (const id of new Set(input.flights)) {
+      const flight = target(id);
+      if (!flight) {
+        skipped.push({ id, why: 'no flight has this id' });
+        continue;
+      }
+      const no =
+        (input.issue ? await issueRefusal(flight, input.issue) : null) ??
+        (s.hasDraft(flight.id) ? TYPING : null) ??
+        promptRefusal(input.text, flight.status, flight.exit !== null, flight);
+      if (no) {
+        skipped.push({ id, name: label(flight), why: no });
+        continue;
+      }
+      const { sent: ok1, status } = s.prompt(flight.id, input.text);
+      if (!ok1) {
+        skipped.push({
+          id,
+          name: label(flight),
+          why: `that flight is ${status ?? 'gone'} now`,
+        });
+        continue;
+      }
+      moved(flight.id, input.issue);
+      sent.push({ id, name: label(flight) });
+      await s.log({ tool, text: `Typed to ${label(flight)}: ${input.text} (${input.why})` });
+    }
+    const out = { sent, skipped };
+    return sent.length > 0 ? ok(out) : error(JSON.stringify(out));
+  },
+  set_followup: async (c, input) => {
+    const { s, tool, target } = c;
+    const known = [...new Set(input.flights)].filter((id) => target(id));
+    const recorded = known.length ? s.followUp(known, input.decision, input.minutes) : [];
+    await s.log({
+      tool,
+      text: `${input.decision === 'leave' ? 'Leave' : `Ask again in ${input.minutes ?? 60} minutes about`} ${recorded.length} flight${recorded.length === 1 ? '' : 's'}: ${recorded.join(', ')}`,
+    });
+    return ok({ recorded, decision: input.decision });
+  },
+  stop_flight: async (c, input) => {
+    const { s, tool, target, unknown, label } = c;
+    const flight = target(input.flight);
+    if (!flight) return unknown(input.flight);
+    if (flight.exit) return error(`${label(flight)} has already ended.`);
+    try {
+      s.stop(flight.id);
+    } catch (err) {
+      await s.log({
+        tool,
+        text: `Stop ${label(flight)}`,
+        outcome: `failed: ${errorText(err)}`,
+      });
+      return error(`${label(flight)} could not be stopped: ${errorText(err)}`);
+    }
+    await s.log({ tool, text: `Stopped ${label(flight)}` });
+    return ok(`Stopped ${label(flight)}. It can be resumed with its conversation.`);
+  },
+  close_flight: async (c, input) => {
+    const { s, tool, target, unknown, label, needsUser } = c;
+    const flight = target(input.flight);
+    if (!flight) return unknown(input.flight);
+    if (!flight.exit) {
+      return error(
+        `${label(flight)} is still running. Only an exited flight can be closed; stop_flight ends it.`,
       );
     }
-    const started: { id: string; name: string; folder: string }[] = [];
-    const failed: { folder: string; error: string }[] = [];
-    for (const [i, body] of bodies.entries()) {
-      const row = input.flights[i] as LaunchRow;
+    const stop = await needsUser(
+      `Close the flight ${label(flight)} (take it off the list)`,
+      input.why,
+    );
+    if (stop) return stop;
+    try {
+      s.close(flight.id);
+    } catch (err) {
+      if (!(err instanceof FlightError)) throw err;
+      await s.log({ tool, text: `Close ${label(flight)}`, outcome: `failed: ${err.message}` });
+      return error(`${label(flight)} was not closed: ${err.message}`);
+    }
+    await s.log({ tool, text: `Closed ${label(flight)}. ${input.why}` });
+    return ok(`Closed ${label(flight)}.`);
+  },
+  close_flights: async (c, input) => {
+    const { s, tool, target, label, needsUser } = c;
+    const running = new Set(
+      s
+        .missions()
+        .filter((m) => !ENDED_PHASES.includes(m.phase))
+        .map((m) => m.id),
+    );
+    /** Why this flight is not one to close now, or null. */
+    const notFinished = (f: FlightInfo): string | null =>
+      f.constellation && running.has(f.constellation.id)
+        ? 'it is in a running mission, whose Flight Director decides about it'
+        : f.exit || f.status === 'done' || f.status === 'idle'
+          ? null
+          : `it is ${f.status}`;
+    const skipped: { id: string; name?: string; why: string }[] = [];
+    const chosen: FlightInfo[] = [];
+    for (const id of new Set(input.flights)) {
+      const flight = target(id);
+      const why = flight ? notFinished(flight) : 'no flight has this id';
+      if (flight && !why) chosen.push(flight);
+      else skipped.push({ id, ...(flight ? { name: label(flight) } : {}), why: why as string });
+    }
+    if (chosen.length === 0) return error(JSON.stringify({ closed: [], skipped }));
+    const names = chosen.map(label);
+    const stop = await needsUser(
+      `Stop and close ${chosen.length} finished flight${chosen.length === 1 ? '' : 's'} (take them off the list)`,
+      input.why,
+      wrapNames(names),
+    );
+    if (stop) return stop;
+    // As the app's own close: one that started a turn while the card waited is left alone.
+    const now = new Map(s.flights().map((f) => [f.id, f]));
+    const go: FlightInfo[] = [];
+    for (const flight of chosen) {
+      const f = now.get(flight.id);
+      const why = f ? notFinished(f) : 'it was closed meanwhile';
+      if (f && !why) go.push(f);
+      else skipped.push({ id: flight.id, name: label(flight), why: `${why} now` });
+    }
+    for (const f of go) {
+      if (f.exit) continue;
       try {
-        const flight = await s.startFlight(body).finally(() => {
-          startsUnderway.set(order, (startsUnderway.get(order) ?? 1) - 1);
-        });
-        started.push({ id: flight.id, name: label(flight), folder: flight.cwd });
-        await s.log({
-          tool,
-          text: `Started ${describeRow(row)}${row.prompt ? `, with the prompt: ${row.prompt}` : ''}. ${input.why}`,
-        });
+        s.stop(f.id);
       } catch (err) {
-        if (!(err instanceof RequestError)) throw err;
-        failed.push({ folder: row.folder, error: err.message });
-        await s.log({
-          tool,
-          text: `Start ${describeRow(row)}`,
-          outcome: `failed: ${err.message}`,
+        skipped.push({
+          id: f.id,
+          name: label(f),
+          why: `it could not be stopped: ${errorText(err)}`,
         });
       }
     }
-    const out = { started, ...(failed.length ? { failed } : {}) };
-    return started.length > 0 ? ok(out) : error(JSON.stringify(out));
-  }
-
-  async function act(): Promise<ToolResult> {
-    switch (name) {
-      case 'start_launch': {
-        const input = checked.data as z.infer<typeof ACT_INPUTS.start_launch>;
-        // Each row is what the app's own route would take, checked as it checks it.
-        const bodies: CreateFlightRequest[] = [];
-        for (const row of input.flights) {
-          const body = CreateFlightRequest.safeParse({
-            cwd: row.folder,
-            ...(row.name ? { name: row.name } : {}),
-            ...(row.prompt ? { prompt: row.prompt } : {}),
-            args: claudeArgs(row),
-            ...(row.worktree ? { worktree: row.worktree } : {}),
-            ...(row.issue ? { issue: row.issue } : {}),
-          });
-          if (!body.success) return error(badArguments(tool, body.error));
-          // A first prompt is typed like any other: never one Claude Code reads as a command.
-          const command = row.prompt ? commandStart(row.prompt) : null;
-          if (command && !full) {
-            return refused(
-              `Start ${describeRow(row)}`,
-              `a first prompt may not start with ${command}: Claude Code would read it as a command`,
-            );
-          }
-          bodies.push(body.data);
-        }
-        // One flight per issue: never one another flight already works on, nor two in one start.
-        // The same number in another repo is another issue.
-        const issues: { key: string; issue: number; row: LaunchRow }[] = [];
-        for (const row of input.flights) {
-          const issue = row.issue ?? issueFromBranch(row.worktree?.branch);
-          if (issue === null) continue;
-          const key = issueKey(await s.repoOf(row.folder), issue);
-          if (issues.some((i) => i.key === key)) {
-            return refused(
-              `Start ${describeRow(row)}`,
-              `two flights of this start would work on issue #${issue}; start one per issue`,
-            );
-          }
-          issues.push({ key, issue, row });
-        }
-        // Claimed with no wait between the look and the claim, so overlapping starts see each other.
-        const busy = issues.find((i) => claimedIssues.has(i.key));
-        if (busy) return refused(`Start ${describeRow(busy.row)}`, issueStarting(busy.issue));
-        for (const i of issues) claimedIssues.add(i.key);
-        const order = ++lastStart;
-        startsUnderway.set(order, input.flights.length);
-        try {
-          return await launch(input, bodies, issues, order);
-        } finally {
-          for (const i of issues) claimedIssues.delete(i.key);
-          startsUnderway.delete(order);
-        }
+    const toClose = go.filter((f) => !skipped.some((k) => k.id === f.id));
+    await exitedAll(
+      c,
+      toClose.map((f) => f.id),
+    );
+    const closed: { id: string; name: string }[] = [];
+    for (const f of toClose) {
+      try {
+        s.close(f.id);
+      } catch (err) {
+        if (!(err instanceof FlightError)) throw err;
+        skipped.push({ id: f.id, name: label(f), why: `it was not closed: ${err.message}` });
+        await s.log({ tool, text: `Close ${label(f)}`, outcome: `failed: ${err.message}` });
+        continue;
       }
-      case 'start_mission': {
-        const input = checked.data as z.infer<typeof ACT_INPUTS.start_mission>;
-        const defaults = (await s.settings()).missionDefaults ?? {};
-        // Unset options start from the user's mission defaults, as the dialog's Advanced does.
-        const used = {
-          mode: input.mode ?? defaults.mode,
-          model: input.model ?? defaults.model,
-          cap: input.cap ?? defaults.cap,
-        };
-        const body = CreateMissionRequest.safeParse({
-          repo: input.repo,
-          goal: input.goal,
-          ...(input.name ? { name: input.name } : {}),
-          ...(input.base ? { base: input.base } : {}),
-          args: claudeArgs(used),
-          ...(used.cap ? { cap: used.cap } : {}),
-        });
-        if (!body.success) return error(badArguments(tool, body.error));
-        const what = `Start a mission in ${shortPath(input.repo)}`;
-        // Only a mode the Assistant chose is checked: the user's own default is theirs.
-        const appData = await s.realPath(s.appData);
-        const realRepo = await s.realPath(input.repo);
-        const reasons = missionNeedsUser(
-          { repo: realRepo, mode: input.mode },
-          defaults.mode,
-          await s.realPath(s.home),
-          appData,
-        );
-        // A mission's flights work in worktrees; one that reaches the app's own data asks in Full too.
-        const rootReason = await worktreeRootReason(appData);
-        if (rootReason) reasons.push(rootReason);
-        const repoReached = reachesAppData(realRepo, appData);
-        const repoReason = `${shortPath(realRepo)} reaches FlightDirector's own data folder`;
-        if (repoReached && !reasons.includes(repoReason)) reasons.push(repoReason);
-        const dataReached = rootReason !== null || repoReached;
-        if (reasons.length > 0) {
-          const stop = await needsUser(
-            what,
-            input.why,
-            [
-              `It asks because ${reasons.join('; ')}.`,
-              [
-                used.mode ? `mode ${used.mode}` : 'your own permission mode',
-                used.model ? `model ${used.model}` : null,
-                used.cap ? `at most ${used.cap} members` : null,
-                input.base ? `from ${input.base}` : null,
-                input.name ? `named ${input.name}` : null,
-              ]
-                .filter(Boolean)
-                .join(', '),
-              `Goal: ${clip(input.goal, 300)}`,
-            ],
-            dataReached,
-          );
-          if (stop) return stop;
-        }
-        try {
-          const { mission, director } = await s.startMission(body.data);
-          await s.log({
-            tool,
-            text: `Started a mission in ${input.repo}${input.mode ? ` (mode ${input.mode})` : ''}: ${input.goal}. ${input.why}`,
-          });
-          return ok({
-            mission: mission.id,
-            name: mission.name,
-            director: director.id,
-            next: 'The Director proposes a plan. The user approves it in the app before any member starts.',
-          });
-        } catch (err) {
-          if (!(err instanceof RequestError)) throw err;
-          await s.log({ tool, text: what, outcome: `failed: ${err.message}` });
-          return error(`The mission did not start: ${err.message}`);
-        }
-      }
-      case 'prompt_flight': {
-        const input = checked.data as z.infer<typeof ACT_INPUTS.prompt_flight>;
-        const flight = target(input.flight);
-        if (!flight) return unknown(input.flight);
-        const typed = `Type to ${label(flight)}: ${input.text}`;
-        const taken = input.issue ? await issueRefusal(flight, input.issue) : null;
-        if (taken) return refused(typed, taken);
-        if (s.hasDraft(flight.id)) return refused(typed, TYPING);
-        // The Limited checks in Full too: only the user answers a flight that needs them, and
-        // a command is never typed for them.
-        const no = promptRefusal(input.text, flight.status, flight.exit !== null, flight);
-        if (no) return refused(typed, no);
-        const { sent, status } = s.prompt(flight.id, input.text);
-        // Its status changed between the look and the typing: the registry's own rule held.
-        if (!sent) return refused(typed, `that flight is ${status ?? 'gone'} now`);
-        moved(flight.id, input.issue);
-        await s.log({ tool, text: `Typed to ${label(flight)}: ${input.text}` });
-        return ok(`Typed to ${label(flight)}. flight_detail shows what it answers.`);
-      }
-      case 'prompt_flights': {
-        // The Limited checks, in Full too: a batch never types into a flight that needs the user.
-        const input = checked.data as z.infer<typeof ACT_INPUTS.prompt_flights>;
-        const sent: { id: string; name: string }[] = [];
-        const skipped: { id: string; name?: string; why: string }[] = [];
-        for (const id of new Set(input.flights)) {
-          const flight = target(id);
-          if (!flight) {
-            skipped.push({ id, why: 'no flight has this id' });
-            continue;
-          }
-          const no =
-            (input.issue ? await issueRefusal(flight, input.issue) : null) ??
-            (s.hasDraft(flight.id) ? TYPING : null) ??
-            promptRefusal(input.text, flight.status, flight.exit !== null, flight);
-          if (no) {
-            skipped.push({ id, name: label(flight), why: no });
-            continue;
-          }
-          const { sent: ok1, status } = s.prompt(flight.id, input.text);
-          if (!ok1) {
-            skipped.push({
-              id,
-              name: label(flight),
-              why: `that flight is ${status ?? 'gone'} now`,
-            });
-            continue;
-          }
-          moved(flight.id, input.issue);
-          sent.push({ id, name: label(flight) });
-          await s.log({ tool, text: `Typed to ${label(flight)}: ${input.text} (${input.why})` });
-        }
-        const out = { sent, skipped };
-        return sent.length > 0 ? ok(out) : error(JSON.stringify(out));
-      }
-      case 'set_followup': {
-        const input = checked.data as z.infer<typeof ACT_INPUTS.set_followup>;
-        const known = [...new Set(input.flights)].filter((id) => target(id));
-        const recorded = known.length ? s.followUp(known, input.decision, input.minutes) : [];
-        await s.log({
-          tool,
-          text: `${input.decision === 'leave' ? 'Leave' : `Ask again in ${input.minutes ?? 60} minutes about`} ${recorded.length} flight${recorded.length === 1 ? '' : 's'}: ${recorded.join(', ')}`,
-        });
-        return ok({ recorded, decision: input.decision });
-      }
-      case 'stop_flight': {
-        const input = checked.data as z.infer<typeof ACT_INPUTS.stop_flight>;
-        const flight = target(input.flight);
-        if (!flight) return unknown(input.flight);
-        if (flight.exit) return error(`${label(flight)} has already ended.`);
-        try {
-          s.stop(flight.id);
-        } catch (err) {
-          await s.log({
-            tool,
-            text: `Stop ${label(flight)}`,
-            outcome: `failed: ${errorText(err)}`,
-          });
-          return error(`${label(flight)} could not be stopped: ${errorText(err)}`);
-        }
-        await s.log({ tool, text: `Stopped ${label(flight)}` });
-        return ok(`Stopped ${label(flight)}. It can be resumed with its conversation.`);
-      }
-      case 'close_flight': {
-        const input = checked.data as z.infer<typeof ACT_INPUTS.close_flight>;
-        const flight = target(input.flight);
-        if (!flight) return unknown(input.flight);
-        if (!flight.exit) {
-          return error(
-            `${label(flight)} is still running. Only an exited flight can be closed; stop_flight ends it.`,
-          );
-        }
+      closed.push({ id: f.id, name: label(f) });
+      await s.log({ tool, text: `Stopped and closed ${label(f)}. ${input.why}` });
+    }
+    const out = { closed, skipped };
+    return closed.length > 0 ? ok(out) : error(JSON.stringify(out));
+  },
+  remove_worktree: async (c, input) => {
+    const { s, tool, target, unknown, label, needsUser } = c;
+    const flight = target(input.flight);
+    if (!flight) return unknown(input.flight);
+    if (!flight.worktree || flight.worktreeRemoved) {
+      return error(`${label(flight)} has no worktree to remove.`);
+    }
+    // A mission removes its own worktrees when it lands or is abandoned.
+    if (flight.constellation) {
+      return error(`${label(flight)} is in a mission, which cleans up its own worktrees.`);
+    }
+    if (!flight.exit) {
+      return error(`${label(flight)} is still running in its worktree. Stop it first.`);
+    }
+    const { repo, path: folderPath, branch } = flight.worktree;
+    const what = `Delete the worktree folder ${shortPath(folderPath, 180)} (the branch ${branch} stays)`;
+    const stop = await needsUser(what, input.why);
+    if (stop) return stop;
+    const kept = await s.removeWorktree({ repo, path: folderPath });
+    if (kept) {
+      const whyKept = kept.changes
+        ? `it has ${kept.changes} uncommitted change${kept.changes === 1 ? '' : 's'}`
+        : kept.error;
+      await s.log({ tool, text: what, outcome: `kept: ${whyKept}` });
+      return error(`The worktree was kept: ${whyKept}.`);
+    }
+    await s.log({ tool, text: `${what}. ${input.why}` });
+    return ok(`Removed the worktree ${folderPath}. The branch ${branch} is still there.`);
+  },
+  answer_card: async (c, input) => {
+    const { s, me, tool, refused } = c;
+    const missions = s.missions();
+    const mission = missions.find((m) => m.permissions.some((c) => c.id === input.card));
+    const card =
+      mission?.permissions.find((c) => c.id === input.card) ??
+      s.flightCards().find((c) => c.id === input.card);
+    if (!card) return error(`No card with the id ${input.card} is waiting. list_cards shows them.`);
+    const about = `${card.member}'s ${card.tool} (${clip(card.summary, 300)})`;
+    // Its own prompts are the user's to answer, in either level.
+    if (card.flightId === me.id)
+      return refused(
+        `Answer its own card: ${about}`,
+        'the Assistant never answers its own permission cards',
+      );
+    if (input.decision === 'allow-mission' && !mission) {
+      return error("allow-mission is only for a mission flight's card. Use allow.");
+    }
+    const answered = await s.answerCard(card.id, mission?.id ?? null, {
+      decision: input.decision,
+      ...(input.reason ? { reason: input.reason } : {}),
+    });
+    if (!answered) return error('That card was already answered, or is no longer asked.');
+    const did =
+      input.decision === 'deny'
+        ? `Denied${input.reason ? ` (${input.reason})` : ''}`
+        : input.decision === 'allow-mission'
+          ? 'Allowed, and calls like it for the mission,'
+          : 'Allowed';
+    await s.log({ tool, text: `${did} ${about}, for the user` });
+    return ok(`${did} ${about}.`);
+  },
+  approve_plan: async (c, input) => {
+    const { s, tool } = c;
+    const mission = s.missions().find((m) => m.id === input.mission);
+    if (!mission) return error(`No mission has the id ${input.mission}. app_status lists them.`);
+    const why = await s.approvePlan(mission.id, input.plan);
+    if (why) {
+      await s.log({
+        tool,
+        text: `Approve the plan of ${mission.name}`,
+        outcome: `refused: ${why}`,
+      });
+      return error(`The plan was not approved: ${why}`);
+    }
+    await s.log({
+      tool,
+      text: `Approved the plan of ${mission.name}, for the user: ${clip(JSON.stringify(mission.plan ?? null), 4000)}`,
+    });
+    return ok(`Approved the plan of ${mission.name}. Its Director starts the members.`);
+  },
+  land_mission: async (c, input) => {
+    const { s, tool } = c;
+    const mission = s.missions().find((m) => m.id === input.mission);
+    if (!mission) return error(`No mission has the id ${input.mission}. app_status lists them.`);
+    if (mission.landedAt !== null) return error(`${mission.name} has already landed.`);
+    if (!mission.approved)
+      return error(`${mission.name} has no approved plan yet, so there is nothing to land.`);
+    s.tellDirector(
+      mission.id,
+      'The user wants the work landed now (asked through the Assistant, acting for them). When the members are done and the tests pass, land it with land; if it cannot land yet, say why.',
+    );
+    await s.log({ tool, text: `Told the Director of ${mission.name} to land, for the user` });
+    return ok(`Told the Director of ${mission.name} to land. mission_detail shows when it has.`);
+  },
+  abandon_mission: async (c, input) => {
+    const { s, tool } = c;
+    const mission = s.missions().find((m) => m.id === input.mission);
+    if (!mission) return error(`No mission has the id ${input.mission}. app_status lists them.`);
+    if (mission.landedAt !== null) return error(`${mission.name} has already landed.`);
+    try {
+      await s.abandon(mission.id);
+    } catch (err) {
+      if (!(err instanceof RequestError)) throw err;
+      await s.log({ tool, text: `Abandon ${mission.name}`, outcome: `failed: ${err.message}` });
+      return error(`${mission.name} was not abandoned: ${err.message}`);
+    }
+    await s.log({
+      tool,
+      text: `Abandoned the mission ${mission.name}, for the user. ${input.why}`,
+    });
+    return ok(`Abandoned ${mission.name}. Unmerged work stays on its branches.`);
+  },
+  set_settings: async (c, input) => {
+    const { s, tool, refused, needsUser } = c;
+    const keys = Object.keys(input.settings);
+    // Its own switch and level, and the keys that reach or stop it, are the user's alone.
+    const own = keys.filter((k) => PROTECTED_SETTINGS.includes(k.trim().toLowerCase()));
+    if (own.length > 0) {
+      return refused(
+        `Change the settings ${keys.join(', ')}`,
+        `the settings ${own.join(' and ')} are the user's alone to change, in Settings`,
+      );
+    }
+    if (keys.length === 0) return error('set_settings needs at least one setting to change.');
+    // Worktrees would go there: a folder in the app's own data asks, in Full too.
+    const root = input.settings.worktreeRoot;
+    if (typeof root === 'string') {
+      const appData = await s.realPath(s.appData);
+      if (reachesAppData(await s.realPath(root), appData)) {
         const stop = await needsUser(
-          `Close the flight ${label(flight)} (take it off the list)`,
-          input.why,
-        );
-        if (stop) return stop;
-        try {
-          s.close(flight.id);
-        } catch (err) {
-          if (!(err instanceof FlightError)) throw err;
-          await s.log({ tool, text: `Close ${label(flight)}`, outcome: `failed: ${err.message}` });
-          return error(`${label(flight)} was not closed: ${err.message}`);
-        }
-        await s.log({ tool, text: `Closed ${label(flight)}. ${input.why}` });
-        return ok(`Closed ${label(flight)}.`);
-      }
-      case 'close_flights': {
-        const input = checked.data as z.infer<typeof ACT_INPUTS.close_flights>;
-        const running = new Set(
-          s
-            .missions()
-            .filter((m) => !ENDED_PHASES.includes(m.phase))
-            .map((m) => m.id),
-        );
-        /** Why this flight is not one to close now, or null. */
-        const notFinished = (f: FlightInfo): string | null =>
-          f.constellation && running.has(f.constellation.id)
-            ? 'it is in a running mission, whose Flight Director decides about it'
-            : f.exit || f.status === 'done' || f.status === 'idle'
-              ? null
-              : `it is ${f.status}`;
-        const skipped: { id: string; name?: string; why: string }[] = [];
-        const chosen: FlightInfo[] = [];
-        for (const id of new Set(input.flights)) {
-          const flight = target(id);
-          const why = flight ? notFinished(flight) : 'no flight has this id';
-          if (flight && !why) chosen.push(flight);
-          else skipped.push({ id, ...(flight ? { name: label(flight) } : {}), why: why as string });
-        }
-        if (chosen.length === 0) return error(JSON.stringify({ closed: [], skipped }));
-        const names = chosen.map(label);
-        const stop = await needsUser(
-          `Stop and close ${chosen.length} finished flight${chosen.length === 1 ? '' : 's'} (take them off the list)`,
-          input.why,
-          wrapNames(names),
-        );
-        if (stop) return stop;
-        // As the app's own close: one that started a turn while the card waited is left alone.
-        const now = new Map(s.flights().map((f) => [f.id, f]));
-        const go: FlightInfo[] = [];
-        for (const flight of chosen) {
-          const f = now.get(flight.id);
-          const why = f ? notFinished(f) : 'it was closed meanwhile';
-          if (f && !why) go.push(f);
-          else skipped.push({ id: flight.id, name: label(flight), why: `${why} now` });
-        }
-        for (const f of go) {
-          if (f.exit) continue;
-          try {
-            s.stop(f.id);
-          } catch (err) {
-            skipped.push({
-              id: f.id,
-              name: label(f),
-              why: `it could not be stopped: ${errorText(err)}`,
-            });
-          }
-        }
-        const toClose = go.filter((f) => !skipped.some((k) => k.id === f.id));
-        await exitedAll(toClose.map((f) => f.id));
-        const closed: { id: string; name: string }[] = [];
-        for (const f of toClose) {
-          try {
-            s.close(f.id);
-          } catch (err) {
-            if (!(err instanceof FlightError)) throw err;
-            skipped.push({ id: f.id, name: label(f), why: `it was not closed: ${err.message}` });
-            await s.log({ tool, text: `Close ${label(f)}`, outcome: `failed: ${err.message}` });
-            continue;
-          }
-          closed.push({ id: f.id, name: label(f) });
-          await s.log({ tool, text: `Stopped and closed ${label(f)}. ${input.why}` });
-        }
-        const out = { closed, skipped };
-        return closed.length > 0 ? ok(out) : error(JSON.stringify(out));
-      }
-      case 'remove_worktree': {
-        const input = checked.data as z.infer<typeof ACT_INPUTS.remove_worktree>;
-        const flight = target(input.flight);
-        if (!flight) return unknown(input.flight);
-        if (!flight.worktree || flight.worktreeRemoved) {
-          return error(`${label(flight)} has no worktree to remove.`);
-        }
-        // A mission removes its own worktrees when it lands or is abandoned.
-        if (flight.constellation) {
-          return error(`${label(flight)} is in a mission, which cleans up its own worktrees.`);
-        }
-        if (!flight.exit) {
-          return error(`${label(flight)} is still running in its worktree. Stop it first.`);
-        }
-        const { repo, path: folderPath, branch } = flight.worktree;
-        const what = `Delete the worktree folder ${shortPath(folderPath, 180)} (the branch ${branch} stays)`;
-        const stop = await needsUser(what, input.why);
-        if (stop) return stop;
-        const kept = await s.removeWorktree({ repo, path: folderPath });
-        if (kept) {
-          const whyKept = kept.changes
-            ? `it has ${kept.changes} uncommitted change${kept.changes === 1 ? '' : 's'}`
-            : kept.error;
-          await s.log({ tool, text: what, outcome: `kept: ${whyKept}` });
-          return error(`The worktree was kept: ${whyKept}.`);
-        }
-        await s.log({ tool, text: `${what}. ${input.why}` });
-        return ok(`Removed the worktree ${folderPath}. The branch ${branch} is still there.`);
-      }
-      case 'answer_card': {
-        const input = checked.data as z.infer<typeof ACT_INPUTS.answer_card>;
-        const missions = s.missions();
-        const mission = missions.find((m) => m.permissions.some((c) => c.id === input.card));
-        const card =
-          mission?.permissions.find((c) => c.id === input.card) ??
-          s.flightCards().find((c) => c.id === input.card);
-        if (!card)
-          return error(`No card with the id ${input.card} is waiting. list_cards shows them.`);
-        const about = `${card.member}'s ${card.tool} (${clip(card.summary, 300)})`;
-        // Its own prompts are the user's to answer, in either level.
-        if (card.flightId === me.id)
-          return refused(
-            `Answer its own card: ${about}`,
-            'the Assistant never answers its own permission cards',
-          );
-        if (input.decision === 'allow-mission' && !mission) {
-          return error("allow-mission is only for a mission flight's card. Use allow.");
-        }
-        const answered = await s.answerCard(card.id, mission?.id ?? null, {
-          decision: input.decision,
-          ...(input.reason ? { reason: input.reason } : {}),
-        });
-        if (!answered) return error('That card was already answered, or is no longer asked.');
-        const did =
-          input.decision === 'deny'
-            ? `Denied${input.reason ? ` (${input.reason})` : ''}`
-            : input.decision === 'allow-mission'
-              ? 'Allowed, and calls like it for the mission,'
-              : 'Allowed';
-        await s.log({ tool, text: `${did} ${about}, for the user` });
-        return ok(`${did} ${about}.`);
-      }
-      case 'approve_plan': {
-        const input = checked.data as z.infer<typeof ACT_INPUTS.approve_plan>;
-        const mission = s.missions().find((m) => m.id === input.mission);
-        if (!mission)
-          return error(`No mission has the id ${input.mission}. app_status lists them.`);
-        const why = await s.approvePlan(mission.id, input.plan);
-        if (why) {
-          await s.log({
-            tool,
-            text: `Approve the plan of ${mission.name}`,
-            outcome: `refused: ${why}`,
-          });
-          return error(`The plan was not approved: ${why}`);
-        }
-        await s.log({
-          tool,
-          text: `Approved the plan of ${mission.name}, for the user: ${clip(JSON.stringify(mission.plan ?? null), 4000)}`,
-        });
-        return ok(`Approved the plan of ${mission.name}. Its Director starts the members.`);
-      }
-      case 'land_mission': {
-        const input = checked.data as z.infer<typeof ACT_INPUTS.land_mission>;
-        const mission = s.missions().find((m) => m.id === input.mission);
-        if (!mission)
-          return error(`No mission has the id ${input.mission}. app_status lists them.`);
-        if (mission.landedAt !== null) return error(`${mission.name} has already landed.`);
-        if (!mission.approved)
-          return error(`${mission.name} has no approved plan yet, so there is nothing to land.`);
-        s.tellDirector(
-          mission.id,
-          'The user wants the work landed now (asked through the Assistant, acting for them). When the members are done and the tests pass, land it with land; if it cannot land yet, say why.',
-        );
-        await s.log({ tool, text: `Told the Director of ${mission.name} to land, for the user` });
-        return ok(
-          `Told the Director of ${mission.name} to land. mission_detail shows when it has.`,
-        );
-      }
-      case 'abandon_mission': {
-        const input = checked.data as z.infer<typeof ACT_INPUTS.abandon_mission>;
-        const mission = s.missions().find((m) => m.id === input.mission);
-        if (!mission)
-          return error(`No mission has the id ${input.mission}. app_status lists them.`);
-        if (mission.landedAt !== null) return error(`${mission.name} has already landed.`);
-        try {
-          await s.abandon(mission.id);
-        } catch (err) {
-          if (!(err instanceof RequestError)) throw err;
-          await s.log({ tool, text: `Abandon ${mission.name}`, outcome: `failed: ${err.message}` });
-          return error(`${mission.name} was not abandoned: ${err.message}`);
-        }
-        await s.log({
-          tool,
-          text: `Abandoned the mission ${mission.name}, for the user. ${input.why}`,
-        });
-        return ok(`Abandoned ${mission.name}. Unmerged work stays on its branches.`);
-      }
-      case 'set_settings': {
-        const input = checked.data as z.infer<typeof ACT_INPUTS.set_settings>;
-        const keys = Object.keys(input.settings);
-        // Its own switch and level, and the keys that reach or stop it, are the user's alone.
-        const own = keys.filter((k) => PROTECTED_SETTINGS.includes(k.trim().toLowerCase()));
-        if (own.length > 0) {
-          return refused(
-            `Change the settings ${keys.join(', ')}`,
-            `the settings ${own.join(' and ')} are the user's alone to change, in Settings`,
-          );
-        }
-        if (keys.length === 0) return error('set_settings needs at least one setting to change.');
-        // Worktrees would go there: a folder in the app's own data asks, in Full too.
-        const root = input.settings.worktreeRoot;
-        if (typeof root === 'string') {
-          const appData = await s.realPath(s.appData);
-          if (reachesAppData(await s.realPath(root), appData)) {
-            const stop = await needsUser(
-              `Change the worktree folder to ${shortPath(root)}`,
-              'the Assistant asked to change it',
-              [`It asks because ${shortPath(root)} reaches FlightDirector's own data folder.`],
-              true,
-            );
-            if (stop) return stop;
-          }
-        }
-        const current = await s.settings();
-        const merged: Record<string, unknown> = { ...current };
-        for (const key of keys) {
-          if (input.settings[key] === null) delete merged[key];
-          else merged[key] = input.settings[key];
-        }
-        const next = SettingsSchema.strict().safeParse(merged);
-        if (!next.success) return error(badArguments(tool, next.error));
-        // Whatever was sent, those three are written back exactly as they were.
-        const saved = { ...next.data };
-        for (const key of ['assistant', 'hotkeys', 'logging'] as const) {
-          if (current[key] === undefined) delete saved[key];
-          else Object.assign(saved, { [key]: current[key] });
-        }
-        await s.saveSettings(saved);
-        await s.log({
-          tool,
-          text: `Changed the settings, for the user: ${clip(JSON.stringify(input.settings), 4000)}`,
-        });
-        return ok(`Saved: ${keys.join(', ')}.`);
-      }
-      case 'resume_flight': {
-        const input = checked.data as z.infer<typeof ACT_INPUTS.resume_flight>;
-        const flight = target(input.flight);
-        if (!flight) return unknown(input.flight);
-        if (!flight.exit) return error(`${label(flight)} is still running.`);
-        const stop = await resumeLimit(label(flight));
-        if (stop) return stop;
-        try {
-          const next = await s.startAgain(flight.id);
-          await s.log({
-            tool,
-            text: `Started ${label(flight)} again${next.hasConversation ? ', with its conversation' : ''}`,
-          });
-          return ok({ id: next.id, name: label(next), resumed: next.hasConversation });
-        } catch (err) {
-          if (!(err instanceof FlightError)) throw err;
-          await s.log({
-            tool,
-            text: `Start ${label(flight)} again`,
-            outcome: `failed: ${err.message}`,
-          });
-          return error(`${label(flight)} did not start again: ${err.message}`);
-        }
-      }
-      case 'list_previous':
-        return ok({
-          previous: s.previous().map((p) => ({
-            id: p.id,
-            name: p.name ?? p.worktree?.branch ?? null,
-            folder: p.cwd,
-            mission: p.constellation?.name ?? null,
-            saved: new Date(p.savedAt).toISOString(),
-            ...(p.folderGone ? { folderGone: true } : {}),
-          })),
-        });
-      case 'resume_previous': {
-        const input = checked.data as z.infer<typeof ACT_INPUTS.resume_previous>;
-        const saved = s.previous().find((p) => p.id === input.id);
-        if (saved) {
-          const stop = await resumeLimit(
-            saved.name ?? saved.worktree?.branch ?? shortPath(saved.cwd),
-          );
-          if (stop) return stop;
-        }
-        try {
-          const next = await s.resumePrevious(input.id);
-          await s.log({ tool, text: `Resumed ${label(next)} from the last run` });
-          return ok({ id: next.id, name: label(next) });
-        } catch (err) {
-          if (!(err instanceof FlightError)) throw err;
-          await s.log({ tool, text: `Resume ${input.id}`, outcome: `failed: ${err.message}` });
-          return error(`It was not resumed: ${err.message}. list_previous shows what can be.`);
-        }
-      }
-      case 'rename_flight': {
-        const input = checked.data as z.infer<typeof ACT_INPUTS.rename_flight>;
-        const flight = target(input.flight);
-        if (!flight) return unknown(input.flight);
-        if (flight.constellation) {
-          return error(`${label(flight)} is in a mission, which knows it by that name.`);
-        }
-        s.rename(flight.id, input.name);
-        await s.log({ tool, text: `Renamed ${label(flight)} to ${input.name}` });
-        return ok(`Renamed to ${input.name}.`);
-      }
-      case 'mute_flight': {
-        const input = checked.data as z.infer<typeof ACT_INPUTS.mute_flight>;
-        const flight = target(input.flight);
-        if (!flight) return unknown(input.flight);
-        // A muted flight raises no toast when it needs the user: hiding that is theirs to choose.
-        if (input.muted && !full) {
-          return refused(
-            `Mute ${label(flight)}`,
-            'muting hides a flight\'s alerts from the user, which needs Full ("act as me"). Ask them with ask_user, or tell them to mute it from its row',
-          );
-        }
-        s.mute(flight.id, input.muted);
-        await s.log({ tool, text: `${input.muted ? 'Muted' : 'Unmuted'} ${label(flight)}` });
-        return ok(`${input.muted ? 'Muted' : 'Unmuted'} ${label(flight)}.`);
-      }
-      case 'change_plan': {
-        const input = checked.data as z.infer<typeof ACT_INPUTS.change_plan>;
-        const mission = s.missions().find((m) => m.id === input.mission);
-        if (!mission)
-          return error(`No mission has the id ${input.mission}. app_status lists them.`);
-        if (mission.approved) {
-          return error(
-            `The plan of ${mission.name} is already approved; its members may have started.`,
-          );
-        }
-        if (!mission.plan)
-          return error(`The Director of ${mission.name} has not proposed a plan yet.`);
-        await s.changePlan(mission.id, input.changes);
-        await s.log({
-          tool,
-          text: `Asked the Director of ${mission.name} to change its plan: ${input.changes}`,
-        });
-        return ok(`Asked the Director of ${mission.name} for the changes. It proposes a new plan.`);
-      }
-      case 'search_output': {
-        const input = checked.data as z.infer<typeof ACT_INPUTS.search_output>;
-        const flights = s.flights();
-        // Never its own output, nor the sign-in flight's, which can hold its codes (#477).
-        const hidden = new Set(flights.filter((f) => f.id === me.id || f.signIn).map((f) => f.id));
-        hidden.add(me.id);
-        return ok({
-          hits: (await s.search(input.query))
-            .filter((h) => !hidden.has(h.flightId))
-            .map((h) => {
-              const from = flights.find((f) => f.id === h.flightId);
-              return { flight: h.flightId, name: from ? label(from) : null, text: h.text };
-            }),
-        });
-      }
-      case 'mission_log': {
-        const input = checked.data as z.infer<typeof ACT_INPUTS.mission_log>;
-        const mission = s.missions().find((m) => m.id === input.mission);
-        if (!mission)
-          return error(`No mission has the id ${input.mission}. app_status lists them.`);
-        const log = await s.missionLog(mission.id);
-        return ok({
-          mission: mission.name,
-          log: log.slice(-(input.lines ?? 100)).map((entry) => ({
-            at: new Date(entry.at).toISOString(),
-            kind: entry.kind,
-            ...(entry.member ? { member: entry.member } : {}),
-            text: entry.text,
-          })),
-        });
-      }
-      case 'send_first_prompt': {
-        const input = checked.data as z.infer<typeof ACT_INPUTS.send_first_prompt>;
-        const flight = target(input.flight);
-        if (!flight) return unknown(input.flight);
-        if (flight.exit || !flight.promptPending) {
-          return error(`${label(flight)} has no first prompt waiting to be typed.`);
-        }
-        const stop = await needsUser(
-          `Type the waiting first prompt of ${label(flight)} now`,
-          input.why,
-          [
-            'If Claude Code is asking whether to trust that folder, the prompt goes into that question instead. Answer it in the tile first.',
-          ],
-        );
-        if (stop) return stop;
-        s.sendFirstPrompt(flight.id);
-        await s.log({
-          tool,
-          text: `Typed the waiting first prompt of ${label(flight)}. ${input.why}`,
-        });
-        return ok(`Typed the first prompt of ${label(flight)}.`);
-      }
-      case 'clone_repo': {
-        const input = checked.data as z.infer<typeof ACT_INPUTS.clone_repo>;
-        // What the app's own Clone takes, checked as it checks it: an https or ssh URL, an
-        // existing parent, and a plain new folder name.
-        const request = CloneRequest.safeParse({
-          url: input.url,
-          parent: input.parent,
-          folder: input.folder ?? repoNameFromUrl(input.url),
-        });
-        if (!request.success) return error(badArguments(tool, request.error));
-        const into = `${shortPath(request.data.parent)}\\${request.data.folder}`;
-        // A clone into the app's own data asks, in Full too, as a start there does.
-        const appData = await s.realPath(s.appData);
-        const target = await s.realPath(path.join(request.data.parent, request.data.folder));
-        const intoAppData = reachesAppData(target, appData);
-        const stop = await needsUser(
-          'Clone a repository from the network',
-          input.why,
-          [
-            `From ${clip(request.data.url, 300)}`,
-            `Into the new folder ${into}`,
-            ...(intoAppData
-              ? [`It asks because ${into} reaches FlightDirector's own data folder.`]
-              : []),
-          ],
-          intoAppData,
-        );
-        if (stop) return stop;
-        try {
-          const status = await s.clone(request.data);
-          await s.log({
-            tool,
-            text: `Cloning ${request.data.url} into ${status.path}. ${input.why}`,
-          });
-          return ok({
-            id: status.id,
-            state: status.state,
-            path: status.path,
-            next: 'clone_status says when it is done.',
-          });
-        } catch (err) {
-          if (!(err instanceof RequestError)) throw err;
-          await s.log({
-            tool,
-            text: `Clone ${request.data.url}`,
-            outcome: `failed: ${err.message}`,
-          });
-          return error(`The clone did not start: ${err.message}`);
-        }
-      }
-      case 'clone_status': {
-        const input = checked.data as z.infer<typeof ACT_INPUTS.clone_status>;
-        const status = s.cloneStatus(input.id);
-        return status ? ok(status) : error(`No clone has the id ${input.id}.`);
-      }
-      case 'window_look': {
-        const out = await s.window('window_look', checked.data as Record<string, unknown>);
-        return out.ok
-          ? { text: out.text, ...(out.image ? { image: out.image } : {}) }
-          : error(out.text);
-      }
-      case 'window_click':
-      case 'window_type':
-      case 'window_key':
-      case 'window_scroll': {
-        const args = checked.data as Record<string, unknown>;
-        const out = await s.window(name, args);
-        // Every click and keystroke is the user's to see afterwards, with the text it typed.
-        await s.log({
-          tool,
-          text: `${name.replace('window_', 'Window ')}, for the user: ${clip(JSON.stringify(args), 4000)}`,
-          ...(out.ok ? {} : { outcome: `refused: ${clip(out.text, 150)}` }),
-        });
-        return out.ok ? ok(out.text) : error(out.text);
-      }
-      case 'ask_user': {
-        const input = checked.data as z.infer<typeof ACT_INPUTS.ask_user>;
-        // Nothing is done by this card: its text is all the Assistant's own, and shown as such.
-        const stop = await needsUser(
-          'Answer a question from the Assistant (the card itself does nothing)',
-          `${input.what} ${input.why}`,
-          [],
+          `Change the worktree folder to ${shortPath(root)}`,
+          'the Assistant asked to change it',
+          [`It asks because ${shortPath(root)} reaches FlightDirector's own data folder.`],
           true,
         );
-        return stop ?? ok('The user allowed it.');
+        if (stop) return stop;
       }
     }
+    const current = await s.settings();
+    const merged: Record<string, unknown> = { ...current };
+    for (const key of keys) {
+      if (input.settings[key] === null) delete merged[key];
+      else merged[key] = input.settings[key];
+    }
+    const next = SettingsSchema.strict().safeParse(merged);
+    if (!next.success) return error(badArguments(tool, next.error));
+    // Whatever was sent, those three are written back exactly as they were.
+    const saved = { ...next.data };
+    for (const key of ['assistant', 'hotkeys', 'logging'] as const) {
+      if (current[key] === undefined) delete saved[key];
+      else Object.assign(saved, { [key]: current[key] });
+    }
+    await s.saveSettings(saved);
+    await s.log({
+      tool,
+      text: `Changed the settings, for the user: ${clip(JSON.stringify(input.settings), 4000)}`,
+    });
+    return ok(`Saved: ${keys.join(', ')}.`);
+  },
+  resume_flight: async (c, input) => {
+    const { s, tool, target, unknown, label, resumeLimit } = c;
+    const flight = target(input.flight);
+    if (!flight) return unknown(input.flight);
+    if (!flight.exit) return error(`${label(flight)} is still running.`);
+    const stop = await resumeLimit(label(flight));
+    if (stop) return stop;
+    try {
+      const next = await s.startAgain(flight.id);
+      await s.log({
+        tool,
+        text: `Started ${label(flight)} again${next.hasConversation ? ', with its conversation' : ''}`,
+      });
+      return ok({ id: next.id, name: label(next), resumed: next.hasConversation });
+    } catch (err) {
+      if (!(err instanceof FlightError)) throw err;
+      await s.log({
+        tool,
+        text: `Start ${label(flight)} again`,
+        outcome: `failed: ${err.message}`,
+      });
+      return error(`${label(flight)} did not start again: ${err.message}`);
+    }
+  },
+  list_previous: async (c) => {
+    const { s } = c;
+    return ok({
+      previous: s.previous().map((p) => ({
+        id: p.id,
+        name: p.name ?? p.worktree?.branch ?? null,
+        folder: p.cwd,
+        mission: p.constellation?.name ?? null,
+        saved: new Date(p.savedAt).toISOString(),
+        ...(p.folderGone ? { folderGone: true } : {}),
+      })),
+    });
+  },
+  resume_previous: async (c, input) => {
+    const { s, tool, label, resumeLimit } = c;
+    const saved = s.previous().find((p) => p.id === input.id);
+    if (saved) {
+      const stop = await resumeLimit(saved.name ?? saved.worktree?.branch ?? shortPath(saved.cwd));
+      if (stop) return stop;
+    }
+    try {
+      const next = await s.resumePrevious(input.id);
+      await s.log({ tool, text: `Resumed ${label(next)} from the last run` });
+      return ok({ id: next.id, name: label(next) });
+    } catch (err) {
+      if (!(err instanceof FlightError)) throw err;
+      await s.log({ tool, text: `Resume ${input.id}`, outcome: `failed: ${err.message}` });
+      return error(`It was not resumed: ${err.message}. list_previous shows what can be.`);
+    }
+  },
+  rename_flight: async (c, input) => {
+    const { s, tool, target, unknown, label } = c;
+    const flight = target(input.flight);
+    if (!flight) return unknown(input.flight);
+    if (flight.constellation) {
+      return error(`${label(flight)} is in a mission, which knows it by that name.`);
+    }
+    s.rename(flight.id, input.name);
+    await s.log({ tool, text: `Renamed ${label(flight)} to ${input.name}` });
+    return ok(`Renamed to ${input.name}.`);
+  },
+  mute_flight: async (c, input) => {
+    const { s, tool, full, target, unknown, label, refused } = c;
+    const flight = target(input.flight);
+    if (!flight) return unknown(input.flight);
+    // A muted flight raises no toast when it needs the user: hiding that is theirs to choose.
+    if (input.muted && !full) {
+      return refused(
+        `Mute ${label(flight)}`,
+        'muting hides a flight\'s alerts from the user, which needs Full ("act as me"). Ask them with ask_user, or tell them to mute it from its row',
+      );
+    }
+    s.mute(flight.id, input.muted);
+    await s.log({ tool, text: `${input.muted ? 'Muted' : 'Unmuted'} ${label(flight)}` });
+    return ok(`${input.muted ? 'Muted' : 'Unmuted'} ${label(flight)}.`);
+  },
+  change_plan: async (c, input) => {
+    const { s, tool } = c;
+    const mission = s.missions().find((m) => m.id === input.mission);
+    if (!mission) return error(`No mission has the id ${input.mission}. app_status lists them.`);
+    if (mission.approved) {
+      return error(
+        `The plan of ${mission.name} is already approved; its members may have started.`,
+      );
+    }
+    if (!mission.plan) return error(`The Director of ${mission.name} has not proposed a plan yet.`);
+    await s.changePlan(mission.id, input.changes);
+    await s.log({
+      tool,
+      text: `Asked the Director of ${mission.name} to change its plan: ${input.changes}`,
+    });
+    return ok(`Asked the Director of ${mission.name} for the changes. It proposes a new plan.`);
+  },
+  search_output: async (c, input) => {
+    const { s, me, label } = c;
+    const flights = s.flights();
+    // Never its own output, nor the sign-in flight's, which can hold its codes (#477).
+    const hidden = new Set(flights.filter((f) => f.id === me.id || f.signIn).map((f) => f.id));
+    hidden.add(me.id);
+    return ok({
+      hits: (await s.search(input.query))
+        .filter((h) => !hidden.has(h.flightId))
+        .map((h) => {
+          const from = flights.find((f) => f.id === h.flightId);
+          return { flight: h.flightId, name: from ? label(from) : null, text: h.text };
+        }),
+    });
+  },
+  mission_log: async (c, input) => {
+    const { s } = c;
+    const mission = s.missions().find((m) => m.id === input.mission);
+    if (!mission) return error(`No mission has the id ${input.mission}. app_status lists them.`);
+    const log = await s.missionLog(mission.id);
+    return ok({
+      mission: mission.name,
+      log: log.slice(-(input.lines ?? 100)).map((entry) => ({
+        at: new Date(entry.at).toISOString(),
+        kind: entry.kind,
+        ...(entry.member ? { member: entry.member } : {}),
+        text: entry.text,
+      })),
+    });
+  },
+  send_first_prompt: async (c, input) => {
+    const { s, tool, target, unknown, label, needsUser } = c;
+    const flight = target(input.flight);
+    if (!flight) return unknown(input.flight);
+    if (flight.exit || !flight.promptPending) {
+      return error(`${label(flight)} has no first prompt waiting to be typed.`);
+    }
+    const stop = await needsUser(
+      `Type the waiting first prompt of ${label(flight)} now`,
+      input.why,
+      [
+        'If Claude Code is asking whether to trust that folder, the prompt goes into that question instead. Answer it in the tile first.',
+      ],
+    );
+    if (stop) return stop;
+    s.sendFirstPrompt(flight.id);
+    await s.log({
+      tool,
+      text: `Typed the waiting first prompt of ${label(flight)}. ${input.why}`,
+    });
+    return ok(`Typed the first prompt of ${label(flight)}.`);
+  },
+  clone_repo: async (c, input) => {
+    const { s, tool, needsUser } = c;
+    // What the app's own Clone takes, checked as it checks it: an https or ssh URL, an
+    // existing parent, and a plain new folder name.
+    const request = CloneRequest.safeParse({
+      url: input.url,
+      parent: input.parent,
+      folder: input.folder ?? repoNameFromUrl(input.url),
+    });
+    if (!request.success) return error(badArguments(tool, request.error));
+    const into = `${shortPath(request.data.parent)}\\${request.data.folder}`;
+    // A clone into the app's own data asks, in Full too, as a start there does.
+    const appData = await s.realPath(s.appData);
+    const target = await s.realPath(path.join(request.data.parent, request.data.folder));
+    const intoAppData = reachesAppData(target, appData);
+    const stop = await needsUser(
+      'Clone a repository from the network',
+      input.why,
+      [
+        `From ${clip(request.data.url, 300)}`,
+        `Into the new folder ${into}`,
+        ...(intoAppData
+          ? [`It asks because ${into} reaches FlightDirector's own data folder.`]
+          : []),
+      ],
+      intoAppData,
+    );
+    if (stop) return stop;
+    try {
+      const status = await s.clone(request.data);
+      await s.log({
+        tool,
+        text: `Cloning ${request.data.url} into ${status.path}. ${input.why}`,
+      });
+      return ok({
+        id: status.id,
+        state: status.state,
+        path: status.path,
+        next: 'clone_status says when it is done.',
+      });
+    } catch (err) {
+      if (!(err instanceof RequestError)) throw err;
+      await s.log({
+        tool,
+        text: `Clone ${request.data.url}`,
+        outcome: `failed: ${err.message}`,
+      });
+      return error(`The clone did not start: ${err.message}`);
+    }
+  },
+  clone_status: async (c, input) => {
+    const { s } = c;
+    const status = s.cloneStatus(input.id);
+    return status ? ok(status) : error(`No clone has the id ${input.id}.`);
+  },
+  window_look: async (c, input) => {
+    const { s } = c;
+    const out = await s.window('window_look', input);
+    return out.ok
+      ? { text: out.text, ...(out.image ? { image: out.image } : {}) }
+      : error(out.text);
+  },
+  window_click: windowAct('window_click'),
+  window_type: windowAct('window_type'),
+  window_key: windowAct('window_key'),
+  window_scroll: windowAct('window_scroll'),
+  ask_user: async (c, input) => {
+    const { needsUser } = c;
+    // Nothing is done by this card: its text is all the Assistant's own, and shown as such.
+    const stop = await needsUser(
+      'Answer a question from the Assistant (the card itself does nothing)',
+      `${input.what} ${input.why}`,
+      [],
+      true,
+    );
+    return stop ?? ok('The user allowed it.');
+  },
+};
+
+/**
+ * Run one of the Assistant's act tools for `me`, the Assistant's own flight. A refusal, a card the
+ * user did not allow, and a start that failed are errors the model can read; nothing throws for
+ * what the model sent.
+ */
+export async function callAssistantAct(
+  s: AssistantActServices,
+  me: FlightInfo,
+  tool: string,
+  args: Record<string, unknown>,
+): Promise<ToolResult> {
+  if (!Object.hasOwn(ACT_INPUTS, tool)) return error(`Unknown tool: ${tool}`);
+  const name = tool as keyof typeof ACT_INPUTS;
+  const checked = ACT_INPUTS[name].safeParse(args);
+  if (!checked.success) return error(badArguments(tool, checked.error));
+  // Read once for this call: turning Full off applies from the next call on.
+  const full = s.level() === 'full';
+  if (FULL_TOOLS.has(tool) && !full) {
+    await s.log({ tool, text: `Tried ${tool} in Limited`, outcome: 'refused' });
+    return error(
+      `Not done: ${tool} needs Full ("act as me"), and the Assistant is in Limited. Only the user changes that, in Settings, Assistant. Ask them with ask_user, or tell them what to click in the app.`,
+    );
+  }
+  const c = actContext(s, me, tool, full);
+  const { needsUser } = c;
+
+  // A runaway turn (#539): past the turn's limit the next acting call asks, in Full too. Counted
+  // before any await, so calls made at once all count.
+  if (!UNCOUNTED_ACTS.has(tool)) {
+    if (turnActs.turn !== me.turnSince) {
+      turnActs = { turn: me.turnSince, calls: 0, flights: 0, allowed: false };
+    }
+    const repeat = s.repeatTurn?.() ?? false;
+    const limit = TURN_LIMITS[repeat ? 'repeat' : 'user'];
+    const done = { calls: turnActs.calls, flights: turnActs.flights };
+    turnActs.calls += 1;
+    turnActs.flights += flightsNamed(checked.data);
+    if (!turnActs.allowed && (turnActs.calls > limit.calls || turnActs.flights > limit.flights)) {
+      const turn = turnActs.turn;
+      const asked = await needsUser(
+        `Go on acting this turn: ${tool}`,
+        `The Assistant has acted ${done.calls} times this turn, on ${done.flights} flights${repeat ? ', in a turn the repeat started' : ''}. Allow lets it go on for the rest of this turn.`,
+        [],
+        true,
+      );
+      if (asked) return asked;
+      if (turnActs.turn === turn) turnActs.allowed = true;
+    }
+  }
+
+  try {
+    // Parsed by this tool's own schema above, so the input is the handler's own.
+    const handler = ACT_HANDLERS[name] as (c: ActContext, input: unknown) => Promise<ToolResult>;
+    return await handler(c, checked.data);
+  } catch (err) {
+    // What the model sent never throws; this is the app failing, and the log says so too.
+    await s.log({ tool, text: `${tool} did not finish`, outcome: `failed: ${errorText(err)}` });
+    throw err;
   }
 }

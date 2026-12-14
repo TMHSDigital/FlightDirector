@@ -332,7 +332,8 @@ describe('the phone listener', () => {
 
   it('goes down when phone access is turned off', async () => {
     expect((await appCall('POST', '/phone/enabled', { enabled: false })).status).toBe(200);
-    await expect.poll(() => phone.state().port).toBeNull();
+    // A real listener closing: on a busy machine that takes longer than poll's 1 second (#472).
+    await expect.poll(() => phone.state().port, { timeout: 15_000 }).toBeNull();
     await expect(phoneCall('GET', '/')).rejects.toThrow();
   });
 });

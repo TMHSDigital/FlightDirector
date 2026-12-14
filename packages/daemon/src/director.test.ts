@@ -29,6 +29,11 @@ import { MissionService } from './missions.js';
 import { RefusedEdits } from './ownership.js';
 import { WorktreeRepoStore, WorktreeService } from './worktrees.js';
 
+// Each test here runs many real git commands (worktrees, merges, landings). On a busy machine,
+// several pnpm verify runs at once (as a mission's members run), they take well past the 30
+// second default set in vitest.config.ts, so this file alone allows more (#472).
+vi.setConfig({ testTimeout: 120_000, hookTimeout: 120_000 });
+
 let base: string;
 let repo: string;
 const git = (cwd: string, ...args: string[]) =>

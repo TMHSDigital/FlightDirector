@@ -316,6 +316,22 @@ describe('a turn the repeat started', () => {
     expect(repeat.inRepeatTurn()).toBe(false);
   });
 
+  it('says who started the turn the Assistant is in: the user, the repeat, or a report (#542)', async () => {
+    const prompt = () => repeat.hook('me', { hook_event_name: 'UserPromptSubmit' });
+    prompt();
+    expect(repeat.turnStartedBy()).toBe('user');
+    repeat.appTyped();
+    prompt();
+    expect(repeat.turnStartedBy()).toBe('report');
+    prompt();
+    expect(repeat.turnStartedBy()).toBe('user');
+    await repeat.set({ action: 'needs-me', minutes: 15 });
+    work('a', 'done');
+    await repeat.tick();
+    prompt();
+    expect(repeat.turnStartedBy()).toBe('repeat');
+  });
+
   it('holds a note while the user has just written to the Assistant (#534)', () => {
     expect(repeat.busyForNote()).toBe(false);
     repeat.userActed('me');

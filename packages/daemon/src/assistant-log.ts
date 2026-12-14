@@ -1,9 +1,9 @@
 // The Assistant log (docs/SPEC.md, Assistant): every action the Assistant takes in the app, one
 // JSON line each in the app's data, marked "by Assistant", with the text it sent. It stays on
 // this machine: the diagnostics report does not read it.
-import { appendFile, mkdir, rename, stat } from 'node:fs/promises';
+import { appendFile, mkdir, readFile, rename, stat } from 'node:fs/promises';
 import path from 'node:path';
-import { AssistantLogEntry, MAX_ASSISTANT_LOG_TEXT } from '@fd/shared';
+import { AssistantLogEntry, type AssistantLogQuery, MAX_ASSISTANT_LOG_TEXT } from '@fd/shared';
 import { readTail } from './missions.js';
 
 /** The longest line (see MAX_ASSISTANT_LOG_TEXT). */
@@ -24,10 +24,19 @@ export class AssistantLog {
   #memory: AssistantLogEntry[] = [];
   /** Writes go one after another, so lines never interleave and the size check is true. */
   #queue: Promise<void> = Promise.resolve();
+  /** The Assistant's turn now, and who started it (#542); none between turns. */
+  #turn: () => { turn: number; startedBy: 'user' | 'repeat' | 'report' } | null = () => null;
 
   constructor(file: string | null, now: () => number = Date.now) {
     this.#file = file;
     this.#now = now;
+  }
+
+  /** Where each line learns the Assistant's turn (#542). */
+  setTurnSource(
+    source: () => { turn: number; startedBy: 'user' | 'repeat' | 'report' } | null,
+  ): void {
+    this.#turn = source;
   }
 
   /** Add a line. A log that cannot be written is reported, never thrown. */
@@ -38,6 +47,7 @@ export class AssistantLog {
       tool: entry.tool.slice(0, 64),
       text: entry.text.slice(0, MAX_LOG_TEXT),
       ...(entry.outcome ? { outcome: entry.outcome.slice(0, 200) } : {}),
+      ...(this.#turnNow() ?? {}),
     });
     const file = this.#file;
     if (!file) {
@@ -83,6 +93,40 @@ export class AssistantLog {
           return [];
         }
       });
+  }
+
+  #turnNow(): { turn: number; startedBy: 'user' | 'repeat' | 'report' } | null {
+    try {
+      return this.#turn();
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * The newest lines that match `query`, oldest first, at most `keep` (#442): those before a time,
+   * of some tools, or whose outcome starts with a word. It reads the whole of the current log
+   * (at most a little past 4 MiB), so older lines can be paged back to its start.
+   */
+  async find(query: AssistantLogQuery, keep = MAX_LOG_READ): Promise<AssistantLogEntry[]> {
+    const wanted = (e: AssistantLogEntry) =>
+      (query.before === undefined || e.at < query.before) &&
+      (!query.tools?.length || query.tools.includes(e.tool)) &&
+      (query.outcome === undefined || (e.outcome ?? '').startsWith(query.outcome));
+    if (!this.#file) return this.#memory.filter(wanted).slice(-keep);
+    await this.#queue;
+    const text = await readFile(this.#file, 'utf8').catch(() => '');
+    const out: AssistantLogEntry[] = [];
+    for (const line of text.split('\n')) {
+      if (!line) continue;
+      try {
+        const parsed = AssistantLogEntry.safeParse(JSON.parse(line));
+        if (parsed.success && wanted(parsed.data)) out.push(parsed.data);
+      } catch {
+        // A line that is not a log entry is skipped.
+      }
+    }
+    return out.slice(-keep);
   }
 
   /** The lines kept in memory, when there is no file. */

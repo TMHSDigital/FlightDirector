@@ -81,6 +81,13 @@ export function createDaemonServer(token: string, given: DaemonServices): http.S
     .catch((err: unknown) => console.error('daemon: could not read the repeat:', err));
   services.repeat.start();
   services.assistantReports.start();
+  // Each line of the Assistant log says which of its turns it was in, and who started it (#542).
+  services.assistantLog.setTurnSource(() => {
+    const me = services.registry.list().find((f) => f.role === 'assistant' && !f.exit);
+    return me?.turnSince !== undefined
+      ? { turn: me.turnSince, startedBy: services.repeat.turnStartedBy() }
+      : null;
+  });
   wireChanges(services);
   const diagnostics: DiagnosticsSource = given.diagnostics ?? {
     appVersion: null,

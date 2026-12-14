@@ -76,6 +76,10 @@ export class RepeatService {
   #lastStatus: FlightStatus | null = null;
   /** When the user last sent the Assistant something: its status says so only once Claude takes it. */
   #userAt: number | null = null;
+  /** What the app typed to the Assistant last, until its next turn starts (#542). */
+  #typedBy: 'repeat' | 'report' | null = null;
+  /** Who started the Assistant's turn now: the user, unless the app typed it. */
+  #turnBy: 'user' | 'repeat' | 'report' = 'user';
   /** Paused on a StopFailure whose error text the registry has not set yet. */
   #errorPending = false;
   #lastSkip: string | null = null;
@@ -256,9 +260,15 @@ export class RepeatService {
    * its turns run at Limited until the user sends it something themselves.
    */
   appTyped(): void {
+    this.#typedBy = 'report';
     if (this.#limited) return;
     this.#limited = true;
     this.#changed();
+  }
+
+  /** Who started the Assistant's current turn (#542): the user, the repeat, or a report note. */
+  turnStartedBy(): 'user' | 'repeat' | 'report' {
+    return this.#turnBy;
   }
 
   /** Whether a note from the app should wait: the repeat's own turn is open, or the user just wrote. */
@@ -286,6 +296,11 @@ export class RepeatService {
     const me = assistantOf(this.#deps.flights());
     if (!me || me.id !== flightId) return;
     const event = payload.hook_event_name;
+    // Who started this turn, for the log (#542): what the app typed, else the user.
+    if (event === 'UserPromptSubmit') {
+      this.#turnBy = this.#typedBy ?? 'user';
+      this.#typedBy = null;
+    }
     if (event === 'UserPromptSubmit' && this.#turnAt !== null) {
       this.#turnSeen = true;
       return;
@@ -415,6 +430,7 @@ export class RepeatService {
     this.#turnAt = now;
     this.#turnSeen = false;
     this.#limited = true;
+    this.#typedBy = 'repeat';
     this.#lastAt = now;
     this.#nextAt = now + repeat.minutes * 60_000;
     this.#cursor = this.#deps.journal.cursor();

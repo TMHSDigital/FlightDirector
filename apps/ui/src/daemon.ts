@@ -157,7 +157,12 @@ export interface FlightActions {
    */
   setAssistantLevel(level: 'limited' | 'full'): Promise<void>;
   /** The newest lines of the Assistant log, oldest first. */
-  assistantLog(): Promise<AssistantLogEntry[]>;
+  /** The newest lines of the Assistant log that match the query (#442), oldest first. */
+  assistantLog(query?: {
+    before?: number;
+    tools?: readonly string[];
+    outcome?: string;
+  }): Promise<AssistantLogEntry[]>;
   /** Phone access, for Settings, Phone. */
   phone: PhoneApi;
   /** The repeating quick action. */
@@ -226,8 +231,16 @@ export function flightActions(conn: DaemonConnection): FlightActions {
     setAssistantLevel: async (level) => {
       await request(conn, 'POST', '/assistant/level', { level });
     },
-    assistantLog: async () =>
-      AssistantLogEntry.array().parse(await request(conn, 'GET', '/assistant/log')),
+    assistantLog: async (query = {}) => {
+      const params = new URLSearchParams();
+      if (query.before !== undefined) params.set('before', String(query.before));
+      if (query.tools?.length) params.set('tools', query.tools.join(','));
+      if (query.outcome) params.set('outcome', query.outcome);
+      const search = params.toString();
+      return AssistantLogEntry.array().parse(
+        await request(conn, 'GET', `/assistant/log${search ? `?${search}` : ''}`),
+      );
+    },
     phone: phoneApi(conn),
     repeat: repeatApi(conn),
     answerAssistantAsk: async (askId, allow) => {

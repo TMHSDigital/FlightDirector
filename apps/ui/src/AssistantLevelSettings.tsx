@@ -1,5 +1,6 @@
-import { type AssistantLogEntry, errorText } from '@fd/shared';
+import type { AssistantLogEntry } from '@fd/shared';
 import { useState } from 'react';
+import { AssistantLogView, type LogQuery } from './AssistantLogView';
 
 /**
  * Settings, Assistant: its level (docs/SPEC.md, Assistant). Limited is the default. Full lets it
@@ -16,24 +17,15 @@ export function AssistantLevelSettings({
   level: 'limited' | 'full';
   /** Set the level; `full` only ever from the confirm below. */
   onLevel: (level: 'limited' | 'full') => void;
-  /** The newest lines of the Assistant log, oldest first. */
-  readLog: () => Promise<AssistantLogEntry[]>;
+  /** The newest lines of the Assistant log that match, oldest first. */
+  readLog: (query?: LogQuery) => Promise<AssistantLogEntry[]>;
 }) {
   const full = level === 'full';
   const [confirming, setConfirming] = useState(false);
   const [understood, setUnderstood] = useState(false);
-  const [log, setLog] = useState<AssistantLogEntry[] | null>(null);
-  const [logError, setLogError] = useState<string | null>(null);
   const cancel = () => {
     setConfirming(false);
     setUnderstood(false);
-  };
-  const showLog = () => {
-    setLogError(null);
-    readLog().then(
-      (lines) => setLog([...lines].reverse()),
-      (err: unknown) => setLogError(errorText(err)),
-    );
   };
   return (
     <div className="assistant-level" data-assistant-protected>
@@ -121,33 +113,7 @@ export function AssistantLevelSettings({
           </div>
         </div>
       )}
-      <h4>The Assistant log</h4>
-      <p className="muted">
-        Everything the Assistant did in the app, with the prompts it typed, newest first. It is kept
-        on this machine (assistant-log.jsonl in FlightDirector's data folder) and is not part of
-        Copy diagnostics.
-      </p>
-      <button type="button" title="Read the newest 200 lines of the log" onClick={showLog}>
-        {log ? 'Read again' : 'Show the log'}
-      </button>
-      {logError && <p className="error">{logError}</p>}
-      {log &&
-        (log.length === 0 ? (
-          <p className="muted">Nothing yet.</p>
-        ) : (
-          <ol className="assistant-log" aria-label="The Assistant log, newest first">
-            {log.map((line, i) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: lines have no id and the list is replaced whole
-              <li key={`${line.at}:${i}`}>
-                <time dateTime={new Date(line.at).toISOString()}>
-                  {new Date(line.at).toLocaleString()}
-                </time>{' '}
-                <code>{line.tool}</code> {line.text}
-                {line.outcome && <span className="assistant-log-outcome"> ({line.outcome})</span>}
-              </li>
-            ))}
-          </ol>
-        ))}
+      <AssistantLogView readLog={readLog} />
     </div>
   );
 }

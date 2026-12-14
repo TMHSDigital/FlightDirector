@@ -666,6 +666,17 @@ describe('Assistant asks (#393)', () => {
       ['level', undefined],
       ['set_settings', 'refused'],
     ]);
+    // Filtered to the decisions in Full and to refusals, and older lines read back (#442).
+    const decisions = (await (
+      await call('GET', '/assistant/log?tools=answer_card,set_settings&outcome=refused')
+    ).json()) as { tool: string }[];
+    expect(decisions.map((l) => l.tool)).toEqual([
+      'answer_card',
+      'answer_card',
+      'answer_card',
+      'set_settings',
+    ]);
+    expect((await call('GET', '/assistant/log?before=x')).status).toBe(400);
     expect((await call('GET', '/assistant/log', undefined, own)).status).toBe(401);
   });
 

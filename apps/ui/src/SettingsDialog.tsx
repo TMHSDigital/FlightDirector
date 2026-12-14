@@ -21,6 +21,7 @@ import {
 import { useCallback, useEffect, useState } from 'react';
 import markUrl from '../../../docs/brand/mark.svg';
 import { AssistantLevelSettings } from './AssistantLevelSettings';
+import type { LogQuery } from './AssistantLogView';
 import { DaemonErrorsList } from './DaemonErrorsList';
 import type { LaunchApi, PhoneApi } from './daemon';
 import { useDialogFocus } from './dialogFocus';
@@ -80,7 +81,7 @@ export function SettingsDialog({
   onHelp: () => void;
   onSaveSettings: (settings: Settings) => Promise<void>;
   /** The newest lines of the Assistant log, for Settings, Assistant. */
-  readAssistantLog: () => Promise<AssistantLogEntry[]>;
+  readAssistantLog: (query?: LogQuery) => Promise<AssistantLogEntry[]>;
   /** The user's choice of the Assistant's level; its own route, never a settings save. */
   onAssistantLevel: (level: 'limited' | 'full') => void;
 }) {

@@ -93,6 +93,42 @@ describe('AssistantLog', () => {
     ]);
   });
 
+  it('marks each line with the turn it was in and who started it (#542)', async () => {
+    const log = new AssistantLog(null, () => 1);
+    await log.add({ tool: 't', text: 'between turns' });
+    log.setTurnSource(() => ({ turn: 40, startedBy: 'repeat' }));
+    await log.add({ tool: 't', text: 'in a turn' });
+    log.setTurnSource(() => {
+      throw new Error('no board');
+    });
+    await log.add({ tool: 't', text: 'source failed' });
+    expect(log.memory().map((l) => [l.text, l.turn, l.startedBy])).toEqual([
+      ['between turns', undefined, undefined],
+      ['in a turn', 40, 'repeat'],
+      ['source failed', undefined, undefined],
+    ]);
+  });
+
+  it('finds lines before a time, of some tools, or by outcome, in the file and in memory (#442)', async () => {
+    dir = await mkdtemp(path.join(os.tmpdir(), 'fd assistant log '));
+    const file = path.join(dir, 'assistant-log.jsonl');
+    let now = 0;
+    for (const log of [new AssistantLog(file, () => ++now), new AssistantLog(null, () => ++now)]) {
+      now = 0;
+      await log.add({ tool: 'prompt_flight', text: 'a' });
+      await log.add({ tool: 'answer_card', text: 'b', outcome: 'refused: hands off' });
+      await log.add({ tool: 'approve_plan', text: 'c' });
+      await log.add({ tool: 'stop_flight', text: 'd', outcome: 'failed: gone' });
+      const texts = async (q: Parameters<typeof log.find>[0], keep?: number) =>
+        (await log.find(q, keep)).map((l) => l.text);
+      expect(await texts({ before: 3 })).toEqual(['a', 'b']);
+      expect(await texts({ tools: ['answer_card', 'approve_plan'] })).toEqual(['b', 'c']);
+      expect(await texts({ outcome: 'refused' })).toEqual(['b']);
+      expect(await texts({ outcome: 'failed', before: 4 })).toEqual([]);
+      expect(await texts({}, 2)).toEqual(['c', 'd']);
+    }
+  });
+
   it('starts again once it is large, keeping the one before', async () => {
     dir = await mkdtemp(path.join(os.tmpdir(), 'fd assistant log '));
     const file = path.join(dir, 'assistant-log.jsonl');

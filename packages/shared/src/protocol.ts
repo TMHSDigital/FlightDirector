@@ -294,8 +294,41 @@ export const AssistantLogEntry = z.object({
   text: z.string().max(MAX_ASSISTANT_LOG_TEXT),
   /** How it ended when that is not plain from the text: refused, denied, failed. */
   outcome: z.string().max(200).optional(),
+  /** The Assistant's turn it was in (#542): when that turn started, and who started it. */
+  turn: z.number().optional(),
+  startedBy: z.enum(['user', 'repeat', 'report']).optional(),
 });
 export type AssistantLogEntry = z.infer<typeof AssistantLogEntry>;
+
+/** The acts that decide for the user in Full: the log's Decisions filter (#442). */
+export const ASSISTANT_DECISION_TOOLS = [
+  'answer_card',
+  'approve_plan',
+  'land_mission',
+  'abandon_mission',
+  'set_settings',
+] as const;
+
+/**
+ * GET /assistant/log's query (#442): lines before a time (to read older ones), of some tools only,
+ * or with an outcome that starts with a word (refused, failed, deny...). Still capped per read.
+ */
+export const AssistantLogQuery = z.object({
+  before: z.coerce.number().int().min(0).optional(),
+  tools: z
+    .string()
+    .max(1000)
+    .transform((s) =>
+      s
+        .split(',')
+        .map((t) => t.trim())
+        .filter(Boolean)
+        .slice(0, 20),
+    )
+    .optional(),
+  outcome: z.string().trim().min(1).max(40).optional(),
+});
+export type AssistantLogQuery = z.infer<typeof AssistantLogQuery>;
 
 /**
  * Window control (docs/SPEC.md, Assistant): the daemon asks Electron main to look at or use the

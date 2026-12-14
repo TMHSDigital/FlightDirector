@@ -352,9 +352,8 @@
 }
 
 .assistant-log {
-  max-height: 260px;
+  max-height: 320px;
   margin: 8px 0;
-  padding-left: 20px;
   overflow: auto;
   color: var(--text-2);
   font-size: 12px;
@@ -364,6 +363,23 @@
 .assistant-log time,
 .assistant-log-outcome {
   color: var(--text-3);
+}
+
+.assistant-log ol {
+  margin: 0 0 6px;
+  padding-left: 20px;
+}
+
+/* One turn of the Assistant's (#542): a line that opens to what it did. */
+.assistant-turn summary {
+  cursor: pointer;
+  padding: 2px 0;
+  color: var(--text-2);
+}
+
+/* New since the user last read the log (#442). Amber: red is for needs-you. */
+.assistant-log-new-mark {
+  color: var(--amber);
 }
 
 .flight-row .started-by {

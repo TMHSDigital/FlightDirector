@@ -34,6 +34,7 @@ import { PhoneSettings } from './PhoneSettings';
 import { QuickActionsSettings } from './QuickActionsSettings';
 import { signInTitle } from './SignInStatus';
 import { useBoard } from './store';
+import { TraceViewer } from './TraceViewer';
 import { relativeTime } from './time';
 import { cleanWorktrees, confirmRemoveWorktree, removeCleanWorktrees } from './worktreeRemoval';
 
@@ -678,6 +679,7 @@ export function SettingsDialog({
                 onCopyRecording={() => copyDiagnostics(true)}
               />
               <DaemonErrorsList shown={page === 'logs'} read={launches.seenDaemonErrors} />
+              <TraceViewer readTrace={launches.trace} readDaemonLog={launches.daemonLog} />
               <p className="muted">
                 The daemon's messages and errors are kept in daemon.log. For a bug report, copy the
                 diagnostics instead: versions, counts, and the last daemon errors, with folder

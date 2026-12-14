@@ -36,6 +36,7 @@ describe('protected controls', () => {
     ['panels.tsx', /<div className="sign-in-tile"/, "the sign-in flight's tile (#482)"],
     ['PhoneSettings.tsx', /<div className="phone-settings"/, 'phone access and pairing'],
     ['LoggingSettings.tsx', /<div className="logging-settings"/, 'detailed logging'],
+    ['TraceViewer.tsx', /<div className="trace-viewer"/, 'reading the trace and daemon.log (#520)'],
     ['AssistantLevelSettings.tsx', /<div className="assistant-level"/, 'the level and the warning'],
     [
       'AssistantListPanel.tsx',

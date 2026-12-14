@@ -5,6 +5,7 @@ import {
   type AssistantLevelState,
   AssistantLogQuery,
   AssistantRepeat,
+  type DaemonLogTail,
   type Diagnostics,
   LaunchesState,
   LayoutsState,
@@ -16,9 +17,12 @@ import {
   RepeatConfirmRequest,
   Settings,
   TraceBatch,
+  TraceQuery,
+  type TraceView,
 } from '@fd/shared';
 import { readJson, sendJson } from '../http-body.js';
 import { trace } from '../trace.js';
+import { readDaemonLog, readTrace } from '../trace-view.js';
 import { type Call, type FixedRoute, post, type Route, type Services } from './types.js';
 
 /**
@@ -223,6 +227,21 @@ export const APP_PATHS: Record<string, FixedRoute> = {
       const window = searchParams.get('recording') === 'last' && last ? last : undefined;
       sendJson(res, 200, { report: await services.report(window) } satisfies Diagnostics);
     },
+  },
+  // The detailed trace and daemon.log, read in Settings, Logs (#520). The app's token only:
+  // never a phone (PHONE_ALLOWED), and no tool of the Assistant's reads them.
+  '/logs/trace': {
+    GET: async ({ res, searchParams }) => {
+      const query = TraceQuery.safeParse(Object.fromEntries(searchParams));
+      if (!query.success) return sendJson(res, 400, { error: 'invalid trace query' });
+      // What is still queued is written first, so the newest events are there.
+      await trace.flush();
+      sendJson(res, 200, (await readTrace(trace.directory(), query.data)) satisfies TraceView);
+    },
+  },
+  '/logs/daemon': {
+    GET: async ({ res }) =>
+      sendJson(res, 200, (await readDaemonLog(trace.directory())) satisfies DaemonLogTail),
   },
   // Record a bug (#521): Debug for a while, then back to the user's setting. The app's token
   // only: never a phone (PHONE_ALLOWED), and no tool of the Assistant's starts or stops it.

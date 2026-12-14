@@ -519,3 +519,19 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* The trace and daemon.log in Settings, Logs (#520). */
+.trace-filters input {
+  width: 9em;
+}
+
+.trace-lines {
+  max-height: 360px;
+  margin: 6px 0;
+  padding: 6px 8px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  white-space: pre;
+}

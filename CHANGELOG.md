@@ -6,6 +6,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ### Changed
 
+- **Read the logs in the app.** Settings, Logs shows the detailed trace as a timeline, newest first, with the same filters as `pnpm logs` (a run, an id, the part of the app, the level, since), and the end of daemon.log, so the installed app needs no clone of the repo to read them (#520).
 - **The Assistant log, by turn, with filters.** Settings, Assistant shows the log grouped by the Assistant's turns, each saying who started it (you, the repeat, or a report) and how many refusals and cards it had. A filter shows only its decisions in Full, its refusals, or its failures, **Older** reads further back, and lines new since you last looked are marked (#542, #442).
 - **The Assistant reads a large board in one go.** A new read, `board_digest`, gives it each flight that needs a decision once, grouped by what would come next (failed, waiting on the usage limit, finished an issue, finished, idle, ended), what waits on you, and counts of the rest, within a set size. *What's next?* and *What needs me?* use it, so a check on 20 or more flights takes one read instead of several (#541).
 - **The Assistant shows you a batch before it acts.** Starting several flights, prompting many, or closing finished ones can first be previewed: every check runs and the Assistant gets exactly which flights it would act on, which it would skip and why, and whether you would be asked, with nothing done. The quick actions that confirm a batch show you that list in their question (#543).

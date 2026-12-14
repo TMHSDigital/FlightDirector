@@ -12,5 +12,6 @@ export * from './protocol.js';
 export * from './settings.js';
 export * from './sign-in.js';
 export * from './trace.js';
+export * from './trace-read.js';
 export * from './trim.js';
 export * from './window.js';

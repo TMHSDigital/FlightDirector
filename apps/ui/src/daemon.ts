@@ -10,6 +10,7 @@ import {
   CreateMissionResponse,
   DaemonConnection,
   DaemonErrors,
+  DaemonLogTail,
   Diagnostics,
   DiffResponse,
   type DiffSpec,
@@ -50,6 +51,8 @@ import {
   type SearchHit,
   SearchHits,
   Settings,
+  type TraceQuery,
+  TraceView,
   type WindowTraceEvent,
   WorktreeChanges,
 } from '@fd/shared';
@@ -347,6 +350,9 @@ export interface LaunchApi {
   diagnostics(recording?: boolean): Promise<string>;
   /** Record a bug (#521): Debug for `minutes`, then back to the user's setting. */
   record(minutes?: number): Promise<RecordingState>;
+  /** The detailed trace and the end of daemon.log, to read in Settings, Logs (#520). */
+  trace(query: TraceQuery): Promise<TraceView>;
+  daemonLog(): Promise<DaemonLogTail>;
   stopRecording(): Promise<RecordingState>;
   /** The daemon's last errors, redacted, now marked seen (#524). */
   seenDaemonErrors(): Promise<DaemonErrors>;
@@ -440,6 +446,15 @@ export function launchApi(conn: DaemonConnection): LaunchApi {
       RecordingState.parse(
         await request(conn, 'POST', '/logging/record', minutes ? { minutes } : {}),
       ),
+    trace: async (query) => {
+      const params = new URLSearchParams(
+        Object.entries(query).map(([k, v]) => [k, String(v)]),
+      ).toString();
+      return TraceView.parse(
+        await request(conn, 'GET', `/logs/trace${params ? `?${params}` : ''}`),
+      );
+    },
+    daemonLog: async () => DaemonLogTail.parse(await request(conn, 'GET', '/logs/daemon')),
     stopRecording: async () =>
       RecordingState.parse(await request(conn, 'DELETE', '/logging/record')),
     seenDaemonErrors: async () =>

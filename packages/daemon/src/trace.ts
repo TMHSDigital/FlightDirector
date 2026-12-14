@@ -98,6 +98,11 @@ export class Tracer {
     this.#run = runName(now());
   }
 
+  /** The logs folder (where daemon.log is too), or null when there is none. */
+  directory(): string | null {
+    return this.#dir;
+  }
+
   /** Where the trace goes: the app's logs folder, once main.ts knows it. */
   configure(dir: string | null): void {
     this.#dir = dir;

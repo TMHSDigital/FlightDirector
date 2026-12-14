@@ -1662,6 +1662,52 @@ export const Diagnostics = z.object({ report: z.string().max(MAX_DIAGNOSTICS) })
 export type Diagnostics = z.infer<typeof Diagnostics>;
 
 /**
+ * GET /logs/trace (#520): a run's events that pass the filters `pnpm logs` takes, newest first,
+ * before a sequence number to read older ones. The app's token only.
+ */
+export const TraceQuery = z.object({
+  run: z.string().max(40).optional(),
+  flight: z.string().max(100).optional(),
+  mission: z.string().max(100).optional(),
+  card: z.string().max(100).optional(),
+  id: z.string().max(100).optional(),
+  c: z.string().max(40).optional(),
+  level: z.enum(['info', 'debug', 'trace']).optional(),
+  since: z.string().max(40).optional(),
+  before: z.coerce.number().int().min(0).optional(),
+  limit: z.coerce.number().int().min(1).max(200).optional(),
+});
+export type TraceQuery = z.infer<typeof TraceQuery>;
+
+export const TraceView = z.object({
+  /** The runs kept, oldest first, by when each started. */
+  runs: z.array(z.string()).max(50),
+  /** The run read: the one asked for, or the newest. */
+  run: z.string().nullable(),
+  lines: z
+    .array(
+      z.object({
+        t: z.number(),
+        seq: z.number(),
+        lvl: z.string(),
+        proc: z.string(),
+        c: z.string(),
+        e: z.string(),
+        id: z.record(z.string(), z.string()).optional(),
+        d: z.unknown().optional(),
+      }),
+    )
+    .max(200),
+  /** Older lines that pass the filters are left. */
+  more: z.boolean(),
+});
+export type TraceView = z.infer<typeof TraceView>;
+
+/** GET /logs/daemon (#520): the end of daemon.log, and whether it goes on before that. */
+export const DaemonLogTail = z.object({ text: z.string(), cut: z.boolean() });
+export type DaemonLogTail = z.infer<typeof DaemonLogTail>;
+
+/**
  * The daemon's last errors and warnings, newest first, redacted as the report is, and how many
  * errors since it started the user has not seen (#524). GET /diagnostics/errors, the app's token only.
  */

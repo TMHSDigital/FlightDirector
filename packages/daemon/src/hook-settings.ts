@@ -15,6 +15,9 @@ export const HTTP_HOOK_EVENTS = [
   'Stop',
   // A turn that ended on an API error (a usage limit, an outage) sends this instead of Stop.
   'StopFailure',
+  // A turn ended by Esc, a declined permission, or a rewind, which sends no Stop (Claude Code
+  // 2.1.335 and later; an older one ignores it, with a warning when the session opens) (#547).
+  'Interrupt',
   'SessionEnd',
 ] as const;
 

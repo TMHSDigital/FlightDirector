@@ -35,6 +35,7 @@ import { samePath } from './path-list.js';
 import {
   ASK_TOOL,
   AUTO_RESUME_NOTIFICATION,
+  automatedTurn,
   BLOCKING_NOTIFICATIONS,
   nextStatus,
   nextWaiting,
@@ -605,6 +606,11 @@ export class FlightRegistry {
     trace.debug('hooks', payload.hook_event_name, { flightId }, () => ({
       tool: payload.tool_name,
       session: payload.session_id,
+      // A turn Claude Code started itself, and why a turn was interrupted (#547).
+      ...(automatedTurn(payload) ? { automated: true } : {}),
+      ...(payload.hook_event_name === 'Interrupt'
+        ? { source: payload.source, reason: payload.reason }
+        : {}),
     }));
     for (const listener of this.#hookListeners) guarded(() => listener(flightId, payload));
     let changed = false;

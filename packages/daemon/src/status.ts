@@ -37,11 +37,31 @@ export function nextStatus(current: FlightStatus, event: StatusEvent, waiting = 
   }
 }
 
-/** Notifications that mean Claude is waiting on the user: a permission prompt or an MCP form. */
+/**
+ * Notifications that mean Claude is waiting on the user: a permission prompt, or an MCP server's
+ * form or URL to open (#547).
+ */
 export const BLOCKING_NOTIFICATIONS: readonly string[] = [
   'permission_prompt',
   'elicitation_dialog',
+  'elicitation_url_dialog',
 ];
+
+/**
+ * Sent when the flight's terminal waits on the user for something of Claude Code's own: a
+ * background session in agent view, a teammate's setup question, a notice to accept (#547). It
+ * makes a running turn needs-you; a flight between turns has no event that would end it.
+ */
+export const AGENT_INPUT_NOTIFICATION = 'agent_needs_input';
+
+/**
+ * The prompt of a turn Claude Code started by itself, when background work it began finished
+ * (#544, #547), not one the user sent.
+ */
+export function automatedTurn(payload: HookPayload): boolean {
+  const prompt: unknown = payload.prompt;
+  return typeof prompt === 'string' && prompt.trimStart().startsWith('<task-notification>');
+}
 
 /** Sent when Claude's prompt has waited for input for about a minute. */
 export const IDLE_NOTIFICATION = 'idle_prompt';
@@ -65,9 +85,13 @@ function fromHook(current: FlightStatus, payload: HookPayload, waiting: number):
       return 'working';
     case 'Notification':
       // Claude's prompt has waited about a minute for input. A turn the user interrupted with Esc
-      // (or a permission prompt declined with Esc) sends no Stop, so this is what ends it.
+      // (or a permission prompt declined with Esc) sends no Stop; Claude Code before 2.1.335
+      // sends no Interrupt either, so this is what ends it there.
       if (payload.notification_type === IDLE_NOTIFICATION) {
         return current === 'working' || current === 'needs-you' ? 'done' : current;
+      }
+      if (payload.notification_type === AGENT_INPUT_NOTIFICATION) {
+        return current === 'working' ? 'needs-you' : current;
       }
       return BLOCKING_NOTIFICATIONS.includes(payload.notification_type ?? '')
         ? 'needs-you'
@@ -85,6 +109,11 @@ function fromHook(current: FlightStatus, payload: HookPayload, waiting: number):
       // The call that waited ran, or its batch is over. While another call still waits (a
       // parallel call, a subagent's), the flight stays needs-you.
       return answered(current, waiting);
+    case 'Interrupt':
+      // The turn ended without a Stop (#547): Esc, a permission declined, a rewind. One the user
+      // stopped is no news to them, so idle; one stopped some other way is done.
+      if (current !== 'working' && current !== 'needs-you') return current;
+      return payload.source === 'user' ? 'idle' : 'done';
     case 'Stop':
     case 'StopFailure':
       // Background work it started still runs, and Claude Code starts a turn by itself when that

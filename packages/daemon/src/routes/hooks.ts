@@ -180,7 +180,12 @@ export function settlePermissions(
       tool: payload.tool_name,
       input: payload.tool_input as Record<string, unknown> | undefined,
     });
-  } else if (event === 'Stop' || event === 'UserPromptSubmit' || event === 'SessionEnd') {
+  } else if (
+    event === 'Stop' ||
+    event === 'Interrupt' ||
+    event === 'UserPromptSubmit' ||
+    event === 'SessionEnd'
+  ) {
     desk.clear(flightId);
   }
 }

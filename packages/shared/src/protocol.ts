@@ -856,6 +856,13 @@ export const HookPayload = z.looseObject({
     .optional()
     .catch(undefined),
   notification_type: clipped(64),
+  /**
+   * Interrupt: who ended the turn (`user`, `session`, `system`), and why (`stop`,
+   * `permission_denied`, `rewind`, `other`) (#547). SessionStart's `source` (startup, resume,
+   * clear, compact) is not read. Anything but text is dropped, never the hook.
+   */
+  source: clipped(32).catch(undefined),
+  reason: clipped(32).catch(undefined),
   // Display only (the Houston toast): anything but text is dropped, not the whole event.
   message: clipped(4096).catch(undefined),
   /** PreToolUse and PostToolUse: the tool, e.g. AskUserQuestion. */

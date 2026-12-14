@@ -2,6 +2,7 @@ import { type FlightStatus, HookPayload } from '@fd/shared';
 import { describe, expect, it } from 'vitest';
 import {
   ASK_TOOL,
+  automatedTurn,
   callOf,
   MAX_WAITING,
   nextStatus,
@@ -48,6 +49,39 @@ describe('nextStatus', () => {
     );
     const form = hook('Notification', { notification_type: 'elicitation_dialog' });
     expect(nextStatus('working', form)).toBe('needs-you');
+    const url = hook('Notification', { notification_type: 'elicitation_url_dialog' });
+    expect(nextStatus('working', url)).toBe('needs-you');
+  });
+
+  it('counts agent_needs_input only in a running turn, where the turn ends it', () => {
+    const input = hook('Notification', { notification_type: 'agent_needs_input' });
+    expect(nextStatus('working', input)).toBe('needs-you');
+    expect(nextStatus('needs-you', input)).toBe('needs-you');
+    expect(nextStatus('done', input)).toBe('done');
+    expect(nextStatus('idle', input)).toBe('idle');
+    expect(nextStatus('background', input)).toBe('background');
+  });
+
+  it('ends a turn at once on Interrupt: idle when the user stopped it, done otherwise', () => {
+    const esc = hook('Interrupt', { source: 'user', reason: 'stop' });
+    expect(nextStatus('working', esc)).toBe('idle');
+    expect(nextStatus('needs-you', esc)).toBe('idle');
+    const system = hook('Interrupt', { source: 'system', reason: 'other' });
+    expect(nextStatus('working', system)).toBe('done');
+    expect(nextStatus('working', hook('Interrupt'))).toBe('done');
+    // A turn already over is left as it is.
+    for (const s of ['done', 'idle', 'background', 'scheduled', 'paused', 'starting'] as const) {
+      expect(nextStatus(s, esc)).toBe(s);
+    }
+  });
+
+  it('tells a turn Claude Code started itself from a prompt', () => {
+    const p = (prompt: unknown) => ({ hook_event_name: 'UserPromptSubmit', prompt });
+    expect(automatedTurn(p('<task-notification>\n<task-id>a1</task-id>'))).toBe(true);
+    expect(automatedTurn(p('  <task-notification>'))).toBe(true);
+    expect(automatedTurn(p('fix the <task-notification> parser'))).toBe(false);
+    expect(automatedTurn(p(undefined))).toBe(false);
+    expect(automatedTurn(p(42))).toBe(false);
   });
 
   it('ignores tool events outside needs-you', () => {

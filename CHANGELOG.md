@@ -4,6 +4,10 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+### Fixed
+
+- **A turn you stop with Esc ends at once.** It sent no `Stop`, so a flight showed working, or needs you, for about a minute until Claude Code's idle reminder. Claude Code 2.1.335 and later send an `Interrupt` hook, which now ends the turn: idle when you stopped it, its cards cleared, and a prompt you queued typed. An MCP server asking you to open a URL, and Claude Code waiting on you in a running turn (`agent_needs_input`), now show as needs you; a turn Claude Code starts by itself is marked in the detailed trace (#547).
+
 ## 1.16.6 (2026-12-14)
 
 ### Changed

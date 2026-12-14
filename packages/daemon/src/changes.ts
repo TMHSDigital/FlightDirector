@@ -85,6 +85,19 @@ const followed = (f: FlightInfo) => f.role !== 'assistant' && !f.signIn;
 
 type FollowUp = { decision: 'leave' } | { decision: 'later'; until: number };
 
+/** An answer as it is saved (assistant.json, #536): by its key, newest last. */
+export type SavedFollowUp = { key: string; decision: 'leave' | 'later'; until?: number };
+
+/** The most answers kept; past it the oldest is forgotten. */
+export const MAX_FOLLOWUPS = 200;
+
+/**
+ * What an answer about a flight is kept by (#536): its Claude session, which a resume keeps, or
+ * its id while it has none.
+ */
+const sessionKey = (sessionId: string) => `s:${sessionId}`;
+const idKey = (id: string) => `f:${id}`;
+
 export class ChangeJournal {
   readonly #max: number;
   readonly #now: () => number;
@@ -99,11 +112,25 @@ export class ChangeJournal {
   readonly #phase = new Map<string, MissionPhase>();
   readonly #cards = new Set<string>();
   readonly #asks = new Set<string>();
+  /** What the user answered about idle flights, by sessionKey or idKey, oldest first. */
   readonly #followUps = new Map<string, FollowUp>();
+  /** Each flight's Claude session, as last seen, so an answer given by flight id finds its key. */
+  readonly #sessions = new Map<string, string>();
+  readonly #save: ((list: SavedFollowUp[]) => void) | undefined;
 
-  constructor({ max = JOURNAL_MAX, now = Date.now }: { max?: number; now?: () => number } = {}) {
+  constructor({
+    max = JOURNAL_MAX,
+    now = Date.now,
+    save,
+  }: {
+    max?: number;
+    now?: () => number;
+    /** Called with every answer whenever they change, to keep them past a restart (#536). */
+    save?: (list: SavedFollowUp[]) => void;
+  } = {}) {
     this.#max = max;
     this.#now = now;
+    this.#save = save;
     this.#base = now();
     this.#next = this.#base;
     this.#dropped = this.#base;
@@ -136,13 +163,15 @@ export class ChangeJournal {
     for (const f of board.flights) {
       if (!followed(f)) continue;
       seen.add(f.id);
+      if (f.sessionId) this.#sessions.set(f.id, f.sessionId);
       const last = this.#status.get(f.id);
       if (last === undefined) this.#add('flight-started', f.id, null, f.status);
       // Done becoming idle (or back) is the user looking at it: no news, and what they decided holds.
       else if (last !== f.status && !(IDLE.includes(last) && IDLE.includes(f.status))) {
         this.#add('flight-status', f.id, last, f.status);
-        // What the user decided was about the flight as it was.
-        this.#followUps.delete(f.id);
+        // What the user decided was about the flight as it was; not a resumed flight starting up,
+        // whose session they answered about (#536).
+        if (last !== 'starting') this.#forget(f.id);
       }
       this.#status.set(f.id, f.status);
       if (f.exit && !this.#exited.has(f.id)) {
@@ -154,7 +183,10 @@ export class ChangeJournal {
       if (seen.has(id)) continue;
       this.#status.delete(id);
       this.#exited.delete(id);
-      this.#followUps.delete(id);
+      // An answer kept by session stays: a resume closes the old flight and starts its session in
+      // a new one (#536).
+      if (this.#followUps.delete(idKey(id))) this.#changed();
+      this.#sessions.delete(id);
       this.#add('flight-closed', id);
     }
     for (const m of board.missions) {
@@ -282,14 +314,63 @@ export class ChangeJournal {
   followUp(ids: readonly string[], decision: 'leave' | 'later', minutes = 60): string[] {
     const until = this.#now() + minutes * 60_000;
     for (const id of ids) {
-      this.#followUps.set(id, decision === 'leave' ? { decision } : { decision, until });
+      const key = this.#keyOf(id);
+      // Newest last, so the oldest is the one forgotten past MAX_FOLLOWUPS.
+      this.#followUps.delete(key);
+      this.#followUps.set(key, decision === 'leave' ? { decision } : { decision, until });
     }
+    for (const key of this.#followUps.keys()) {
+      if (this.#followUps.size <= MAX_FOLLOWUPS) break;
+      this.#followUps.delete(key);
+    }
+    this.#changed();
     return [...ids];
   }
 
   /** The user (or the Assistant for them) acted on this flight: whatever was decided no longer holds. */
   clearFollowUp(id: string): void {
-    this.#followUps.delete(id);
+    this.#forget(id);
+  }
+
+  /**
+   * Answers saved by an earlier run (#536). One given since this run started is newer and wins;
+   * an "Ask me later" whose time has passed is dropped.
+   */
+  restore(list: readonly SavedFollowUp[]): void {
+    const now = this.#now();
+    const mine = new Map(this.#followUps);
+    this.#followUps.clear();
+    for (const f of list.slice(-MAX_FOLLOWUPS)) {
+      if (f.decision === 'leave') this.#followUps.set(f.key, { decision: 'leave' });
+      else if (f.until !== undefined && f.until > now) {
+        this.#followUps.set(f.key, { decision: 'later', until: f.until });
+      }
+    }
+    for (const [key, up] of mine) {
+      this.#followUps.delete(key);
+      this.#followUps.set(key, up);
+    }
+  }
+
+  #keyOf(id: string): string {
+    const session = this.#sessions.get(id);
+    return session ? sessionKey(session) : idKey(id);
+  }
+
+  /** Drop what was decided about a flight, under either key it may have been given by. */
+  #forget(id: string): void {
+    const session = this.#sessions.get(id);
+    const a = this.#followUps.delete(idKey(id));
+    const b = session ? this.#followUps.delete(sessionKey(session)) : false;
+    if (a || b) this.#changed();
+  }
+
+  #changed(): void {
+    this.#save?.(
+      [...this.#followUps].map(([key, up]) =>
+        up.decision === 'leave' ? { key, decision: 'leave' } : { key, ...up },
+      ),
+    );
   }
 
   /**
@@ -310,7 +391,9 @@ export class ChangeJournal {
       // its turn to end, or it continues by itself once the usage limit resets.
       if (f.promptPending || f.queued || f.continueAt !== undefined) return false;
       if (f.constellation && running.has(f.constellation.id)) return false;
-      const up = this.#followUps.get(f.id);
+      const up =
+        (f.sessionId ? this.#followUps.get(sessionKey(f.sessionId)) : undefined) ??
+        this.#followUps.get(idKey(f.id));
       if (!up) return true;
       return up.decision === 'later' && now >= up.until;
     });

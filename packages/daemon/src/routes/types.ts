@@ -31,6 +31,8 @@ export interface DaemonServices extends MissionBase {
   conflictWatch?: { schedule(constellationId: string): void };
   /** The programs not found when the daemon started; none when omitted. */
   preflight?: Preflight;
+  /** What changed on the board, for the Assistant's checks; one that keeps nothing when omitted. */
+  changes?: ChangeJournal;
   /** Clones into new folders (#102); a real one that adds to Recent when omitted. */
   clones?: CloneService;
   /** The user's GitHub repositories for Clone; gh when omitted. */

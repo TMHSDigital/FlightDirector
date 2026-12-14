@@ -1,6 +1,6 @@
 import type { FlightInfo, FlightStatus, MissionInfo, MissionPhase } from '@fd/shared';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { ChangeJournal } from './changes.js';
+import { ChangeJournal, MAX_FOLLOWUPS, type SavedFollowUp } from './changes.js';
 
 let now: number;
 let journal: ChangeJournal;
@@ -219,6 +219,64 @@ describe('idle flights and follow-ups', () => {
     expect(journal.idle(board.flights, [])).toEqual([]);
     now += 30 * 60_000;
     expect(journal.idle(board.flights, []).map((f) => f.id)).toEqual(['a']);
+  });
+
+  it('keeps an answer through a resume, which is the same session in a new flight (#536)', () => {
+    const session = { sessionId: '1b2c3d4e-0000-4000-8000-000000000001' };
+    see([flight('a', 'idle', session)]);
+    journal.followUp(['a'], 'leave');
+    // Resume: the old flight goes, and a new one starts in its session.
+    see([]);
+    see([flight('b', 'starting', session)]);
+    const board = see([flight('b', 'idle', session)]);
+    expect(journal.idle(board.flights, [])).toEqual([]);
+    // Its status changing still ends the answer.
+    see([flight('b', 'working', session)]);
+    const after = see([flight('b', 'done', session)]);
+    expect(journal.idle(after.flights, []).map((f) => f.id)).toEqual(['b']);
+  });
+
+  it('forgets an answer by flight id when that flight is closed', () => {
+    see([flight('a', 'idle')]);
+    journal.followUp(['a'], 'leave');
+    see([]);
+    expect(journal.idle([flight('a', 'idle')], []).map((f) => f.id)).toEqual(['a']);
+  });
+
+  it('saves its answers and takes them back after a restart, dropping a later that is past (#536)', () => {
+    const saved: SavedFollowUp[][] = [];
+    journal = new ChangeJournal({ now: () => now, save: (list) => saved.push(list) });
+    const s = (n: number) => ({ sessionId: `1b2c3d4e-0000-4000-8000-00000000000${n}` });
+    see([flight('a', 'idle', s(1)), flight('b', 'idle', s(2)), flight('c', 'idle')]);
+    journal.followUp(['a'], 'leave');
+    journal.followUp(['b'], 'later', 30);
+    journal.followUp(['c'], 'leave');
+    const list = saved.at(-1) ?? [];
+    expect(list).toEqual([
+      { key: `s:${s(1).sessionId}`, decision: 'leave' },
+      { key: `s:${s(2).sessionId}`, decision: 'later', until: now + 30 * 60_000 },
+      { key: 'f:c', decision: 'leave' },
+    ]);
+
+    // The next run: resumed flights have new ids and the same sessions.
+    journal = new ChangeJournal({ now: () => now });
+    journal.restore(list);
+    const flights = [flight('x', 'idle', s(1)), flight('y', 'idle', s(2))];
+    expect(journal.idle(flights, [])).toEqual([]);
+    journal = new ChangeJournal({ now: () => now + 31 * 60_000 });
+    journal.restore(list);
+    expect(journal.idle(flights, []).map((f) => f.id)).toEqual(['y']);
+  });
+
+  it(`keeps the newest ${MAX_FOLLOWUPS} answers`, () => {
+    const ids = Array.from({ length: MAX_FOLLOWUPS + 5 }, (_, i) => `f${i}`);
+    see(ids.map((id) => flight(id, 'idle')));
+    for (const id of ids) journal.followUp([id], 'leave');
+    const undecided = journal.idle(
+      ids.map((id) => flight(id, 'idle')),
+      [],
+    );
+    expect(undecided.map((f) => f.id)).toEqual(ids.slice(0, 5));
   });
 
   it("leaves a running mission's flights to its Director, and asks once the mission is over", () => {

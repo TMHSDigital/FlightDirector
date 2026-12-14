@@ -6,6 +6,7 @@ import { AssistantService, AssistantStore } from './assistant.js';
 import { AssistantAsks } from './assistant-asks.js';
 import { AssistantLog } from './assistant-log.js';
 import { generateToken } from './auth.js';
+import { ChangeJournal } from './changes.js';
 import { CloneService } from './clone.js';
 import {
   branchStartWith,
@@ -134,11 +135,24 @@ const signIn = new SignInWatch(() => {
 });
 signIn.start();
 // The Assistant: one flight in its own folder in the app's data (docs/SPEC.md, Assistant).
+const assistantStore = new AssistantStore(dataDir ? path.join(dataDir, 'assistant.json') : null);
+// What changed on the board, for its checks, with the user's answers about idle flights kept in
+// assistant.json past a restart (#536).
+const changes = new ChangeJournal({
+  save: (followUps) =>
+    void assistantStore
+      .merge({ followUps })
+      .catch((err: unknown) => console.error('daemon: saving assistant.json failed:', err)),
+});
+await assistantStore
+  .get()
+  .then((record) => changes.restore(record.followUps ?? []))
+  .catch((err: unknown) => console.error('daemon: reading assistant.json failed:', err));
 const assistant = new AssistantService({
   registry,
   settings,
   signIn,
-  store: new AssistantStore(dataDir ? path.join(dataDir, 'assistant.json') : null),
+  store: assistantStore,
   folder: path.join(dataDir ?? path.join(os.tmpdir(), 'FlightDirector'), 'assistant'),
   claudeMissing: preflight.missing.includes('claude'),
   canStart: () => daemonUrl !== '',
@@ -167,6 +181,7 @@ const mission = createMissionServices({
 const clones = new CloneService((folder) => recent.add(folder));
 const server = createDaemonServer(token, {
   clones,
+  changes,
   registry,
   layouts,
   resume,

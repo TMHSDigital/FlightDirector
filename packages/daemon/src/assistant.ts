@@ -19,13 +19,51 @@ import { FlightError, type FlightRegistry } from './flights.js';
 import { JsonStore, type SettingsStore } from './layouts.js';
 import type { SignInWatch } from './sign-in.js';
 
-/** assistant.json: the Assistant's last Claude session, so its conversation outlives a restart. */
-export const AssistantRecord = z.object({ sessionId: SessionId.optional() });
+/** The most answers about idle flights ("Leave it", "Ask me later") assistant.json keeps (#536). */
+export const MAX_SAVED_FOLLOWUPS = 200;
+
+/** One answer about an idle flight, by its Claude session (or its id when it has none). */
+export const SavedFollowUp = z.object({
+  key: z.string().min(1).max(300),
+  decision: z.enum(['leave', 'later']),
+  until: z.number().optional(),
+});
+export type SavedFollowUp = z.infer<typeof SavedFollowUp>;
+
+/**
+ * assistant.json: the Assistant's last Claude session, so its conversation outlives a restart, and
+ * what the user answered about idle flights (#536).
+ */
+export const AssistantRecord = z.object({
+  sessionId: SessionId.optional(),
+  followUps: z.array(SavedFollowUp).max(MAX_SAVED_FOLLOWUPS).optional(),
+});
 export type AssistantRecord = z.infer<typeof AssistantRecord>;
 
+/** Whatever is valid in an invalid assistant.json: its session, and each answer on its own. */
+function salvageAssistant(json: unknown): AssistantRecord {
+  const o = typeof json === 'object' && json !== null ? (json as Record<string, unknown>) : {};
+  const session = SessionId.safeParse(o.sessionId);
+  const list = Array.isArray(o.followUps) ? o.followUps : [];
+  const followUps = list
+    .map((f) => SavedFollowUp.safeParse(f))
+    .flatMap((r) => (r.success ? [r.data] : []))
+    .slice(-MAX_SAVED_FOLLOWUPS);
+  return { ...(session.success ? { sessionId: session.data } : {}), followUps };
+}
+
 export class AssistantStore extends JsonStore<AssistantRecord> {
+  #chain: Promise<void> = Promise.resolve();
+
   constructor(file: string | null) {
-    super(file, AssistantRecord, {});
+    super(file, AssistantRecord, {}, salvageAssistant);
+  }
+
+  /** Change some fields and keep the rest, one change at a time so none is lost. */
+  merge(patch: Partial<AssistantRecord>): Promise<void> {
+    const next = this.#chain.then(async () => this.put({ ...(await this.get()), ...patch }));
+    this.#chain = next.catch(() => {});
+    return next;
   }
 }
 
@@ -277,7 +315,9 @@ export class AssistantService {
     }
     if (flight.sessionId && flight.hasConversation && flight.sessionId !== this.#saved) {
       this.#saved = flight.sessionId;
-      void store.put({ sessionId: flight.sessionId }).catch(logged('saving assistant.json failed'));
+      void store
+        .merge({ sessionId: flight.sessionId })
+        .catch(logged('saving assistant.json failed'));
     }
     if (this.#resumed?.id !== flight.id) return;
     const { at } = this.#resumed;

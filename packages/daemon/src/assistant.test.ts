@@ -1,3 +1,4 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { type Settings, SIGN_IN_UNKNOWN, type SignInState } from '@fd/shared';
@@ -335,5 +336,49 @@ describe('AssistantService', () => {
     t.registry.shutdown();
     await new Promise((r) => setTimeout(r, 20));
     expect(t.spawned).toHaveLength(1);
+  });
+});
+
+describe('assistant.json (#536)', () => {
+  const SESSION = '1b2c3d4e-0000-4000-8000-000000000001';
+
+  it('keeps the session and the answers when each is saved, however close together', async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'fd-assistant-'));
+    try {
+      const store = new AssistantStore(path.join(dir, 'assistant.json'));
+      await Promise.all([
+        store.merge({ sessionId: SESSION }),
+        store.merge({ followUps: [{ key: 'f:a', decision: 'leave' }] }),
+      ]);
+      expect(await new AssistantStore(path.join(dir, 'assistant.json')).get()).toEqual({
+        sessionId: SESSION,
+        followUps: [{ key: 'f:a', decision: 'leave' }],
+      });
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('keeps the session and the good answers of a file with a bad one', async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'fd-assistant-'));
+    try {
+      const file = path.join(dir, 'assistant.json');
+      await writeFile(
+        file,
+        JSON.stringify({
+          sessionId: SESSION,
+          followUps: [
+            { key: 'f:a', decision: 'leave' },
+            { key: '', decision: 'maybe' },
+          ],
+        }),
+      );
+      expect(await new AssistantStore(file).get()).toEqual({
+        sessionId: SESSION,
+        followUps: [{ key: 'f:a', decision: 'leave' }],
+      });
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });

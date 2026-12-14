@@ -365,7 +365,7 @@ Everything FlightDirector keeps is in `%APPDATA%\FlightDirector`:
 | `worktree-repos.json` | The repos FlightDirector made launch worktrees in, so Settings still lists those worktrees after their flights are closed. A repo is dropped once it has none left. |
 | `missions.json` | Each mission: its goal, base branch, options, plan, approval, and who owns which file. The newest 100 ended missions are kept. |
 | `missions\` | One log per mission (`<mission id>.jsonl`): every step from start to landing and cleanup. Kept after the mission ends. |
-| `assistant.json`, `assistant\` | The Assistant's last Claude session, so it keeps its conversation, and the folder it runs in. |
+| `assistant.json`, `assistant\` | The Assistant's last Claude session, so it keeps its conversation, your answers about idle flights (Leave it, Ask me later), and the folder it runs in. |
 | `assistant-log.jsonl` | Everything the Assistant did in the app, with the prompts it typed. Past 4 MiB it starts again, and the one before is kept as `assistant-log.old.jsonl`. It stays on this machine. |
 | `window-state.json` | Where the board and the last pop-out were on screen, so they reopen there. |
 | `last-update.json` | Written just before an update's installer runs: the version it ran from, the one it installs, and when, so the next start can say in `daemon.log` whether the update took. Removed at that start. |

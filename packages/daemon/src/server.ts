@@ -66,7 +66,7 @@ export function createDaemonServer(token: string, given: DaemonServices): http.S
     // Off, with nothing on disk: no phone listener ever starts.
     phone: given.phone ?? new PhoneService({ file: null }),
     // What changed on the board, for the Assistant's checks (changes.ts).
-    changes: new ChangeJournal(),
+    changes: given.changes ?? new ChangeJournal(),
   };
   const services = { ...base, repeat: repeatFor(base) };
   wireSignIn(services.registry, services.signIn);

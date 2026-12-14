@@ -7,6 +7,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 ### Fixed
 
 - **The Assistant never starts two flights on one issue when its starts overlap.** Two starts at once, or a start whose card you answered after you put a flight on the issue yourself, could both go through, and two overlapping starts could pass 12 running flights without asking (#528).
+- **A cancelled clone leaves no folder behind.** On Windows, the helpers git starts could hold the new folder open for a moment after Cancel (or Quit) stopped git, so the half-made folder stayed; it is now tried again for up to about 9 seconds (#493).
 - **Find in files shows the first hit when it is one very long line.** When git grep's output passed the limit before its first line ended (a minified file, say), the search showed no hits at all; it now shows that line, cut (#471).
 - **The Assistant's Tidy up finished flights closes what you pick, with one question.** It could only close flights that had already exited, so it failed on the finished flights it was for, or asked one card per flight; a new `close_flights` stops and closes them together after one card (#533).
 - **The Assistant leaves a running mission's flights to their Flight Director.** A member that finished or needed you was reported like any other flight, so the Assistant offered to prompt it behind its Director's back; now it is reported under its mission (#530).

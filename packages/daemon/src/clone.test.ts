@@ -1,4 +1,4 @@
-import { type ChildProcess, execFileSync } from 'node:child_process';
+import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -217,6 +217,24 @@ describe('CloneService (#102)', () => {
     expect((await svc.cancel(started.id))?.state).toBe('cancelled');
     expect(existsSync(path.join(parent, 'app'))).toBe(false);
   });
+
+  it("removes a cancelled clone's folder that stays busy for a while after git is stopped (#493)", async () => {
+    const svc = new CloneService(async () => {}, fakeGit(0, '', [], true));
+    const started = await svc.start({ url, parent, folder: 'app' });
+    const file = path.join(parent, 'app', 'README.md');
+    while (!existsSync(file)) await new Promise((r) => setTimeout(r, 5));
+    // As a helper git started (git-remote-https, index-pack) holds the folder open a moment longer.
+    const helper = spawn(process.execPath, [
+      '-e',
+      'const fs = require("node:fs"); fs.openSync(process.argv[1], "r"); process.chdir(process.argv[2]); setTimeout(() => {}, 2000);',
+      file,
+      path.join(parent, 'app'),
+    ]);
+    await new Promise((r) => setTimeout(r, 300));
+    expect((await svc.cancel(started.id))?.state).toBe('cancelled');
+    expect(existsSync(path.join(parent, 'app'))).toBe(false);
+    helper.kill();
+  }, 30_000);
 
   it('at Quit, stops every running clone and removes its folder, leaving finished ones', async () => {
     const done = new CloneService(async () => {}, fakeGit(0, '', []));

@@ -215,10 +215,15 @@ export class CloneService {
   }
 }
 
-/** Remove a clone's folder, which did not exist before it started; a failure is only logged. */
+/**
+ * Remove a clone's folder, which did not exist before it started; a failure is only logged. On
+ * Windows, stopping git ends git.exe but not the helpers it started (git-remote-https, ssh,
+ * index-pack), which hold the folder open a moment longer (#493): a busy folder is tried again
+ * with a growing wait, 100 ms more each time, for about 9 seconds in all.
+ */
 async function removeOwnFolder(folder: string): Promise<void> {
-  await rm(folder, { recursive: true, force: true, maxRetries: 3 }).catch((err: unknown) =>
-    console.error('daemon: could not remove a cancelled clone:', err),
+  await rm(folder, { recursive: true, force: true, maxRetries: 13, retryDelay: 100 }).catch(
+    (err: unknown) => console.error('daemon: could not remove a cancelled clone:', err),
   );
 }
 

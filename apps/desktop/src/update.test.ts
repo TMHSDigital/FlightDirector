@@ -333,6 +333,9 @@ describe('updateChecker and installSteps (#298)', () => {
     await checker.check();
     expect(await steps.download()).toEqual({ exe: 'FlightDirector Setup 1.7.9.exe' });
     expect(downloaded).toEqual(['v1.7.9']);
+    // And says so for last-update.json, whatever the board's status now says (#484).
+    expect(checker.status().available).toMatchObject({ version: '1.8.0' });
+    expect(steps.version()).toBe('1.7.9');
   });
 
   it('downloads nothing when its check found no update', async () => {

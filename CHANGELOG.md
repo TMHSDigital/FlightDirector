@@ -14,6 +14,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 - **The Git view never shows the last flight's repo under the next one.** Moving to another flight showed the previous branch, changes, commits, and pull request until the new one was read, and a click there opened the old files against the new flight (#479).
 - **A layouts.json that had to be recovered keeps more.** The heights you dragged sections to, and whether you dismissed the note that the Assistant is on, were reset when the file was repaired (#480).
+- **The next start says rightly whether an update took.** The version written down before the installer ran came from the latest check, which a check during the download could change or blank, so the next start could say an update did not finish when it had, or say nothing (#484).
 
 ## 1.16.3 (2026-12-13)
 

@@ -101,7 +101,8 @@ export function startUpdates(
       // installs is written down first, so the next start can say whether it took (#467).
       run: (exe) =>
         new Promise<void>((resolve, reject) => {
-          const to = checker.status().available?.version ?? 'unknown';
+          // The release this install downloaded, not whatever a later check has found (#484).
+          const to = steps.version() ?? 'unknown';
           log(mainErrorLine(`installing ${to} from ${path.basename(exe)}`));
           try {
             writeFileSync(record, JSON.stringify({ from: app.getVersion(), to, at: Date.now() }));

@@ -21,3 +21,14 @@ describe('main refuses while the Assistant uses the window', () => {
     expect(handler(name)).toContain('!windowControl?.driving()');
   });
 });
+
+describe('the updater (#484)', () => {
+  it('records the version its own check downloaded, not the latest status', () => {
+    const updater = readFileSync(
+      path.join(path.dirname(fileURLToPath(import.meta.url)), 'updater.ts'),
+      'utf8',
+    );
+    expect(updater).toContain('const to = steps.version()');
+    expect(updater).not.toContain('checker.status().available?.version');
+  });
+});

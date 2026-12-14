@@ -267,9 +267,12 @@ export function installSteps(
 ): {
   check: () => Promise<string | null>;
   download: () => Promise<{ exe: string } | { error: string }>;
+  /** The version this install's own check chose, the one it downloads and runs (#484). */
+  version: () => string | null;
 } {
   let chosen: Release | null = null;
   return {
+    version: () => chosen?.manifest.version ?? null,
     check: async () => {
       const { status, release } = await checker.check();
       chosen = release;

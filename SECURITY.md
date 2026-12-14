@@ -24,7 +24,7 @@ The rules FlightDirector keeps are in the README's [Security model](README.md#se
 - getting the daemon to run a command, write a file, or move a git ref it should not;
 - a flight or a mission agent approving its own permission, or starting flights outside an approved plan;
 - the Assistant doing in Limited what only Full allows, answering one of its own permission cards or one of its "Assistant asks" cards, or changing its own level, its own on/off switch, the hotkeys, or detailed logging (in any level);
-- a click or key from the Assistant's window control that lands on a protected control (its own row, tile, and cards, Settings' Assistant, Hotkeys, Phone, and Updates pages and the detailed logging controls, the Send feedback dialog, the warning before Full);
+- a click or key from the Assistant's window control that lands on a protected control (its own row, tile, and cards, its own commands and Quit in the command palette, the sign-in flight and the controls that start it, Settings' Assistant, Hotkeys, Phone, and Updates pages and the detailed logging controls, the Send feedback dialog, the warning before Full);
 - the page reaching Node, opening a link that is not an `https://github.com` link or the one fixed donation link, or getting an installer run that did not come from a release of this repository.
 
 Out of scope: what Claude Code itself does inside a flight with the permissions you grant it, and problems that need an attacker who already controls your Windows account.

@@ -43,10 +43,9 @@ With many flights and missions going, ask the **Assistant**: one more Claude Cod
 
 - **One board for every session.** 1, 2, 4, or 8 terminal tiles, or your own layout. Drag, split, and tab them, or pop one out to another monitor.
 - **You always know who needs you.** A flight that stops to ask turns red and raises a Windows toast. `Ctrl+Alt+F12` jumps to the next one from any app.
-- **Start a whole day's work in one click.** Saved launches start several flights at once, each with its own folder, prompt, and, if you like, its own git worktree and branch.
-- **Review without an IDE.** A file tree with git colors, a simple editor for quick fixes, and a read-only Git view with diffs, commits, and pull request checks.
+- **Start a whole day's work in one click.** Saved launches start several flights at once, each with its own folder, prompt, and, if you like, its own git worktree and branch. **Save as launch...** turns flights already running into one.
+- **Review without an IDE.** A file tree with git colors, a simple editor for quick fixes, and a read-only Git view with diffs (side by side or inline), commits, and pull request checks.
 - **Close the window, keep the work.** Flights keep running in the tray. Quit stops them cleanly and offers to resume each one next time.
-- **Ask the Assistant.** It sits at the top of the flight list and knows about everything running; see [the Assistant](#the-assistant-ask-whats-going-on).
 - **Sign in without a terminal.** A quiet line at the foot of the flight list says how long Claude Code's sign-in is good for, turns amber the day before it ends, and opens Claude Code's own sign-in in a tile when clicked. The app never sees a token.
 
 <details>
@@ -56,8 +55,10 @@ With many flights and missions going, ask the **Assistant**: one more Claude Cod
 
 | | |
 | --- | --- |
-| ![Files view: the flight's folder as a tree with git colors, and a changed file open in the editor in a tile](docs/images/files.png) | ![Git panel: the worktree flight's branch, changes, and commits, with the diff of a changed file open in its tile next to the terminals](docs/images/git.png) |
-| **Files**: the focused flight's folder with git colors. Click a file to open it in a simple editor; `Ctrl+S` saves. | **Git**: branch, changes, and commits. Click a change for a read-only diff. |
+| ![Files view: the flight's folder as a tree with git colors, and a changed file open in the editor in a tile](docs/images/files.png) | ![Git panel: the worktree flight's branch, changes, and commits, with the diff of a changed file open beside the flight's terminal](docs/images/git.png) |
+| **Files**: the focused flight's folder with git colors. Click a file to open it in a simple editor; `Ctrl+S` saves. | **Git**: branch, changes, and commits. Click a change for a read-only diff beside the flight's terminal. |
+| ![The same diff shown inline with Hide unchanged on: 27 unchanged lines folded away, leaving the dark theme the flight added](docs/images/diff-inline.png) | ![Launch opened from Save as launch... on the mobile-app row: its folder, color, worktree branch flight/dark-mode from main, and the name Dark mode ready to save](docs/images/save-launch.png) |
+| **Inline, hide unchanged**: a narrow tile shows one column, and a long file only its changes. Both are remembered. | **Save as launch...**: flights already running become a saved launch, with their folders, names, colors, and branches. |
 
 ![List view beside the side panel: every flight with its status, the start of its last message, its turns, and its actions](docs/images/list.png)
 
@@ -84,6 +85,10 @@ The Assistant is one more Claude Code session, on by default, with its own tools
 | ![An Assistant asks card, in the flight list and in the list view: start 1 flight, why it asks (the permission mode acceptEdits lets it do more without asking than your own default), the flight's folder, name, and prompt, what the Assistant says, and Allow and Deny](docs/images/assistant-asks.png) | ![Settings, Assistant: its permission mode and model, Limited and Full, and the warning shown before Full, with a box to tick before Full can be turned on](docs/images/settings-assistant.png) |
 | **An Assistant asks card.** What it wants to do, why the app stopped it, and its reason, with Allow and Deny. | **Limited and Full.** Full waits behind a warning you must read and tick. |
 
+![Settings, Assistant, the Assistant log: the start it asked about, then the flight it started once allowed, each with the time, the tool, and what it typed](docs/images/assistant-log.png)
+
+**The Assistant log**: every action, newest first, with what it asked and what it typed.
+
 ## What you get
 
 | Feature | What you get |
@@ -97,7 +102,7 @@ The Assistant is one more Claude Code session, on by default, with its own tools
 | **Layouts** | 1, 2, 4, or 8 tiles, or your own saved layouts, with pop-out windows, find in scrollback, and a font size for tiles, diffs, and the editor. |
 | **Side panel** | **Files**: a tree with git colors, **Go to file**, **Find in files**, and a simple editor. **Git**: read-only branch, changes, diffs (side by side or inline, optionally hiding unchanged lines), commits, and pull request checks. |
 | **Close vs Quit** | Closing the window keeps every flight running. Quit stops them cleanly and offers to resume each session next time. |
-| **Updates** | Publish a release on GitHub; the installed app shows **Update ready** and updates itself after checking the installer. |
+| **Updates** | The installed app checks this repo's GitHub Releases, shows **Update ready**, and updates itself once the installer's size and SHA-512 match the release. |
 
 FlightDirector is not an IDE, and it does not stage, commit, or open pull requests. Claude does that inside each flight. The app is for directing, approving, and reviewing, with a simple editor for quick fixes of your own.
 
@@ -142,14 +147,14 @@ cd FlightDirector
 .\FlightDirector.cmd
 ```
 
-Or double-click **`FlightDirector.cmd`** in the repo folder. It installs dependencies from the lockfile (quick when nothing changed, so a pull that changes them needs nothing more), builds (a few seconds), and opens the app. Click **+ Flight** to start a flight in any folder. Closing the window keeps your flights running in the tray; quit from the tray menu or with `Ctrl+Shift+Q`, and the next start offers to resume them. For a desktop icon, right-click the file and choose **Send to > Desktop (create shortcut)**.
+Or double-click **`FlightDirector.cmd`** in the repo folder. It installs dependencies from the lockfile (quick when nothing changed, so a pull that changes them needs nothing more), builds (a few seconds), and opens the app. For a desktop icon, right-click the file and choose **Send to > Desktop (create shortcut)**.
 
 </details>
 
 <details>
 <summary><b>Build the installer yourself</b></summary>
 
-From a clone, build the installer with `pnpm package`, then run `release\dist\FlightDirector Setup <version>.exe`. It is the same installer the releases carry: it installs for your user only (no admin rights) and adds Start menu and desktop shortcuts. The installed app needs no repo, Node, or pnpm; it still needs Claude Code and Git for Windows. The app, installer, taskbar, and tray use the FlightDirector mark (a wall of screens, one flagged red; see [`docs/BRAND.md`](docs/BRAND.md)). The installer is not code-signed yet, so Windows SmartScreen may warn: choose **More info**, then **Run anyway**.
+From a clone, build the installer with `pnpm package`, then run `release\dist\FlightDirector Setup <version>.exe`. It is the same installer the releases carry: it installs for your user only (no admin rights) and adds Start menu and desktop shortcuts. The installed app needs no repo, Node, or pnpm; it still needs Claude Code and Git for Windows. Like the releases' installer, it is not code-signed, so SmartScreen may warn.
 
 </details>
 

@@ -29,9 +29,9 @@ Support is best effort. There is no guaranteed response time, and no promise tha
   ```
 
 - **The steps**: what you did, what you expected, and what happened instead.
-- **The diagnostics report**: in the app, open **Settings**, and under **Logs** click **Copy diagnostics**. It puts a short report on the clipboard: versions, which tools were found, counts, and the last daemon errors. Paste it into the report.
+- **The diagnostics report**: in the app, open **Settings**, and under **Logs** click **Copy diagnostics**. It puts a short report on the clipboard: versions, which tools were found, counts, the last daemon errors, and, with detailed logging on (Settings, Logs), the newest events of the trace. Paste it into the report.
 
-Paste the diagnostics report, not the raw logs. `daemon.log` holds folder paths and repo names. The diagnostics report is made for sharing: folder paths, repo, branch, flight, and mission names, and tokens are replaced by placeholders. Read it before you post it all the same.
+Paste the diagnostics report, not the raw logs. `daemon.log` holds folder paths and repo names. The diagnostics report is made for sharing: folder paths, repo, branch, flight, and mission names, paired phones and tailnet logins, and tokens are replaced by placeholders. Read it before you post it all the same.
 
 A screenshot helps when the problem is something you see. Check that it shows nothing you would not share.
 

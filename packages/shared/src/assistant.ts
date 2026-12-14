@@ -29,28 +29,28 @@ export const ASSISTANT_QUICK_ACTIONS: readonly Required<QuickAction>[] = [
     group: 'Board',
     name: 'What needs me?',
     prompt:
-      'What needs me right now? Check every flight and mission: permission cards, plans to approve, flights that stopped to ask, and anything that failed. Report most urgent first, one line each. Then, for each thing that needs a decision from me and that you can carry out, ask me with the AskUserQuestion tool, never as a numbered list for me to answer in text: one question for each, naming the flight or mission, with 2 to 4 concrete options and the one you recommend first, marked (Recommended). When I have answered, carry out each answer. For what only I can decide in the app, say where.',
+      'What needs me right now? Read app_status and list_cards, and mission_detail for each mission that is not over: permission cards, plans to approve, flights that stopped to ask, and anything that failed. Report most urgent first, one line each. Then, for each thing that needs a decision from me and that you can carry out, ask me with the AskUserQuestion tool, never as a numbered list for me to answer in text: one question for each, naming the flight or mission, with 2 to 4 concrete options and the one you recommend first, marked (Recommended). When I have answered, carry out each answer. For what only I can decide in the app, say where.',
   },
   {
     id: 'today',
     group: 'Board',
     name: 'Summarize today',
     prompt:
-      'Summarize what every flight did today: one or two lines each, what it finished, and what is still open.',
+      "Summarize what every flight did today: read app_status, and flight_detail for any flight whose last message does not say. One or two lines each: what it finished, and what is still open. Put a mission's flights under its mission (mission_detail), and leave yourself out. Change nothing.",
   },
   {
     id: 'unstick',
     group: 'Board',
     name: 'Unstick flights',
     prompt:
-      'Which flights are stuck? Look for flights waiting on me (a permission or a question), turns that ended on an error, usage limits, flights signed out of Claude Code, and flights whose hooks are missing. For each, say in one line what it needs and who must do it. For what you can fix within your limits (resuming an exited flight, sending a first prompt that never went out), ask me with the AskUserQuestion tool, recommended answer first, then do it. For what only I can do, say where in the app.',
+      'Which flights are stuck? Read app_status, and flight_detail where it is unclear: flights waiting on me (a permission or a question), turns that ended on an error, usage limits, flights signed out of Claude Code, and flights whose hooks are missing. For each, say in one line what it needs and who must do it. For what you can fix within your limits (resuming an exited flight, sending a first prompt that never went out), ask me with the AskUserQuestion tool, recommended answer first, then do it. For what only I can do, say where in the app.',
   },
   {
     id: 'tests',
     group: 'Board',
     name: "Check every flight's tests",
     prompt:
-      'Ask every flight that is idle or done whether its tests pass, by prompting each one to run them and report. Then tell me which pass and which fail.',
+      "Which flights' tests pass? Read app_status for the flights that are idle or done, leaving out a mission's flights (their Director runs their tests) and any flight that needs me. Ask me with the AskUserQuestion tool whether to have them run their tests, naming how many, recommended answer first. On yes, send them one prompt with prompt_flights: run the tests and report in one line whether they pass. When they have finished, read their last messages with flight_detail and tell me which pass and which fail.",
   },
   // Wrap up
   {
@@ -58,14 +58,14 @@ export const ASSISTANT_QUICK_ACTIONS: readonly Required<QuickAction>[] = [
     group: 'Wrap up',
     name: 'Tidy up finished flights',
     prompt:
-      'Which flights have finished and are just sitting there? List them with what each one did, then ask me before closing any of them.',
+      "Which flights have finished and are just sitting there? Read app_status for flights that are done or idle with nothing left to do (flight_detail where unclear), leaving out a mission's flights and any flight that needs me. List them with what each one did. Then ask me with the AskUserQuestion tool which to close, grouping flights that call for the same answer, recommended answer first, and close the ones I choose with close_flight.",
   },
   {
     id: 'wrap-up',
     group: 'Wrap up',
     name: 'Wrap up finished work',
     prompt:
-      'For every finished flight, check with flight_detail whether its work is committed and pushed (its git summary). Group the flights by what is left: uncommitted changes, commits not pushed, a branch with no pull request, or nothing. Ask me with the AskUserQuestion tool what each group should do (commit, push, open a pull request, or leave it), recommended answer first. Then prompt each flight to do its own git work: you never run git yourself.',
+      "For every finished flight, leaving out a mission's flights (their Director lands their work), check with flight_detail whether its work is committed and pushed (its git summary). Group the flights by what is left: uncommitted changes, commits not pushed, a branch with no pull request, or nothing. Ask me with the AskUserQuestion tool what each group should do (commit, push, open a pull request, or leave it), recommended answer first. Then prompt each flight to do its own git work: you never run git yourself.",
   },
   // Issues
   {
@@ -87,7 +87,7 @@ export const ASSISTANT_QUICK_ACTIONS: readonly Required<QuickAction>[] = [
     group: 'Issues',
     name: 'Work several issues at once...',
     prompt:
-      'Pick the open GitHub issues of {repo} that no flight is working on and that can be done independently, and start one flight per issue: each in its own worktree on the branch issue-<n>, with issue set, and a first prompt to read its issue with gh, fix it with tests, and commit with the issue number. Ask me with the AskUserQuestion tool to confirm the list first. How many: ...',
+      "Pick the open GitHub issues of {repo} (list_issues, and issue_detail where one is unclear) that no flight is working on (app_status shows each flight's issue), that can be done independently, and that are unlikely to touch the same files: leave out one of any two that would. Start no more than brings the running flights to 12; past that, each start waits on a card for me. Ask me with the AskUserQuestion tool to confirm the list first, recommended answer first. Then start them with start_launch, one flight per issue: each in its own worktree on the branch issue-<n>, with issue set, and a first prompt to read its issue with gh issue view <n> --json title,body,comments, fix it with tests, and commit with Fixes #<n> in the message. How many: ...",
   },
   {
     id: 'issues-file',
@@ -101,14 +101,14 @@ export const ASSISTANT_QUICK_ACTIONS: readonly Required<QuickAction>[] = [
     group: 'Issues',
     name: 'Close fixed issues',
     prompt:
-      'Which open GitHub issues of {repo} look fixed? Look for flights on an issue-<n> branch that finished, and commits that name an issue. List each with why you think it is fixed, and ask me with the AskUserQuestion tool which to close, recommended answer first. Then have one flight in {repo} close them with gh, each with a comment naming the commit that fixed it: you never close issues yourself.',
+      'Which open GitHub issues of {repo} look fixed? Read them with list_issues, then look in app_status for flights on an issue-<n> branch that finished, and with flight_detail for their commits that name an issue. List each with why you think it is fixed, and ask me with the AskUserQuestion tool which to close, recommended answer first. Then have one flight in {repo} close them with gh, each with a comment naming the commit that fixed it: you never close issues yourself.',
   },
   // Missions
   {
     id: 'mission',
     group: 'Missions',
     name: 'Plan a mission for...',
-    prompt: 'Start a mission in {repo} for this goal: ...',
+    prompt: 'Start a mission in {repo} (if I leave the goal out, ask me for it) for this goal: ...',
   },
   {
     id: 'mission-issues',
@@ -122,21 +122,22 @@ export const ASSISTANT_QUICK_ACTIONS: readonly Required<QuickAction>[] = [
     group: 'Missions',
     name: 'Mission report',
     prompt:
-      'Report on every mission that is not over: its phase, its members and what each is doing, anything blocking it, and what waits on me (a plan to approve, permission cards). One short paragraph per mission, most urgent first.',
+      'Report on every mission that is not over: read mission_detail for each, and mission_log where its state is unclear. Its phase, its members and what each is doing, anything blocking it, and what waits on me (a plan to approve, permission cards). One short paragraph per mission, most urgent first. Change nothing.',
   },
   // Upkeep
   {
     id: 'issue',
     group: 'Upkeep',
     name: 'Start a flight on an issue...',
-    prompt: 'In {repo}, start a flight in its own worktree on issue ...',
+    prompt:
+      'In {repo}, start a flight in its own worktree (if I leave the issue out, ask me which) on issue ...',
   },
   {
     id: 'health',
     group: 'Upkeep',
     name: 'Health check',
     prompt:
-      'Check the health of {repo}: have one flight there (start one if none is idle) run its tests, its lint, and a dependency audit, and report. Then tell me what fails, grouped by kind, and ask me with the AskUserQuestion tool what to do about each group, recommended answer first.',
+      "Check the health of {repo}: have one flight there (start one if none is idle, and leave a mission's flights alone) run its tests, its lint, and a dependency audit, and report. Then tell me what fails, grouped by kind, and ask me with the AskUserQuestion tool what to do about each group, recommended answer first.",
   },
 ];
 

@@ -13,6 +13,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - **Your own click or key stops the Assistant while it types in the app.** Typing with window control did not count as using the window, so input of yours during it, or a while after, did not make the Assistant stand down (#494).
 - **Clone refuses more addresses it should not take.** An scp-like address whose host starts with `-` or `.`, and one with the DEL character, are refused. A clone whose git could not start says why and leaves no folder behind, every time (#495).
 - **The Assistant's search of terminal text leaves out the sign-in flight**, as its other tools do, so what `claude auth login` printed is not in what it finds (#477).
+- **Copy diagnostics leaves out paired phones and tailnet logins.** A phone's name, and a login that is not an email address (`user@github`, `tag:...`), are replaced by placeholders, and the detailed trace no longer records the login of a phone that is not paired (#476).
 
 ## 1.16.1 (2026-12-13)
 

@@ -22,7 +22,16 @@ import { runGh } from './gh.js';
 import type { TraceLine } from './trace.js';
 
 /** The kinds of name the report replaces, each by its own placeholder (`<repo>`, `<branch>`). */
-const NAME_KINDS = ['user', 'host', 'mission', 'flight', 'repo', 'branch'] as const;
+const NAME_KINDS = [
+  'user',
+  'host',
+  'mission',
+  'flight',
+  'repo',
+  'branch',
+  'phone',
+  'login',
+] as const;
 type NameKind = (typeof NAME_KINDS)[number];
 
 /** What `redact` knows to be private, beyond what it recognizes by shape. */
@@ -71,7 +80,7 @@ const PATH = new RegExp(String.raw`(?:${PATH_START})(?:(?!${DRIVE})[^:*?"<>|\r\n
 const PATH_END = /[\s'`()[\]{},.;!=-]*$/;
 
 /** The placeholders `redact` writes before it looks for names. */
-const PLACEHOLDER = '<(?:app|path|url|token|id|email|ref|name)>';
+const PLACEHOLDER = '<(?:app|path|url|token|id|email|ref|name|login|phone)>';
 
 /**
  * Whether a long run of base64 or identifier characters looks random, not like words: it has a
@@ -120,6 +129,11 @@ export function redact(text: string, details: PrivateDetails): string {
     .replace(/\b[0-9a-f]{16,}\b/gi, '<token>')
     .replace(/[A-Za-z0-9+/_-]{24,}={0,2}/g, (run) => (looksRandom(run) ? '<token>' : run))
     .replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, '<email>')
+    // A tailnet login need not be an email (#476): user@github, or a tagged node's tag:name.
+    .replace(/[\w.+-]+@[A-Za-z][\w-]*/g, '<login>')
+    .replace(/\btag:[\w-]+/g, '<login>')
+    // daemon.log's lines about a phone carry its name (phone-server.ts).
+    .replace(/\bphone "(?:[^"\\\r\n]|\\.)*"/g, 'phone "<phone>"')
     .replace(/\brefs\/[^\s"'<>:]+/g, '<ref>')
     .replace(
       /\b(branch(?:es)?|ref|remote|tag)(\s+(?:named\s+)?)(['"`])[^'"`\r\n]+\3/gi,
@@ -159,6 +173,8 @@ export function privateDetails(known: {
   home: string;
   host: string;
   appDir?: string;
+  /** The paired phones: their names and tailnet logins (#476). */
+  phones?: readonly { name: string; login: string }[];
 }): PrivateDetails {
   const names: Record<NameKind, string[]> = {
     user: [known.user, baseName(known.home)],
@@ -167,6 +183,8 @@ export function privateDetails(known: {
     flight: [],
     repo: [],
     branch: [],
+    phone: (known.phones ?? []).map((p) => p.name),
+    login: (known.phones ?? []).map((p) => p.login),
   };
   for (const f of known.flights) {
     if (f.name) names.flight.push(f.name);
@@ -419,6 +437,7 @@ export async function daemonDiagnostics(
     preflight: Preflight;
     signIn?: SignInState;
     trace?: readonly TraceLine[];
+    phones?: readonly { name: string; login: string }[];
   },
   now: number = Date.now(),
 ): Promise<string> {
@@ -447,6 +466,7 @@ export async function daemonDiagnostics(
       home: os.homedir(),
       host: os.hostname(),
       ...(source.appDir ? { appDir: source.appDir } : {}),
+      ...(state.phones ? { phones: state.phones } : {}),
     }),
   });
 }

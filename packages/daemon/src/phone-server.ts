@@ -208,7 +208,8 @@ async function handle(
   }
   const device = phone.authenticate(requestToken(req.headers, undefined), login);
   if (!device) {
-    trace.info('phone', 'refused', {}, { why: 'not paired', login, path: pathname });
+    // Not its login (#476): the trace is for the app's own workings, not who asked.
+    trace.info('phone', 'refused', {}, { why: 'not paired', path: pathname });
     sendJson(res, 401, { error: 'This phone is not paired.' });
     return;
   }

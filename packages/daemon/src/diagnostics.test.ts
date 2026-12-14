@@ -357,6 +357,31 @@ describe('redact: inside an error message', () => {
   });
 });
 
+describe('redact: phones (#476)', () => {
+  it('removes tailnet logins that are not email addresses, and phone names in daemon.log', () => {
+    expect(clean('refused alice@github on /flights')).toBe('refused <login> on /flights');
+    expect(clean('from tag:phone-1, not paired')).toBe('from <login>, not paired');
+    expect(clean(String.raw`phone "Jo's \"work\" iPhone": paired, as jo@github`)).toBe(
+      'phone "<phone>": paired, as <login>',
+    );
+    // Versions with an @ are not logins.
+    expect(clean('react@19 and node@22')).toBe('react@19 and node@22');
+  });
+
+  it('removes the paired phones by name and login wherever they stand', () => {
+    const d = privateDetails({
+      tokens: [],
+      flights: [],
+      missions: [],
+      user: 'Jane',
+      home: 'C:/Users/Jane',
+      host: 'pc',
+      phones: [{ name: 'Pixel of Jo', login: 'jo@github' }],
+    });
+    expect(redact('Pixel of Jo asked as jo@github', d)).toBe('<phone> asked as <login>');
+  });
+});
+
 describe('privateDetails', () => {
   it('gathers the names of flights, missions, repos, and branches', () => {
     expect(DETAILS.tokens).toEqual([DAEMON_TOKEN, HOOK_TOKEN]);

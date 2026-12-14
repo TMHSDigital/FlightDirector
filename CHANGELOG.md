@@ -4,6 +4,8 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+## 1.16.6 (2026-12-14)
+
 ### Changed
 
 - **The Assistant asks before acting too much in one turn.** Past 20 acting calls, or 30 flights named, in one turn, its next action waits on a card, "Go on acting this turn", in Full too; Allow lets the rest of that turn go on. A turn the repeat started gets 5 calls or 10 flights. Reading the board never counts (#539).

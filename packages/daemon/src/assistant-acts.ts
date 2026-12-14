@@ -856,6 +856,20 @@ export async function callAssistantAct(
     if (holder) return issueTaken(holder, issue);
     return claimedIssues.has(issueKey(await s.repoOf(folder), issue)) ? issueStarting(issue) : null;
   };
+  /**
+   * A resume starts a flight too: past MAX_UNASKED_FLIGHTS running it asks, as a start does (#535).
+   * Its options were the user's own, so nothing else is asked. Null when it may go on.
+   */
+  const resumeLimit = async (name: string): Promise<ToolResult | null> => {
+    let underway = 0;
+    for (const left of startsUnderway.values()) underway += left;
+    const after =
+      s.flights().filter((f) => !f.exit && !f.signIn && f.id !== me.id).length + underway + 1;
+    if (after <= MAX_UNASKED_FLIGHTS) return null;
+    return needsUser(`Resume ${name}`, 'The Assistant would start it again.', [
+      `It asks because it would bring the running flights to ${after}, more than ${MAX_UNASKED_FLIGHTS}.`,
+    ]);
+  };
   /** A flight was prompted: it works on `issue` now when given, and nothing waits on the user's word about it. */
   const moved = (flightId: string, issue: number | undefined) => {
     if (issue) s.setIssue(flightId, issue);
@@ -1386,6 +1400,8 @@ export async function callAssistantAct(
         const flight = target(input.flight);
         if (!flight) return unknown(input.flight);
         if (!flight.exit) return error(`${label(flight)} is still running.`);
+        const stop = await resumeLimit(label(flight));
+        if (stop) return stop;
         try {
           const next = await s.startAgain(flight.id);
           await s.log({
@@ -1416,6 +1432,13 @@ export async function callAssistantAct(
         });
       case 'resume_previous': {
         const input = checked.data as z.infer<typeof ACT_INPUTS.resume_previous>;
+        const saved = s.previous().find((p) => p.id === input.id);
+        if (saved) {
+          const stop = await resumeLimit(
+            saved.name ?? saved.worktree?.branch ?? shortPath(saved.cwd),
+          );
+          if (stop) return stop;
+        }
         try {
           const next = await s.resumePrevious(input.id);
           await s.log({ tool, text: `Resumed ${label(next)} from the last run` });

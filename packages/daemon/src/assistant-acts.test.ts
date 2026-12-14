@@ -1260,6 +1260,38 @@ describe('acting on many flights, and on issues', () => {
   });
 });
 
+describe('resuming past the running-flights limit (#535)', () => {
+  const full = () => [
+    ME,
+    ...Array.from({ length: MAX_UNASKED_FLIGHTS }, (_, i) => flight(`f${i}`)),
+    flight('old', EXITED),
+  ];
+
+  it('asks before resume_flight or resume_previous brings the running flights past the limit', async () => {
+    const { run, done } = setup({ flights: full(), answer: 'deny' });
+    expect((await run('resume_flight', { flight: 'old' })).isError).toBe(true);
+    expect((await run('resume_previous', { id: 'p1' })).isError).toBe(true);
+    expect(done.again).toEqual([]);
+    expect(done.asked.map((a) => [a.what, a.details[0]])).toEqual([
+      ['Resume old', expect.stringMatching(/running flights to 13/)],
+      ['Resume old-api', expect.stringMatching(/running flights to 13/)],
+    ]);
+    const allowed = setup({ flights: full() });
+    await allowed.run('resume_flight', { flight: 'old' });
+    expect(allowed.done.again).toEqual(['old']);
+  });
+
+  it('asks nothing within the limit, and logs it as not asked in Full', async () => {
+    const within = setup({ flights: [ME, flight('old', EXITED)] });
+    await within.run('resume_flight', { flight: 'old' });
+    expect([within.done.asked, within.done.again]).toEqual([[], ['old']]);
+    const { run, done } = setup({ flights: full(), level: 'full' });
+    await run('resume_previous', { id: 'p1' });
+    expect([done.asked, done.again]).toEqual([[], ['p1']]);
+    expect(done.log[0]?.text).toMatch(/^Not asked, in Full: Resume old-api/);
+  });
+});
+
 describe('start_launch when starts overlap (#528)', () => {
   const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
   /** Starts that take a while, as `git worktree add` does, and put the new flight on the board. */

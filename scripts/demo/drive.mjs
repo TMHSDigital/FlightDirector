@@ -271,6 +271,8 @@ async function tour(cdp, demo) {
       await beat(1200);
 
       mark('Git panel: the worktree flight and its changes');
+      // One tile, so the diff opens beside the flight's terminal at half the board.
+      await click(button('1'), 'layout 1');
       await click(`(${row('mobile-app')})?.querySelector('.name')`, 'the mobile-app row');
       await click(button('Git', within('.panel-tabs')), 'the Git view');
       await waitFor(
@@ -285,6 +287,33 @@ async function tour(cdp, demo) {
       await beat(3000);
       await still('git');
       if (!shots) return;
+
+      // The same diff in one column with only its changes (#445), then back as it was.
+      await click(button('Inline'), 'Inline');
+      await click(button('Hide unchanged'), 'Hide unchanged');
+      await sleep(800);
+      await still('diff-inline');
+      await click(button('Hide unchanged'), 'Hide unchanged');
+      await click(button('Side by side'), 'Side by side');
+
+      // Save as launch... from a flight's row (#443): Launch opens filled in with it.
+      await js(`(() => {
+        const r = (${row('mobile-app')}).closest('li');
+        const box = r.getBoundingClientRect();
+        r.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: box.left + 40, clientY: box.top + 10 }));
+      })()`);
+      await click(
+        "[...document.querySelectorAll('[role=\"menuitem\"]')].find((m) => m.textContent.includes('Save as launch'))",
+        'Save as launch...',
+      );
+      await waitFor("!!document.querySelector('.settings.launch')", 'Launch, filled in');
+      await click(
+        'document.querySelector(\'.settings.launch input[placeholder="Name to save as"]\')',
+        'Name to save as',
+      );
+      await type('Dark mode');
+      await still('save-launch');
+      await click(button('Close', within('.settings.launch')), 'Close Launch');
 
       // Only for the screenshots: the Files view with a file open, then the list view.
       const treeItem = (name) =>

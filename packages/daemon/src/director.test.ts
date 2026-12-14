@@ -817,6 +817,31 @@ describe('DirectorInbox', () => {
     expect(t.inbox.queued(t.mission.id)).toContain('web exited (code 1).');
   });
 
+  it('tells a mission that is over nothing more of its crew (#488)', async () => {
+    const t = await setup('Over', 3);
+    wireDirectorNotes(t.registry, t.missions, t.inbox, t.outbox, t.reports);
+    await t.call('propose_plan', plan);
+    await t.missions.update(t.mission.id, (r) => ({ ...r, approved: true }));
+    await t.call('start_member', { name: 'web' });
+    const web = t.flights.at(-1) as FlightInfo;
+    // A note held for web, then the mission lands while web is still on its turn.
+    expect((await t.call('send_member', { name: 'web', text: 'Also docs.' })).text).toMatch(
+      /^held until web finishes its turn/,
+    );
+    const logged = (await t.missions.readLog(t.mission.id)).length;
+    await t.missions.update(t.mission.id, (r) => ({ ...r, landedAt: 1 }));
+    t.inbox.tell(t.mission.id, 'Queued before the landing.');
+    t.hook(web.id, { hook_event_name: 'Stop', last_assistant_message: 'Late.' });
+    t.hook(web.id, { hook_event_name: 'StopFailure', error: 'rate_limit' });
+    web.status = 'done';
+    t.change();
+    (t.flights.find((f) => f.id === t.me.id) as FlightInfo).status = 'idle';
+    t.change();
+    expect(t.inbox.queued(t.mission.id)).toEqual([]);
+    expect(t.prompts).toEqual([]);
+    expect(await t.missions.readLog(t.mission.id)).toHaveLength(logged);
+  });
+
   it('cuts a turn report only when it is very long, and says how much is missing', () => {
     expect(turnReport('  Built\n\nthe   form. ', 'web')).toBe('Built the form.');
     expect(turnReport('a'.repeat(MAX_TURN_REPORT), 'web')).toHaveLength(MAX_TURN_REPORT);

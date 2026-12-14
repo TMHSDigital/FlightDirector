@@ -3,7 +3,7 @@
 // until its turn ends. Split out of director.ts (#398).
 import { type FlightInfo, memberLabel, PROMPTABLE } from '@fd/shared';
 import type { FlightRegistry } from './flights.js';
-import { type MissionService, missionFlights } from './missions.js';
+import { type MissionService, missionEnded, missionFlights } from './missions.js';
 
 /**
  * Types `text` into a flight as one prompt, if it can take one now: running, idle or done, with
@@ -92,7 +92,9 @@ export class DirectorInbox {
     if (this.#queued.size === 0) return;
     const flights = this.#registry.list();
     for (const [missionId, notes] of this.#queued) {
-      if (!this.#missions.get(missionId)) {
+      // Gone, or over: a landed Director stays, but its crew's news is no longer its (#488).
+      const mission = this.#missions.get(missionId);
+      if (!mission || missionEnded(mission)) {
         this.#queued.delete(missionId);
         continue;
       }
@@ -192,9 +194,11 @@ export class MemberOutbox {
     for (const [flightId, note] of this.#held) {
       const f = flights.find((x) => x.id === flightId);
       const missionId = f?.constellation?.id;
-      if (!f || !live(f) || !missionId) {
+      const mission = missionId ? this.#missions.get(missionId) : undefined;
+      const over = mission === undefined || missionEnded(mission);
+      if (!f || !live(f) || !missionId || over) {
         this.#held.delete(flightId);
-        if (f && missionId && this.#missions.get(missionId)) {
+        if (f && missionId && !over) {
           this.#inbox.tell(
             missionId,
             `The note held for ${memberLabel(f)} was never typed: it ended first.`,

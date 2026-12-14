@@ -51,6 +51,7 @@ export async function approvePlan(
 ): Promise<{ status: number; error: string } | null> {
   const mission = services.missions.get(id);
   if (!mission) return { status: 404, error: `no mission with id ${id}` };
+  if (missionEnded(mission)) return { status: 409, error: 'this mission is over' };
   if (!mission.plan) return { status: 409, error: 'the Director has not proposed a plan yet' };
   if (!sameAsRead(mission.plan)) {
     return {
@@ -114,8 +115,14 @@ export async function handlePlan(
   match: RegExpExecArray,
 ): Promise<void> {
   const id = decodeURIComponent(match[1] as string);
-  if (!services.missions.get(id)) {
+  const mission = services.missions.get(id);
+  if (!mission) {
     sendJson(res, 404, { error: `no mission with id ${id}` });
+    return;
+  }
+  // A plan of a mission that landed or was abandoned is not approved or changed (#488).
+  if (missionEnded(mission)) {
+    sendJson(res, 409, { error: 'this mission is over' });
     return;
   }
   if (match[2] === 'approve') {

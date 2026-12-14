@@ -38,11 +38,20 @@ export function wireDirectorNotes(
   reports: MemberReports,
 ): void {
   const ended = new Set<string>();
+  // A mission that landed or was abandoned hears nothing more of its crew, whose last turns end
+  // as its cleanup stops them (#488).
+  const current = (missionId: string) => {
+    const mission = missions.get(missionId);
+    return mission !== undefined && !missionEnded(mission);
+  };
   registry.onChange(() => {
     const flights = registry.list();
-    // A closed flight's report goes with it.
+    // A closed flight's report and its ended mark go with it.
     for (const id of reports.keys()) {
       if (!flights.some((f) => f.id === id)) reports.delete(id);
+    }
+    for (const id of ended) {
+      if (!flights.some((f) => f.id === id)) ended.delete(id);
     }
     for (const f of flights) {
       const missionId = f.constellation?.id;
@@ -62,7 +71,7 @@ export function wireDirectorNotes(
     if (payload.hook_event_name !== 'StopFailure') return;
     const f = registry.find(flightId);
     const missionId = f?.constellation?.id;
-    if (!f || f.role === 'director' || !missionId || !missions.get(missionId)) return;
+    if (!f || f.role === 'director' || !missionId || !current(missionId)) return;
     const why = turnErrorText(payload.error, payload.error_details);
     inbox.tell(
       missionId,
@@ -78,7 +87,7 @@ export function wireDirectorNotes(
     if (payload.hook_event_name !== 'Stop') return;
     const f = registry.find(flightId);
     const missionId = f?.constellation?.id;
-    if (!f || f.role === 'director' || !missionId || !missions.get(missionId)) return;
+    if (!f || f.role === 'director' || !missionId || !current(missionId)) return;
     const message = payload.last_assistant_message?.trim() ?? '';
     if (message) reports.set(f.id, message.slice(0, MAX_KEPT_REPORT));
     const said = turnReport(message, memberLabel(f));

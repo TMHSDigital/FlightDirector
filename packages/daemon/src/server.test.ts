@@ -1339,6 +1339,31 @@ describe('hooks API', () => {
     expect(missions.get(id)?.approved).toBe(true);
   });
 
+  it('neither approves nor changes the plan of a mission that is over (#488)', async () => {
+    const id = '5f0c2a8e-3b1d-4e6f-9a7b-1c2d3e4f5a6b';
+    const plan = { summary: '', members: [{ name: 'api', task: 'Endpoint.', owns: [] }] };
+    await missions.add({
+      id,
+      name: 'Refunds',
+      goal: 'Add refunds.',
+      repo: previous.cwd,
+      base: 'main',
+      args: [],
+      cap: 6,
+      plan,
+      approved: false,
+      owners: [],
+      createdAt: 1,
+      landedAt: null,
+      abandonedAt: 2,
+    });
+    const approve = await call('POST', `/missions/${id}/approve`, { plan });
+    expect([approve.status, (await approve.json()).error]).toEqual([409, 'this mission is over']);
+    expect((await call('POST', `/missions/${id}/change`, { text: 'Fewer.' })).status).toBe(409);
+    expect(missions.get(id)?.approved).toBe(false);
+    expect(await missions.readLog(id)).toEqual([]);
+  });
+
   it('does not approve a plan the Director proposed while the approval was arriving', async () => {
     const id = '5f0c2a8e-3b1d-4e6f-9a7b-1c2d3e4f5a6b';
     const shown = {

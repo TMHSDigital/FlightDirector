@@ -1396,9 +1396,12 @@ export async function callAssistantAct(
       case 'search_output': {
         const input = checked.data as z.infer<typeof ACT_INPUTS.search_output>;
         const flights = s.flights();
+        // Never its own output, nor the sign-in flight's, which can hold its codes (#477).
+        const hidden = new Set(flights.filter((f) => f.id === me.id || f.signIn).map((f) => f.id));
+        hidden.add(me.id);
         return ok({
           hits: (await s.search(input.query))
-            .filter((h) => h.flightId !== me.id)
+            .filter((h) => !hidden.has(h.flightId))
             .map((h) => {
               const from = flights.find((f) => f.id === h.flightId);
               return { flight: h.flightId, name: from ? label(from) : null, text: h.text };

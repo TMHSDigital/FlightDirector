@@ -192,6 +192,7 @@ function setup(
     search: async () => [
       { flightId: 'api', line: 3, text: 'TypeError: x is not a function' },
       { flightId: 'me', line: 1, text: 'TypeError in my own output' },
+      { flightId: 'login', line: 2, text: 'TypeError beside a sign-in code' },
     ],
     missionLog: async () =>
       Array.from({ length: 150 }, (_, i) => ({
@@ -1013,8 +1014,11 @@ describe('the rest of what the app can do', () => {
     expect([approved.done.changes, none.done.changes]).toEqual([[], []]);
   });
 
-  it("finds which flight printed something, never in its own output, and reads a mission's log", async () => {
-    const t = setup({ missions: [mission()] });
+  it("finds which flight printed something, never in its own output or the sign-in's (#477), and reads a mission's log", async () => {
+    const t = setup({
+      missions: [mission()],
+      flights: [ME, flight('api'), flight('login', { signIn: true })],
+    });
     expect(JSON.parse((await t.run('search_output', { query: 'TypeError' })).text)).toEqual({
       hits: [{ flight: 'api', name: 'api', text: 'TypeError: x is not a function' }],
     });

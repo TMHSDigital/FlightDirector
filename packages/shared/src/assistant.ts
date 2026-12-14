@@ -58,7 +58,7 @@ export const ASSISTANT_QUICK_ACTIONS: readonly Required<QuickAction>[] = [
     group: 'Wrap up',
     name: 'Tidy up finished flights',
     prompt:
-      "Which flights have finished and are just sitting there? Read app_status for flights that are done or idle with nothing left to do (flight_detail where unclear), leaving out a mission's flights and any flight that needs me. List them with what each one did. Then ask me with the AskUserQuestion tool which to close, grouping flights that call for the same answer, recommended answer first, and close the ones I choose with close_flight.",
+      "Which flights have finished and are just sitting there? Read app_status for flights that are done or idle with nothing left to do (flight_detail where unclear), leaving out a mission's flights and any flight that needs me. List them with what each one did. Then ask me with the AskUserQuestion tool which to close, grouping flights that call for the same answer, recommended answer first, and close the ones I choose together with close_flights (it stops them and asks me once).",
   },
   {
     id: 'wrap-up',

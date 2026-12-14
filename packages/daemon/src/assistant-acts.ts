@@ -123,6 +123,7 @@ export const ACT_INPUTS = {
   }),
   stop_flight: z.object({ flight: FlightId }),
   close_flight: z.object({ flight: FlightId, why }),
+  close_flights: z.object({ flights: z.array(FlightId).min(1).max(MAX_PROMPT_FLIGHTS), why }),
   remove_worktree: z.object({ flight: FlightId, why }),
   answer_card: z.object({
     card: z.string().min(1).max(64),
@@ -321,6 +322,24 @@ export const ACT_TOOLS = [
       type: 'object',
       properties: { flight: { type: 'string' }, why: WHY },
       required: ['flight', 'why'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'close_flights',
+    description: `Stop and close 1 to ${MAX_PROMPT_FLIGHTS} finished flights at once, as the app's Clear finished does: each must be done or idle (or already exited) and in no running mission. The user is asked first with one card that names them all. A flight that started a turn meanwhile, or is in a running mission, is skipped, and the answer says which were closed and why each other was not. A closed flight's conversation can still be resumed from its folder, and a worktree stays on disk.`,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        flights: {
+          type: 'array',
+          items: { type: 'string' },
+          minItems: 1,
+          maxItems: MAX_PROMPT_FLIGHTS,
+        },
+        why: WHY,
+      },
+      required: ['flights', 'why'],
       additionalProperties: false,
     },
   },
@@ -742,6 +761,26 @@ function claudeArgs(row: {
   ];
 }
 
+/** The phases of a mission that is over: its flights are the user's to close then. */
+const ENDED_PHASES: readonly MissionInfo['phase'][] = ['landed', 'stopped', 'abandoned'];
+/** How long close_flights waits for the flights it stopped to exit. */
+const EXIT_WAIT_MS = 15_000;
+
+/**
+ * Names as card lines, as many to a line as fit, so one card can name up to MAX_PROMPT_FLIGHTS
+ * flights. A list that does not fit is refused by the card, never cut.
+ */
+function wrapNames(names: readonly string[]): string[] {
+  const lines: string[] = [];
+  for (const name of names) {
+    const last = lines.at(-1);
+    if (last !== undefined && last.length + name.length + 2 <= MAX_ASK_DETAIL) {
+      lines[lines.length - 1] = `${last}, ${name}`;
+    } else lines.push(name);
+  }
+  return lines;
+}
+
 /** Why nothing is typed into a flight: the user's unsent words there would be sent with it. */
 const TYPING = 'the user is typing in that flight; try again once they have sent it';
 
@@ -882,6 +921,16 @@ export async function callAssistantAct(
     // What the model sent never throws; this is the app failing, and the log says so too.
     await s.log({ tool, text: `${tool} did not finish`, outcome: `failed: ${errorText(err)}` });
     throw err;
+  }
+
+  /** Wait until these flights have exited (a stop ends them in a moment), for at most EXIT_WAIT_MS. */
+  async function exitedAll(ids: readonly string[]): Promise<void> {
+    const until = Date.now() + EXIT_WAIT_MS;
+    const ended = () => {
+      const now = new Map(s.flights().map((f) => [f.id, f]));
+      return ids.every((id) => now.get(id)?.exit !== null);
+    };
+    while (!ended() && Date.now() < until) await new Promise((r) => setTimeout(r, 100));
   }
 
   /**
@@ -1229,6 +1278,76 @@ export async function callAssistantAct(
         }
         await s.log({ tool, text: `Closed ${label(flight)}. ${input.why}` });
         return ok(`Closed ${label(flight)}.`);
+      }
+      case 'close_flights': {
+        const input = checked.data as z.infer<typeof ACT_INPUTS.close_flights>;
+        const running = new Set(
+          s
+            .missions()
+            .filter((m) => !ENDED_PHASES.includes(m.phase))
+            .map((m) => m.id),
+        );
+        /** Why this flight is not one to close now, or null. */
+        const notFinished = (f: FlightInfo): string | null =>
+          f.constellation && running.has(f.constellation.id)
+            ? 'it is in a running mission, whose Flight Director decides about it'
+            : f.exit || f.status === 'done' || f.status === 'idle'
+              ? null
+              : `it is ${f.status}`;
+        const skipped: { id: string; name?: string; why: string }[] = [];
+        const chosen: FlightInfo[] = [];
+        for (const id of new Set(input.flights)) {
+          const flight = target(id);
+          const why = flight ? notFinished(flight) : 'no flight has this id';
+          if (flight && !why) chosen.push(flight);
+          else skipped.push({ id, ...(flight ? { name: label(flight) } : {}), why: why as string });
+        }
+        if (chosen.length === 0) return error(JSON.stringify({ closed: [], skipped }));
+        const names = chosen.map(label);
+        const stop = await needsUser(
+          `Stop and close ${chosen.length} finished flight${chosen.length === 1 ? '' : 's'} (take them off the list)`,
+          input.why,
+          wrapNames(names),
+        );
+        if (stop) return stop;
+        // As the app's own close: one that started a turn while the card waited is left alone.
+        const now = new Map(s.flights().map((f) => [f.id, f]));
+        const go: FlightInfo[] = [];
+        for (const flight of chosen) {
+          const f = now.get(flight.id);
+          const why = f ? notFinished(f) : 'it was closed meanwhile';
+          if (f && !why) go.push(f);
+          else skipped.push({ id: flight.id, name: label(flight), why: `${why} now` });
+        }
+        for (const f of go) {
+          if (f.exit) continue;
+          try {
+            s.stop(f.id);
+          } catch (err) {
+            skipped.push({
+              id: f.id,
+              name: label(f),
+              why: `it could not be stopped: ${errorText(err)}`,
+            });
+          }
+        }
+        const toClose = go.filter((f) => !skipped.some((k) => k.id === f.id));
+        await exitedAll(toClose.map((f) => f.id));
+        const closed: { id: string; name: string }[] = [];
+        for (const f of toClose) {
+          try {
+            s.close(f.id);
+          } catch (err) {
+            if (!(err instanceof FlightError)) throw err;
+            skipped.push({ id: f.id, name: label(f), why: `it was not closed: ${err.message}` });
+            await s.log({ tool, text: `Close ${label(f)}`, outcome: `failed: ${err.message}` });
+            continue;
+          }
+          closed.push({ id: f.id, name: label(f) });
+          await s.log({ tool, text: `Stopped and closed ${label(f)}. ${input.why}` });
+        }
+        const out = { closed, skipped };
+        return closed.length > 0 ? ok(out) : error(JSON.stringify(out));
       }
       case 'remove_worktree': {
         const input = checked.data as z.infer<typeof ACT_INPUTS.remove_worktree>;

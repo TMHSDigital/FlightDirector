@@ -524,6 +524,7 @@ The Assistant acts, within limits the daemon checks on every call from the reque
   - `start_mission`: a mission in a repo for a goal, through the same function as `POST /missions`; unset options take the user's mission defaults. The Director's plan is still the user's to approve.
   - `prompt_flight`: types text into a flight as one bracketed paste and then Enter, the app's own path for a prompt sent to several flights, so control characters are stripped and only a flight that is idle or done takes it.
   - `stop_flight`: stops a running flight, which stays resumable.
+  - `close_flights`: stops and closes up to 50 finished flights together, as Clear finished does: each done or idle (or already exited) and in no running mission, after one card that names them all (in Limited); a flight that started a turn while the card waited, or is in a running mission, is skipped and named in the answer, and each close is logged.
   - `close_flight`, `remove_worktree`: take an exited flight off the list, and delete the worktree folder of an exited flight in no mission (never forced: one with uncommitted changes is kept). In Limited, both ask the user first (see What Full lifts).
   - `ask_user`: puts a question to the user as a card and answers allowed, denied, or not answered.
   - `resume_flight`: starts an exited flight again as its row does (with its conversation when it has one, else a new one with the same settings); `list_previous` and `resume_previous`: the last run's flights, as the resume banner offers them, and resuming one.

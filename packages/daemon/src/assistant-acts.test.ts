@@ -1260,6 +1260,78 @@ describe('acting on many flights, and on issues', () => {
   });
 });
 
+describe('close_flights (#533)', () => {
+  const MISSION = { id: 'm', name: 'Refunds' };
+  /** Services whose stop ends the flight, as a real one does a moment later. */
+  const board = (over: Parameters<typeof setup>[0] = {}) => {
+    const flights = [
+      ME,
+      flight('done', { status: 'done' }),
+      flight('idle', { status: 'idle' }),
+      flight('gone', EXITED),
+      flight('busy', { status: 'working' }),
+      flight('member', { status: 'done', constellation: MISSION }),
+      flight('old', { status: 'done', constellation: { id: 'm2', name: 'Old' } }),
+    ];
+    const made = setup({
+      flights,
+      missions: [
+        { id: 'm', name: 'Refunds', phase: 'working' } as MissionInfo,
+        { id: 'm2', name: 'Old', phase: 'landed' } as MissionInfo,
+      ],
+      ...over,
+    });
+    made.services.stop = (id) => {
+      made.done.stopped.push(id);
+      const i = flights.findIndex((f) => f.id === id);
+      flights[i] = { ...(flights[i] as FlightInfo), ...EXITED };
+    };
+    return { ...made, flights };
+  };
+  const all = ['done', 'idle', 'gone', 'busy', 'member', 'old', 'nope'];
+
+  it('stops and closes the finished flights after one card naming them all', async () => {
+    const { run, done } = board();
+    const out = JSON.parse((await run('close_flights', { flights: all, why: 'Tidy up.' })).text);
+    expect(done.asked).toHaveLength(1);
+    expect(done.asked[0]?.what).toBe('Stop and close 4 finished flights (take them off the list)');
+    expect(done.asked[0]?.details).toEqual(['done, idle, gone, old']);
+    expect(done.stopped).toEqual(['done', 'idle', 'old']);
+    expect(done.closed).toEqual(['done', 'idle', 'gone', 'old']);
+    expect(out.closed.map((f: { id: string }) => f.id)).toEqual(['done', 'idle', 'gone', 'old']);
+    expect(out.skipped.map((f: { id: string; why: string }) => [f.id, f.why])).toEqual([
+      ['busy', 'it is working'],
+      ['member', expect.stringMatching(/running mission/)],
+      ['nope', 'no flight has this id'],
+    ]);
+    expect(done.log.filter((l) => /^Stopped and closed/.test(l.text))).toHaveLength(4);
+  });
+
+  it('asks nothing in Full, and closes nothing the user said no to', async () => {
+    const full = board({ level: 'full' });
+    await full.run('close_flights', { flights: ['done'], why: 'Tidy up.' });
+    expect([full.done.asked, full.done.closed]).toEqual([[], ['done']]);
+    const no = board({ answer: 'deny' });
+    expect((await no.run('close_flights', { flights: ['done'], why: 'Tidy up.' })).isError).toBe(
+      true,
+    );
+    expect([no.done.stopped, no.done.closed]).toEqual([[], []]);
+  });
+
+  it('leaves alone a flight that started a turn while the card waited', async () => {
+    const { run, done, services, flights } = board();
+    services.ask = async () => {
+      flights[1] = { ...(flights[1] as FlightInfo), status: 'working' };
+      return 'allow';
+    };
+    const out = JSON.parse(
+      (await run('close_flights', { flights: ['done', 'idle'], why: 'Tidy up.' })).text,
+    );
+    expect(done.closed).toEqual(['idle']);
+    expect(out.skipped).toEqual([{ id: 'done', name: 'done', why: 'it is working now' }]);
+  });
+});
+
 describe('resuming past the running-flights limit (#535)', () => {
   const full = () => [
     ME,

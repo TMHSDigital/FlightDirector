@@ -1260,6 +1260,34 @@ describe('acting on many flights, and on issues', () => {
   });
 });
 
+describe('naming flights that share a name (#540)', () => {
+  it('adds the repo, then the folder, then the id, only when another running flight reads the same', async () => {
+    const api = (id: string, cwd: string, more: Partial<FlightInfo> = {}) =>
+      flight(id, { name: 'api', cwd, status: 'idle', ...more });
+    const { run, done } = setup({
+      flights: [
+        ME,
+        api('a', 'D:\\repos\\shop'),
+        api('b', 'D:\\repos\\billing'),
+        api('c', 'D:\\repos\\shop'),
+        api('d', 'D:\\work\\shop-wt', { worktree: { ...WORKTREE, repo: 'D:\\work\\shop' } }),
+        api('gone', 'D:\\repos\\old', EXITED),
+        flight('web', { status: 'idle' }),
+      ],
+    });
+    for (const id of ['a', 'b', 'c', 'd', 'web']) {
+      await run('prompt_flight', { flight: id, text: 'Go on.' });
+    }
+    expect(done.log.map((l) => l.text)).toEqual([
+      'Typed to api (D:\\repos\\shop, a): Go on.',
+      'Typed to api (billing): Go on.',
+      'Typed to api (D:\\repos\\shop, c): Go on.',
+      'Typed to api (D:\\work\\shop-wt): Go on.',
+      'Typed to web: Go on.',
+    ]);
+  });
+});
+
 describe('close_flights (#533)', () => {
   const MISSION = { id: 'm', name: 'Refunds' };
   /** Services whose stop ends the flight, as a real one does a moment later. */

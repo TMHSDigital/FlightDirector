@@ -56,7 +56,7 @@ import {
 import { badArguments, type ToolResult } from './director.js';
 import { RequestError } from './errors.js';
 import { FlightError } from './flights.js';
-import { pathKey } from './path-list.js';
+import { pathKey, samePath } from './path-list.js';
 import type { WindowTool } from './window-bridge.js';
 
 /** How many flights one prompt_flights types into at most. */
@@ -717,7 +717,8 @@ function notAllowed(outcome: Exclude<AskOutcome, 'allow'>): ToolResult {
   );
 }
 
-const label = (f: FlightInfo) => f.name ?? f.worktree?.branch ?? shortPath(f.cwd);
+/** A flight's name, else its branch, else its folder; callAssistantAct's label() tells twins apart. */
+const baseLabel = (f: FlightInfo) => f.name ?? f.worktree?.branch ?? shortPath(f.cwd);
 
 /** Text cut to fit, with a mark that it was. */
 const clip = (text: string, max: number) =>
@@ -799,8 +800,8 @@ let lastStart = 0;
 const issueKey = (repo: string, issue: number) => `${pathKey(repo)}#${issue}`;
 
 /** Why a flight may not take an issue: this one already works on it. */
-const issueTaken = (holder: FlightInfo, issue: number) =>
-  `${label(holder)} already works on issue #${issue}; send it there, or pick another issue`;
+const issueTaken = (holder: string, issue: number) =>
+  `${holder} already works on issue #${issue}; send it there, or pick another issue`;
 
 /** Why a flight may not take an issue: a start underway is putting a flight on it. */
 const issueStarting = (issue: number) =>
@@ -836,6 +837,22 @@ export async function callAssistantAct(
   const target = (id: string): FlightInfo | null =>
     s.flights().find((f) => f.id === id && f.id !== me.id && !f.signIn) ?? null;
   const unknown = (id: string) => error(`No flight has the id ${id}. app_status lists them.`);
+  /**
+   * How cards, answers, and the log name a flight (#540): as baseLabel, with its repo's folder name
+   * added when another running flight reads the same ("api (shop)"), its short path when that is
+   * the same too, and the start of its id when even the folder is.
+   */
+  const label = (f: FlightInfo): string => {
+    const base = baseLabel(f);
+    const twins = s
+      .flights()
+      .filter((o) => o.id !== f.id && !o.exit && !o.signIn && baseLabel(o) === base);
+    if (twins.length === 0) return base;
+    const repo = (x: FlightInfo) => path.basename(x.worktree?.repo ?? x.cwd);
+    if (!twins.some((o) => repo(o) === repo(f))) return `${base} (${repo(f)})`;
+    if (!twins.some((o) => samePath(o.cwd, f.cwd))) return `${base} (${shortPath(f.cwd)})`;
+    return `${base} (${shortPath(f.cwd)}, ${f.id.slice(0, 8)})`;
+  };
   const refused = async (text: string, why: string): Promise<ToolResult> => {
     await s.log({ tool, text, outcome: `refused: ${why}` });
     return error(`Not done: ${why}.`);
@@ -892,7 +909,7 @@ export async function callAssistantAct(
   const issueRefusal = async (flight: FlightInfo, issue: number): Promise<string | null> => {
     const folder = flight.worktree?.repo ?? flight.cwd;
     const holder = await s.issueHolder(folder, issue, flight.id);
-    if (holder) return issueTaken(holder, issue);
+    if (holder) return issueTaken(label(holder), issue);
     return claimedIssues.has(issueKey(await s.repoOf(folder), issue)) ? issueStarting(issue) : null;
   };
   /**
@@ -948,7 +965,7 @@ export async function callAssistantAct(
     const taken = async (): Promise<ToolResult | null> => {
       for (const { issue, row } of issues) {
         const holder = await s.issueHolder(row.folder, issue);
-        if (holder) return refused(`Start ${describeRow(row)}`, issueTaken(holder, issue));
+        if (holder) return refused(`Start ${describeRow(row)}`, issueTaken(label(holder), issue));
       }
       return null;
     };

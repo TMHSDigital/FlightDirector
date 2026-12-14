@@ -4,6 +4,10 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+### Changed
+
+- **The Assistant tells apart flights that share a name.** Its cards, answers, and log add the repo's folder name, or the folder, when another running flight has the same name: "Typed to api (billing)", not "Typed to api" for one of three (#540).
+
 ### Fixed
 
 - **The Assistant never starts two flights on one issue when its starts overlap.** Two starts at once, or a start whose card you answered after you put a flight on the issue yourself, could both go through, and two overlapping starts could pass 12 running flights without asking (#528).

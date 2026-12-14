@@ -228,6 +228,17 @@ describe('idle flights and follow-ups', () => {
     expect(journal.idle([member], []).map((f) => f.id)).toEqual(['m1']);
   });
 
+  it('leaves out flights that go on by themselves, and wakes no check for them (#531)', () => {
+    const board = see([
+      flight('first', 'idle', { promptPending: true }),
+      flight('queued', 'done', { queued: true }),
+      flight('limit', 'done', { turnError: 'Usage limit', continueAt: now + 60_000 }),
+      flight('a', 'working'),
+    ]);
+    expect(journal.idle(board.flights, [])).toEqual([]);
+    expect(journal.relevantSince(journal.cursor(), board)).toBe(false);
+  });
+
   it('never counts an exited flight as idle', () => {
     expect(journal.idle([flight('a', 'idle', { exit: { exitCode: 0 } })], [])).toEqual([]);
   });

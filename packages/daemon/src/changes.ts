@@ -295,7 +295,8 @@ export class ChangeJournal {
   /**
    * Flights doing nothing that the user has not decided about: done or idle, running, not the
    * Assistant's or the sign-in, not in a mission that is still running (its Director decides),
-   * and not left or deferred.
+   * not about to go on by itself (a first prompt pending, a prompt queued, a continue after the
+   * usage limit), and not left or deferred.
    */
   idle(
     flights: readonly FlightInfo[],
@@ -305,6 +306,9 @@ export class ChangeJournal {
     const now = this.#now();
     return flights.filter((f) => {
       if (!followed(f) || f.exit || !IDLE.includes(f.status)) return false;
+      // Not waiting on the user (#531): its first prompt is still to be typed, a prompt waits for
+      // its turn to end, or it continues by itself once the usage limit resets.
+      if (f.promptPending || f.queued || f.continueAt !== undefined) return false;
       if (f.constellation && running.has(f.constellation.id)) return false;
       const up = this.#followUps.get(f.id);
       if (!up) return true;

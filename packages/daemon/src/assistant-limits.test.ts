@@ -103,6 +103,16 @@ describe('the Assistant limits', () => {
     }
     expect(promptRefusal('yes', 'needs-you', false)).toMatch(/only they answer/);
     expect(promptRefusal('Run the tests.', 'idle', true)).toMatch(/ended/);
+    // Stopped at the usage limit (#531): not until it resets, nor while a continue waits.
+    const at = Date.UTC(2026, 11, 13, 15);
+    expect(promptRefusal('Go on.', 'done', false, { continueAt: at }, at - 1)).toMatch(
+      /continues by itself at 2026-12-13T15:00:00.000Z/,
+    );
+    expect(promptRefusal('Go on.', 'done', false, { limit: { resetAt: at } }, at - 1)).toMatch(
+      /resets at 2026-12-13T15:00/,
+    );
+    expect(promptRefusal('Go on.', 'done', false, { limit: { resetAt: at } }, at + 1)).toBeNull();
+    expect(promptRefusal('Go on.', 'done', false, { limit: {} }, at)).toBeNull();
     for (const text of [
       '/permissions',
       '  /clear',

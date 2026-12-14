@@ -1134,7 +1134,7 @@ export async function callAssistantAct(
         if (s.hasDraft(flight.id)) return refused(typed, TYPING);
         // The Limited checks in Full too: only the user answers a flight that needs them, and
         // a command is never typed for them.
-        const no = promptRefusal(input.text, flight.status, flight.exit !== null);
+        const no = promptRefusal(input.text, flight.status, flight.exit !== null, flight);
         if (no) return refused(typed, no);
         const { sent, status } = s.prompt(flight.id, input.text);
         // Its status changed between the look and the typing: the registry's own rule held.
@@ -1157,7 +1157,7 @@ export async function callAssistantAct(
           const no =
             (input.issue ? await issueRefusal(flight, input.issue) : null) ??
             (s.hasDraft(flight.id) ? TYPING : null) ??
-            promptRefusal(input.text, flight.status, flight.exit !== null);
+            promptRefusal(input.text, flight.status, flight.exit !== null, flight);
           if (no) {
             skipped.push({ id, name: label(flight), why: no });
             continue;

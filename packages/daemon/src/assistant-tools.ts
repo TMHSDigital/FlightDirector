@@ -39,7 +39,7 @@ export const APP_STATUS_LIMIT = { default: 100, max: 200 } as const;
 export const ASSISTANT_TOOLS = [
   {
     name: 'app_status',
-    description: `Everything running in FlightDirector at a glance: the flights (id, name, folder, branch, status, since when, its mission, the issue it works on, the start of Claude's last message), the missions not over yet (id, name, repo, phase) and how many have ended (missions "all" lists those too; mission_detail reads one), how many permission cards wait on the user, and whether Claude Code is signed in. With many flights, page with offset and limit (${APP_STATUS_LIMIT.default} by default, at most ${APP_STATUS_LIMIT.max}; total says how many match), and narrow with status (a list) or repo (a folder). For a check, changes_since is cheaper.`,
+    description: `Everything running in FlightDirector at a glance: the flights (id, name, folder, branch, status, since when, its mission, the issue it works on, the start of Claude's last message from its last finished turn, and when set: waitsOn, turnError, continuesAt (it continues by itself then, after the usage limit), promptQueued, firstPromptPending), the missions not over yet (id, name, repo, phase) and how many have ended (missions "all" lists those too; mission_detail reads one), how many permission cards wait on the user, and whether Claude Code is signed in. With many flights, page with offset and limit (${APP_STATUS_LIMIT.default} by default, at most ${APP_STATUS_LIMIT.max}; total says how many match), and narrow with status (a list) or repo (a folder). For a check, changes_since is cheaper.`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -222,6 +222,12 @@ function brief(f: FlightInfo, missions: readonly MissionInfo[]) {
       : null,
     ...(f.role ? { role: f.role } : {}),
     ...(f.issue ? { issue: f.issue } : {}),
+    // Why it is idle or red, when it is not simply waiting for a prompt (#531).
+    ...(f.notice ? { waitsOn: f.notice } : {}),
+    ...(f.turnError ? { turnError: f.turnError } : {}),
+    ...(f.continueAt !== undefined ? { continuesAt: new Date(f.continueAt).toISOString() } : {}),
+    ...(f.queued ? { promptQueued: true } : {}),
+    ...(f.promptPending ? { firstPromptPending: true } : {}),
     lastMessage: f.summary ?? null,
   };
 }

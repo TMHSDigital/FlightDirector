@@ -144,6 +144,23 @@ describe('the Assistant tools', () => {
     expect(all.json.missions.map((m: { id: string }) => m.id)).toEqual([MISSION_ID, 'old']);
   });
 
+  it('app_status says why a flight is idle when it is not simply waiting (#531)', async () => {
+    const s = services({
+      flights: () => [
+        ME,
+        flight('a', { status: 'done', turnError: 'Usage limit', continueAt: Date.UTC(2026, 0, 1) }),
+        flight('b', { status: 'idle', promptPending: true, queued: true }),
+        flight('c', { status: 'needs-you', notice: 'Allow Bash: pnpm test?' }),
+        flight('d', { status: 'idle' }),
+      ],
+    });
+    const [a, b, c, d] = (await run('app_status', {}, s)).json.flights;
+    expect(a).toMatchObject({ turnError: 'Usage limit', continuesAt: '2026-01-01T00:00:00.000Z' });
+    expect(b).toMatchObject({ promptQueued: true, firstPromptPending: true });
+    expect(c).toMatchObject({ waitsOn: 'Allow Bash: pnpm test?' });
+    expect(Object.keys(d)).not.toContain('waitsOn');
+  });
+
   it('app_status says when the sign-in is not known', async () => {
     const { json } = await run('app_status', {}, services({ signIn: () => SIGN_IN_UNKNOWN }));
     expect(json.claudeCodeSignedIn).toBe('unknown');

@@ -3,7 +3,7 @@
 // limit is not refused: it is put to the user as an "Assistant asks" card (assistant-asks.ts).
 // Pure, so each limit has a test that fails if it is removed.
 import path from 'node:path';
-import { type FlightStatus, type PERMISSION_MODES, PROMPTABLE } from '@fd/shared';
+import { type FlightInfo, type FlightStatus, type PERMISSION_MODES, PROMPTABLE } from '@fd/shared';
 import { cleanPrompt } from './flights.js';
 import { isInside, samePath } from './path-list.js';
 
@@ -137,14 +137,28 @@ export function missionNeedsUser(
  * waiting for its next prompt takes one: in a flight that needs you, the text could answer a
  * permission prompt or a question. And never text Claude Code would not read as a prompt: `/`
  * starts a command (`/permissions` changes the flight's own limits), `!` runs a shell command,
- * and `#` writes to its memory.
+ * and `#` writes to its memory. Nor into a flight stopped at the usage limit until it resets
+ * (#531): the prompt would fail at once, and one waiting on its continue goes on by itself.
  */
-export function promptRefusal(text: string, status: FlightStatus, exited: boolean): string | null {
+export function promptRefusal(
+  text: string,
+  status: FlightStatus,
+  exited: boolean,
+  wait: Pick<FlightInfo, 'continueAt' | 'limit'> = {},
+  now = Date.now(),
+): string | null {
   if (exited) return 'that flight has ended';
   if (!PROMPTABLE.includes(status)) {
     return status === 'needs-you'
       ? 'that flight is waiting on the user (a permission or a question), and only they answer it'
       : `that flight is ${status}; a prompt can be typed once it is idle or done`;
+  }
+  if (wait.continueAt !== undefined) {
+    return `that flight stopped at the usage limit and continues by itself at ${new Date(wait.continueAt).toISOString()}, when the limit resets`;
+  }
+  const resetAt = wait.limit?.resetAt;
+  if (resetAt !== undefined && resetAt > now) {
+    return `that flight stopped at the usage limit, which resets at ${new Date(resetAt).toISOString()}; a prompt before then fails at once`;
   }
   const first = commandStart(text);
   if (first) {

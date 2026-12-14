@@ -34,6 +34,7 @@ import { limitResetAt } from './limit-reset.js';
 import { samePath } from './path-list.js';
 import {
   ASK_TOOL,
+  AUTO_RESUME_NOTIFICATION,
   BLOCKING_NOTIFICATIONS,
   nextStatus,
   nextWaiting,
@@ -677,6 +678,21 @@ export class FlightRegistry {
     if (assignChanged(flight.info, turnFacts(flight.info, payload, this.#now()))) changed = true;
     // A prompt sent meanwhile means the user went on themselves: no continue on top of it.
     if (event === 'UserPromptSubmit' && this.#dropContinue(flight)) changed = true;
+    // Claude Code resumes the session itself (#545): its own continue is not typed on top.
+    if (
+      event === 'Notification' &&
+      payload.notification_type === AUTO_RESUME_NOTIFICATION &&
+      this.#dropContinue(flight)
+    ) {
+      changed = true;
+    }
+    // A continue scheduled while the turn still ran pauses it once the turn ends.
+    if (
+      flight.info.continueAt !== undefined &&
+      this.#transition(flight, { type: 'continue', scheduled: true })
+    ) {
+      changed = true;
+    }
     if (flight.info.status === 'needs-you') {
       const notice = needsYouNotice(payload, flight.info.notice);
       if (notice !== flight.info.notice) {
@@ -801,6 +817,7 @@ export class FlightRegistry {
     const token = Symbol('continue');
     flight.continueToken = token;
     flight.info.continueAt = at;
+    this.#transition(flight, { type: 'continue', scheduled: true });
     this.#pushList(flight);
     // Found again by id when it fires, so a continue cancelled or a flight closed is not kept in
     // memory by its timer until then (up to two days).
@@ -836,6 +853,7 @@ export class FlightRegistry {
     if (flight.info.continueAt === undefined) return false;
     delete flight.continueToken;
     delete flight.info.continueAt;
+    this.#transition(flight, { type: 'continue', scheduled: false });
     return true;
   }
 

@@ -36,7 +36,7 @@ export function rowDetail(
   const text =
     flight.status === 'needs-you'
       ? flight.notice
-      : flight.status === 'done' || flight.status === 'idle'
+      : flight.status === 'done' || flight.status === 'idle' || flight.status === 'paused'
         ? (flight.turnError ?? flight.summary)
         : flight.status === 'background'
           ? backgroundText(flight.background ?? [])

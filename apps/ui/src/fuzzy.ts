@@ -29,9 +29,10 @@ const URGENCY: Partial<Record<FlightStatus, number>> = {
   done: 1,
   working: 2,
   background: 3,
+  paused: 3,
 };
 
-/** Where a status comes in that order: needs you, done, working, background, then the rest. Lower is first. */
+/** Where a status comes in that order: needs you, done, working, background and paused, then the rest. Lower is first. */
 export const urgency = (status: FlightStatus): number => URGENCY[status] ?? 4;
 
 /**

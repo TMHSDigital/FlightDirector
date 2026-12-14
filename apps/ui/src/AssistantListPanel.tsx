@@ -189,7 +189,8 @@ export function AssistantListPanel({ assistant }: { assistant: AssistantInList }
           (flight.status === 'done' ||
             flight.status === 'idle' ||
             flight.status === 'background' ||
-            flight.status === 'scheduled') && (
+            flight.status === 'scheduled' ||
+            flight.status === 'paused') && (
             // Its whole reply, as it wrote it: the answer is read here, without its tile.
             <p className={`assistant-reply${flight.turnError ? ' turn-error' : ''}`}>
               {flight.turnError ??

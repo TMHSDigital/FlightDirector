@@ -292,6 +292,7 @@ Every hotkey can be changed under **Settings**, at the bottom of the sidebar. Ke
 | `Stop` while a background subagent or shell it started still runs | `background`: not done yet, since Claude starts a turn by itself when that work finishes |
 | `Stop` with a schedule set (`/loop`, a wakeup, or a cron) | `scheduled`: waiting, and Claude starts its next turn by itself |
 | `Stop` | `done` until you look at it, then `idle` |
+| **Continue at...** set for a flight the usage limit stopped | `paused` until the continue is typed |
 | PTY exits 0 / non-zero | `exited` / `error` |
 | **Stop** in the flight list | `exited` (shown as stopped, and resumable) |
 

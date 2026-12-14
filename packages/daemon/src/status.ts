@@ -8,7 +8,9 @@ export type StatusEvent =
   /** A permission the flight asked for was answered in the app (a mission's card or rule). */
   | { type: 'answered' }
   /** The PTY ended; `stopped` when the user stopped the flight, so the kill is not an error. */
-  | { type: 'exit'; exitCode: number; stopped?: boolean };
+  | { type: 'exit'; exitCode: number; stopped?: boolean }
+  /** A continue was scheduled for the flight (Continue at, #363), or it was dropped (#545). */
+  | { type: 'continue'; scheduled: boolean };
 
 /**
  * The one place flight status changes (see docs/SPEC.md, Status model). Pure: the registry
@@ -27,6 +29,11 @@ export function nextStatus(current: FlightStatus, event: StatusEvent, waiting = 
       return answered(current, waiting);
     case 'hook':
       return fromHook(current, event.payload, waiting);
+    case 'continue':
+      // Paused until the continue is typed. Dropped (cancelled, typed, or Claude Code's own
+      // auto-resume took over) it is idle, not done: the user has heard of that turn already.
+      if (event.scheduled) return current === 'done' || current === 'idle' ? 'paused' : current;
+      return current === 'paused' ? 'idle' : current;
   }
 }
 
@@ -38,6 +45,9 @@ export const BLOCKING_NOTIFICATIONS: readonly string[] = [
 
 /** Sent when Claude's prompt has waited for input for about a minute. */
 export const IDLE_NOTIFICATION = 'idle_prompt';
+
+/** Sent when Claude Code resumes a session itself after a usage limit resets (#545). */
+export const AUTO_RESUME_NOTIFICATION = 'quota_auto_resume_fired';
 
 /** The tool Claude uses to ask the user a question; it waits for the answer. */
 export const ASK_TOOL = 'AskUserQuestion';

@@ -13,6 +13,7 @@ export type FlightBucket =
   | 'done'
   | 'working'
   | 'background'
+  | 'paused'
   | 'idle'
   | 'scheduled'
   | 'starting'
@@ -24,6 +25,7 @@ export const BUCKETS: readonly FlightBucket[] = [
   'done',
   'working',
   'background',
+  'paused',
   'idle',
   'scheduled',
   'starting',

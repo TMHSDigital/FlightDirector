@@ -235,7 +235,7 @@ export function FlightTab(props: IDockviewPanelHeaderProps) {
 }
 
 /** Statuses whose tiles recede on the board, so working and needs-you tiles stand out. */
-const QUIET = new Set<string>(['done', 'idle', 'scheduled', 'exited']);
+const QUIET = new Set<string>(['done', 'idle', 'scheduled', 'paused', 'exited']);
 
 /**
  * The right end of a tile's header: the shown flight's status in words. A quiet status dims the

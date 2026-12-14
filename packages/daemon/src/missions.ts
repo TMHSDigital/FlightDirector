@@ -136,7 +136,8 @@ export function missionPhase(r: MissionRecord, flights: readonly FlightInfo[]): 
       (m.status === 'working' ||
         m.status === 'starting' ||
         m.status === 'needs-you' ||
-        m.status === 'background'),
+        m.status === 'background' ||
+        m.status === 'paused'),
   );
   if (busy || members.length === 0) return 'working';
   return 'integrating';

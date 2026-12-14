@@ -19,7 +19,8 @@ const busy = (f: FlightInfo) =>
   (f.status === 'working' ||
     f.status === 'starting' ||
     f.status === 'needs-you' ||
-    f.status === 'background');
+    f.status === 'background' ||
+    f.status === 'paused');
 
 /** Up to five files from `git status --porcelain`, for a refusal. */
 function someFiles(porcelain: string): string {

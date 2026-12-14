@@ -644,6 +644,8 @@ export const FlightStatus = z.enum([
    * starts a turn in it by itself later (#546).
    */
   'scheduled',
+  /** Its turn ended on the usage limit, and a continue is scheduled for when it resets (#545). */
+  'paused',
   'done',
   'idle',
   'exited',
@@ -666,9 +668,9 @@ export type BackgroundTask = z.infer<typeof BackgroundTask>;
  * The statuses a follow-up prompt may be typed into: Claude is waiting for the next prompt. Never
  * needs-you (it could answer a permission prompt or question), working, starting, or background
  * (its turn is not over). A scheduled flight waits at its prompt too, between the turns its
- * schedule starts (#546).
+ * schedule starts (#546), and so does a paused one until its continue is typed (#545).
  */
-export const PROMPTABLE: readonly FlightStatus[] = ['idle', 'done', 'scheduled'];
+export const PROMPTABLE: readonly FlightStatus[] = ['idle', 'done', 'scheduled', 'paused'];
 
 /** Whether a follow-up prompt reaches this flight now: it runs, and waits for the next prompt. */
 export function promptable(f: Pick<FlightInfo, 'exit' | 'status'>): boolean {

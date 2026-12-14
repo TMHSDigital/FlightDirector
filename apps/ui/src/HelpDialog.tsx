@@ -26,6 +26,10 @@ const STATUS_HELP: [FlightStatus, string][] = [
   ['done', 'A run finished and you have not looked at it yet.'],
   ['idle', 'Waiting for your next prompt, and you have seen its last run.'],
   [
+    'paused',
+    'Its turn stopped at the usage limit, and it continues by itself at the time on its row, when the limit resets. Cancel continue in its menu leaves it to you.',
+  ],
+  [
     'scheduled',
     'Waiting, with a schedule it set (/loop, a wakeup, or a cron) that starts its next turn by itself. Stop ends it and its schedule.',
   ],

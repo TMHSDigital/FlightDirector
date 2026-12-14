@@ -1476,6 +1476,66 @@ describe('launch options', () => {
     expect(pty.writes.some((w) => w.includes('continue'))).toBe(false);
   });
 
+  it('is paused while a continue waits, and idle, not done, once it is dropped (#545)', () => {
+    const pty = new FakePty();
+    const timers: (() => void)[] = [];
+    const registry = new FlightRegistry(() => pty, {
+      isDirectory: () => true,
+      now: Date.now,
+      later: (fn) => timers.push(fn),
+      noSessionStart: false,
+      soon: (fn) => fn(),
+    });
+    const id = registry.create(CWD).id;
+    registry.hook(id, { hook_event_name: 'SessionStart' });
+    registry.hook(id, { hook_event_name: 'UserPromptSubmit' });
+    registry.hook(id, { hook_event_name: 'StopFailure', error: 'rate_limit' });
+    expect(registry.info(id).status).toBe('done');
+    registry.continueAt(id, Date.now() + 60_000);
+    expect(registry.info(id).status).toBe('paused');
+    registry.cancelContinue(id);
+    expect(registry.info(id).status).toBe('idle');
+
+    // Scheduled again, and typed at its time: idle on the way, never done (no done toast).
+    registry.continueAt(id, Date.now() + 60_000);
+    const sub = collector();
+    registry.subscribeFlights(sub);
+    for (const t of timers.splice(0)) t();
+    expect(pty.writes.filter((w) => w.includes('continue'))).toHaveLength(1);
+    registry.hook(id, { hook_event_name: 'UserPromptSubmit' });
+    expect(registry.info(id).status).toBe('working');
+    expect(JSON.stringify(sub.msgs)).not.toContain('"status":"done"');
+    expect(JSON.stringify(sub.msgs)).toContain('"status":"idle"');
+  });
+
+  it("drops its own continue when Claude Code's auto-resume fires (#545)", () => {
+    const pty = new FakePty();
+    const timers: (() => void)[] = [];
+    const registry = new FlightRegistry(() => pty, {
+      isDirectory: () => true,
+      now: Date.now,
+      later: (fn) => timers.push(fn),
+      noSessionStart: false,
+      soon: (fn) => fn(),
+    });
+    const id = registry.create(CWD).id;
+    registry.hook(id, { hook_event_name: 'SessionStart' });
+    registry.hook(id, { hook_event_name: 'UserPromptSubmit' });
+    // Scheduled while the turn still runs: paused once it ends on the limit.
+    registry.continueAt(id, Date.now() + 60_000);
+    expect(registry.info(id).status).toBe('working');
+    registry.hook(id, { hook_event_name: 'StopFailure', error: 'rate_limit' });
+    expect(registry.info(id).status).toBe('paused');
+    registry.hook(id, {
+      hook_event_name: 'Notification',
+      notification_type: 'quota_auto_resume_fired',
+    });
+    expect(registry.info(id).continueAt).toBeUndefined();
+    expect(registry.info(id).status).toBe('idle');
+    for (const t of timers.splice(0)) t();
+    expect(pty.writes.some((w) => w.includes('continue'))).toBe(false);
+  });
+
   it('drops a queued prompt on a turn that ends on an API error, or on Cancel (#344)', () => {
     const pty = new FakePty();
     const registry = new FlightRegistry(() => pty, {

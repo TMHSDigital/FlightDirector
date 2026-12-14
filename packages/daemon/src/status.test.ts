@@ -199,6 +199,7 @@ describe('every status against every event', () => {
     'needs-you',
     'background',
     'scheduled',
+    'paused',
     'done',
   ];
   const all = (to: FlightStatus) => Object.fromEntries(live.map((s) => [s, to]));
@@ -253,6 +254,17 @@ describe('every status against every event', () => {
     ['a clean exit', { type: 'exit', exitCode: 0 }, all('exited')],
     ['a crash', { type: 'exit', exitCode: 3 }, all('error')],
     ['an exit after Stop', { type: 'exit', exitCode: 3, stopped: true }, all('exited')],
+    [
+      'a continue scheduled',
+      { type: 'continue', scheduled: true },
+      { done: 'paused', idle: 'paused' },
+    ],
+    ['a continue dropped', { type: 'continue', scheduled: false }, { paused: 'idle' }],
+    [
+      "Claude Code's auto-resume",
+      hook('Notification', { notification_type: 'quota_auto_resume_fired' }),
+      {},
+    ],
   ];
 
   it.each(rows)('%s', (_, event, changes) => {

@@ -221,3 +221,21 @@ describe('answering cards from the keyboard (#527)', () => {
     expect(focusFirstCard()).toBe(false);
   });
 });
+
+describe('what a shell command may do (#505)', () => {
+  it('shows each tag, and none when the card has none', () => {
+    render(
+      <PermissionCards
+        name="Flights"
+        cards={[card({ signals: ['deletes', 'network'] }), card({ id: 'card-2' })]}
+        onAnswer={async () => {}}
+      />,
+    );
+    const lists = document.querySelectorAll('.permission-signals');
+    expect(lists).toHaveLength(1);
+    expect([...(lists[0]?.querySelectorAll('li') ?? [])].map((li) => li.textContent)).toEqual([
+      'deletes files',
+      'network',
+    ]);
+  });
+});

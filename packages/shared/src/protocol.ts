@@ -443,6 +443,13 @@ export type PermissionChange = z.infer<typeof PermissionChange>;
  * A permission a flight is waiting on (docs/SPEC.md, Hook wiring, and Flight Director, step 4):
  * which flight, the tool, what it would do, and Claude's own description. Only the user answers.
  */
+/**
+ * What a shell command on a permission card may do beyond reading in its own folder (#505), shown
+ * as tags: advisory only, they change neither what asks nor what a rule covers.
+ */
+export const BashSignal = z.enum(['deletes', 'network', 'outside', 'git-writes']);
+export type BashSignal = z.infer<typeof BashSignal>;
+
 export const PermissionCard = z.object({
   id: z.string().min(1).max(64),
   flightId: FlightId,
@@ -453,6 +460,8 @@ export const PermissionCard = z.object({
   description: z.string().max(1000).optional(),
   /** For Edit, MultiEdit, Write, and NotebookEdit: what it would change in the file. */
   change: PermissionChange.optional(),
+  /** For Bash: what the command may do beyond reading in its own folder (#505). */
+  signals: z.array(BashSignal).max(4).optional(),
   /** What "Allow like this" would cover, in words. Absent when no rule can cover this call. */
   like: z.string().max(300).optional(),
   askedAt: z.number(),

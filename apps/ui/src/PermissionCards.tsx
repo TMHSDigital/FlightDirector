@@ -1,4 +1,5 @@
 import {
+  type BashSignal,
   errorText,
   type PermissionAnswer,
   type PermissionCard,
@@ -139,6 +140,7 @@ function PermissionItem({
           {card.summary}
         </code>
       )}
+      {card.signals && <CardSignals signals={card.signals} />}
       {card.change && <CardChange change={card.change} />}
       {card.description && <p className="permission-why">{card.description}</p>}
       {denying ? (
@@ -212,6 +214,30 @@ function PermissionItem({
       )}
       {error && <p className="error">{error}</p>}
     </li>
+  );
+}
+
+/** What each tag says, and its tooltip (#505). */
+const SIGNAL_TEXT: Record<BashSignal, [string, string]> = {
+  deletes: ['deletes files', 'It removes, empties, or overwrites files or folders.'],
+  outside: ['outside its folder', "It names a path outside this flight's own folder or worktree."],
+  'git-writes': ['git writes', 'It changes git history, branches, or the working tree.'],
+  network: ['network', 'It reaches the network.'],
+};
+
+/**
+ * What a shell command may do beyond reading in its own folder (#505), as tags read from its text:
+ * a hint for a quick look, not a check. A command with none can still do any of these.
+ */
+export function CardSignals({ signals }: { signals: readonly BashSignal[] }) {
+  return (
+    <ul className="permission-signals" aria-label="What this command may do">
+      {signals.map((s) => (
+        <li key={s} title={SIGNAL_TEXT[s][1]}>
+          {SIGNAL_TEXT[s][0]}
+        </li>
+      ))}
+    </ul>
   );
 }
 

@@ -198,7 +198,7 @@ FlightDirector runs agents on your machine, so what it will and will not do is f
 
 Status dots: red means a flight is blocked on you (a permission prompt, a question from Claude, or an MCP server asking for input) and raises a toast; green means a run finished and you have not looked at it yet; pulsing blue means working; a hollow ring means idle; grey means starting, and a ring with a slash through it that it has exited; amber means the flight's `claude` process crashed, which raises one toast.
 
-When a flight asks for a permission, a card under **Waiting on you** at the top of the flight list shows the whole command, or for an edit the change it would make, with **Allow** and **Deny**, so you can answer every flight in one place. Each answer is for that one call. Claude's own prompt stays in the flight's tile, and answering there works too. With the flight list collapsed, a red count on the rail says how many wait. A mission's flights ask under their mission, where **Allow like this** is offered as well.
+When a flight asks for a permission, a card under **Waiting on you** at the top of the flight list shows the whole command, with tags for what a shell command may do beyond reading in its folder (deletes files, outside its folder, git writes, network), or for an edit the change it would make, with **Allow** and **Deny**, so you can answer every flight in one place. Each answer is for that one call. Claude's own prompt stays in the flight's tile, and answering there works too. With the flight list collapsed, a red count on the rail says how many wait. A mission's flights ask under their mission, where **Allow like this** is offered as well.
 
 ### Phone access
 

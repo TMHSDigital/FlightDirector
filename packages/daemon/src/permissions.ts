@@ -17,6 +17,7 @@ import {
   type PermissionChange,
 } from '@fd/shared';
 import { z } from 'zod';
+import { bashSignals } from './bash-signals.js';
 import { flightRoot } from './flights.js';
 import { isGitPath } from './path-list.js';
 import { EDIT_TOOLS, insideRoot, readings } from './touched.js';
@@ -612,6 +613,9 @@ export class PermissionDesk {
     const id = randomUUID();
     // With the mission's rules full, a call is allowed one at a time.
     const rule = missionId !== null && rules.length < MAX_RULES ? ruleFor(tool, input, root) : null;
+    // What a shell command may do beyond reading in its own folder, as tags (#505).
+    const command = SHELL_TOOLS.has(tool) ? text(input?.command) : '';
+    const signals = command ? bashSignals(command, root) : [];
     const card: PermissionCard = {
       id,
       flightId: flight.id,
@@ -620,6 +624,7 @@ export class PermissionDesk {
       summary,
       ...(description ? { description } : {}),
       ...(change ? { change } : {}),
+      ...(signals.length ? { signals } : {}),
       ...(rule ? { like: ruleText(rule) } : {}),
       askedAt: this.#now(),
     };

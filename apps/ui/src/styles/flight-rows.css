@@ -537,6 +537,24 @@
   color: var(--text-2);
 }
 
+/* What a shell command may do (#505): amber, never red, which is for "needs you". */
+.permission-signals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.permission-signals li {
+  padding: 0 6px;
+  border: 1px solid var(--amber);
+  border-radius: var(--radius);
+  color: var(--amber);
+  font-size: 11px;
+}
+
 .permission-who strong {
   color: var(--text);
 }

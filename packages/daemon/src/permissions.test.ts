@@ -529,6 +529,15 @@ describe('what a permission is for', () => {
 });
 
 describe('PermissionDesk', () => {
+  it('tags a shell command with what it may do, and nothing else (#505)', () => {
+    const desk = new PermissionDesk(60_000, () => 5);
+    desk.ask(null, flight('f1', 'api'), bash('git push && rm -rf dist'));
+    desk.ask(null, flight('f2', 'web'), bash('npm test'));
+    const cards = desk.flightCards();
+    expect(cards[0]?.signals).toEqual(['deletes', 'git-writes', 'network']);
+    expect(cards[1]).not.toHaveProperty('signals');
+  });
+
   it("lists every waiting card's id, a mission's and a lone flight's alike", () => {
     const desk = new PermissionDesk(60_000, () => 5);
     const inMission = desk.ask(M, flight('f1', 'api'), bash('npm install'));

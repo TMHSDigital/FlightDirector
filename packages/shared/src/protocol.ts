@@ -1499,5 +1499,6 @@ export type Preflight = z.infer<typeof Preflight>;
  * What GET /diagnostics serves (docs/SPEC.md, Diagnostics): a short report for a bug report, as
  * text, with paths, names, and tokens already replaced by placeholders.
  */
-export const Diagnostics = z.object({ report: z.string().max(20_000) });
+export const MAX_DIAGNOSTICS = 20_000;
+export const Diagnostics = z.object({ report: z.string().max(MAX_DIAGNOSTICS) });
 export type Diagnostics = z.infer<typeof Diagnostics>;

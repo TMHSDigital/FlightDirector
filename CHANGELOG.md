@@ -14,6 +14,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - **Clone refuses more addresses it should not take.** An scp-like address whose host starts with `-` or `.`, and one with the DEL character, are refused. A clone whose git could not start says why and leaves no folder behind, every time (#495).
 - **The Assistant's search of terminal text leaves out the sign-in flight**, as its other tools do, so what `claude auth login` printed is not in what it finds (#477).
 - **Copy diagnostics leaves out paired phones and tailnet logins.** A phone's name, and a login that is not an email address (`user@github`, `tag:...`), are replaced by placeholders, and the detailed trace no longer records the login of a phone that is not paired (#476).
+- **Copy diagnostics works with detailed logging on.** The report holds as much of the recent trace as fits, newest first, and says how many events it left out; before, a long trace made the copy fail (#475).
 
 ## 1.16.1 (2026-12-13)
 

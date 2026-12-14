@@ -9,6 +9,7 @@ import {
   type FlightInfo,
   FlightStatus,
   landingBranch,
+  MAX_DIAGNOSTICS,
   type MissionInfo,
   MissionPhase,
   memberBranch,
@@ -392,19 +393,33 @@ export function diagnosticsReport(facts: DiagnosticsFacts): string {
       (e) =>
         `- ${new Date(e.at).toISOString()} ${clean(e.text).slice(0, MAX_REPORT_ERROR).replaceAll('\n', '\n  ')}`,
     ),
-    ...(facts.trace?.length
-      ? [
-          `Recent trace (${facts.trace.length} event${facts.trace.length === 1 ? '' : 's'}):`,
-          ...facts.trace.map((l) =>
-            clean(
-              `- ${new Date(l.t).toISOString()} ${l.lvl} ${l.proc} ${l.c} ${l.e}${l.id ? ` ${JSON.stringify(l.id)}` : ''}${l.d !== undefined ? ` ${JSON.stringify(l.d)}` : ''}`,
-            ).slice(0, MAX_REPORT_ERROR),
-          ),
-        ]
-      : []),
-    'Paths, names, and tokens were replaced by placeholders such as <path>.',
   ];
-  return lines.join('\n');
+  const footer = 'Paths, names, and tokens were replaced by placeholders such as <path>.';
+  // The trace gets what room is left (#475): its newest events, as many as fit.
+  const trace = facts.trace ?? [];
+  const room = MAX_DIAGNOSTICS - [...lines, footer].join('\n').length - 120;
+  const kept: string[] = [];
+  let used = 0;
+  for (let i = trace.length - 1; i >= 0; i--) {
+    const l = trace[i] as TraceLine;
+    const line = clean(
+      `- ${new Date(l.t).toISOString()} ${l.lvl} ${l.proc} ${l.c} ${l.e}${l.id ? ` ${JSON.stringify(l.id)}` : ''}${l.d !== undefined ? ` ${JSON.stringify(l.d)}` : ''}`,
+    ).slice(0, MAX_REPORT_ERROR);
+    if (used + line.length + 1 > room) break;
+    kept.unshift(line);
+    used += line.length + 1;
+  }
+  if (trace.length) {
+    const events = `${trace.length} event${trace.length === 1 ? '' : 's'}`;
+    lines.push(
+      kept.length === trace.length
+        ? `Recent trace (${events}):`
+        : `Recent trace (${events}, the newest ${kept.length} shown):`,
+      ...kept,
+    );
+  }
+  // Never past what the protocol takes, whatever the parts above came to.
+  return [...lines, footer].join('\n').slice(0, MAX_DIAGNOSTICS);
 }
 
 /** What main.ts gives the server for the report; the server adds its token, flights, and missions. */

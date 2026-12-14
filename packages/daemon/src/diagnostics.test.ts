@@ -1,4 +1,4 @@
-import type { FlightInfo, MissionInfo } from '@fd/shared';
+import { Diagnostics, type FlightInfo, type MissionInfo } from '@fd/shared';
 import { describe, expect, it, vi } from 'vitest';
 import {
   daemonDiagnostics,
@@ -630,6 +630,32 @@ describe('diagnostics with detailed logging on (#406)', () => {
     expect(report).toContain('"to":"done"');
     expect(report).not.toContain('acme-billing');
     expect(report).not.toContain(HOOK_TOKEN);
+  });
+
+  it('fits the protocol with a full trace, the most errors, and a long last run (#475)', () => {
+    const trace = Array.from({ length: 3000 }, (_, i) => ({
+      t: Date.UTC(2026, 11, 2, 11) + i,
+      seq: i,
+      lvl: 'info' as const,
+      proc: 'daemon' as const,
+      c: 'flights',
+      e: `event-${i}`,
+      d: { to: 'working', n: i },
+    }));
+    const report = diagnosticsReport({
+      ...base,
+      errors: Array.from({ length: 10 }, (_, i) => ({
+        at: i,
+        text: `error ${i} ${'x '.repeat(900)}`,
+      })),
+      previousRun: `at 2026-12-13T18:00:00.000Z with code 1; ${'y '.repeat(900)}`,
+      trace,
+    });
+    expect(Diagnostics.safeParse({ report }).success).toBe(true);
+    expect(report).toMatch(/Recent trace \(3000 events, the newest \d+ shown\):/);
+    expect(report).toContain('event-2999');
+    expect(report).not.toMatch(/event-0\b/);
+    expect(report.endsWith('placeholders such as <path>.')).toBe(true);
   });
 
   it('says nothing of a trace when there is none', () => {

@@ -29,7 +29,9 @@ app.whenReady().then(async () => {
           frame: false,
           transparent: true,
           useContentSize: true,
-          webPreferences: { offscreen: true },
+          // A hidden window that still paints: Electron 45's offscreen windows fail capturePage
+          // with UnknownVizError once hardware acceleration is off.
+          paintWhenInitiallyHidden: true,
         });
         fs.writeFileSync(
           tmp,

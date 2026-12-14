@@ -213,6 +213,16 @@ describe('calls waiting on the user', () => {
     expect(run([main, sub, payload('PostToolBatch', { agent_id: 'sub-2' })]).waiting).toBe(2);
   });
 
+  it("takes off only that agent's call when two agents wait on the same one (#489)", () => {
+    const one = payload('PermissionRequest', { ...bash('pnpm test'), agent_id: 'sub-1' });
+    const two = payload('PermissionRequest', { ...bash('pnpm test'), agent_id: 'sub-2' });
+    const ran = payload('PostToolUse', { ...bash('pnpm test'), agent_id: 'sub-1' });
+    expect(run([one, two, ran])).toMatchObject({ status: 'needs-you', waiting: 1 });
+    // And answering one card in the app does the same.
+    const waiting = nextWaiting(nextWaiting([], one), two);
+    expect(withoutCall(waiting, one)).toHaveLength(1);
+  });
+
   it('keeps a question waiting while other calls run, and counts it once', () => {
     const question = { tool_name: ASK_TOOL, tool_input: { questions: ['Which one?'] } };
     const asked = [payload('PreToolUse', question), payload('PermissionRequest', question)];

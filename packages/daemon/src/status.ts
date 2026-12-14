@@ -114,6 +114,11 @@ export function withoutCall(
   payload: HookPayload,
 ): readonly WaitingCall[] {
   const call = callOf(payload);
+  // That agent's call only: another subagent may wait on the same tool and input (#489). An
+  // event that names no agent, with no such call of the main agent waiting, takes off the same
+  // call of any agent, as before, so a call is never left waiting for a hook that has no agent_id.
+  const mine = (w: WaitingCall) => sameCall(w, call) && w.agent === call.agent;
+  if (call.agent !== '' || waiting.some(mine)) return keep(waiting, (w) => !mine(w));
   return keep(waiting, (w) => !sameCall(w, call));
 }
 

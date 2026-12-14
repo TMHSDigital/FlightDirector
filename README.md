@@ -1,28 +1,28 @@
 <p align="center"><img src="docs/brand/banner.png" alt="FlightDirector" width="860"></p>
 
-<p align="center">Run many Claude Code sessions side by side on Windows, or hand a goal to a Flight Director and let it run a crew of them for you.</p>
+<h3 align="center">Every coding session you run, on one board.</h3>
 
-<p align="center"><a href="https://tmhsdigital.github.io/FlightDirector/">Website</a> · <a href="#quick-start">Quick start</a> · <a href="#missions-hand-over-a-goal">Missions</a> · <a href="#flights-your-own-sessions-side-by-side">Flights</a> · <a href="#the-assistant-ask-whats-going-on">Assistant</a> · <a href="#security-model">Security</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="docs/SPEC.md">Spec</a></p>
+<p align="center">See what each one is doing and jump to the one that needs you. Or write a goal, approve the plan, and a Flight Director runs a crew of sessions until it lands on your branch. A desktop app for Claude Code on Windows 10 and 11.</p>
+
+<p align="center"><a href="https://github.com/TMHSDigital/FlightDirector/releases/latest"><b>Download for Windows</b></a> · <a href="https://tmhsdigital.github.io/FlightDirector/">Website</a> · <a href="CHANGELOG.md">Changelog</a></p>
+
+<p align="center"><a href="#missions-hand-over-a-goal">Missions</a> · <a href="#flights-your-own-sessions-side-by-side">Flights</a> · <a href="#the-assistant-ask-whats-going-on">Assistant</a> · <a href="#security-model">Security</a> · <a href="#quick-start">Quick start</a> · <a href="docs/GUIDE.md">Keys</a> · <a href="docs/SPEC.md">Spec</a></p>
 
 ![A mission from start to finish: a goal is typed, the Flight Director proposes a crew of three, the plan is approved, the members work in their own tiles, one permission is allowed on its card, and the work lands on main.](docs/images/mission.gif)
 
-*One goal in, tested work on your branch out. You approve the plan and answer the permissions; the Flight Director does the rest. (Demo projects, with a stand-in for Claude so the wait is short.) The [full trailer](docs/images/trailer.mp4) runs the mission, the flights tour, and the Assistant, in about a minute and a half.*
-
-> Windows 10 and 11. The newest version is on the [latest release](https://github.com/TMHSDigital/FlightDirector/releases/latest), and what changed in each one is in the [changelog](CHANGELOG.md).
+<p align="center"><i>A whole mission in under 40 seconds, with demo projects and a stand-in for Claude so the wait is short. The <a href="docs/images/trailer.mp4">full trailer</a> adds the flights tour and the Assistant.</i></p>
 
 ## Why
 
-Running eight Claude Code sessions today means eight editor windows. Each one costs memory and screen space, and you keep checking them all to find the one that stopped to ask for permission. Most of your time goes on finding the window that needs you, not on the work.
+Eight sessions today means eight windows, each costing memory and screen space, and most of your time goes on finding the one that stopped to ask.
 
-FlightDirector puts them on one **board**. Each session is a **flight**: the real `claude` CLI in its own folder, with everything it normally has (slash commands, skills, your sign-in, permission modes). The board shows what every flight is doing, tells you the moment one needs you, and takes you there with one keystroke.
-
-And when you would rather not run the sessions yourself, start a **mission**: say what you want done, and a Flight Director plans the work, runs a crew, and lands the result.
-
-With many flights and missions going, ask the **Assistant**: one more Claude Code session that can see everything running, tells you what needs you, and starts, prompts, and stops flights for you within limits you set.
+- **The board** puts them in one place. Each session is a **flight**: the real `claude` CLI in its own folder, with your slash commands, skills, sign-in, and permission modes. The board shows what every flight is doing and takes you to the one that needs you with one keystroke.
+- **A mission** is for when you would rather not run the sessions yourself. Say what you want done, and a Flight Director plans the work, runs a crew, and lands the result.
+- **The Assistant** is one more session that sees everything running. It tells you what needs you, and starts, prompts, and stops flights within limits you set.
 
 ## Missions: hand over a goal
 
-1. **Say what you want.** Pick a repo and write the goal, or start from one of twelve templates (a full audit, the open issues, a new feature, more tests, a check before going public, the docs, a security review, and more).
+1. **Say what you want.** Pick a repo and write the goal, or start from one of twelve templates (a full audit, the open issues, a new feature, more tests, a check before going public, the docs, a security review, and more). Saved missions and per-repo starting values make the next one a click or two.
 2. **Approve the plan.** The Flight Director reads the repo and proposes a crew: as few members as the goal needs, each with a task and the files it owns. Nothing starts until you approve, and only the plan you read is approved.
 3. **Watch, or do something else.** Each member works in its own git worktree on its own branch. A member cannot edit a file another member owns. When one needs a permission, a card asks you, with the whole command in view.
 4. **It lands.** The Director merges the crew's work, runs the tests, and moves your branch forward: fast-forward only, never pushed, and only when your checkout has no uncommitted changes. Then the crew's worktrees and branches are removed.
@@ -89,20 +89,16 @@ The Assistant is one more Claude Code session, on by default, with its own tools
 
 **The Assistant log**: every action, newest first, with what it asked and what it typed.
 
-## What you get
+## Also in the box
 
-| Feature | What you get |
-| --- | --- |
-| **Missions** | A Flight Director plans a crew, starts it once you approve, keeps members out of each other's files, brings every permission to you, merges and tests the work, and lands it on your branch. Goal templates, saved missions, and per-repo starting values make the next one a click or two. |
-| **Launches** | Start flights in several folders at once, or a saved launch, with an optional first prompt, permission mode, model, and extra folders. **Recent** lists the last 10 folders, each one click to start again. A flight can run in its own git worktree on its own branch, and the **Issue** picker on a row starts it on an open GitHub issue (its first prompt, and the branch `issue-<number>`). |
-| **Assistant** | One more Claude Code session that reads the whole board, answers what needs you, and starts, prompts, and stops flights within limits, asking you on a card for anything past them. Quick actions, one of which can repeat every few minutes. **Full** lets it act as you, and is off until you turn it on. |
-| **Phone access** | Usable but unstable. The board, terminals, permission cards, and the Assistant from a phone paired over your own Tailscale network. Off by default. |
-| **Board** | Live status for every flight: starting, working, needs you, done, idle, exited, error. A compact list view for scanning many at once, which can also send one prompt to several flights, now or, for one still working, when its turn ends. A flight stopped by the usage limit can be set to continue when the limit resets. Flights working in one folder are warned when two of them edit the same file. |
-| **Houston** | A Windows toast, taskbar badge, and tray dot when a flight needs you, a plan is ready, or a mission lands or stalls, and one reminder before a permission card you missed closes. |
-| **Layouts** | 1, 2, 4, or 8 tiles, or your own saved layouts, with pop-out windows, find in scrollback, and a font size for tiles, diffs, and the editor. |
-| **Side panel** | **Files**: a tree with git colors, **Go to file**, **Find in files**, and a simple editor. **Git**: read-only branch, changes, diffs (side by side or inline, optionally hiding unchanged lines), commits, and pull request checks. |
-| **Close vs Quit** | Closing the window keeps every flight running. Quit stops them cleanly and offers to resume each session next time. |
-| **Updates** | The installed app checks this repo's GitHub Releases, shows **Update ready**, and updates itself once the installer's size and SHA-512 match the release. |
+- **Launches.** Start flights in several folders at once, or a saved launch, with an optional first prompt, permission mode, model, and extra folders. **Recent** lists the last 10 folders, each one click to start again. A flight can run in its own git worktree on its own branch, and the **Issue** picker on a row starts it on an open GitHub issue (its first prompt, and the branch `issue-<number>`).
+- **Board.** Live status for every flight: starting, working, needs you, done, idle, exited, error. A compact list view for scanning many at once, which can also send one prompt to several flights, now or, for one still working, when its turn ends. A flight stopped by the usage limit can be set to continue when the limit resets. Flights working in one folder are warned when two of them edit the same file.
+- **Houston.** A Windows toast, taskbar badge, and tray dot when a flight needs you, a plan is ready, or a mission lands or stalls, and one reminder before a permission card you missed closes.
+- **Layouts.** 1, 2, 4, or 8 tiles, or your own saved layouts, with pop-out windows, find in scrollback, and a font size for tiles, diffs, and the editor.
+- **Side panel.** **Files**: a tree with git colors, **Go to file**, **Find in files**, and a simple editor. **Git**: read-only branch, changes, diffs (side by side or inline, optionally hiding unchanged lines), commits, and pull request checks.
+- **Phone access.** Usable but unstable. The board, terminals, permission cards, and the Assistant from a phone paired over your own Tailscale network. Off by default.
+- **Close vs Quit.** Closing the window keeps every flight running. Quit stops them cleanly and offers to resume each session next time.
+- **Updates.** The installed app checks this repo's GitHub Releases, shows **Update ready**, and updates itself once the installer's size and SHA-512 match the release.
 
 FlightDirector is not an IDE, and it does not stage, commit, or open pull requests. Claude does that inside each flight. The app is for directing, approving, and reviewing, with a simple editor for quick fixes of your own.
 
@@ -219,44 +215,17 @@ It is off by default, never reachable from the public internet, and a paired pho
 
 Every hotkey can be changed under **Settings**, at the bottom of the sidebar. Keys a terminal needs, such as `Ctrl+R`, `Ctrl+W`, and `Ctrl+K`, always go to the focused flight, so a hotkey needs two of Ctrl, Alt, and Shift, or a function key.
 
-<details>
-<summary><b>Every key and action</b></summary>
-
-| Keys or action | What it does |
+| Keys | What it does |
 | --- | --- |
-| **+ Flight** (the icon between **Launch** and **Mission**) | Start a flight in a folder you pick. |
-| **Launch** or `Ctrl+Shift+L` | Pick several folders (or a saved launch), tick the ones to start, add an optional first prompt (or give a flight its own with the **Prompt** button on its row), permission mode, model, and **Extra folders** Claude may use (`--add-dir`), then **Launch**. **Save launch** keeps the set for next time. **Save as launch...** on a flight's row, or for selected flights, opens Launch already filled in with them (not the Assistant, a mission's flights, or the sign-in flight). The board shows the launched flights. **Clone a repo...** clones a repository (an https or ssh URL, or one of your GitHub repos when `gh` is signed in) into a new folder and adds it as a row. Tick **Worktree** on a row to run that flight in its own git worktree: a new branch starts from **From** (HEAD if empty), an existing branch is checked out, and launching again reuses the worktree. On a repo with open GitHub issues, the row's **Issue** picker makes the issue you pick that flight's first prompt and its worktree branch `issue-<number>` (it needs `gh`). |
-| A saved launch under **Launch** in the sidebar | Start all of its flights in one click, without opening the Launch dialog. |
-| **Mission** (at the top of the sidebar, `Ctrl+Shift+M`, or the switch in the Launch dialog) | Give a **Flight Director** a repo and a goal. It plans a crew of members (one or several, each with a task and the files it owns) and shows you the plan; nothing starts until you click **Approve**. Then it starts each member in its own worktree on its own branch. Members cannot edit each other's files, and every permission they need comes to you as a card in the app. When the crew is done, the Director merges their work, runs the tests, and lands it on your base branch, fast-forward only and never pushed, then cleans up the worktrees and branches. Click the mission's name in the sidebar for its view: plan, crew, permissions, and a log of every step. **Mission history** in the sidebar lists past missions and opens one read-only after its flights are closed, with **Start a mission like this...** to run it again with its goal and options filled in. **Advanced** sets the base branch, permission mode, model, crew size, test command, and lets you write the crew yourself; **Save mission** keeps it for one click. |
-| **Remove worktree** on an exited flight | Deletes that flight's worktree folder once you answer Yes on its row, and asks again in a dialog if it has uncommitted changes. The branch is kept. |
-| Click or drag a flight in the list | Show it in the active tile, or drop it on any tile or edge: while you drag, every tile is outlined and the one under the pointer shows where the flight would go. With the list sorted by start, drop a flight on another row to move it there (a line shows where), or press `Alt+Up` or `Alt+Down` on its row; the order is remembered. A mission's flights stay together under its heading. Its row says how long it has been in its status ("needs you 12m"), the start of what it asks or of its last message, its worktree's branch, and, as a small icon, whether it is shown in a tile, in a tab, in no tile, or in its own window. |
-| The sort, the chips, and the magnifier in the flight list's heading | Sort the list by start or by status (flights that need you first). Click a chip such as "2 need you" to show only those flights, and again to show all. The magnifier or `/` opens a box that filters by name, folder, or branch; Esc closes it. Ended flights gather under **Ended**, which collapses. A row never moves while the pointer is over the list. |
-| Right-click a flight in the list | Its menu: every action for that flight, with the ones that end or remove something last. The Menu key, `Shift+F10`, and the button at the row's right edge open the same menu. **Stop** (or **Resume** on an exited flight) is also a button on the row when you point at it. A mission's heading has a menu too: open its view, collapse it, abandon it, or close it once it is over. |
-| **Pop out** on a flight in the list | Open it in its own window, for example on another monitor. Close that window to bring it back. |
-| **Stop**, **Resume**, **Start again**, **Close** on a flight in the list | Stop ends a running flight (it stays resumable). Resume restarts an exited flight with its conversation, in the same tile. Start again starts an exited flight that had no conversation to resume (for example one that exited at sign-in), with the same folder and options. Close removes an exited flight; **Clear exited** at the foot of the list removes them all. A flight whose run is done or idle has **Stop and close** in its menu (and `Delete`), and **Clear finished** stops and closes every such flight in no mission, after one question and with one Undo. Stop asks on the row itself ("Stop? Yes No"; Esc is No). Close does not ask: a line at the foot of the list offers **Undo** for a few seconds (`Ctrl+Z` in the list too), and the flight is only closed for good once that line goes. |
-| **Rename** on a flight in the list | Give it a name for its tab, switcher, pop-out, and toasts, for example to tell apart two flights in one folder. Clear the name to go back to the folder name. |
-| **Mute** on a flight in the list | No toast, taskbar badge, tray dot, or tray menu item for it; its tile still turns red. |
-| Resume banner after a restart | **Resume** or **Dismiss** each previous flight, or **Resume all** and **Dismiss all**. Nothing restarts without asking. |
-| `Ctrl+Alt+1/2/4/8` | Switch to a 1, 2, 4, or 8 tile layout. |
-| `Ctrl+Alt+K` | Go to a flight by typing part of its name or folder. Type `>` first for a command: an app action (with its hotkey) or a flight's own, such as "Stop: api". Type `?` first to search every flight's terminal text: pick a line to open that flight with Find on it. |
-| `Ctrl+Alt+F12` (from any app) | Jump to the next flight that needs you, then to finished runs you have not seen. |
-| `Ctrl+Alt+F11` (from any app) | Go to the Assistant: show its tile, starting it first if it has stopped. |
-| `Ctrl+Alt+B` | Show or hide the side panel (Files and Git). |
-| `Ctrl+Alt+S` | Collapse the flight list to a narrow rail of status dots (flights that need you first; click a dot to go to that flight), or show it again. Drag the list's right edge to resize it. |
-| `Ctrl+Alt+J` | Move focus to the flight list. There, Up and Down move between flights (Home and End to the ends), Enter shows the flight, Left and Right collapse and expand a mission or the Ended group, `F2` renames, `Delete` closes a flight that has ended, and the Menu key opens the flight's menu. Space selects the flight, to act on several together. Tab passes the whole list in one step. |
-| `Ctrl+Alt+P` | Move focus to the first permission card waiting on you. On a focused card, `A` allows, `D` opens Deny (Esc goes back to the card), and Up and Down move between cards. The letters act only on the card itself, never from anywhere else. |
-| `Ctrl+click`, `Shift+click` on flights in the list | Select several flights (Space and `Shift+Space` do the same by keyboard). A bar at the foot of the list then offers Stop, Stop and close, Close, Mute (or Unmute), Show, Save as launch, and Prompt, each with the count of the selected flights it applies to ("Stop 3"). Stop and Stop and close ask once, Close has one Undo, Save as launch opens Launch filled in with them, and Prompt types one prompt into the selected flights that are idle or done. Esc clears the selection. |
-| `Ctrl+Alt+E` | Show the Files view: the flight's folder as a tree. Type part of a path in **Go to file** to open a file without expanding folders. Click a file to open it in a simple editor; `Ctrl+S` saves. If Claude changed the file since you opened it, the save stops and asks: reload it, or overwrite with yours. |
-| `Ctrl+Alt+L` | Switch between the tiles and a compact list of every flight. In the list, tick flights, write a prompt above the table, and **Send** (or `Ctrl+Enter`) to type it into each one that is idle or done; the others are skipped and named, unless **Send when it finishes** is ticked, which holds it for a working flight until its turn ends. |
-| Select text in a tile, `Ctrl+C` | Copy it. With nothing selected, `Ctrl+C` goes to Claude as usual (it interrupts). Paste text with `Ctrl+V` or `Ctrl+Shift+V`, or right-click (with text selected, right-click copies it), as in Windows Terminal. Paste an image with `Alt+V`, Claude Code's image paste on Windows; `Ctrl+V` with an image and no text on the clipboard also goes to Claude. Drop files from Explorer on a tile to type their paths, quoted when they have spaces. A file path Claude prints, such as `src/app.ts:42`, is a link: a click opens the file in the editor at that line. |
-| `Ctrl+Alt+F` | Find in the focused tile's or pop-out's scrollback: Enter for next, Shift+Enter for previous, Esc to close. |
-| `Ctrl+Alt+Space` (from any app) | Hide FlightDirector if it is in front, otherwise bring it forward. |
-| Window X | Hide to the tray. Flights keep running. |
-| `Ctrl+Shift+Q` or tray menu Quit | Stop every flight and exit; asks first if any flight is working or a file you are editing has unsaved changes. |
-| **?** at the bottom right of the sidebar, or `F1` | A guide to the whole app: what each status dot means, launches, worktrees, missions, layouts, Files and Git, and your hotkeys. Rest the pointer on any control that is not obvious for a tooltip. |
-| **Settings** (bottom of the sidebar) | Pages picked from a list on the left. **Notifications**: a toast for each finished run. **Font size**: for every tile, pop-out, diff, and the editor. **Hotkeys**. **Worktrees**: where launch worktrees go, and the ones still on disk, each with **Remove**, and **Remove clean worktrees** for all those with no uncommitted changes at once. **Missions**: what new missions start with (members at most, permission mode, model), your goal templates, and instructions for every Director. **Assistant**: whether it runs, its permission mode and model, Claude in Chrome for it, Limited or Full, its log, and its quick actions. **Phone (unstable)**: phone access, Tailscale Serve, and paired phones. **Claude Code**: how long its sign-in is good for, and **Sign in to Claude Code**. **Updates**: the version, and updates from GitHub Releases (**Check now**, **Restart to update**). **Logs**: **Open logs folder**, **Copy diagnostics** (a short report for a bug report, with folder paths, names, and tokens removed), **Support page** (opens [`SUPPORT.md`](SUPPORT.md) on GitHub), **Send feedback** (a bug or an idea, opened on GitHub's new-issue page filled in, for you to submit), and **Detailed logging** (a trace of everything the app does, off unless you turn it on, for a bug that is hard to pin down). **About**: what the licence allows, the licence and third-party notices, the changelog, support and security links, and donations. |
+| `Ctrl+Alt+F12` (from any app) | Jump to the next flight that needs you. |
+| `Ctrl+Alt+F11` (from any app) | Go to the Assistant. |
+| `Ctrl+Alt+K` | Go to a flight by name, or `>` for a command. |
+| `Ctrl+Alt+P` | Focus the first permission card: `A` allows, `D` opens Deny. |
+| `Ctrl+Alt+L` | Switch between the tiles and the list view. |
+| `Ctrl+Shift+L`, `Ctrl+Shift+M` | Open Launch, or open Mission. |
+| `F1` | The guide to the whole app. |
 
-</details>
+Every key and action, from the flight list's menus to Settings, is in [the full guide](docs/GUIDE.md).
 
 ## How it works
 
@@ -391,6 +360,7 @@ packages/
 scripts/      dev runner, installer packaging, update-app release, icon and brand drawing, electron-builder config
   demo/       The demo harness: a stand-in claude, demo repos, the scripted tour, and the smoke test
 docs/
+  GUIDE.md    Every hotkey and control
   SPEC.md     The spec: v1, Constellation, and the Flight Director
   BRAND.md    The brand: mark, wordmark, Ops Black palette, and how to regenerate them
   brand/      Brand artwork (generated by pnpm brand)

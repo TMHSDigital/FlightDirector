@@ -205,14 +205,18 @@ export type GrepExec = (
 /**
  * Find in files' git grep (#420). Exit 1 is no match. Output past `maxBuffer` is not an error:
  * git is stopped, and the whole records before the cut are kept, since only the first
- * MAX_FIND_HITS are shown anyway.
+ * MAX_FIND_HITS are shown anyway; or, when none ended before the cut, the first one as far as it
+ * came.
  */
 export function grepExec(maxBuffer = 8 * 1024 * 1024): GrepExec {
   return async (cwd, args) => {
     const { err, stdout, stderr } = await spawnGit(cwd, args, { timeout: 30_000, maxBuffer });
     if (!err) return { code: 0, stdout, stderr };
     if (err.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') {
-      return { code: 0, stdout: stdout.slice(0, stdout.lastIndexOf('\n') + 1), stderr, cut: true };
+      // A first record longer than the buffer is kept as far as it came (parseGrep cuts its
+      // text), rather than losing every hit (#471).
+      const end = stdout.lastIndexOf('\n');
+      return { code: 0, stdout: end < 0 ? stdout : stdout.slice(0, end + 1), stderr, cut: true };
     }
     if (typeof err.code === 'number') return { code: err.code, stdout, stderr };
     throw new GitError(stderr.trim() || err.message);

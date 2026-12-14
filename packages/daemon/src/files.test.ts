@@ -106,6 +106,28 @@ describe('FileService', () => {
     }
   });
 
+  it('keeps the first hit, cut, when it is one line longer than the buffer (#471)', async () => {
+    const wide = mkdtempSync(path.join(os.tmpdir(), 'fd find wide '));
+    try {
+      execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: wide });
+      writeFileSync(path.join(wide, 'wide.txt'), `${'the '.repeat(50_000)}\n`);
+      const small = new FileService(
+        new GitService(),
+        undefined,
+        undefined,
+        undefined,
+        grepExec(4096),
+      );
+      const found = await small.find(wide, 'the', false);
+      expect(found.truncated).toBe(true);
+      expect(found.hits).toEqual([
+        { path: 'wide.txt', line: 1, text: `${'the '.repeat(50_000).slice(0, FIND_LINE)}...` },
+      ]);
+    } finally {
+      rmSync(wide, { recursive: true, force: true });
+    }
+  });
+
   it('finds text in tracked and untracked files, not ignored or binary ones (#347)', async () => {
     const found = await files.find(repo, 'EXPORT const', false);
     expect(found).toMatchObject({ repo: true, truncated: false });

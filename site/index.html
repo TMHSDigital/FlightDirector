@@ -86,8 +86,13 @@
       </section>
 
       <section id="missions" class="section">
-        <p class="eyebrow">Missions</p>
-        <h2>Hand over a goal. Get tested work back.</h2>
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">Missions</p>
+            <h2>Hand over a goal. Get tested work back.</h2>
+          </div>
+          <p class="intro">You read the plan before anything starts and answer every permission. The work comes back merged, tested, and on your branch, never pushed.</p>
+        </div>
 
         <div class="row">
           <div class="row-text">
@@ -155,8 +160,13 @@
       </section>
 
       <section id="flights" class="section band">
-        <p class="eyebrow">Flights</p>
-        <h2>Your own sessions, on one board.</h2>
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">Flights</p>
+            <h2>Your own sessions, on one board.</h2>
+          </div>
+          <p class="intro">Start them one at a time, from a saved launch, or from a GitHub issue. The board shows what every one is doing.</p>
+        </div>
         <div class="window wide">
           <img
             src="images/board.png"
@@ -166,7 +176,7 @@
             alt="The board: four flights in tiles. One needs you, shown in red with its permission card at the top of the flight list; the other three are working."
           />
         </div>
-        <ul class="grid">
+        <ul class="features">
           <li>
             <h3>You know who needs you</h3>
             <p>A flight that asks turns red and raises a toast. <code>Ctrl+Alt+F12</code> jumps to it from any app.</p>
@@ -203,12 +213,21 @@
             <h3>Sign in without a terminal</h3>
             <p>A quiet line says how long Claude Code's sign-in is good for, and opens its own sign-in in a tile. The app never sees a token.</p>
           </li>
+          <li>
+            <h3>From your phone</h3>
+            <p>Usable but unstable, and off by default: the board, cards, and the Assistant on a phone paired over your own Tailscale network.</p>
+          </li>
         </ul>
       </section>
 
       <section id="assistant" class="section">
-        <p class="eyebrow">The Assistant</p>
-        <h2>Ask what needs you. It runs the rest within your limits.</h2>
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">The Assistant</p>
+            <h2>Ask what needs you. It runs the rest within your limits.</h2>
+          </div>
+          <p class="intro">One more session at the top of the flight list. It reads the whole board, and acts only within limits you set.</p>
+        </div>
         <div class="window wide">
           <img
             src="images/assistant.gif"
@@ -218,37 +237,30 @@
             alt="The Assistant in the list view: asked what needs me, it answers with what is on the board, then asks on a card before starting a flight with a looser permission mode, and the flight starts once allowed."
           />
         </div>
-        <ul class="grid">
+        <ul class="points">
           <li>
             <h3>It knows the whole board</h3>
-            <p>One more Claude Code session, at the top of the flight list. Ask what needs you, what a flight did, or how a mission is going.</p>
+            <p>Ask what needs you, what a flight did, or how a mission is going. Quick actions keep your usual questions one click away.</p>
           </li>
           <li>
             <h3>It acts within limits</h3>
-            <p>It starts, prompts, and stops flights. Anything past its limits, a close, a worktree removal, or a clone waits on a card until you allow it.</p>
-          </li>
-          <li>
-            <h3>Quick actions on repeat</h3>
-            <p>Saved prompts in one click, and one can repeat every 10 minutes to once a day, asking you about every flight that finished or sits idle.</p>
+            <p>It starts, prompts, and stops flights. Anything past its limits waits on a card until you allow it, and every action goes to a log you can read.</p>
           </li>
           <li>
             <h3>Full is yours to turn on</h3>
-            <p>Off by default, behind a warning you must tick. Only then does it answer permissions and approve plans as you. Each run starts Limited until you keep Full.</p>
-          </li>
-          <li>
-            <h3>From your phone</h3>
-            <p>Usable but unstable, and off by default: the board, cards, and the Assistant on a phone paired over your own Tailscale network.</p>
-          </li>
-          <li>
-            <h3>Everything on the record</h3>
-            <p>Each action it takes, with the prompts it typed, goes to a log you can read in Settings. It stays on your machine.</p>
+            <p>Off by default, behind a warning you must tick. Only then does it answer permissions and approve plans as you.</p>
           </li>
         </ul>
       </section>
 
       <section id="security" class="section band">
-        <p class="eyebrow">Security</p>
-        <h2>What it will and will not do is fixed, and short.</h2>
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">Security</p>
+            <h2>What it will and will not do is fixed, and short.</h2>
+          </div>
+          <p class="intro">Everything runs on your machine. The app does a short, fixed list of things, and you answer every permission.</p>
+        </div>
         <ul class="grid trust">
           <li>
             <h3>Local only</h3>
@@ -256,7 +268,7 @@
           </li>
           <li>
             <h3>No arbitrary commands</h3>
-            <p>The daemon starts only <code>claude</code>, types into terminals it owns, and runs fixed <code>git</code> and <code>gh</code> commands, nearly all read-only. Never a shell string. The app opens VS Code, Tailscale, and its own update installer only when you ask.</p>
+            <p>It starts only <code>claude</code>, types into terminals it owns, and runs fixed <code>git</code> and <code>gh</code> commands, nearly all read-only. Never a shell string. VS Code, Tailscale, and updates run only when you ask.</p>
           </li>
           <li>
             <h3>Only you approve</h3>
@@ -272,7 +284,7 @@
           </li>
           <li>
             <h3>Your phone, only if you ask</h3>
-            <p>Phone access is off by default, works over your own Tailscale network only, and pairs each phone with a code you confirm at the PC. A paired phone can do nearly all you can at the PC, editing files and driving the Assistant included, so remove a lost one at once.</p>
+            <p>Off by default, over your own Tailscale network only, and paired with a code you confirm at the PC. A paired phone can do nearly all you can, so remove a lost one at once.</p>
           </li>
         </ul>
         <p class="more">
@@ -281,9 +293,14 @@
       </section>
 
       <section id="install" class="section">
-        <p class="eyebrow">Install</p>
-        <h2>Up and running in a minute.</h2>
-        <ol class="grid install">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">Install</p>
+            <h2>Up and running in a minute.</h2>
+          </div>
+          <p class="intro">Three steps, and no admin rights.</p>
+        </div>
+        <ol class="points">
           <li>
             <span class="step">01</span>
             <h3>Have the basics</h3>
@@ -300,9 +317,9 @@
             <p>
               From the
               <a href="https://github.com/TMHSDigital/FlightDirector/releases/latest">latest release</a>.
-              It installs for your user, no admin rights. It is not code-signed, so if SmartScreen
-              warns, choose <strong>More info</strong>, then <strong>Run anyway</strong>. After that it
-              updates itself from GitHub Releases, checking each installer first.
+              It installs for your user. It is not code-signed: if SmartScreen warns, choose
+              <strong>More info</strong>, then <strong>Run anyway</strong>. From then on it updates
+              itself from GitHub Releases.
             </p>
           </li>
           <li>

@@ -316,9 +316,23 @@ h3 {
   color: var(--live);
 }
 
-.section h2 {
-  max-width: 760px;
+/* A section opens with its name and heading on the left and one line of what it is on the right. */
+.section-head {
+  display: grid;
+  grid-template-columns: 7fr 5fr;
+  gap: 24px 64px;
+  align-items: end;
   margin-bottom: 56px;
+}
+
+.section-head h2 {
+  max-width: 640px;
+}
+
+.intro {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 17px;
 }
 
 /* Feature rows: text and screenshot side by side, alternating. */
@@ -344,7 +358,7 @@ h3 {
   margin-bottom: 48px;
 }
 
-/* Card grids: features, trust, install steps. */
+/* Card grid: the security points. */
 .grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -374,8 +388,53 @@ h3 {
   font-size: 15px;
 }
 
-.grid.install li {
-  background: var(--raised);
+/* Feature list: name on the left, what it does on the right, a rule between, no boxes. */
+.features {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 64px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.features li {
+  display: grid;
+  grid-template-columns: 2fr 3fr;
+  gap: 24px;
+  padding: 22px 0;
+  border-top: 1px solid var(--bezel);
+}
+
+.features h3 {
+  font-size: 17px;
+}
+
+.features p {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 15px;
+}
+
+/* A few points side by side under a rule, for short sets. */
+.points {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 48px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.points li {
+  padding-top: 24px;
+  border-top: 1px solid var(--live);
+}
+
+.points p {
+  margin: 10px 0 0;
+  color: var(--text-2);
+  font-size: 15px;
 }
 
 /* Closing call to action */
@@ -483,8 +542,20 @@ footer nav h2 {
     order: 0;
   }
 
-  .grid {
+  .grid,
+  .points,
+  .features,
+  .section-head {
     grid-template-columns: 1fr;
+  }
+
+  .points {
+    gap: 32px;
+  }
+
+  .features li {
+    grid-template-columns: 1fr;
+    gap: 6px;
   }
 
   .footer-inner {

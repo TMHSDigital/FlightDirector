@@ -140,6 +140,9 @@ export default function FilePanel({
         setStatus((s) => (s?.startsWith(READ_FAILED) ? null : s));
         if ('unchanged' in file) {
           setNote(null);
+          // Back to the file the editor started from (an undo, a checkout): a save against it
+          // goes through now, so a conflict shown before is over (#499).
+          setConflict(null);
           return;
         }
         const reason = why(file);

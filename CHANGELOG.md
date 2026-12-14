@@ -4,6 +4,8 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+## 1.17.0 (2026-12-14)
+
 ### Changed
 
 - **A record of what each flight did.** FlightDirector keeps a short record for each flight in its data folder: the commands it ran, the files it edited, its turns, and how each permission was decided, with tokens and other secrets taken out and never a prompt, reply, or file's contents. It is capped at 2 MB a flight and removed when you close the flight; Settings, Logs turns it off (#517).

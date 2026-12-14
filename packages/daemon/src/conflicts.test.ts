@@ -168,6 +168,41 @@ describe('ConflictWatch', () => {
     expect(published.get('api')).toEqual([]);
   });
 
+  it('asks each member its own repo, in a constellation across two (#487)', async () => {
+    const [a, b] = ['D:\\Repos\\one', 'D:\\Repos\\two'];
+    const at = (id: string, r: string): FlightInfo => {
+      const m = member(id);
+      return {
+        ...m,
+        worktree: { ...(m.worktree as NonNullable<FlightInfo['worktree']>), repo: r },
+      };
+    };
+    const asked: string[] = [];
+    const merges: string[] = [];
+    const watch = new ConflictWatch({
+      flights: () => [at('api', a), at('web', a), at('docs', b)],
+      publish: () => {},
+      // Both repos have main and the same member branch names, at different commits.
+      revParse: async (r, ref) => {
+        asked.push(`${r}|${ref}`);
+        return `${r === a ? 'a' : 'b'}:${ref}`;
+      },
+      mergeTree: async (r, x, y) => {
+        merges.push(`${r}|${x}|${y}`);
+        return [];
+      },
+      branchStart: async () => null,
+      isAncestor: async () => false,
+    });
+    await watch.check(constellation.id);
+    expect(asked).toContain(`${b}|constellation/x/docs`);
+    expect(asked).toContain(`${b}|main`);
+    expect(asked).not.toContain(`${a}|constellation/x/docs`);
+    // docs against main is compared in repo two, with repo two's own commits.
+    expect(merges).toContain(`${b}|b:constellation/x/docs|b:main`);
+    expect(merges.filter((m) => m.startsWith(`${b}|`))).toHaveLength(1);
+  });
+
   it('skips members of other constellations and branches that do not exist', async () => {
     const other = { ...member('api'), id: 'other', constellation: { ...constellation, id: 'x' } };
     const ghost = { ...member('ghost') };

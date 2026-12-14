@@ -157,18 +157,20 @@ export class ConflictWatch {
     // A member whose worktree is gone has no branch here to compare: clear what it showed.
     for (const id of others) this.#publish(id, [], false);
     if (list.length === 0) return;
-    const repo = list[0]?.repo as string;
+    // Each member's own repo: a constellation can span several, which may share branch names
+    // such as main (#487).
     const commits = new Map<string, string | null>();
-    const commit = async (ref: string) => {
-      if (!commits.has(ref)) commits.set(ref, await this.#revParse(repo, ref).catch(() => null));
-      return commits.get(ref) ?? null;
+    const commit = async (repo: string, ref: string) => {
+      const key = `${repo}\0${ref}`;
+      if (!commits.has(key)) commits.set(key, await this.#revParse(repo, ref).catch(() => null));
+      return commits.get(key) ?? null;
     };
     const found = new Map<string, FlightConflict[]>(list.map((m) => [m.id, []]));
-    const compare = async (a: string, b: string): Promise<string[]> => {
-      const [ca, cb] = [await commit(a), await commit(b)];
+    const compare = async (repo: string, a: string, b: string): Promise<string[]> => {
+      const [ca, cb] = [await commit(repo, a), await commit(repo, b)];
       // A branch with no commits of its own yet has nothing to conflict with.
       if (!ca || !cb || ca === cb) return [];
-      const key = [ca, cb].sort().join(' ');
+      const key = `${repo}\0${[ca, cb].sort().join(' ')}`;
       let files = this.#pairs.get(key);
       if (!files) {
         try {
@@ -186,29 +188,29 @@ export class ConflictWatch {
     for (const [i, m] of list.entries()) {
       for (const other of list.slice(i + 1)) {
         if (m.repo !== other.repo) continue;
-        const files = await compare(m.branch, other.branch);
+        const files = await compare(m.repo, m.branch, other.branch);
         if (files.length === 0) continue;
         found.get(m.id)?.push({ with: other.id, files });
         found.get(other.id)?.push({ with: m.id, files });
       }
       if (m.base) {
-        const files = await compare(m.branch, m.base);
+        const files = await compare(m.repo, m.branch, m.base);
         if (files.length > 0) found.get(m.id)?.push({ with: null, files });
       }
     }
     // Merged: the member's branch has commits of its own, all already in the landing branch.
     const merged = async (m: Member): Promise<boolean> => {
-      const [tip, landing] = [await commit(m.branch), await commit(m.landing)];
+      const [tip, landing] = [await commit(m.repo, m.branch), await commit(m.repo, m.landing)];
       if (!tip || !landing) return false;
       if (m.base === m.landing) {
         // A mission member branches from the landing branch, which a fast-forward merge moves to
         // the member's own tip: its own commits are the ones since the commit it started at.
-        const start = await this.#branchStart(repo, m.branch).catch(() => null);
+        const start = await this.#branchStart(m.repo, m.branch).catch(() => null);
         if (!start || tip === start) return false;
-      } else if (m.base && tip === (await commit(m.base))) {
+      } else if (m.base && tip === (await commit(m.repo, m.base))) {
         return false;
       }
-      return this.#isAncestor(repo, tip, landing).catch(() => false);
+      return this.#isAncestor(m.repo, tip, landing).catch(() => false);
     };
     for (const m of list) this.#publish(m.id, found.get(m.id) ?? [], await merged(m));
   }

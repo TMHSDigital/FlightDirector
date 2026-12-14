@@ -654,6 +654,32 @@ describe('startMission', () => {
     expect(new Set(folders).size).toBe(started.length);
   });
 
+  it('keeps two starts apart when both wait on the branch check at once (#486)', async () => {
+    const { s, create } = services();
+    // Both starts are inside left() before either has reserved the name; then both go on.
+    const real = s.worktrees.branches.bind(s.worktrees);
+    const waiting: (() => void)[] = [];
+    let held = 0;
+    s.worktrees.branches = async (r: string, prefix: string) => {
+      if (prefix.startsWith('constellation/held-together') && held < 2) {
+        held++;
+        await new Promise<void>((go) => {
+          waiting.push(go);
+          if (waiting.length === 2) for (const g of waiting) g();
+        });
+      }
+      return real(r, prefix);
+    };
+    const both = await Promise.allSettled([
+      startMission(s, { repo, goal: 'One.', name: 'Held together' }, create),
+      startMission(s, { repo, goal: 'Two.', name: 'Held together' }, create),
+    ]);
+    const started = both.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
+    expect(held).toBe(2);
+    expect(started.map((o) => o.mission.name).sort()).toEqual(['Held together', 'Held together 2']);
+    expect(new Set(started.map((o) => o.director.cwd)).size).toBe(2);
+  });
+
   it('takes the next free name when an earlier mission left its branch behind', async () => {
     const { s, create, flights } = services();
     const first = await startMission(s, { repo, goal: 'One.', name: 'Again' }, create);

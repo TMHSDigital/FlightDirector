@@ -710,6 +710,17 @@ describe('MissionService', () => {
     ]);
     expect(salvageRecord(null)).toBeNull();
     expect(salvageRecord({ ...record(), rules: [{ tool: 'Write' }] })?.rules).toBeUndefined();
+    // One optional field that does not pass is left out, the mission kept (#587).
+    const kept = salvageRecord({
+      ...record(),
+      check: { commit: 'abc', summary: 's', at: 1 },
+      pausedAt: 'yesterday',
+    });
+    expect(kept?.id).toBe(ID);
+    expect(kept?.check).toBeUndefined();
+    expect(kept?.pausedAt).toBeUndefined();
+    // A required one still drops it.
+    expect(salvageRecord({ ...record(), goal: '' })).toBeNull();
   });
 
   it('reads only the end of a long log, by lines and by size', async () => {

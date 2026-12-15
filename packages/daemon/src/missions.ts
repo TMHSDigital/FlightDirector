@@ -102,7 +102,11 @@ const MissionRecords = z.array(MissionRecord).max(500);
 
 /**
  * A saved mission that can be kept, or null. One whose rules do not pass keeps only the rules
- * that pass by themselves (`salvageRules`), never the mission's other rules as written.
+ * that pass by themselves (`salvageRules`), never the mission's other rules as written. Then an
+ * optional field that does not pass on its own (a check, its leftovers, when it paused) is left
+ * out, and the mission kept: its record is what its cleanup and its flights' resume go by, so
+ * losing it all for one field would leave its worktrees and branches for good (#587). A required
+ * field that does not pass still drops it.
  */
 export function salvageRecord(json: unknown): MissionRecord | null {
   const whole = MissionRecord.safeParse(json);
@@ -110,8 +114,18 @@ export function salvageRecord(json: unknown): MissionRecord | null {
   if (typeof json !== 'object' || json === null) return null;
   const { rules, ...rest } = json as Record<string, unknown>;
   const kept = salvageRules(rules);
-  const parsed = MissionRecord.safeParse({ ...rest, ...(kept.length ? { rules: kept } : {}) });
-  return parsed.success ? parsed.data : null;
+  const withRules = { ...rest, ...(kept.length ? { rules: kept } : {}) };
+  const parsed = MissionRecord.safeParse(withRules);
+  if (parsed.success) return parsed.data;
+  const shape: Record<string, z.ZodType> = MissionRecord.shape;
+  const fields = Object.entries(withRules).filter(([key, value]) => {
+    const field = shape[key];
+    if (!field) return false;
+    const optional = field.safeParse(undefined).success;
+    return !optional || field.safeParse(value).success;
+  });
+  const trimmed = MissionRecord.safeParse(Object.fromEntries(fields));
+  return trimmed.success ? trimmed.data : null;
 }
 
 /** A flight that is still running. */

@@ -459,6 +459,7 @@ function assistantActs(services: Services): AssistantActServices {
     clearFollowUp: (flightId) => services.changes.clearFollowUp(flightId),
     hasDraft: (flightId) => registry.hasDraft(flightId),
     repeatTurn: () => services.repeat.inRepeatTurn(),
+    assistantTurn: () => services.repeat.assistantTurn()?.at ?? null,
     reportBack: (flightIds, what) => services.assistantReports.add(flightIds, what),
     close: (flightId) => registry.remove(flightId),
     removeWorktree: (target) => takeWorktreeOut(services, target, false),

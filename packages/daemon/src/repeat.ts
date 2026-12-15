@@ -76,10 +76,16 @@ export class RepeatService {
   #lastStatus: FlightStatus | null = null;
   /** When the user last sent the Assistant something: its status says so only once Claude takes it. */
   #userAt: number | null = null;
-  /** What the app typed to the Assistant last, until its next turn starts (#542). */
-  #typedBy: 'repeat' | 'report' | null = null;
+  /**
+   * Who the daemon saw send the Assistant something last (the user, the repeat, a report note),
+   * until its next turn starts (#542). Its own hook token can post a UserPromptSubmit, so only a
+   * turn one of these started is a new turn.
+   */
+  #typedBy: 'user' | 'repeat' | 'report' | null = null;
   /** Who started the Assistant's turn now: the user, unless the app typed it. */
   #turnBy: 'user' | 'repeat' | 'report' = 'user';
+  /** When the Assistant's current turn started, as the daemon saw it; null before the first. */
+  #turnStartedAt: number | null = null;
   /** Paused on a StopFailure whose error text the registry has not set yet. */
   #errorPending = false;
   #lastSkip: string | null = null;
@@ -271,6 +277,16 @@ export class RepeatService {
     return this.#turnBy;
   }
 
+  /**
+   * The Assistant's current turn, told apart by when it started: only a UserPromptSubmit after the
+   * user, the repeat, or a report sent it something starts one. A UserPromptSubmit it posts itself,
+   * with its own hook token, starts none, so it can neither reset its per-turn limit (#539) nor
+   * change who the log says started the turn. Null before its first such turn.
+   */
+  assistantTurn(): { at: number; by: 'user' | 'repeat' | 'report' } | null {
+    return this.#turnStartedAt === null ? null : { at: this.#turnStartedAt, by: this.#turnBy };
+  }
+
   /** Whether a note from the app should wait: the repeat's own turn is open, or the user just wrote. */
   busyForNote(): boolean {
     return (
@@ -286,6 +302,7 @@ export class RepeatService {
     const me = assistantOf(this.#deps.flights());
     if (!me || me.id !== flightId) return;
     this.#userAt = this.#now();
+    this.#typedBy = 'user';
     if (!this.#limited) return;
     this.#limited = false;
     this.#changed();
@@ -296,10 +313,12 @@ export class RepeatService {
     const me = assistantOf(this.#deps.flights());
     if (!me || me.id !== flightId) return;
     const event = payload.hook_event_name;
-    // Who started this turn, for the log (#542): what the app typed, else the user.
-    if (event === 'UserPromptSubmit') {
-      this.#turnBy = this.#typedBy ?? 'user';
+    // A turn starts only when the daemon saw someone send the Assistant something (#542): what
+    // the app typed, or the user. Any other UserPromptSubmit is part of the turn it is in.
+    if (event === 'UserPromptSubmit' && this.#typedBy !== null) {
+      this.#turnBy = this.#typedBy;
       this.#typedBy = null;
+      this.#turnStartedAt = this.#now();
     }
     if (event === 'UserPromptSubmit' && this.#turnAt !== null) {
       this.#turnSeen = true;

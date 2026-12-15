@@ -73,6 +73,8 @@ function setup(
     roots?: Record<string, string>;
     /** The Assistant's turn was started by the repeat (#539). */
     repeat?: boolean;
+    /** The Assistant's turn as the daemon saw it start; FlightInfo.turnSince when not given. */
+    turn?: { at: number | null };
     /** The defaults the user keeps for a repo (#511), by the folder asked about. */
     repoDefaults?: Record<string, RepoDefaults>;
   } = {},
@@ -245,6 +247,7 @@ function setup(
     clearFollowUp: (id) => void done.cleared.push(id),
     hasDraft: (id) => at.drafting?.includes(id) ?? false,
     repeatTurn: () => at.repeat ?? false,
+    ...(at.turn ? { assistantTurn: () => at.turn?.at ?? null } : {}),
     reportBack: (ids, what) => {
       done.reports.push([[...ids], what]);
       return null;
@@ -1679,6 +1682,19 @@ describe("the Assistant's acts in one turn (#539)", () => {
     t.me.turnSince = -(t.me.turnSince ?? 0) - 1;
     expect((await t.run('rename_flight', rename)).isError).toBeFalsy();
     expect(t.done.asked).toHaveLength(1);
+  });
+
+  it('counts on through a UserPromptSubmit the Assistant posts itself (turn from the daemon)', async () => {
+    const turn = { at: -1_000_000 - turns };
+    const t = setup({ answer: 'deny', turn });
+    for (let i = 0; i < TURN_LIMITS.user.calls; i++) await t.run('rename_flight', rename);
+    // Its own hook token posts UserPromptSubmit: the flight's turnSince moves, the daemon's turn does not.
+    t.me.turnSince = -(t.me.turnSince ?? 0) - 2;
+    expect((await t.run('rename_flight', rename)).isError).toBe(true);
+    expect(t.done.asked).toHaveLength(1);
+    // A turn the daemon saw start (the user sent it something) counts afresh.
+    turn.at -= 1;
+    expect((await t.run('rename_flight', rename)).isError).toBeFalsy();
   });
 
   it('never counts the read tools', async () => {

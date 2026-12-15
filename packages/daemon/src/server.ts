@@ -96,11 +96,11 @@ export function createDaemonServer(token: string, withoutDefaults: DaemonService
   services.assistantReports.start();
   wireFlightRecords(services);
   // Each line of the Assistant log says which of its turns it was in, and who started it (#542).
+  // A turn as the daemon saw it start, never one the Assistant's own hook posted.
   services.assistantLog.setTurnSource(() => {
     const me = services.registry.list().find((f) => f.role === 'assistant' && !f.exit);
-    return me?.turnSince !== undefined
-      ? { turn: me.turnSince, startedBy: services.repeat.turnStartedBy() }
-      : null;
+    const turn = services.repeat.assistantTurn();
+    return me && turn ? { turn: turn.at, startedBy: turn.by } : null;
   });
   wireChanges(services);
   const diagnostics: DiagnosticsSource = given.diagnostics ?? {

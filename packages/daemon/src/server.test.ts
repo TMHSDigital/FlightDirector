@@ -26,6 +26,7 @@ import WebSocket from 'ws';
 import { AssistantService, AssistantStore } from './assistant.js';
 import { ACT_TOOLS } from './assistant-acts.js';
 import { AssistantAsks } from './assistant-asks.js';
+import { TURN_LIMITS } from './assistant-limits.js';
 import { AssistantLog } from './assistant-log.js';
 import { ASSISTANT_TOOLS } from './assistant-tools.js';
 import { BOARD_TOOLS } from './board.js';
@@ -641,6 +642,54 @@ describe('Assistant asks (#393)', () => {
       (await call('POST', '/prompt', { flightIds: [assistant.id], prompt: 'hi' })).status,
     ).toBe(200);
     expect((await tool('set_settings', fontSize)).isError).toBeUndefined();
+  });
+
+  it('keeps counting its acts through a UserPromptSubmit its own token posts', async () => {
+    const assistant = await (await call('POST', '/assistant/start')).json();
+    const own = hookTokens.get(assistant.id) as string;
+    const hook = (hook_event_name: string) =>
+      call('POST', `/hooks/${assistant.id}`, { hook_event_name }, own);
+    const api = registry.create(previous.cwd, { name: 'api' });
+    const rename = (name: string) =>
+      call(
+        'POST',
+        `/mcp/${assistant.id}`,
+        {
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'tools/call',
+          params: { name: 'rename_flight', arguments: { flight: api.id, name } },
+        },
+        own,
+      ).then(async (res) => (await res.json()).result as { isError?: boolean });
+    // Past the turn's limit, the next act waits on a card: the user says no.
+    const overLimit = async (name: string) => {
+      const acting = rename(name);
+      await vi.waitFor(
+        async () => expect(await (await call('GET', '/assistant/asks')).json()).toHaveLength(1),
+        { timeout: 5000 },
+      );
+      const [card] = await (await call('GET', '/assistant/asks')).json();
+      expect(card.what).toBe('Go on acting this turn: rename_flight');
+      await call('POST', `/assistant/asks/${card.id}`, { allow: false });
+      return acting;
+    };
+    await hook('SessionStart');
+    // The user sends it a prompt: a turn the daemon saw start.
+    await call('POST', '/prompt', { flightIds: [assistant.id], prompt: 'tidy up' });
+    await hook('UserPromptSubmit');
+    for (let i = 0; i < TURN_LIMITS.user.calls; i++) {
+      expect((await rename(`n${i}`)).isError).toBeFalsy();
+    }
+    expect((await overLimit('late')).isError).toBe(true);
+    // Its own token posts UserPromptSubmit: no new turn, so the limit still holds.
+    await hook('UserPromptSubmit');
+    expect((await overLimit('later')).isError).toBe(true);
+    // And the log says the user started the turn it is still in.
+    const log = (await (await call('GET', '/assistant/log')).json()) as { startedBy?: string }[];
+    expect(new Set(log.filter((l) => l.startedBy).map((l) => l.startedBy))).toEqual(
+      new Set(['user']),
+    );
   });
 
   it('answers a permission card for the user only in Full, and never its own', async () => {

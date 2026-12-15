@@ -318,18 +318,44 @@ describe('a turn the repeat started', () => {
 
   it('says who started the turn the Assistant is in: the user, the repeat, or a report (#542)', async () => {
     const prompt = () => repeat.hook('me', { hook_event_name: 'UserPromptSubmit' });
+    expect(repeat.assistantTurn()).toBeNull();
+    repeat.userActed('me');
     prompt();
     expect(repeat.turnStartedBy()).toBe('user');
+    expect(repeat.assistantTurn()).toEqual({ at: now, by: 'user' });
     repeat.appTyped();
     prompt();
     expect(repeat.turnStartedBy()).toBe('report');
+    repeat.userActed('me');
     prompt();
     expect(repeat.turnStartedBy()).toBe('user');
+    // The repeat holds back while the user has just written to the Assistant.
+    now += 31_000;
     await repeat.set({ action: 'needs-me', minutes: 15 });
     work('a', 'done');
     await repeat.tick();
     prompt();
     expect(repeat.turnStartedBy()).toBe('repeat');
+  });
+
+  it("starts no turn on a UserPromptSubmit nobody the daemon saw sent (its own hook token's)", async () => {
+    const prompt = () => repeat.hook('me', { hook_event_name: 'UserPromptSubmit' });
+    await repeat.set({ action: 'needs-me', minutes: 15 });
+    work('a', 'done');
+    await repeat.tick();
+    prompt();
+    const turn = repeat.assistantTurn();
+    expect(turn?.by).toBe('repeat');
+    // The Assistant posts UserPromptSubmit itself, later in the same turn.
+    now += 5000;
+    prompt();
+    prompt();
+    expect(repeat.assistantTurn()).toEqual(turn);
+    expect(repeat.turnStartedBy()).toBe('repeat');
+    // Another flight's user turn is not the Assistant's.
+    repeat.userActed('a');
+    prompt();
+    expect(repeat.assistantTurn()).toEqual(turn);
   });
 
   it('holds a note while the user has just written to the Assistant (#534)', () => {

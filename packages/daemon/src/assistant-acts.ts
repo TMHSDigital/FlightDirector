@@ -720,6 +720,11 @@ export interface AssistantActServices {
   hasDraft: (flightId: string) => boolean;
   /** Whether the Assistant's current turn was started by the repeat (#539); false if not given. */
   repeatTurn?: () => boolean;
+  /**
+   * When the Assistant's current turn started, as the daemon saw it start (RepeatService
+   * assistantTurn): its own hook cannot start one. Without it, FlightInfo.turnSince.
+   */
+  assistantTurn?: () => number | null;
   /** Report back on these flights once they have done the turn just given (#534): why not, or null. */
   reportBack?: (flightIds: string[], what: string) => string | null;
 }
@@ -852,11 +857,17 @@ const claimedIssues = new Set<string>();
 const startsUnderway = new Map<number, number>();
 let lastStart = 0;
 /**
- * What the Assistant has done in its current turn (#539), told apart by when the turn began (its
- * UserPromptSubmit, FlightInfo.turnSince): acting calls, the flights they named, and whether the
- * user let it go on past the limit for the rest of the turn.
+ * What the Assistant has done in its current turn (#539), told apart by when the turn began as the
+ * daemon saw it start (ActServices.assistantTurn), never by a hook its own token can post: acting
+ * calls, the flights they named, and whether the user let it go on past the limit for the rest of
+ * the turn.
  */
-let turnActs = { turn: undefined as number | undefined, calls: 0, flights: 0, allowed: false };
+let turnActs = {
+  turn: undefined as number | null | undefined,
+  calls: 0,
+  flights: 0,
+  allowed: false,
+};
 const issueKey = (repo: string, issue: number) => `${pathKey(repo)}#${issue}`;
 
 /** Why a flight may not take an issue: this one already works on it. */
@@ -2028,8 +2039,9 @@ export async function callAssistantAct(
   // A runaway turn (#539): past the turn's limit the next acting call asks, in Full too. Counted
   // before any await, so calls made at once all count.
   if (!UNCOUNTED_ACTS.has(tool) && !preview) {
-    if (turnActs.turn !== me.turnSince) {
-      turnActs = { turn: me.turnSince, calls: 0, flights: 0, allowed: false };
+    const turnNow = s.assistantTurn ? s.assistantTurn() : me.turnSince;
+    if (turnActs.turn !== turnNow) {
+      turnActs = { turn: turnNow, calls: 0, flights: 0, allowed: false };
     }
     const repeat = s.repeatTurn?.() ?? false;
     const limit = TURN_LIMITS[repeat ? 'repeat' : 'user'];

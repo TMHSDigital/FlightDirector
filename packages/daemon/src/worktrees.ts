@@ -2,6 +2,7 @@
 // `git worktree add` and `git worktree remove` argument arrays, never a shell string. Branch and
 // base names are checked by the shared BranchName schema (never starting with -) and by git's own
 // check-ref-format before use.
+import { createHash } from 'node:crypto';
 import { realpath, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { BranchName, type FlightWorktree, type WorktreeSpec } from '@fd/shared';
@@ -19,13 +20,27 @@ export const runGitWrite: RunGit = makeGitRunner({
   maxBuffer: 8 * 1024 * 1024,
 });
 
-/** A flight name as one safe folder name: Windows-reserved characters and trailing dots go. */
+/** The longest worktree folder name: what is left of Windows' 260 characters is the repo's (#581). */
+export const MAX_FOLDER_NAME = 40;
+
+/**
+ * A flight name as one safe folder name: Windows-reserved characters and trailing dots go. A long
+ * one is cut to MAX_FOLDER_NAME with a short hash of the whole name, so two long names that start
+ * alike (a mission's members: "<mission>-<member>") still get folders of their own (#581).
+ */
 export function folderName(name: string): string {
-  const clean = name
+  const cleaned = name
     // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are not allowed in Windows file names
     .replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-')
     .replace(/[. ]+$/, '')
     .trim();
+  const clean =
+    cleaned.length > MAX_FOLDER_NAME
+      ? `${cleaned.slice(0, MAX_FOLDER_NAME - 9).replace(/[. ]+$/, '')}-${createHash('sha256')
+          .update(cleaned)
+          .digest('hex')
+          .slice(0, 8)}`
+      : cleaned;
   if (clean === '') return '-flight';
   // A reserved device name stays one with any extension after it, so aux.js and nul.x are too: the
   // part before the first dot is what Windows looks at (#401).
@@ -150,12 +165,18 @@ export class WorktreeService {
     if (!repo) throw new GitError(`not in a git repo: ${repoPath}`);
     const root = await rootOf(chosen, repo);
     const sub = await subfolder(repo, repoPath);
-    const target = worktreePath(repo, flight, root);
+    let target = worktreePath(repo, flight, root);
     await this.#run(repo, ['check-ref-format', '--branch', spec.branch]).catch(() => {
       throw new GitError(`not a valid branch name: ${spec.branch}`);
     });
 
     const listed = parseWorktreeList(await this.#run(repo, ['worktree', 'list', '--porcelain']));
+    // A worktree already on this branch beside it is the same flight's from before long names
+    // were cut (#581): it is used where it is.
+    const earlier = listed.find(
+      (w) => w.branch === spec.branch && samePath(path.dirname(w.path), path.dirname(target)),
+    );
+    if (earlier && !listed.some((w) => samePath(w.path, target))) target = earlier.path;
     let existing = listed.find((w) => samePath(w.path, target));
     if (existing && !(await exists(target))) {
       // Its folder was deleted by hand. git lists it until the record is dropped, so drop the

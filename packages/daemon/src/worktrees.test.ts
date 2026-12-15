@@ -9,6 +9,7 @@ import { isInside } from './path-list.js';
 import {
   folderName,
   inWorktreeFolder,
+  MAX_FOLDER_NAME,
   mapLimit,
   parseWorktreeList,
   startInWorktree,
@@ -69,6 +70,19 @@ describe('worktree helpers', () => {
     expect(folderName('com1.tar.gz')).toBe('com1-flight.tar.gz');
     expect(folderName('auxiliary')).toBe('auxiliary');
     expect(folderName('console.log')).toBe('console.log');
+  });
+
+  it('cuts a long name, keeping two that start alike apart (#581)', () => {
+    const mission = 'add-rate-limiting-to-the-public-api-endpoints';
+    const api = folderName(`${mission}-api-tests`);
+    const web = folderName(`${mission}-web-tests`);
+    expect(api.length).toBeLessThanOrEqual(MAX_FOLDER_NAME);
+    expect(api).not.toBe(web);
+    expect(api.startsWith('add-rate-limiting-to-the-publi')).toBe(true);
+    expect(folderName(`${mission}-api-tests`)).toBe(api);
+    // Short names are as before.
+    expect(folderName('refunds-api')).toBe('refunds-api');
+    expect(folderName('x'.repeat(MAX_FOLDER_NAME))).toBe('x'.repeat(MAX_FOLDER_NAME));
   });
 
   it('puts worktrees in .flights beside the repo, or under a chosen root', () => {

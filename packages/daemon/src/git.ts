@@ -67,7 +67,7 @@ export function isGitWrite(args: readonly string[]): boolean {
  * this, per repo (repoGitEnv), and merge-tree reads no attributes (runMergeTree).
  */
 export const NO_REPO_HOOKS: Record<string, string> = {
-  GIT_CONFIG_COUNT: '6',
+  GIT_CONFIG_COUNT: '7',
   GIT_CONFIG_KEY_0: 'core.fsmonitor',
   GIT_CONFIG_VALUE_0: 'false',
   GIT_CONFIG_KEY_1: 'core.hooksPath',
@@ -80,6 +80,11 @@ export const NO_REPO_HOOKS: Record<string, string> = {
   GIT_CONFIG_VALUE_4: 'dirty',
   GIT_CONFIG_KEY_5: 'status.submoduleSummary',
   GIT_CONFIG_VALUE_5: 'false',
+  // A worktree sits deeper than the main checkout (<parent>\.flights\<repo>\<flight>): paths that
+  // fit there can pass Windows' 260 characters here, which Git for Windows refuses unless this is
+  // on (#581). It changes nothing else.
+  GIT_CONFIG_KEY_6: 'core.longpaths',
+  GIT_CONFIG_VALUE_6: 'true',
 };
 
 const FILTER_KEY = /^filter\.(.+)\.(?:clean|smudge|process)$/;

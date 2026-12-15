@@ -42,12 +42,14 @@ describe('repo filter drivers', () => {
 
   it('turns each driver off after the hook overrides', () => {
     const env = noRepoCommands(['x']);
-    expect(env.GIT_CONFIG_COUNT).toBe('10');
+    expect(env.GIT_CONFIG_COUNT).toBe('11');
     expect(env.GIT_CONFIG_KEY_0).toBe('core.fsmonitor');
-    expect(env.GIT_CONFIG_KEY_6).toBe('filter.x.clean');
-    expect(env.GIT_CONFIG_VALUE_6).toBe('');
-    expect(env.GIT_CONFIG_KEY_9).toBe('filter.x.required');
-    expect(env.GIT_CONFIG_VALUE_9).toBe('false');
+    // Long paths on, for worktrees deeper than the main checkout (#581).
+    expect([env.GIT_CONFIG_KEY_6, env.GIT_CONFIG_VALUE_6]).toEqual(['core.longpaths', 'true']);
+    expect(env.GIT_CONFIG_KEY_7).toBe('filter.x.clean');
+    expect(env.GIT_CONFIG_VALUE_7).toBe('');
+    expect(env.GIT_CONFIG_KEY_10).toBe('filter.x.required');
+    expect(env.GIT_CONFIG_VALUE_10).toBe('false');
   });
 });
 

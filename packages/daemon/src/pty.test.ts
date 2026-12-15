@@ -23,14 +23,15 @@ afterEach(() => {
 /** A fake node-pty spawn: records each call and lets the test end the process. */
 function fakeSpawn() {
   const calls: { file: string; args: string[] | string; env: Record<string, string> }[] = [];
-  let exit: (() => void) | undefined;
+  // Every listener, as node-pty keeps them: the spawner and its tree kill (#552) both listen.
+  const exits: (() => void)[] = [];
   const spawn = ((file: string, args: string[] | string, options: pty.IPtyForkOptions) => {
     calls.push({ file, args, env: options.env as Record<string, string> });
     return {
       pid: 1,
       onData: () => ({ dispose: () => {} }),
       onExit: (fn: () => void) => {
-        exit = fn;
+        exits.push(fn);
         return { dispose: () => {} };
       },
       write: () => {},
@@ -38,7 +39,13 @@ function fakeSpawn() {
       kill: () => {},
     };
   }) as unknown as typeof pty.spawn;
-  return { spawn, calls, exit: () => exit?.() };
+  return {
+    spawn,
+    calls,
+    exit: () => {
+      for (const fn of exits) fn();
+    },
+  };
 }
 
 describe('createClaudeSpawner', () => {

@@ -11,6 +11,10 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - **Pause a mission.** The mission view has **Pause mission**: nothing is stopped and no work is lost, but the Flight Director cannot start or message members, or land, until you press **Resume mission**. What FlightDirector would tell the Director meanwhile is kept and given to it together when you resume. The sidebar and the mission view say the mission is paused. Pausing and resuming are done at the PC only (#510).
 - **Require a check before a mission lands.** A new option under Advanced when you start a mission, **Require a recorded check before landing**, off by default. With it on, the Flight Director must record what it ran on its branch's final commit, and what it showed, before it can land; a check of an older commit does not count. FlightDirector never runs the tests itself. The mission view shows the last check recorded (#510).
 
+### Fixed
+
+- **Stopping a flight ends what it started.** On Windows, stopping a flight (Stop, Stop and close, the Assistant's stop, a mission's cleanup, or Quit) ended its `claude` but left the background shells it had started running, with everything they launched: loops that kept opening windows, servers holding ports, builds still writing into a worktree. Now the flight's whole process tree is ended, and daemon.log says how many processes went with it (#552).
+
 ## 1.17.2 (2026-12-15)
 
 ### Changed

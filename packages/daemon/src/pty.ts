@@ -6,6 +6,7 @@ import type { SpawnPty } from './flights.js';
 import { boardMcpConfig, hookSettings } from './hook-settings.js';
 import { resolveClaudeSpawn } from './resolve-claude.js';
 import { AUTH_LOGIN_ARGS } from './sign-in.js';
+import { withTreeKill } from './tree-kill.js';
 
 export interface ClaudeSpawnerOptions {
   /** The daemon's base URL, e.g. http://127.0.0.1:51234. Known once the server listens. */
@@ -42,13 +43,16 @@ export function createClaudeSpawner({
     // The sign-in flight runs Claude Code's own sign-in: no session, so no hooks, settings, or token.
     if (signIn) {
       const { file, args: loginArgs } = resolve([...AUTH_LOGIN_ARGS], cwd);
-      return spawn(file, loginArgs, {
-        name: 'xterm-256color',
-        cols,
-        rows,
-        cwd,
-        env: { ...flightEnv(process.env), NoDefaultCurrentDirectoryInExePath: '1' },
-      });
+      return withTreeKill(
+        spawn(file, loginArgs, {
+          name: 'xterm-256color',
+          cols,
+          rows,
+          cwd,
+          env: { ...flightEnv(process.env), NoDefaultCurrentDirectoryInExePath: '1' },
+        }),
+        { label: `flight ${flightId}` },
+      );
     }
     const base = daemonUrl();
     const settingsFile = path.join(hooksDir, `${flightId}.json`);
@@ -103,6 +107,7 @@ export function createClaudeSpawner({
       throw err;
     }
     child.onExit(removeFiles);
-    return child;
+    // Stop, close, Quit, and mission cleanup end what the flight started too, not only claude (#552).
+    return withTreeKill(child, { label: `flight ${flightId}` });
   };
 }

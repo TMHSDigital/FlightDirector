@@ -1,9 +1,11 @@
 // The checks a release makes after its tag is pushed (pnpm package, publish-release), made here as
 // well, so a change that would break them fails pnpm verify first (#422).
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { NODE_PTY_WIN32_FILES } from './node-pty-files.mjs';
 import { allowed, prodPackages } from './notices.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -14,6 +16,14 @@ describe('release gates', () => {
     expect(json('scripts/electron-builder.json').electronVersion).toBe(
       json('apps/desktop/package.json').devDependencies.electron,
     );
+  });
+
+  it('finds every file pnpm package checks for in the installed node-pty (#563)', () => {
+    // The daemon's own node-pty, the one deploy copies into the installer.
+    const require = createRequire(path.join(root, 'packages', 'daemon', 'package.json'));
+    const dir = path.dirname(require.resolve('node-pty/package.json'));
+    const missing = NODE_PTY_WIN32_FILES.filter((f) => !existsSync(path.join(dir, f)));
+    expect(missing).toEqual([]);
   });
 
   it('allows only the licences the project ships under', () => {

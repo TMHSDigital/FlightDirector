@@ -1,16 +1,13 @@
 import {
-  assistantEnabled,
   type CreateMissionRequest,
   type DiffSpec,
   errorText,
   type FlightInfo,
-  fillQuickAction,
   HOTKEY_LABELS,
   type HotkeyAction,
   type LayoutsState,
   type MissionPlan,
   overlapsMemo,
-  type QuickAction,
   quickActions,
   resolveHotkeys,
   type SectionKey,
@@ -25,9 +22,9 @@ import {
   themeDark,
 } from 'dockview-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { type AssistantInList, AssistantListPanel } from './AssistantListPanel';
+import { AssistantListPanel } from './AssistantListPanel';
 import { AssistantRow } from './AssistantRow';
-import { assistantOf, assistantRowState, withoutAssistant } from './assistant';
+import { assistantOf, withoutAssistant } from './assistant';
 import { BoardNotices } from './BoardNotices';
 import { BulkBar } from './BulkBar';
 import {
@@ -122,7 +119,7 @@ import { onPhone } from './phone';
 import { RecentFolders } from './RecentFolders';
 import { ResumeBanner } from './ResumeBanner';
 import { restoreBoard, saveLayout } from './restore';
-import { layOutApprovedPlan, onBoardOnly, popOut, revealFlight, showPhoneTerminal } from './reveal';
+import { layOutApprovedPlan, onBoardOnly, revealFlight, showPhoneTerminal } from './reveal';
 import { type FlightActionId, finished, flightActionGroups } from './rowActions';
 import { SavedLaunches } from './SavedLaunches';
 import { SaveSectionSizeContext, SectionResize, useSectionSize } from './SectionResize';
@@ -136,6 +133,7 @@ import { confirmUnsaved, useBoard } from './store';
 import { TilePicker } from './TilePicker';
 import { type FileLinkList, fileLinkList, fileLinkTarget } from './terminalKeys';
 import { traceUi } from './uiTrace';
+import { useAssistantBoard } from './useAssistantBoard';
 import { useCloseWithUndo } from './useCloseWithUndo';
 import { type SelectHow, useSelection } from './useSelection';
 import { useSidePanel } from './useSidePanel';
@@ -208,12 +206,7 @@ export function Board({
   // The Assistant is not one of the user's flights: it has a pinned row of its own, and the list
   // and everything that acts on several flights leave it out (docs/SPEC.md, Assistant).
   const everyFlight = useBoard((s) => s.flights);
-  const assistant = assistantOf(everyFlight);
   const flights = useMemo(() => withoutAssistant(everyFlight), [everyFlight]);
-  const assistantOn = useBoard((s) => assistantEnabled(s.settings));
-  // The level the daemon holds, never the one in the settings.
-  const assistantFull = useBoard((s) => s.assistantLevel.level === 'full');
-  const signedOut = useBoard((s) => s.signIn.known && !s.signIn.loggedIn);
   const hotkeys = resolveHotkeys(useBoard((s) => s.settings));
   const poppedOut = useBoard((s) => s.poppedOut);
   const recentOpen = useBoard((s) => s.layouts.recentOpen ?? true);
@@ -766,99 +759,16 @@ export function Board({
     });
   }, [actions]);
 
-  // The Assistant (docs/SPEC.md, Assistant): its row, its hotkey, and the palette all go to its
-  // tile, starting it first when it has exited or not started yet.
-  const startAssistant = () => {
-    actions.startAssistant().then(
-      (flight) => {
-        setListView(false);
-        revealFlight(latestMission.current.api, flight);
-      },
-      (err: unknown) => setListError(`Could not start the Assistant: ${errorText(err)}`),
-    );
-  };
-  const goToAssistant = () => {
-    const state = useBoard.getState();
-    if (!assistantEnabled(state.settings)) return;
-    const flight = assistantOf(state.flights);
-    if (flight && !flight.exit) {
-      setListView(false);
-      revealFlight(api, flight);
-    } else if (!flight && state.signIn.known && !state.signIn.loggedIn) state.openSignIn();
-    else startAssistant();
-  };
-  const setAssistantLevel = (level: 'limited' | 'full') => {
-    actions
-      .setAssistantLevel(level)
-      .catch((err: unknown) =>
-        setListError(`Could not change the Assistant's level: ${errorText(err)}`),
-      );
-  };
-  const latestAssistant = useRef(goToAssistant);
-  latestAssistant.current = goToAssistant;
-  // Its hotkey is global: Electron main shows the window and tells the page.
-  useEffect(() => window.fd.onAssistant(() => latestAssistant.current()), []);
-  // A quick action (docs/SPEC.md, Assistant): its prompt is typed to the Assistant, and sent
-  // unless it ends with "..." for the user to finish.
-  /** A quick action's prompt, with the flight the user was last in for {flight} and {repo}. */
-  const fillQuick = (action: QuickAction) => {
-    const last = useBoard.getState().flights.find((f) => f.id === lastFlight.current && !f.exit);
-    return fillQuickAction(action.prompt, {
-      flight: last ? flightLabel(last) : undefined,
-      repo: last ? (last.worktree?.repo ?? last.cwd) : undefined,
-    });
-  };
-  const runQuickAction = (action: QuickAction) => {
-    const state = useBoard.getState();
-    const helper = assistantOf(state.flights);
-    if (!helper || helper.exit) {
-      setListError('Start the Assistant first: its row is at the top of the flight list.');
-      return;
-    }
-    const filled = fillQuick(action);
-    if (!filled) {
-      setListError(`"${action.name}" works from a flight: click one of your flights first.`);
-      return;
-    }
-    setListView(false);
-    revealFlight(api, helper);
-    if (!filled.send) {
-      // Typed, not sent: one line, with nothing in it that could act as a key.
-      // biome-ignore lint/suspicious/noControlCharactersInRegex: removing control characters is the point
-      client.input(helper.id, filled.text.replace(/[\u0000-\u001f\u007f]+/g, ' '));
-      return;
-    }
-    actions.prompt([helper.id], filled.text).then(
-      (result) => {
-        if (result.sent.length === 0) {
-          setListError('The Assistant is busy. Try again once it is idle.');
-        }
-      },
-      (err: unknown) => setListError(`Could not reach the Assistant: ${errorText(err)}`),
-    );
-  };
-  const assistantState = assistantRowState({ enabled: assistantOn, flight: assistant, signedOut });
-  const stopAssistant = () => {
-    if (!assistant) return;
-    actions
-      .stop(assistant.id)
-      .catch((err: unknown) => setListError(`Could not stop the Assistant: ${errorText(err)}`));
-  };
-  // Its tile in a window of its own, like any flight's; not offered while it is in one.
-  const popOutAssistant =
-    assistant && !assistant.exit && !poppedOut.includes(assistant.id)
-      ? () => popOut(api, assistant)
-      : undefined;
-  const latestQuick = useRef(runQuickAction);
-  latestQuick.current = runQuickAction;
-  useEffect(() => {
-    useBoard.setState({ runQuickAction: (action) => latestQuick.current(action) });
-  }, []);
-  const assistantAsks = useBoard((s) => s.assistantAsks);
-  const assistantCards = assistant ? permissions.filter((c) => c.flightId === assistant.id) : [];
-  const flightCards = assistant
-    ? permissions.filter((c) => c.flightId !== assistant.id)
-    : permissions;
+  // The Assistant (docs/SPEC.md, Assistant): its row, its panel, its dot on the rail, its hotkey,
+  // and its quick actions, as one object (useAssistantBoard.ts, #424).
+  const assistant = useAssistantBoard({
+    api,
+    client,
+    actions,
+    lastFlight,
+    leaveList: showTiles,
+    onError: setListError,
+  });
 
   // Close with Undo and Stop and close (useCloseWithUndo.ts, #207, #247).
   const { closeAll, undoClose, flushClose, stopAndClose } = useCloseWithUndo({
@@ -989,22 +899,22 @@ export function Board({
       const run = appActions[id];
       return run ? [{ id: `app:${id}`, label: HOTKEY_LABELS[id], hotkey: hotkeys[id], run }] : [];
     }),
-    ...(assistantOn
+    ...(assistant.on
       ? [
           {
             id: 'app:assistant',
             label: 'Go to the Assistant',
             hotkey: hotkeys.assistant,
             protected: true,
-            run: goToAssistant,
+            run: assistant.goTo,
           },
-          ...(popOutAssistant
+          ...(assistant.popOut
             ? [
                 {
                   id: 'app:assistantPopOut',
                   label: 'Pop out the Assistant',
                   protected: true,
-                  run: popOutAssistant,
+                  run: assistant.popOut,
                 },
               ]
             : []),
@@ -1012,7 +922,7 @@ export function Board({
             id: `assistant:${action.id ?? `own:${action.name}`}`,
             label: `Assistant: ${action.name}`,
             protected: true,
-            run: () => runQuickAction(action),
+            run: () => assistant.runQuickAction(action),
           })),
         ]
       : []),
@@ -1149,27 +1059,6 @@ export function Board({
     [api],
   );
 
-  // The Assistant above the list view's table, and at the top of a phone's first screen.
-  const assistantInList: AssistantInList = {
-    state: assistantState,
-    flight: assistant,
-    asks: assistantAsks,
-    cards: assistantCards,
-    full: assistantFull,
-    onShow: goToAssistant,
-    onStart: startAssistant,
-    onStop: stopAssistant,
-    onPopOut: onPhone ? undefined : popOutAssistant,
-    onSignIn: () => useBoard.getState().openSignIn(),
-    onAsk: async (text) => {
-      const helper = assistantOf(useBoard.getState().flights);
-      if (!helper || helper.exit) return false;
-      return (await actions.prompt([helper.id], text)).sent.length > 0;
-    },
-    fill: fillQuick,
-    onAnswerAsk: actions.answerAssistantAsk,
-    onAnswerCard: actions.answerFlightPermission,
-  };
   const phoneView = useBoard((s) => s.phoneView);
   return (
     <ClientContext.Provider value={client}>
@@ -1208,17 +1097,9 @@ export function Board({
                             revealFlight(api, flight);
                           }}
                           // What the Assistant asks waits on the user too.
-                          permissions={permissions.length + assistantAsks.length}
+                          permissions={permissions.length + assistant.asks.length}
                           onShowList={() => toggleSidebar(true)}
-                          assistant={
-                            assistantOn && assistant && !assistant.exit
-                              ? {
-                                  status: assistant.status,
-                                  asking: assistantAsks.length > 0,
-                                  onShow: goToAssistant,
-                                }
-                              : undefined
-                          }
+                          assistant={assistant.rail}
                         />
                       </aside>
                     )}
@@ -1246,28 +1127,22 @@ export function Board({
                       {onPhone ? (
                         // On a phone the Assistant is talked to from the first screen: its reply,
                         // a box to ask it something, and its quick actions.
-                        <AssistantListPanel assistant={assistantInList} />
+                        <AssistantListPanel assistant={assistant} />
                       ) : (
+                        // Its onPopOut is left out only on a phone, where this row is not shown.
                         <AssistantRow
-                          state={assistantState}
-                          flight={assistant}
-                          cards={assistantCards}
-                          asks={assistantAsks}
-                          full={assistantFull}
-                          onAnswerAsk={actions.answerAssistantAsk}
-                          shown={assistant !== null && api?.activePanel?.id === assistant.id}
+                          {...assistant}
+                          onAnswer={assistant.onAnswerCard}
+                          shown={
+                            assistant.flight !== null &&
+                            api?.activePanel?.id === assistant.flight.id
+                          }
                           hotkey={hotkeys.assistant}
-                          onShow={goToAssistant}
-                          onStart={startAssistant}
-                          onStop={stopAssistant}
-                          onPopOut={popOutAssistant}
-                          onSignIn={() => useBoard.getState().openSignIn()}
-                          onAnswer={actions.answerFlightPermission}
                           cardsInList={listView}
                         />
                       )}
                       <SidebarPermissions
-                        cards={flightCards}
+                        cards={assistant.flightCards}
                         inTile={inTile}
                         onAnswer={actions.answerFlightPermission}
                         onShow={missionActions.showFlight}
@@ -1452,7 +1327,7 @@ export function Board({
                         onReconnect={onReconnect}
                         onAssistantNoted={() => patchLayouts({ assistantNoted: true })}
                         onSettings={() => setSettingsOpen('assistant')}
-                        onAssistantLevel={setAssistantLevel}
+                        onAssistantLevel={assistant.setLevel}
                       />
                       <ResumeBanner
                         onResumeAll={resumeAll}
@@ -1465,7 +1340,7 @@ export function Board({
                           api={api}
                           client={client}
                           onPrompt={actions.prompt}
-                          assistant={assistantInList}
+                          assistant={assistant}
                           onOpen={(flight) => {
                             setListView(false);
                             revealFlight(api, flight);
@@ -1532,7 +1407,7 @@ export function Board({
                   </div>
                   {onPhone && (
                     <PhoneNav
-                      needsYou={permissions.length + assistantAsks.length}
+                      needsYou={permissions.length + assistant.asks.length}
                       onTerminal={() => {
                         // With no terminal open yet, the flight that needs you most.
                         if (api?.activePanel) return;
@@ -1571,7 +1446,7 @@ export function Board({
                       onSaveSettings={saveSettings}
                       readAssistantLog={actions.assistantLog}
                       phone={actions.phone}
-                      onAssistantLevel={setAssistantLevel}
+                      onAssistantLevel={assistant.setLevel}
                       onClose={() => setSettingsOpen(null)}
                       onHelp={() => {
                         setSettingsOpen(null);

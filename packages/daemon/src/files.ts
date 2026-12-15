@@ -21,6 +21,7 @@ import { errorText, FIND_LINE, MAX_FIND_HITS } from '@fd/shared';
 import { RequestError } from './errors.js';
 import {
   checkRelative,
+  failedRun,
   GitError,
   type GitService,
   MAX_DIFF_BYTES,
@@ -223,12 +224,37 @@ export function grepExec(maxBuffer = 8 * 1024 * 1024): GrepExec {
   };
 }
 
+/** Go to file's `git ls-files -z`: its output, and whether git was stopped before it finished. */
+export type NamesExec = (cwd: string, args: string[]) => Promise<{ stdout: string; cut: boolean }>;
+
+/**
+ * Go to file's name list (#570). Only the first MAX_FILE_NAMES are shown, so output past
+ * `maxBuffer`, or a git still listing at `timeout`, is not an error: what came is kept, and the
+ * caller drops the last name, which may be cut short. A large repo (or one inside a home folder
+ * that is a repo) lists far more than is shown.
+ */
+export function namesExec(maxBuffer = 8 * 1024 * 1024, timeout = 15_000): NamesExec {
+  return async (cwd, args) => {
+    const { err, stdout, stderr } = await spawnGit(cwd, args, {
+      timeout,
+      maxBuffer,
+      env: { GIT_OPTIONAL_LOCKS: '0' },
+    });
+    if (!err) return { stdout, cut: false };
+    if (err.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER' || (err.killed && stdout.length > 0)) {
+      return { stdout, cut: true };
+    }
+    throw failedRun(args, err, stderr);
+  };
+}
+
 export class FileService {
   readonly #git: GitService;
   readonly #run: RunGit;
   readonly #now: () => number;
   readonly #write: WriteBytes;
   readonly #grep: GrepExec;
+  readonly #names: NamesExec;
   /** Each repo root's latest status run, shared for STATUS_REUSE_MS after it started. */
   readonly #statuses = new Map<
     string,
@@ -246,10 +272,13 @@ export class FileService {
     write: WriteBytes = writeFile,
     /** Find in files' git grep, which exits 1 for no match: with its exit code. */
     grep: GrepExec = grepExec(),
+    /** Go to file's git ls-files, which may stop early: what it listed so far. */
+    names: NamesExec = namesExec(),
   ) {
     this.#git = git;
     this.#run = run;
     this.#grep = grep;
+    this.#names = names;
     this.#now = now;
     this.#write = write;
   }
@@ -417,20 +446,25 @@ export class FileService {
   async names(cwd: string): Promise<FileNames> {
     const { root, repo } = await this.#root(cwd);
     let paths: string[];
+    let cut = false;
     if (repo) {
-      const out = await this.#run(root, [
-        'ls-files',
-        '-z',
-        '--cached',
-        '--others',
-        '--exclude-standard',
-      ]);
-      // A conflicted file is listed once per stage.
-      paths = [...new Set(out.split('\0').filter(Boolean))];
+      // Tracked files first, then untracked ones not ignored, so untracked files cannot crowd
+      // out tracked ones when the list is cut. A conflicted file is listed once per stage.
+      const listed = new Set<string>();
+      for (const which of [['--cached'], ['--others', '--exclude-standard']]) {
+        if (cut || listed.size > MAX_FILE_NAMES) break;
+        const r = await this.#names(root, ['ls-files', '-z', ...which]);
+        const names = r.stdout.split('\0');
+        // Empty after a whole list; when git was stopped, a name that may be cut short.
+        names.pop();
+        for (const n of names) if (n) listed.add(n);
+        cut = r.cut;
+      }
+      paths = [...listed];
     } else {
       paths = await walkFiles(root, MAX_FILE_NAMES + 1);
     }
-    const truncated = paths.length > MAX_FILE_NAMES;
+    const truncated = cut || paths.length > MAX_FILE_NAMES;
     return { root, paths: truncated ? paths.slice(0, MAX_FILE_NAMES) : paths, truncated };
   }
 

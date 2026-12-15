@@ -14,7 +14,16 @@ import path from 'node:path';
 import { FIND_LINE } from '@fd/shared';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { RequestError } from './errors.js';
-import { decorate, FileService, grepExec, parseGrep, type WriteBytes, walkFiles } from './files.js';
+import {
+  decorate,
+  FileService,
+  grepExec,
+  type NamesExec,
+  namesExec,
+  parseGrep,
+  type WriteBytes,
+  walkFiles,
+} from './files.js';
 import { GitService, type RunGit, runGit } from './git.js';
 
 describe('decorate', () => {
@@ -352,6 +361,47 @@ describe('FileService.names', () => {
       ]),
     );
     expect(paths.some((p) => p.startsWith('node_modules/'))).toBe(false);
+  });
+
+  it('shows the names that came when git is stopped at its buffer, not an error (#570)', async () => {
+    const full = (await files.names(repo)).paths;
+    // A buffer that holds a few names: git is stopped part way through the tracked files.
+    const small = new FileService(
+      new GitService(),
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      namesExec(24),
+    );
+    const { paths, truncated } = await small.names(repo);
+    expect(truncated).toBe(true);
+    expect(paths.length).toBeGreaterThan(0);
+    expect(paths.length).toBeLessThan(full.length);
+    // Never a name cut short.
+    for (const p of paths) expect(full).toContain(p);
+  });
+
+  it('lists tracked files first, and stops once a list was cut (#570)', async () => {
+    const asked: string[][] = [];
+    const exec: NamesExec = async (_cwd, args) => {
+      asked.push(args);
+      return { stdout: 'a.ts\0b.ts\0c.t', cut: true };
+    };
+    const cutting = new FileService(
+      new GitService(),
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      exec,
+    );
+    expect(await cutting.names(repo)).toEqual({
+      root: path.normalize(repo),
+      paths: ['a.ts', 'b.ts'],
+      truncated: true,
+    });
+    expect(asked).toEqual([['ls-files', '-z', '--cached']]);
   });
 
   it('walks a folder outside any repo, skipping node_modules and .git', async () => {

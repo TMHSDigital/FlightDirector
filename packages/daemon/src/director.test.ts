@@ -492,6 +492,13 @@ describe('Director tools', () => {
       'Sent to api.',
     );
     expect(t.prompts).toEqual([{ id: api.id, text: 'Go on.' }]);
+    // Never a note Claude Code reads as a command: a `!` line runs with no permission prompt.
+    for (const text of ['!whoami', '/permissions', '#remember', ' ​!dir']) {
+      const refused = await t.call('send_member', { name: 'api', text });
+      expect(refused.isError).toBe(true);
+      expect(refused.text).toMatch(/may not start with/);
+    }
+    expect(t.prompts).toHaveLength(1);
     expect((await t.call('set_owner', { path: '../x', member: 'api' })).isError).toBe(true);
     await t.call('set_owner', { path: 'web', member: 'api' });
     await t.call('set_owner', { path: 'src/api/**' });

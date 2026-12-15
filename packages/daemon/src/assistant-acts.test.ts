@@ -960,9 +960,18 @@ describe('the Assistant act tools', () => {
           flight('old', { ...EXITED, worktree: WORKTREE }),
         ];
         const t = setup({ level: 'full', flights, answer: 'deny' });
+        // A first prompt Claude Code would read as a command is refused in Full too.
+        for (const prompt of ['/init', '!whoami', '#note']) {
+          const command = await t.run(
+            'start_launch',
+            launch(row({ folder: 'D:\\', mode: 'auto', prompt })),
+          );
+          expect(command.isError).toBe(true);
+        }
+        expect(t.done.started).toEqual([]);
         const out = await t.run(
           'start_launch',
-          launch(row({ folder: 'D:\\', mode: 'auto', prompt: '/init' })),
+          launch(row({ folder: 'D:\\', mode: 'auto', prompt: 'Run the tests.' })),
         );
         expect(out.isError).toBeUndefined();
         await t.run('start_mission', { repo: 'D:\\', goal: 'g', mode: 'auto', why: 'w' });

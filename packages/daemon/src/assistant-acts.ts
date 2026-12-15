@@ -1247,7 +1247,7 @@ function onlyAsking(c: ActContext, f: FlightInfo): boolean {
 
 const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
   start_launch: async (c, input) => {
-    const { s, tool, full, refused, folderHandsOff } = c;
+    const { s, tool, refused, folderHandsOff } = c;
     for (const row of input.flights) {
       const off = folderHandsOff(row.folder);
       if (off) return refused(`Start ${describeRow(row)}`, off);
@@ -1271,9 +1271,10 @@ const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
         ...(row.issue ? { issue: row.issue } : {}),
       });
       if (!body.success) return error(badArguments(tool, body.error));
-      // A first prompt is typed like any other: never one Claude Code reads as a command.
+      // A first prompt is typed like any other: never one Claude Code reads as a command, in Full
+      // too (a `!` line runs with no permission prompt).
       const command = row.prompt ? commandStart(row.prompt) : null;
-      if (command && !full) {
+      if (command) {
         return refused(
           `Start ${describeRow(row)}`,
           `a first prompt may not start with ${command}: Claude Code would read it as a command`,

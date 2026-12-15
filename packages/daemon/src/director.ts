@@ -24,6 +24,7 @@ import {
   settingUp,
 } from '@fd/shared';
 import { z } from 'zod';
+import { commandStart } from './assistant-limits.js';
 import type { NoteBoard } from './board.js';
 import { MAX_HELD_NOTE, type MemberOutbox } from './director-mail.js';
 import type { CreateOptions, FlightRegistry } from './flights.js';
@@ -88,7 +89,7 @@ export const DIRECTOR_TOOLS = [
   {
     name: 'send_member',
     description:
-      'Send a running member a follow-up prompt. Typed at once into a member that is idle or done. For one that is working it is held and typed when its turn ends, and the answer says so; a second note for the same member joins the first.',
+      'Send a running member a follow-up prompt. Typed at once into a member that is idle or done. For one that is working it is held and typed when its turn ends, and the answer says so; a second note for the same member joins the first. A note may not start with /, !, or #, which Claude Code reads as a command.',
     inputSchema: {
       type: 'object',
       properties: { name: { type: 'string' }, text: { type: 'string' } },
@@ -466,6 +467,14 @@ export async function callDirectorTool(
       const name = input('send_member').name;
       const text = input('send_member').text;
       if (!text) return error('send_member needs text.');
+      // Typed as if the user had: one Claude Code reads as a command (a `!` shell line runs with no
+      // permission prompt) would act for the user, which only the user does.
+      const command = commandStart(text);
+      if (command) {
+        return error(
+          `A note to a member may not start with ${command}: Claude Code would read it as a command, not as a prompt.`,
+        );
+      }
       const f = memberFlight(mission, flights, name);
       if (!f) return error(`${name || 'That member'} is not running.`);
       const how = s.outbox.send(f, text);

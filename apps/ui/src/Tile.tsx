@@ -20,6 +20,7 @@ import {
   pasteText,
   pathMentions,
 } from './terminalKeys';
+import { onTileFocusRequest } from './tileFocus';
 
 /** How many flights' last screens are kept for remounting tiles. */
 const MAX_LAST_SCREENS = 32;
@@ -302,6 +303,17 @@ export function Tile({
   useEffect(() => {
     if (focused) term.current?.focus();
   }, [focused]);
+  // Revealing a flight whose tile is already active asks again (#558); a tile that is not the
+  // active one, or is covered, takes focus through `focused` instead.
+  const focusedNow = useRef(focused);
+  focusedNow.current = focused;
+  useEffect(
+    () =>
+      onTileFocusRequest(flightId, () => {
+        if (focusedNow.current) term.current?.focus();
+      }),
+    [flightId],
+  );
 
   // The find hotkey opens the find bar while this tile has focus. A capture listener sees the key
   // before xterm would send it to the flight.

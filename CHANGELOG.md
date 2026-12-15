@@ -18,6 +18,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - **Your input in any window stops the Assistant.** While the Assistant was using one window of the app, a key or click of yours in another (a pop-out, or the board while it used a pop-out) did not make it stand down. Now input in any of the app's windows does (#564).
 - **The Assistant's right-click on a tile only copies.** A right-click on a tile with nothing selected pastes, as in Windows Terminal; one the Assistant sent did the same. It now pastes only for you.
 - **The Assistant's turns start only when something is sent to it.** Its per-turn limit on actions, and the turns in its log in Settings, now start a new turn only when you, the repeat, or a report note sent it something, not on every prompt event its session reports.
+- **Clicking a flight puts the keyboard in its terminal.** Clicking the row of a flight whose tile was already the active one left the keyboard on the row, so Enter (to answer a question, say) clicked the row again and never reached Claude Code. Its terminal now takes the keyboard every time (#558).
 
 ## 1.18.1 (2026-12-15)
 

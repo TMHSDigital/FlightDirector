@@ -4,6 +4,7 @@ import { applyPreset, showFlight, vacateFlightTile } from './dock';
 import { flightLabel, initialPreset } from './layout';
 import { onPhone } from './phone';
 import { useBoard } from './store';
+import { requestTileFocus } from './tileFocus';
 import { traceUi } from './uiTrace';
 
 /** The flights the board may place in tiles: all but those in their own pop-out windows. */
@@ -38,7 +39,11 @@ export function revealFlight(
 ): void {
   traceUi('board', 'show flight', { flightId: flight.id });
   if (useBoard.getState().poppedOut.includes(flight.id)) window.fd.focusPopout(flight.id);
-  else if (api) showFlight(api, flight, target);
+  else if (api) {
+    showFlight(api, flight, target);
+    // A tile that was already active does not take focus by itself (#558).
+    if (!onPhone) requestTileFocus(flight.id);
+  }
   if (onPhone) showPhoneTerminal(api);
 }
 

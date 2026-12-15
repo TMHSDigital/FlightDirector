@@ -10,7 +10,8 @@ const over = (m: MissionInfo) => m.phase === 'landed' || m.phase === 'abandoned'
 /**
  * What a mission needs from the user beyond its cards (docs/SPEC.md, Flight Director, step 6): why
  * a landing is waiting, and for a mission whose Director ended before landing, Resume and
- * Abandon. A landed mission says its Director is still there to talk to.
+ * Abandon. Pause and Resume mission (#510) hold the mission where it is and let it go on. A landed
+ * mission says its Director is still there to talk to.
  */
 export function MissionControls({
   mission,
@@ -44,6 +45,8 @@ export function MissionControls({
     if (yes) void run(() => actions.abandon(mission.id));
   };
   const stopped = mission.phase === 'stopped';
+  const paused = mission.pausedAt !== undefined;
+  const pause = actions.pause;
   const canResume = stopped && director?.exit && director.hasConversation && director.sessionId;
 
   return (
@@ -57,6 +60,13 @@ export function MissionControls({
         <p className="mission-blocked">
           <strong>The Director ended before landing.</strong> Resume it to carry on, or abandon the
           mission.
+        </p>
+      )}
+      {paused && !over(mission) && (
+        <p className="mission-note mission-paused">
+          <strong>Paused by you.</strong> Its flights finish what they are doing. The Director
+          cannot start or message members, or land, until you resume it; FlightDirector keeps its
+          notes until then.
         </p>
       )}
       {mission.phase === 'landed' && director && !director.exit && (
@@ -76,6 +86,21 @@ export function MissionControls({
               onClick={() => actions.resumeFlight(director)}
             >
               Resume the Director
+            </button>
+          )}
+          {pause && (
+            <button
+              type="button"
+              className={paused ? 'primary' : undefined}
+              disabled={busy}
+              title={
+                paused
+                  ? 'Let the Director start, message, and land again, and give it the notes held while paused'
+                  : 'Hold the mission where it is: nothing is stopped, but the Director cannot start or message members, or land, until you resume. Worktrees and branches stay.'
+              }
+              onClick={() => void run(() => pause(mission.id, !paused))}
+            >
+              {paused ? 'Resume mission' : 'Pause mission'}
             </button>
           )}
           {asking ? (

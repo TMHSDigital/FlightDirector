@@ -7,7 +7,9 @@ import {
   type ForgetMissionResponse,
   MissionApproveRequest,
   MissionChangeRequest,
+  type MissionInfo,
   type MissionPlan,
+  PauseMissionRequest,
   PermissionAnswer,
 } from '@fd/shared';
 import { startFlight } from '../flight-start.js';
@@ -273,6 +275,65 @@ export async function handleForget({ res, services }: Call, match: RegExpExecArr
   sendJson(res, 200, { forgotten: id } satisfies ForgetMissionResponse);
 }
 
+/**
+ * Pause or resume a mission (#510), for the app's Pause and Resume. Pausing stops nothing: its
+ * flights finish their turns and its worktrees and branches stay; the Director's start_member,
+ * send_member, and land are refused, and FlightDirector holds what it would type to the Director
+ * or to a member. Resuming types the Director's held notes together, after a line that says so,
+ * and the members' held notes as their turns allow. Null once done (or already so), or why not.
+ */
+export async function setMissionPaused(
+  services: Pick<Services, 'missions' | 'inbox' | 'outbox'>,
+  id: string,
+  paused: boolean,
+): Promise<{ status: number; error: string } | null> {
+  const mission = services.missions.get(id);
+  if (!mission) return { status: 404, error: `no mission with id ${id}` };
+  if (missionEnded(mission)) return { status: 409, error: 'This mission is over.' };
+  if ((mission.pausedAt !== undefined) === paused) return null;
+  await services.missions.update(id, ({ pausedAt: _was, ...r }) =>
+    paused ? { ...r, pausedAt: Date.now() } : r,
+  );
+  await services.missions.log(id, {
+    kind: 'mission',
+    text: paused ? 'You paused the mission.' : 'You resumed the mission.',
+  });
+  if (!paused) {
+    const held = services.inbox.queued(id).length;
+    services.inbox.tell(
+      id,
+      held
+        ? 'The user resumed the mission. The notes above came while it was paused. start_member, send_member, and land work again.'
+        : 'The user resumed the mission. start_member, send_member, and land work again.',
+    );
+    services.outbox.flush();
+  }
+  return null;
+}
+
+/**
+ * The mission view's Pause and Resume (#510): the app's token only (never a flight's, never a
+ * phone's: not in PHONE_ALLOWED, and no tool of the Assistant's). Answers with the mission.
+ */
+export async function handlePause({ res, services }: Call, match: RegExpExecArray): Promise<void> {
+  const asked = PauseMissionRequest.safeParse({ id: decodeURIComponent(match[1] as string) });
+  if (!asked.success) {
+    sendJson(res, 400, { error: 'That is not a mission id.' });
+    return;
+  }
+  const { id } = asked.data;
+  const refused = await setMissionPaused(services, id, match[2] === 'pause');
+  if (refused) {
+    sendJson(res, refused.status, { error: refused.error });
+    return;
+  }
+  sendJson(
+    res,
+    200,
+    missionList(services).find((m) => m.id === id) satisfies MissionInfo | undefined,
+  );
+}
+
 /** A mission's log, oldest first (docs/SPEC.md, Flight Director, step 5). */
 export async function handleMissionLog(
   { res, services }: Call,
@@ -293,6 +354,7 @@ export const MISSION_ROUTES: Route[] = [
   { pattern: /^\/permissions\/([^/]+)$/, takes: post, handle: handleFlightPermission },
   { pattern: /^\/missions\/([^/]+)\/abandon$/, takes: post, handle: handleAbandon },
   { pattern: /^\/missions\/([^/]+)\/forget$/, takes: post, handle: handleForget },
+  { pattern: /^\/missions\/([^/]+)\/(pause|resume)$/, takes: post, handle: handlePause },
   {
     pattern: /^\/missions\/([^/]+)\/log$/,
     takes: (method) => method === 'GET',

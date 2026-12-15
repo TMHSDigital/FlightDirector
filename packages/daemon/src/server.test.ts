@@ -15,6 +15,7 @@ import {
   FlightList,
   ForgetMissionResponse,
   landingBranch,
+  MissionInfo,
   RecordingState,
   type ServerMessage,
   SIGN_IN_UNKNOWN,
@@ -1500,6 +1501,47 @@ describe('hooks API', () => {
     expect(await missions.readLog(id)).toEqual([]);
     const listed = (await (await call('GET', '/missions')).json()) as { id: string }[];
     expect(listed.map((m) => m.id)).toEqual([live]);
+  });
+
+  it('pauses and resumes a mission for the app only, and never one that is over (#510)', async () => {
+    const id = '5f0c2a8e-3b1d-4e6f-9a7b-1c2d3e4f5a6b';
+    const done = '5f0c2a8e-3b1d-4e6f-9a7b-1c2d3e4f5a6c';
+    const add = (mid: string, landedAt: number | null) =>
+      missions.add({
+        id: mid,
+        name: mid === id ? 'Refunds' : 'Done',
+        goal: 'g',
+        repo: previous.cwd,
+        base: 'main',
+        args: [],
+        cap: 6,
+        plan: null,
+        approved: false,
+        owners: [],
+        createdAt: 1,
+        landedAt,
+      });
+    await add(id, null);
+    await add(done, 5);
+    const director = registry.create(previous.cwd, {
+      constellation: { id, name: 'Refunds' },
+      role: 'director',
+    });
+    const own = hookTokens.get(director.id) as string;
+    // A flight's own token, its Director's included, never pauses or resumes a mission.
+    expect((await call('POST', `/missions/${id}/pause`, undefined, own)).status).toBe(401);
+    expect((await call('POST', `/missions/${id}/resume`, undefined, own)).status).toBe(401);
+    expect(missions.get(id)?.pausedAt).toBeUndefined();
+    expect((await call('POST', '/missions/nope/pause')).status).toBe(400);
+    expect((await call('POST', `/missions/${done}/pause`)).status).toBe(409);
+    const paused = await call('POST', `/missions/${id}/pause`);
+    expect(paused.status).toBe(200);
+    expect(MissionInfo.parse(await paused.json()).pausedAt).toEqual(expect.any(Number));
+    expect(missions.get(id)?.pausedAt).toEqual(expect.any(Number));
+    const resumed = await call('POST', `/missions/${id}/resume`);
+    expect(resumed.status).toBe(200);
+    expect(MissionInfo.parse(await resumed.json()).pausedAt).toBeUndefined();
+    expect(missions.get(id)?.pausedAt).toBeUndefined();
   });
 
   it('approves only the plan the user read, and only with the app token', async () => {

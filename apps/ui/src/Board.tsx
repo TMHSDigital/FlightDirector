@@ -637,7 +637,13 @@ export function Board({
       },
       abandon: (id) => actions.abandonMission(id),
       // Removing a mission from history stays at the PC (#444).
-      ...(onPhone ? {} : { forget: (id: string) => actions.forgetMission(id) }),
+      // So do pausing and resuming one (#510).
+      ...(onPhone
+        ? {}
+        : {
+            forget: (id: string) => actions.forgetMission(id),
+            pause: (id: string, paused: boolean) => actions.pauseMission(id, paused),
+          }),
       resumeFlight: (flight) => latestMission.current.resume(flight),
       again: (id) => {
         launches.missionAgain(id).then(

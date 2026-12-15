@@ -34,9 +34,11 @@ import {
   LaunchesState,
   LaunchWorktree,
   LayoutsState,
+  MissionInfo,
   MissionLogEntry,
   type MissionPlan,
   type PageError,
+  PauseMissionRequest,
   type PermissionAnswer,
   PhoneState,
   Preflight,
@@ -149,6 +151,11 @@ export interface FlightActions {
    * one still running.
    */
   forgetMission(missionId: string): Promise<void>;
+  /**
+   * Pause a mission that is not over (#510), or resume it: while paused its Director starts,
+   * steers, and lands nothing, and its notes wait. Not on the phone.
+   */
+  pauseMission(missionId: string, paused: boolean): Promise<void>;
   /** Answer a permission a mission's flight is waiting on. Only the user does this. */
   answerPermission(missionId: string, cardId: string, answer: PermissionAnswer): Promise<void>;
   /** Answer a permission a flight in no mission is waiting on. Only the user does this. */
@@ -272,6 +279,12 @@ export function flightActions(conn: DaemonConnection): FlightActions {
     forgetMission: async (missionId) => {
       const { id } = ForgetMissionRequest.parse({ id: missionId });
       ForgetMissionResponse.parse(await request(conn, 'POST', `/missions/${id}/forget`));
+    },
+    pauseMission: async (missionId, paused) => {
+      const { id } = PauseMissionRequest.parse({ id: missionId });
+      MissionInfo.parse(
+        await request(conn, 'POST', `/missions/${id}/${paused ? 'pause' : 'resume'}`),
+      );
     },
     answerPermission: async (id, cardId, answer) => {
       await request(

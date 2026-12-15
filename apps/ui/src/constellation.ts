@@ -119,8 +119,15 @@ export function noteLine(note: BoardNote): { who: string; when: string; text: st
   return { who: note.name, when, text: note.text };
 }
 
-/** A mission's phase, as its heading says it (docs/SPEC.md, Flight Director). */
-export function missionPhaseText(m: Pick<MissionInfo, 'phase' | 'base' | 'started'>): string {
+/**
+ * A mission's phase, as its heading says it (docs/SPEC.md, Flight Director). One the user paused
+ * says so while it would otherwise be planning or working (#510).
+ */
+export function missionPhaseText(
+  m: Pick<MissionInfo, 'phase' | 'base' | 'started'> & Partial<Pick<MissionInfo, 'pausedAt'>>,
+): string {
+  const running = m.phase !== 'landed' && m.phase !== 'stopped' && m.phase !== 'abandoned';
+  if (m.pausedAt !== undefined && running) return 'Paused by you';
   switch (m.phase) {
     case 'planning':
       return 'The Director is planning';

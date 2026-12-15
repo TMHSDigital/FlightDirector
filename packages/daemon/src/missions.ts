@@ -68,6 +68,11 @@ export const MissionRecord = z.object({
    * the permission answer route adds one; they go when the mission ends.
    */
   rules: z.array(PermissionRule).max(MAX_RULES).optional(),
+  /**
+   * When the user paused it (#510): its Director may not start, steer, or land, and FlightDirector
+   * holds its notes to the Director, until the user resumes it. Unset while it is not paused.
+   */
+  pausedAt: z.number().optional(),
 });
 export type MissionRecord = z.infer<typeof MissionRecord>;
 
@@ -106,6 +111,10 @@ export function missionFlights(
 /** Whether a mission is over: landed, or abandoned by the user. */
 export const missionEnded = (r: MissionRecord): boolean =>
   r.landedAt !== null || r.abandonedAt !== undefined;
+
+/** Whether the user has paused a mission that is not over (#510). */
+export const missionPaused = (r: MissionRecord): boolean =>
+  r.pausedAt !== undefined && !missionEnded(r);
 
 /** The "Allow like this" rules in force for a mission: none once it is over. */
 export const missionRules = (r: MissionRecord): PermissionRule[] =>
@@ -216,6 +225,7 @@ export function missionInfo(
     createdAt: r.createdAt,
     landedAt: r.landedAt,
     ...(r.landRefused && r.landedAt === null ? { landRefused: r.landRefused } : {}),
+    ...(missionPaused(r) ? { pausedAt: r.pausedAt } : {}),
   };
 }
 

@@ -37,6 +37,7 @@ import {
   type MissionService,
   missionEnded,
   missionFlights,
+  missionPaused,
 } from './missions.js';
 import type { RefusedEdits } from './ownership.js';
 import { startInWorktree, type WorktreeService } from './worktrees.js';
@@ -215,6 +216,14 @@ export class CrewState {
 
 const live = (f: FlightInfo) => f.exit === null;
 
+/** The Director tools a paused mission refuses (#510). */
+const PAUSED_REFUSES: readonly string[] = ['start_member', 'send_member', 'land'];
+
+/** Why a tool is refused while the user has the mission paused. */
+export function pausedReason(tool: string): string {
+  return `The user paused this mission, so ${tool} is refused. Wait: FlightDirector tells you here when they resume it. Meanwhile you may read (crew_status, member_report), log, and answer the user.`;
+}
+
 /** The mission the asking Director leads, or an error saying why there is none. */
 function missionOf(s: DirectorServices, me: FlightInfo): MissionRecord | ToolResult {
   if (me.role !== 'director' || !me.constellation) {
@@ -266,6 +275,7 @@ async function startMember(
         const now = s.missions.get(mission.id);
         if (!now) throw new MemberRefused('This mission no longer exists.');
         if (missionEnded(now)) throw new MemberRefused('This mission is over.');
+        if (missionPaused(now)) throw new MemberRefused(pausedReason('start_member'));
         if (!now.plan || !now.approved) {
           throw new MemberRefused(
             'The plan changed while the worktree was made and is not approved yet.',
@@ -342,6 +352,9 @@ export async function callDirectorTool(
     );
   }
   // The handlers read only what the schema has checked, never what was sent.
+  // Paused by the user (#510): nothing new starts, is sent, or lands until they resume it. Reading,
+  // planning, ownership, the log, and stop_member (which only takes work away) go on.
+  if (missionPaused(mission) && PAUSED_REFUSES.includes(tool)) return error(pausedReason(tool));
   const given = toolArguments(DIRECTOR_INPUTS, tool, sent);
   if ('error' in given) return error(given.error);
   const { args } = given;
@@ -559,6 +572,7 @@ export async function callDirectorTool(
       if (s.crew.landing.has(mission.id)) return error('A land call for this mission is running.');
       const now = s.missions.get(mission.id);
       if (!now || missionEnded(now)) return error('This mission is over.');
+      if (missionPaused(now)) return error(pausedReason('land'));
       let landed: Awaited<ReturnType<LandingService['land']>>;
       s.crew.landing.add(mission.id);
       try {

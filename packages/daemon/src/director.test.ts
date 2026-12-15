@@ -22,6 +22,7 @@ import { abandonMission } from './mission-cleanup.js';
 import { startMission } from './mission-start.js';
 import { MissionService } from './missions.js';
 import { RefusedEdits } from './ownership.js';
+import { setMissionPaused } from './routes/missions.js';
 import { WorktreeRepoStore, WorktreeService } from './worktrees.js';
 
 // Each test here runs many real git commands (worktrees, merges, landings). On a busy machine,
@@ -895,5 +896,95 @@ describe('DirectorInbox', () => {
       isError: true,
       text: expect.stringMatching(/Only a mission's Flight Director/),
     });
+  });
+});
+
+describe('a paused mission (#510)', () => {
+  const pauseWith = (t: Awaited<ReturnType<typeof setup>>, paused: boolean) =>
+    setMissionPaused(
+      { missions: t.missions, inbox: t.inbox, outbox: t.outbox },
+      t.mission.id,
+      paused,
+    );
+
+  it('refuses start_member, send_member, and land, and lets reading, logging, and stop_member go on', async () => {
+    const t = await setup('Paused', 3);
+    await t.call('propose_plan', plan);
+    await t.missions.update(t.mission.id, (r) => ({ ...r, approved: true }));
+    await t.call('start_member', { name: 'api' });
+    const api = t.flights.at(-1) as FlightInfo;
+    api.status = 'done';
+    expect(await pauseWith(t, true)).toBeNull();
+    for (const [tool, args] of [
+      ['start_member', { name: 'web' }],
+      ['send_member', { name: 'api', text: 'Go on.' }],
+      ['land', { summary: 'Done.' }],
+    ] as const) {
+      const answer = await t.call(tool, args);
+      expect([tool, answer.isError]).toEqual([tool, true]);
+      expect(answer.text).toMatch(/^The user paused this mission, so \w+ is refused\. Wait/);
+    }
+    expect(t.prompts).toEqual([]);
+    expect(t.created.filter((c) => c.name === 'web')).toEqual([]);
+    expect(t.missions.get(t.mission.id)?.landedAt).toBeNull();
+    expect((await t.call('crew_status')).isError).toBeFalsy();
+    expect((await t.call('log', { text: 'Waiting for the user.' })).isError).toBeFalsy();
+    // Stopping only takes work away, so it still works.
+    expect((await t.call('stop_member', { name: 'api' })).isError).toBeFalsy();
+    expect(api.stopped).toBe(true);
+
+    expect(await pauseWith(t, false)).toBeNull();
+    expect((await t.call('start_member', { name: 'web' })).isError).toBeFalsy();
+    const log = (await t.missions.readLog(t.mission.id)).map((e) => e.text);
+    expect(log).toContain('You paused the mission.');
+    expect(log).toContain('You resumed the mission.');
+  });
+
+  it('does not start a member when the user pauses during its checkout', async () => {
+    const t = await setup('Paused Checkout', 3);
+    await t.call('propose_plan', plan);
+    await t.missions.update(t.mission.id, (r) => ({ ...r, approved: true }));
+    const starting = t.call('start_member', { name: 'api' });
+    await pauseWith(t, true);
+    const answer = await starting;
+    expect(answer.isError).toBe(true);
+    expect(answer.text).toMatch(/api was not started: The user paused this mission/);
+    expect(t.created.filter((c) => c.name === 'api')).toEqual([]);
+  });
+
+  it("holds the Director's notes and a member's prompt, and types them together on resume", async () => {
+    const t = await setup('Held', 3);
+    await t.call('propose_plan', plan);
+    await t.missions.update(t.mission.id, (r) => ({ ...r, approved: true }));
+    await t.call('start_member', { name: 'api' });
+    const api = t.flights.at(-1) as FlightInfo;
+    const dir = t.flights.find((f) => f.id === t.me.id) as FlightInfo;
+    dir.status = 'done';
+    api.status = 'done';
+    await pauseWith(t, true);
+    t.inbox.tell(t.mission.id, 'api finished a turn: Endpoint built.');
+    t.inbox.tell(t.mission.id, 'web left a note: Which route?');
+    // A note for a member that could take it now is held too: nothing new starts while paused.
+    expect(t.outbox.send(api, 'Merge the landing branch.')).toBe('held');
+    t.change();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(t.prompts).toEqual([]);
+    expect(t.inbox.queued(t.mission.id)).toHaveLength(2);
+    expect(t.outbox.held(api.id)).toBe('Merge the landing branch.');
+
+    await pauseWith(t, false);
+    expect(t.prompts).toEqual([
+      {
+        id: dir.id,
+        text: [
+          '[FlightDirector] api finished a turn: Endpoint built.',
+          '[FlightDirector] web left a note: Which route?',
+          '[FlightDirector] The user resumed the mission. The notes above came while it was paused. start_member, send_member, and land work again.',
+        ].join('\n'),
+      },
+      { id: api.id, text: 'Merge the landing branch.' },
+    ]);
+    expect(t.inbox.queued(t.mission.id)).toEqual([]);
+    expect(t.outbox.held(api.id)).toBeUndefined();
   });
 });

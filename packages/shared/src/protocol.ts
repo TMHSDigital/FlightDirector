@@ -551,6 +551,8 @@ export const MissionInfo = z.object({
   landedAt: z.number().nullable(),
   /** Why the Director's last try to land was refused, while the mission has not landed. */
   landRefused: z.string().max(2000).optional(),
+  /** When the user paused it (#510), while it is paused and not over. */
+  pausedAt: z.number().optional(),
 });
 export type MissionInfo = z.infer<typeof MissionInfo>;
 
@@ -573,6 +575,14 @@ export const CreateMissionRequest = z.object({
   crew: MissionPlan.optional(),
 });
 export type CreateMissionRequest = z.infer<typeof CreateMissionRequest>;
+
+/**
+ * Pausing or resuming a mission (#510): the id is the route's path (`POST /missions/<id>/pause`
+ * or `/resume`, the app's token only, never a phone's); the daemon checks it here. Both answer
+ * with the mission's MissionInfo.
+ */
+export const PauseMissionRequest = z.object({ id: z.uuid() });
+export type PauseMissionRequest = z.infer<typeof PauseMissionRequest>;
 
 /**
  * Remove from history (#444): forget one mission that has ended and delete its log. The id is the

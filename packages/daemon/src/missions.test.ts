@@ -34,7 +34,7 @@ import {
   salvageRecord,
   whyKeepMission,
 } from './missions.js';
-import { handleForget } from './routes/missions.js';
+import { handleForget, setMissionPaused } from './routes/missions.js';
 import type { Call } from './routes/types.js';
 import { trace } from './trace.js';
 import { WorktreeRepoStore, WorktreeService } from './worktrees.js';
@@ -312,6 +312,59 @@ describe('Remove from history (#444)', () => {
       expect(m.get(ID)).toBeUndefined();
       expect(existsSync(path.join(logs, `${ID}.jsonl`))).toBe(false);
       expect(JSON.parse(readFileSync(path.join(dir, 'missions.json'), 'utf8'))).toHaveLength(1);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('Pause and resume (#510)', () => {
+  it('keeps the pause in missions.json across a restart, logs it, and shows it until it ends', async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'fd pause '));
+    try {
+      const file = path.join(dir, 'missions.json');
+      const a = new MissionService(file, null, () => 42);
+      await a.load();
+      await a.add(record());
+      const told: string[] = [];
+      const flush = vi.fn();
+      const services = {
+        missions: a,
+        inbox: { queued: () => [], tell: (_id: string, text: string) => told.push(text) },
+        outbox: { flush },
+      } as unknown as Parameters<typeof setMissionPaused>[0];
+      expect(await setMissionPaused(services, ID, true)).toBeNull();
+      // Pausing twice changes nothing more.
+      expect(await setMissionPaused(services, ID, true)).toBeNull();
+      expect(
+        await setMissionPaused(services, '7c9e6679-7425-40de-944b-e07fc1f90ae7', true),
+      ).toEqual({ status: 404, error: expect.any(String) });
+      await a.settled();
+      const b = new MissionService(file, null);
+      await b.load();
+      const pausedAt = b.get(ID)?.pausedAt;
+      expect(pausedAt).toEqual(expect.any(Number));
+      expect(MissionInfo.parse(missionInfo(b.get(ID) as MissionRecord, [])).pausedAt).toBe(
+        pausedAt,
+      );
+      // Over, it is no longer shown as paused.
+      expect(missionInfo(record({ pausedAt: 5, landedAt: 6 }), []).pausedAt).toBeUndefined();
+      expect(told).toEqual([]);
+
+      expect(await setMissionPaused(services, ID, false)).toBeNull();
+      expect(a.get(ID)?.pausedAt).toBeUndefined();
+      expect(told).toEqual([expect.stringMatching(/^The user resumed the mission\./)]);
+      expect(flush).toHaveBeenCalledOnce();
+      expect((await a.readLog(ID)).map((e) => [e.kind, e.text])).toEqual([
+        ['mission', 'You paused the mission.'],
+        ['mission', 'You resumed the mission.'],
+      ]);
+      // A mission that is over is neither paused nor resumed.
+      await a.update(ID, (r) => ({ ...r, abandonedAt: 7 }));
+      expect(await setMissionPaused(services, ID, true)).toEqual({
+        status: 409,
+        error: 'This mission is over.',
+      });
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

@@ -43,6 +43,8 @@ export interface MissionActions {
    * where nothing is removed.
    */
   forget?: (missionId: string) => Promise<void>;
+  /** Pause a mission that is not over, or resume it (#510). Absent on the phone. */
+  pause?: (missionId: string, paused: boolean) => Promise<void>;
 }
 
 const NO_LOG: MissionLogEntry[] = [];

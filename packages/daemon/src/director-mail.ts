@@ -3,7 +3,7 @@
 // until its turn ends. Split out of director.ts (#398).
 import { type FlightInfo, memberLabel, PROMPTABLE } from '@fd/shared';
 import type { FlightRegistry } from './flights.js';
-import { type MissionService, missionEnded, missionFlights } from './missions.js';
+import { type MissionService, missionEnded, missionFlights, missionPaused } from './missions.js';
 
 /**
  * Types `text` into a flight as one prompt, if it can take one now: running, idle or done, with
@@ -98,6 +98,8 @@ export class DirectorInbox {
         this.#queued.delete(missionId);
         continue;
       }
+      // Paused by the user (#510): held, and typed together when they resume it.
+      if (missionPaused(mission)) continue;
       const { director } = missionFlights(missionId, flights);
       if (!director || !live(director) || director.promptPending) continue;
       if (!PROMPTABLE.includes(director.status)) continue;
@@ -158,7 +160,7 @@ export class MemberOutbox {
   /** Type `text` into a member now if it can take a prompt, otherwise hold it for its turn's end. */
   send(member: FlightInfo, text: string): MemberSend {
     const held = this.#held.get(member.id);
-    if (!held && typeInto(this.#registry, member, text)) return 'sent';
+    if (!held && !this.#paused(member) && typeInto(this.#registry, member, text)) return 'sent';
     const joined = held ? `${held.text}\n\n${text}` : text;
     if (joined.length > MAX_HELD_NOTE) return 'full';
     this.#held.set(member.id, { text: joined, waiting: held?.waiting ?? [] });
@@ -166,6 +168,13 @@ export class MemberOutbox {
     // ago): no change in the flight list may follow, so try again shortly.
     if (PROMPTABLE.includes(member.status)) this.#retry.schedule();
     return held ? 'joined' : 'held';
+  }
+
+  /** Whether the member's mission is paused (#510): nothing is typed into it until resumed. */
+  #paused(member: FlightInfo): boolean {
+    const id = member.constellation?.id;
+    const mission = id ? this.#missions.get(id) : undefined;
+    return mission !== undefined && missionPaused(mission);
   }
 
   /** The note held for a member, if any (for tests). */
@@ -207,6 +216,8 @@ export class MemberOutbox {
         for (const then of note.waiting) then(false);
         continue;
       }
+      // Paused by the user (#510): kept until they resume the mission.
+      if (missionPaused(mission)) continue;
       if (!PROMPTABLE.includes(f.status) || f.promptPending) continue;
       if (!typeInto(this.#registry, f, note.text)) {
         this.#retry.schedule();

@@ -75,6 +75,9 @@ describe('what a phone may ask', () => {
       ['DELETE', '/phone/devices/abc'],
       // Removing a mission from history deletes its log: only at the PC (#444).
       ['POST', '/missions/m1/forget'],
+      // Pausing and resuming a mission: only at the PC (#510).
+      ['POST', '/missions/m1/pause'],
+      ['POST', '/missions/m1/resume'],
       ['POST', '/hooks/abc'],
       ['POST', '/mcp/abc'],
       ['GET', '/mcp/abc'],

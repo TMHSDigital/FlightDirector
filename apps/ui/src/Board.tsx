@@ -216,7 +216,6 @@ export function Board({
   const signedOut = useBoard((s) => s.signIn.known && !s.signIn.loggedIn);
   const hotkeys = resolveHotkeys(useBoard((s) => s.settings));
   const poppedOut = useBoard((s) => s.poppedOut);
-  const _update = useBoard((s) => s.update);
   const recentOpen = useBoard((s) => s.layouts.recentOpen ?? true);
   const savedLaunchesOpen = useBoard((s) => s.layouts.savedLaunchesOpen ?? true);
   const missionHistoryOpen = useBoard((s) => s.layouts.missionHistoryOpen ?? false);

@@ -1619,7 +1619,9 @@ describe('hooks API', () => {
     });
     const log = await call('GET', `/missions/${id}/log`);
     expect(log.status).toBe(200);
-    expect(await log.json()).toMatchObject([{ kind: 'landing', text: 'Landed on main.' }]);
+    const lines = await log.json();
+    // Cleanup adds its own line after it (here, that git could not be run).
+    expect(lines[0]).toMatchObject({ kind: 'landing', text: 'Landed on main.' });
     for (const other of [
       '7c9e6679-7425-40de-944b-e07fc1f90ae7',
       encodeURIComponent('..\\..\\flights'),

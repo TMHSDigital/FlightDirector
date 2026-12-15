@@ -38,9 +38,14 @@ function directorStays(s: DirectorServices, mission: MissionRecord): boolean {
  * session runs or is offered for resume, with its worktree and branch, so the user can still talk
  * to it; those go on a later pass, once it has ended or its offer was dismissed. Resolves to
  * whether cleanup is finished: false while the Director stays, or something could not be removed
- * yet and is worth another try.
+ * yet and is worth another try. `report`: the first pass for a landing, an abandon, or a Director
+ * that ended, which says what it kept even when it removed nothing (#550); a retry does not.
  */
-export async function cleanupMission(s: DirectorServices, missionId: string): Promise<boolean> {
+export async function cleanupMission(
+  s: DirectorServices,
+  missionId: string,
+  report = false,
+): Promise<boolean> {
   const mission = s.missions.get(missionId);
   if (!mission || !missionEnded(mission)) return true;
   // A later mission of the same name in this repo owns these branch names now: this record's
@@ -138,8 +143,9 @@ export async function cleanupMission(s: DirectorServices, missionId: string): Pr
       .update(missionId, (r) => ({ ...r, cleanedAt: Date.now() }))
       .catch((err: unknown) => console.error('daemon: could not save a mission:', err));
   }
-  // A pass that changed nothing and is not the last says nothing.
-  if (removed.length + deleted.deleted.length > 0 || finished) {
+  // A pass that changed nothing and is not the last says nothing, unless it is the first and kept
+  // something: otherwise a crew kept whole (each worktree with uncommitted files) is never told.
+  if (removed.length + deleted.deleted.length > 0 || finished || (report && kept.length > 0)) {
     await s.missions.log(missionId, {
       kind: 'landing',
       text: `Cleaned up${directorRuns ? ' the crew' : ''}: removed ${removed.length} worktree${removed.length === 1 ? '' : 's'} and deleted ${deleted.deleted.length} branch${deleted.deleted.length === 1 ? '' : 'es'}.${kept.length ? ` Kept: ${kept.join('; ')}.` : ''}${directorRuns ? ' The Flight Director stays so you can talk to it; its worktree and branch go when its session ends.' : ''}`,
@@ -170,7 +176,7 @@ export function wireMissionCleanup(
   const run = (missionId: string): Promise<void> => {
     const already = running.get(missionId);
     if (already) return already;
-    const pass = cleanupMission(s, missionId)
+    const pass = cleanupMission(s, missionId, !tries.has(missionId))
       .then((finished) => {
         running.delete(missionId);
         const mission = s.missions.get(missionId);

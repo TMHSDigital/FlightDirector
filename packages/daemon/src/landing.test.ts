@@ -553,6 +553,37 @@ describe('cleanupMission', () => {
     expect(git(repo, 'branch', '--list', 'constellation/*')).toBe('');
   });
 
+  it('says what it kept when the first pass after landing removes nothing (#550)', async () => {
+    const missions = await landed();
+    const api = path.join(base, 'api again');
+    git(repo, 'worktree', 'add', '-q', api, 'constellation/refunds/api');
+    writeFileSync(path.join(api, 'wip.txt'), 'wip\n');
+    const flights = [
+      flight('dir', {
+        role: 'director',
+        exit: null,
+        status: 'done',
+        worktree: { repo, path: director, branch: 'constellation/refunds/landing' },
+      }),
+      flight('api', {
+        exit: { exitCode: 0 },
+        status: 'exited',
+        worktree: { repo, path: api, branch: 'constellation/refunds/api' },
+      }),
+    ];
+    const { s } = services(missions, flights);
+    const { cleanup } = wireMissionCleanup(s, 10);
+    await cleanup(ID);
+    expect(existsSync(api)).toBe(true);
+    expect(await lastLog(missions)).toMatch(
+      /^Cleaned up the crew: removed 0 worktrees and deleted 0 branches\. Kept: api's worktree \(1 uncommitted file\).*The Flight Director stays/,
+    );
+    // Another pass with nothing new to say stays quiet.
+    const before = (await missions.readLog(ID)).length;
+    await cleanupMission(s, ID);
+    expect((await missions.readLog(ID)).length).toBe(before);
+  });
+
   it('cleans up once the Director exits, with no board change between landing and exit (#504)', async () => {
     const missions = await landed();
     // Before the landing: the Director runs, and the board last changed then.

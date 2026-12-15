@@ -4,6 +4,8 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+## 1.17.1 (2026-12-15)
+
 ### Fixed
 
 - **Cleanup says what it kept.** When a mission landed and every member's worktree had uncommitted files (a game engine's import files, say), cleanup kept them all, rightly, but logged nothing, so the mission log never said the crew was still there or why. Its first pass now names each worktree it kept and the reason (#550).

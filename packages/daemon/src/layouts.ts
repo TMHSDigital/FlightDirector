@@ -176,7 +176,8 @@ export function salvageLaunches(json: unknown): LaunchesState {
 /**
  * Whatever is valid in an invalid settings.json, checking each setting on its own. A setting that
  * holds several (hotkeys, mission defaults, templates) keeps its valid entries, an array up to its
- * cap; anything else that does not match is dropped, which reads as unset.
+ * cap, and so does a list inside one (the Assistant's hands-off folders); anything else that does
+ * not match is dropped, which reads as unset.
  */
 export function salvageSettings(json: unknown): Settings {
   const o = isRecord(json) ? json : {};
@@ -192,7 +193,18 @@ export function salvageSettings(json: unknown): Settings {
       for (const entry of value) if (ok([...kept, entry])) kept.push(entry);
       if (kept.length) out[key] = kept;
     } else if (isRecord(value)) {
-      const kept = Object.entries(value).filter(([k, v]) => ok({ [k]: v }));
+      // A section's own lists keep their valid entries too (the Assistant's hands-off folders and
+      // quick actions, #586): one bad entry must not take the rest with it.
+      const kept: [string, unknown][] = [];
+      for (const [k, v] of Object.entries(value)) {
+        if (ok({ [k]: v })) {
+          kept.push([k, v]);
+        } else if (Array.isArray(v)) {
+          const entries: unknown[] = [];
+          for (const entry of v) if (ok({ [k]: [...entries, entry] })) entries.push(entry);
+          if (entries.length) kept.push([k, entries]);
+        }
+      }
       if (kept.length) out[key] = Object.fromEntries(kept);
     }
   }

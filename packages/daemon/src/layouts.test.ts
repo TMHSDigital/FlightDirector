@@ -174,6 +174,22 @@ describe('SettingsStore holds only what was written (#478)', () => {
 });
 
 describe('salvage', () => {
+  it('keeps the valid entries of a list inside a setting, the hands-off folders too (#586)', () => {
+    const out = salvageSettings({
+      assistant: {
+        handsOff: ['D:\\work\\private', 'not absolute', 'E:\\secret'],
+        quickActions: [
+          { name: 'a', prompt: 'p' },
+          { name: 'b', prompt: 'p', group: 'No Such Group' },
+        ],
+        model: 'opus',
+      },
+    });
+    expect(out.assistant?.handsOff).toEqual(['D:\\work\\private', 'E:\\secret']);
+    expect(out.assistant?.quickActions).toEqual([{ name: 'a', prompt: 'p' }]);
+    expect(out.assistant?.model).toBe('opus');
+  });
+
   it('keeps the valid entries of a setting that holds several', () => {
     const template = (name: string) => ({ name, goal: 'Do it.' });
     const out = salvageSettings({

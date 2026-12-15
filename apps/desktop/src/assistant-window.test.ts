@@ -5,6 +5,7 @@ import {
   DRIVING_SHOWN_MS,
   PAGE_ANSWER_MS,
   type Page,
+  REQUEST_DEADLINE_MS,
   REQUEST_FRESH_MS,
   USER_PAUSE_MS,
 } from './assistant-window.js';
@@ -107,6 +108,21 @@ describe('window control in Electron main', () => {
     const late = await t.run('window_look');
     expect(late.ok).toBe(false);
     expect(late.image).toBeUndefined();
+  });
+
+  it('sends no input once the request is past its deadline (#583)', async () => {
+    const t = setup();
+    const ask = t.page.ask;
+    // Each answer takes 4.5 seconds: four of them run past the request's 12.
+    t.page.ask = async (expression) => {
+      t.clock.now += 4500;
+      return ask(expression);
+    };
+    const answer = await t.run('window_click', { id: 1 });
+    expect(answer.ok).toBe(false);
+    expect(answer.text).toMatch(/took too long/);
+    expect(t.inputs).toEqual([]);
+    expect(REQUEST_DEADLINE_MS).toBeLessThan(15_000);
   });
 
   it('clicks a control by its number, where the page says its middle is', async () => {

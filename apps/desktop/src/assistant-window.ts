@@ -38,6 +38,12 @@ export const USER_PAUSE_MS = 5000;
  */
 export const REQUEST_FRESH_MS = 8000;
 export const PAGE_ANSWER_MS = 5000;
+/**
+ * The whole of a request, from when main got it to its last input: past this no input is sent,
+ * since the daemon (which waits 15 seconds) may have told the Assistant it failed, and its retry
+ * would do the action twice (#583).
+ */
+export const REQUEST_DEADLINE_MS = 12_000;
 /** How long after its last input the banner stays. */
 export const DRIVING_SHOWN_MS = 4000;
 export interface WindowControlDeps {
@@ -152,8 +158,13 @@ export function createWindowControl(deps: WindowControlDeps): WindowControl {
     if (typeof why === 'string') throw new Refused(why);
     return turn;
   };
+  /** When the request being handled must be done by (requests are handled one at a time). */
+  let deadline = Number.POSITIVE_INFINITY;
   const stillMine = (started: number) => {
     if (started !== turn) throw new Refused('the user took over before it was done');
+    if (now() > deadline) {
+      throw new Refused('the window took too long to answer. Look again, then try once more');
+    }
   };
 
   async function act(request: WindowRequest): Promise<Omit<WindowAnswer, 'type' | 'id'>> {
@@ -232,6 +243,7 @@ export function createWindowControl(deps: WindowControlDeps): WindowControl {
             stillMine(mine);
           }
           await page.ask(`window.__fdAssistant.expect('mousedown', 1)`);
+          stillMine(mine);
           driving();
           if (i === 1) page.input({ type: 'mouseMove', x: spot.x, y: spot.y });
           page.input({ type: 'mouseDown', ...base, clickCount: i });
@@ -260,6 +272,7 @@ export function createWindowControl(deps: WindowControlDeps): WindowControl {
         // The page listens for no char event, so none is counted: this only tells it that main
         // drives now, so the user's own input meanwhile stops the Assistant (#494).
         await page.ask("window.__fdAssistant.expect('char', 0)");
+        stillMine(mine);
         driving();
         for (const char of text) page.input({ type: 'char', keyCode: char });
         return {
@@ -282,6 +295,7 @@ export function createWindowControl(deps: WindowControlDeps): WindowControl {
         stillMine(mine);
         const event = { keyCode: WINDOW_KEYS[args.key], modifiers: args.shift ? ['shift'] : [] };
         await page.ask("window.__fdAssistant.expect('keydown')");
+        stillMine(mine);
         driving();
         page.input({ type: 'keyDown', ...event });
         const char = WINDOW_KEY_CHARS[args.key];
@@ -300,6 +314,7 @@ export function createWindowControl(deps: WindowControlDeps): WindowControl {
           throw new Refused(`${spot.name || 'that part'} is not the Assistant's to scroll`);
         stillMine(mine);
         await page.ask("window.__fdAssistant.expect('wheel')");
+        stillMine(mine);
         driving();
         page.input({ type: 'mouseWheel', x: args.x, y: args.y, deltaX: 0, deltaY: -args.dy });
         return { ok: true, text: `Scrolled by ${args.dy}.` };
@@ -317,6 +332,7 @@ export function createWindowControl(deps: WindowControlDeps): WindowControl {
           if (now() - received > REQUEST_FRESH_MS) {
             throw new Refused('the window was busy for too long. Look again, then try once more');
           }
+          deadline = received + REQUEST_DEADLINE_MS;
           return { type: 'window-answer', id: request.id, ...(await act(request)) };
         } catch (err) {
           const text =

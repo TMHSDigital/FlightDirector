@@ -768,6 +768,7 @@ export function Board({
     lastFlight,
     leaveList: showTiles,
     onError: setListError,
+    failed,
   });
 
   // Close with Undo and Stop and close (useCloseWithUndo.ts, #207, #247).

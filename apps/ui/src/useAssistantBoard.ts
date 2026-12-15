@@ -2,7 +2,6 @@
 // a phone's first screen, its dot on the rail, its hotkey, its quick actions, and its level (#424).
 import {
   assistantEnabled,
-  errorText,
   type FlightInfo,
   fillQuickAction,
   type PermissionCard,
@@ -45,6 +44,7 @@ export function useAssistantBoard({
   lastFlight,
   leaveList,
   onError,
+  failed,
 }: {
   api: DockviewApi | null;
   client: DaemonClient;
@@ -55,6 +55,8 @@ export function useAssistantBoard({
   leaveList: () => void;
   /** Say what went wrong at the foot of the flight list. */
   onError: (text: string) => void;
+  /** The same, for an error: "Could not <what>: <the error>". */
+  failed: (what: string) => (err: unknown) => void;
 }): AssistantBoard {
   const everyFlight = useBoard((s) => s.flights);
   const assistant = assistantOf(everyFlight);
@@ -72,13 +74,10 @@ export function useAssistantBoard({
   // Its row, its hotkey, and the palette all go to its tile, starting it first when it has exited
   // or not started yet.
   const startAssistant = () => {
-    actions.startAssistant().then(
-      (flight) => {
-        leaveList();
-        revealFlight(latestApi.current, flight);
-      },
-      (err: unknown) => onError(`Could not start the Assistant: ${errorText(err)}`),
-    );
+    actions.startAssistant().then((flight) => {
+      leaveList();
+      revealFlight(latestApi.current, flight);
+    }, failed('start the Assistant'));
   };
   const goToAssistant = () => {
     const state = useBoard.getState();
@@ -91,11 +90,7 @@ export function useAssistantBoard({
     else startAssistant();
   };
   const setAssistantLevel = (level: 'limited' | 'full') => {
-    actions
-      .setAssistantLevel(level)
-      .catch((err: unknown) =>
-        onError(`Could not change the Assistant's level: ${errorText(err)}`),
-      );
+    actions.setAssistantLevel(level).catch(failed("change the Assistant's level"));
   };
   const latestAssistant = useRef(goToAssistant);
   latestAssistant.current = goToAssistant;
@@ -131,21 +126,16 @@ export function useAssistantBoard({
       client.input(helper.id, filled.text.replace(/[\u0000-\u001f\u007f]+/g, ' '));
       return;
     }
-    actions.prompt([helper.id], filled.text).then(
-      (result) => {
-        if (result.sent.length === 0) {
-          onError('The Assistant is busy. Try again once it is idle.');
-        }
-      },
-      (err: unknown) => onError(`Could not reach the Assistant: ${errorText(err)}`),
-    );
+    actions.prompt([helper.id], filled.text).then((result) => {
+      if (result.sent.length === 0) {
+        onError('The Assistant is busy. Try again once it is idle.');
+      }
+    }, failed('reach the Assistant'));
   };
   const assistantState = assistantRowState({ enabled: assistantOn, flight: assistant, signedOut });
   const stopAssistant = () => {
     if (!assistant) return;
-    actions
-      .stop(assistant.id)
-      .catch((err: unknown) => onError(`Could not stop the Assistant: ${errorText(err)}`));
+    actions.stop(assistant.id).catch(failed('stop the Assistant'));
   };
   // Its tile in a window of its own, like any flight's; not offered while it is in one.
   const popOutAssistant =

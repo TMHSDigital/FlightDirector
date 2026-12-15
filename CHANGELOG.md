@@ -4,7 +4,9 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
-## 1.18.0 (2026-12-15)
+## 1.18.1 (2026-12-15)
+
+1.18.0 was tagged but never published: its installer build stopped on a packaging check. Everything below ships in 1.18.1.
 
 ### Changed
 

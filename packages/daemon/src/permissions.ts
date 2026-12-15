@@ -427,6 +427,14 @@ export function runsInlineCode(words: readonly string[]): boolean {
 }
 
 /**
+ * A word the shell may turn into another before it runs: a glob or a `~` (Git Bash expands
+ * `/usr/bin/xarg?.exe` to xargs, `git con?ig` to git config), or a quote PowerShell takes out that
+ * is not an ASCII one (`“config”` is config). Compared as written, such a word would slip past the
+ * lists of programs no rule is made for.
+ */
+const AMBIGUOUS_WORD = /[?*[\]~\p{Pi}\p{Pf}‚„]/u;
+
+/**
  * The words a rule for this shell command would hold, or null when no rule can cover it: a
  * command that chains, pipes, redirects, substitutes, sets a variable, or spans lines could run
  * anything after a harmless start, one whose program only runs another command (env, sudo,
@@ -446,7 +454,7 @@ export function ruleWords(command: string): string[] | null {
   // A quoted program may hold spaces the split above cuts through, and a git reached through a
   // folder is still git: a rule for either would name no subcommand and cover every one, so
   // none is made.
-  if (/["']/.test(program)) return null;
+  if (/["']/.test(program) || AMBIGUOUS_WORD.test(program)) return null;
   const first = programName(program);
   // The program as it runs: the last part of a path (/usr/bin/sed, C:\...\curl.exe), and the
   // word without the backslashes a POSIX shell drops (s\ed is sed).
@@ -456,7 +464,9 @@ export function ruleWords(command: string): string[] | null {
   if (!WITH_SUBCOMMAND.has(first)) return [first];
   // No subcommand to name (git --version, or a bare git): too wide to allow as a kind. Nor one in
   // quotes or with a backslash, which the shell takes out: git "config" runs git config.
-  if (!second || /["'\\]/.test(second) || second.startsWith('-')) return null;
+  if (!second || /["'\\]/.test(second) || AMBIGUOUS_WORD.test(second) || second.startsWith('-')) {
+    return null;
+  }
   const sub = second.toLowerCase();
   if (first === 'git' && (GIT_NO_RULE.has(sub) || gitRunsOrWrites(sub, words))) return null;
   return RUNS_ANOTHER_SUBCOMMAND.has(sub) || RUNS_ANOTHER_PAIR.has(`${first} ${sub}`)

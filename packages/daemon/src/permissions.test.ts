@@ -150,9 +150,20 @@ describe('what a permission is for', () => {
       'cmd.exe /c del x',
       'pnpm exec rimraf x',
       'yarn dlx cowsay hi',
+      // A glob, a ~, or a typographic quote the shell takes out turns into one of these.
+      '/usr/bin/xarg?.exe /tmp/x',
+      '/usr/bin/en?.exe x.exe',
+      '/usr/bin/[e]nv ls',
+      'git con?ig core.sshCommand calc',
+      'git [c]onfig core.fsmonitor calc',
+      'git submodul? foreach x',
+      'git “config” core.pager calc',
+      'git ‘-c’ core.pager=calc log',
+      '~/bin/run x',
     ]) {
       expect(ruleFor('Bash', { command }), command).toBeNull();
     }
+    expect(ruleFor('Bash', { command: 'git status' })).not.toBeNull();
     // Allowing one harmless use must never have allowed the rest.
     const desk = new PermissionDesk();
     const first = desk.ask(M, flight('f1', 'api'), bash('env'));

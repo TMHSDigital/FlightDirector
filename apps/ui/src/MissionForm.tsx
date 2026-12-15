@@ -20,7 +20,10 @@ import {
   type MissionForm as Form,
   missionRequest,
   missionTexts,
+  type RepoFill,
+  repoFillOf,
   repoStart,
+  withoutRepoFill,
   withRepoDefaults,
   withTemplate,
 } from './missionRequest';
@@ -71,6 +74,8 @@ export function MissionForm({
   // "Save as template": the name being typed, or null while closed.
   const [templateName, setTemplateName] = useState<string | null>(null);
   const [filledFrom, setFilledFrom] = useState<string | null>(null);
+  /** What the last repo's start put in the form, taken out again when another repo is picked. */
+  const repoFill = useRef<RepoFill>({});
 
   // Text that closing would not lose: what the form opened with, what the repo's last mission
   // filled in, and what was saved. A goal that is still a template is not typed either.
@@ -104,12 +109,12 @@ export function MissionForm({
       setStandingFor(own.instructions ? repo : null);
       setF((old) => {
         if (old.repo !== repo) return old;
-        const next = withRepoDefaults(
-          old,
-          repoStart(last, own),
-          useBoard.getState().settings.missionDefaults,
-        );
-        if (next !== old) setFilledFrom(repo);
+        const defaults = useBoard.getState().settings.missionDefaults;
+        // What another repo filled in before goes first, unless the user changed it (#577).
+        const cleared = withoutRepoFill(old, repoFill.current, defaults);
+        const next = withRepoDefaults(cleared, repoStart(last, own), defaults);
+        repoFill.current = repoFillOf(cleared, next);
+        if (next !== cleared) setFilledFrom(repo);
         return next;
       });
     });

@@ -248,6 +248,44 @@ export function withRepoDefaults(
   return same ? f : next;
 }
 
+/** The fields a repo's start fills in a new mission's form. */
+const REPO_FIELDS = ['mode', 'model', 'cap', 'testCommand', 'instructions', 'base'] as const;
+type RepoField = (typeof REPO_FIELDS)[number];
+/** What a repo's start put in the form, field by field. */
+export type RepoFill = Partial<Pick<MissionForm, RepoField>>;
+
+/**
+ * The form with what the last repo's fill put there taken out again (#577): a field still holding
+ * the value that fill gave it goes back to the Settings default, so another repo fills it as if
+ * the first had not. A field the user changed since keeps their value.
+ */
+export function withoutRepoFill(
+  f: MissionForm,
+  filled: RepoFill,
+  defaults: Settings['missionDefaults'],
+): MissionForm {
+  const fallback: Record<RepoField, string> = {
+    mode: defaults?.mode ?? '',
+    model: defaults?.model ?? '',
+    cap: defaults?.cap !== undefined ? String(defaults.cap) : '',
+    testCommand: '',
+    instructions: '',
+    base: '',
+  };
+  const next = { ...f };
+  for (const key of REPO_FIELDS) {
+    if (filled[key] !== undefined && f[key] === filled[key]) next[key] = fallback[key];
+  }
+  return next;
+}
+
+/** What `withRepoDefaults` changed between `before` and `after`, for withoutRepoFill later. */
+export function repoFillOf(before: MissionForm, after: MissionForm): RepoFill {
+  const filled: RepoFill = {};
+  for (const key of REPO_FIELDS) if (after[key] !== before[key]) filled[key] = after[key];
+  return filled;
+}
+
 /**
  * The user's templates with `template` added, or put in place of the one at `index`. A template
  * of the same name (any case) is replaced. A message instead when it cannot be saved.

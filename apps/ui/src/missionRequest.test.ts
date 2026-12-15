@@ -10,8 +10,10 @@ import {
   missionRequest,
   missionTexts,
   parseOwns,
+  repoFillOf,
   repoStart,
   withDefaults,
+  withoutRepoFill,
   withRepoDefaults,
   withTemplate,
 } from './missionRequest';
@@ -237,6 +239,35 @@ describe('withRepoDefaults', () => {
     // A base the user typed stays.
     expect(withRepoDefaults(form({ base: 'main' }), start, undefined).base).toBe('main');
     expect(repoStart(last, {})).toEqual(last);
+  });
+
+  it('fills from another repo as if the first had not, keeping what the user changed (#577)', () => {
+    const settings = { cap: 6 };
+    const a = { base: 'develop', testCommand: 'npm test', instructions: 'From A.', cap: 2 };
+    const b = { base: 'main', mode: 'plan' };
+    const fresh = withDefaults(form(), settings);
+    const fromA = withRepoDefaults(fresh, a, settings);
+    const filled = repoFillOf(fresh, fromA);
+    expect(filled).toEqual({
+      base: 'develop',
+      testCommand: 'npm test',
+      instructions: 'From A.',
+      cap: '2',
+    });
+    // Repo B: A's values go, B's come, and the Settings default is back where B has none.
+    const cleared = withoutRepoFill(fromA, filled, settings);
+    expect(withRepoDefaults(cleared, b, settings)).toMatchObject({
+      base: 'main',
+      mode: 'plan',
+      testCommand: '',
+      instructions: '',
+      cap: '6',
+    });
+    // What the user changed after A filled it stays.
+    const edited = { ...fromA, testCommand: 'pnpm verify' };
+    expect(
+      withRepoDefaults(withoutRepoFill(edited, filled, settings), b, settings).testCommand,
+    ).toBe('pnpm verify');
   });
 });
 

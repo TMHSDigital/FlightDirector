@@ -10,6 +10,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ### Fixed
 
+- **Changing a new mission's repo takes that repo's defaults.** Picking another repo with Change... kept the first repo's base branch, test command, instructions, mode, model, and cap in the folded Advanced section. What the first repo filled in is now replaced by the new repo's (or the Settings defaults), while anything you changed yourself stays (#577).
 - **Starting a mission keeps old missions that are not done with.** Past 100 missions, starting one forgot the oldest even when its cleanup had not finished or its flights waited in the resume banner, so its worktrees and branches were never removed and those flights could not be resumed. Such a mission is now kept until Remove from history would take it too (#576).
 - **A plan waiting for changes says so.** After Change..., the plan card kept offering Approve, which was always refused, and if FlightDirector stopped before the Flight Director heard about the changes it never did. The card now says it waits for the changed plan, with Approve off (or that a new plan replaces one you approved), and the Director is told again at the next start (#575).
 - **A subagent behind many shells still holds a flight's prompts.** A flight that ended its turn with five or more background shells listed before a running subagent was treated as ready for a prompt, so one could be typed while the subagent's own turn was about to start. The subagent is now always kept in view, and the flight waits for it (#574).

@@ -736,8 +736,10 @@ describe('FlightRegistry', () => {
     registry.hook(id, { hook_event_name: 'Stop' });
     const done = registry.info(id);
     expect(done).toMatchObject({ status: 'done', turns: 1 });
-    expect(done).not.toHaveProperty('turnSince');
-    expect(done).not.toHaveProperty('tool');
+    expect(done.turnSince).toBeUndefined();
+    expect(done.tool).toBeUndefined();
+    // Kept as undefined, never deleted: a delete makes every later copy of the info slow (#432).
+    expect(Object.keys(done)).toContain('turnSince');
     clock.now = 9000;
     registry.hook(id, { hook_event_name: 'UserPromptSubmit' });
     expect(registry.info(id)).toMatchObject({ turnSince: 9000, turns: 2 });
@@ -752,8 +754,8 @@ describe('FlightRegistry', () => {
     await vi.waitFor(() => expect(registry.info(id).status).toBe('error'));
     const info = registry.info(id);
     expect(info).toMatchObject({ turns: 1 });
-    expect(info).not.toHaveProperty('turnSince');
-    expect(info).not.toHaveProperty('tool');
+    expect(info.turnSince).toBeUndefined();
+    expect(info.tool).toBeUndefined();
   });
 
   it('keeps why a turn ended on an API error until the next prompt (#300)', () => {

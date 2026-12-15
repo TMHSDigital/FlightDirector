@@ -84,8 +84,9 @@ function setActivity(info: FlightInfo, next: Activity): boolean {
   for (const key of ['turnSince', 'tool', 'turns'] as const) {
     if (info[key] === next[key]) continue;
     changed = true;
-    if (next[key] === undefined) delete info[key];
-    else Object.assign(info, { [key]: next[key] });
+    // Set to undefined, never deleted: a delete turns the object slow to copy, and list() copies
+    // every flight for each of a dozen listeners on every change (#432).
+    Object.assign(info, { [key]: next[key] });
   }
   return changed;
 }
@@ -625,7 +626,7 @@ export class FlightRegistry {
     if (payload.hook_event_name === 'SessionStart') {
       // It arrived after all (a curl the preflight did not see).
       if (flight.info.sessionStartMissing) {
-        delete flight.info.sessionStartMissing;
+        flight.info.sessionStartMissing = undefined;
         changed = true;
       }
       if (this.#typePrompt(flight)) changed = true;
@@ -861,7 +862,7 @@ export class FlightRegistry {
   #dropContinue(flight: Flight): boolean {
     if (flight.info.continueAt === undefined) return false;
     delete flight.continueToken;
-    delete flight.info.continueAt;
+    flight.info.continueAt = undefined;
     this.#transition(flight, { type: 'continue', scheduled: false });
     return true;
   }
@@ -875,7 +876,7 @@ export class FlightRegistry {
   #dropQueued(flight: Flight): boolean {
     if (flight.queued === undefined) return false;
     delete flight.queued;
-    delete flight.info.queued;
+    flight.info.queued = undefined;
     return true;
   }
 
@@ -914,7 +915,7 @@ export class FlightRegistry {
   setIssue(flightId: string, issue: number | null): void {
     const flight = this.#get(flightId);
     if ((flight.info.issue ?? null) === issue) return;
-    if (issue === null) delete flight.info.issue;
+    if (issue === null) flight.info.issue = undefined;
     else flight.info.issue = issue;
     this.#pushList(flight);
   }
@@ -964,7 +965,7 @@ export class FlightRegistry {
     const flight = this.#get(flightId);
     if ((flight.info.handsOff === true) === handsOff) return;
     if (handsOff) flight.info.handsOff = true;
-    else delete flight.info.handsOff;
+    else flight.info.handsOff = undefined;
     this.#pushList(flight);
   }
 
@@ -989,9 +990,9 @@ export class FlightRegistry {
       (flight.info.merged ?? false) === merged;
     if (same) return;
     if (kept.length > 0) flight.info.conflicts = kept;
-    else delete flight.info.conflicts;
+    else flight.info.conflicts = undefined;
     if (merged) flight.info.merged = true;
-    else delete flight.info.merged;
+    else flight.info.merged = undefined;
     this.#pushList(flight);
   }
 

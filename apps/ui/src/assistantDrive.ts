@@ -199,7 +199,22 @@ export function resetDrive(): void {
   drivingUntil = 0;
 }
 
-const api = { outline, target, at, focused, blocked, expect };
+/** Marks what the Assistant may not even look at (phone pairing, the trace): no window_look then. */
+export const PRIVATE = 'data-assistant-private';
+
+/** What is on screen that the Assistant may not see, by name, or null. */
+export function privateShown(): string | null {
+  for (const el of document.querySelectorAll(`[${PRIVATE}]`)) {
+    if (el.closest('[hidden], [aria-hidden="true"]')) continue;
+    const box = el.getBoundingClientRect();
+    if (box.width < 1 || box.height < 1) continue;
+    if (box.bottom < 0 || box.right < 0 || box.top > innerHeight || box.left > innerWidth) continue;
+    return el.getAttribute(PRIVATE) || 'a page that is the user’s alone';
+  }
+  return null;
+}
+
+const api = { outline, target, at, focused, blocked, expect, privateShown };
 export type AssistantDrive = typeof api;
 
 /**

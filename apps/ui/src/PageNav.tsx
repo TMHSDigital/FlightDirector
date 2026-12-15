@@ -15,7 +15,8 @@ export function PageNav<Id extends string>({
   label: string;
   /** The prefix of each page's panel id, so a tab names the panel it shows. */
   idPrefix: string;
-  pages: readonly { id: Id; label: string }[];
+  /** `protect`: window control may not click it (a page that is the user's alone). */
+  pages: readonly { id: Id; label: string; protect?: boolean }[];
   current: Id;
   onPick: (id: Id) => void;
 }) {
@@ -52,6 +53,7 @@ export function PageNav<Id extends string>({
           role="tab"
           className="page-tab"
           data-page={p.id}
+          {...(p.protect ? { 'data-assistant-protected': '' } : {})}
           aria-selected={p.id === current}
           aria-controls={`${idPrefix}${p.id}`}
           tabIndex={p.id === current ? 0 : -1}

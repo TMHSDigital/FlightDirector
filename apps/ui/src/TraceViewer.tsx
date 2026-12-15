@@ -67,7 +67,12 @@ export function TraceViewer({
       setFilters((f) => ({ ...f, [key]: e.target.value })),
   });
   return (
-    <div className="trace-viewer" data-assistant-protected>
+    <div
+      className="trace-viewer"
+      data-assistant-protected
+      // The logs are out of the Assistant's reach (#406), by looking too.
+      data-assistant-private="Settings, Logs"
+    >
       <h4>Read the logs</h4>
       <p className="muted">
         The detailed trace as a timeline in this PC's time, newest first, with the filters of pnpm

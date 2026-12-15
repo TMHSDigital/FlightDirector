@@ -34,9 +34,13 @@ describe('protected controls', () => {
       'the sign-in status',
     ],
     ['panels.tsx', /<div className="sign-in-tile"/, "the sign-in flight's tile (#482)"],
-    ['PhoneSettings.tsx', /<div className="phone-settings"/, 'phone access and pairing'],
+    ['PhoneSettings.tsx', /<div\s+className="phone-settings"/, 'phone access and pairing'],
     ['LoggingSettings.tsx', /<div className="logging-settings"/, 'detailed logging'],
-    ['TraceViewer.tsx', /<div className="trace-viewer"/, 'reading the trace and daemon.log (#520)'],
+    [
+      'TraceViewer.tsx',
+      /<div\s+className="trace-viewer"/,
+      'reading the trace and daemon.log (#520)',
+    ],
     ['AssistantLevelSettings.tsx', /<div className="assistant-level"/, 'the level and the warning'],
     [
       'AssistantListPanel.tsx',
@@ -69,6 +73,21 @@ describe('protected controls', () => {
     );
     expect(source('handsOff.ts')).toMatch(
       /PROTECTED_MARK = \{ 'data-assistant-protected': '' \} as const/,
+    );
+  });
+
+  it('keeps phone access and the logs from window_look, and their Settings entries from clicks', () => {
+    expect(tagAt(source('PhoneSettings.tsx'), /<div\s+className="phone-settings"/)).toContain(
+      'data-assistant-private="Settings, Phone"',
+    );
+    expect(tagAt(source('TraceViewer.tsx'), /<div\s+className="trace-viewer"/)).toContain(
+      'data-assistant-private="Settings, Logs"',
+    );
+    const settings = source('SettingsDialog.tsx');
+    expect(settings).toMatch(/\{ id: 'phone', label: 'Phone \(unstable\)', protect: true \}/);
+    expect(settings).toMatch(/\{ id: 'logs', label: 'Logs', protect: true \}/);
+    expect(source('PageNav.tsx')).toMatch(
+      /\{\.\.\.\(p\.protect \? \{ 'data-assistant-protected': '' \} : \{\}\)\}/,
     );
   });
 

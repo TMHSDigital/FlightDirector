@@ -163,10 +163,22 @@ export function createWindowControl(deps: WindowControlDeps): WindowControl {
       case 'window_look': {
         const args = checked(WINDOW_INPUTS.window_look, request.args);
         const page = pageOf(args.window);
+        // Phone pairing or the trace on screen: not the Assistant's to see, in either level.
+        const unseen = async () => {
+          const secret = await page.ask('window.__fdAssistant.privateShown()');
+          if (typeof secret === 'string') {
+            throw new Refused(
+              `${secret} is on screen, which is the user's alone to see. Look again once it is closed`,
+            );
+          }
+        };
+        await unseen();
         const [shot, controls] = await Promise.all([
           page.capture(MAX_SHOT_WIDTH),
           page.ask('window.__fdAssistant.outline()'),
         ]);
+        // Asked again once taken: what opened meanwhile is not handed over either.
+        await unseen();
         return {
           ok: true,
           image: shot.png.toString('base64'),

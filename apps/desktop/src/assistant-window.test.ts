@@ -27,12 +27,14 @@ function fakePage(
     blocked: at.blocked ?? null,
     focus: at.focus ?? { name: 'Filter', protected: false, none: false },
     visible: true,
+    secret: null as string | null,
   };
   const page: Page = {
     capture: async () => ({ png: Buffer.from('png'), width: 800, height: 600, scale: 1 }),
     ask: async (expression) => {
       asked.push(expression);
       if (expression.includes('.blocked()')) return state.blocked;
+      if (expression.includes('.privateShown()')) return state.secret;
       if (expression.includes('.outline()')) return [{ id: 1, role: 'button', name: 'Launch' }];
       if (expression.includes('.focused()')) return state.focus;
       if (expression.includes('.expect(')) return undefined;
@@ -86,6 +88,25 @@ describe('window control in Electron main', () => {
     });
     expect(t.inputs).toEqual([]);
     expect(t.driving).toEqual([]);
+  });
+
+  it('does not look while a page that is the user’s alone shows, nor hand one over', async () => {
+    const t = setup();
+    t.state.secret = 'Settings, Phone';
+    const answer = await t.run('window_look');
+    expect(answer.ok).toBe(false);
+    expect(answer.image).toBeUndefined();
+    expect(answer.text).toMatch(/Settings, Phone is on screen/);
+    // One that opens while the picture is taken is not handed over either.
+    t.state.secret = null;
+    const capture = t.page.capture;
+    t.page.capture = async (width) => {
+      t.state.secret = 'Settings, Logs';
+      return capture(width);
+    };
+    const late = await t.run('window_look');
+    expect(late.ok).toBe(false);
+    expect(late.image).toBeUndefined();
   });
 
   it('clicks a control by its number, where the page says its middle is', async () => {

@@ -51,10 +51,11 @@ const SETTINGS_SECTIONS = [
   { id: 'missions', label: 'Missions' },
   { id: 'repos', label: 'Repos' },
   { id: 'assistant', label: 'Assistant' },
-  { id: 'phone', label: 'Phone (unstable)' },
+  // Phone access and the logs are the user's alone: window control neither opens nor sees them.
+  { id: 'phone', label: 'Phone (unstable)', protect: true },
   { id: 'claude', label: 'Claude Code' },
   { id: 'updates', label: 'Updates' },
-  { id: 'logs', label: 'Logs' },
+  { id: 'logs', label: 'Logs', protect: true },
   { id: 'about', label: 'About' },
 ] as const;
 

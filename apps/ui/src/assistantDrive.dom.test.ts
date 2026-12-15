@@ -10,6 +10,7 @@ import {
   isProtected,
   onInput,
   outline,
+  privateShown,
   resetDrive,
   target,
 } from './assistantDrive';
@@ -101,6 +102,21 @@ describe('the page side of window control', () => {
     );
     (document.getElementById('term') as HTMLElement).focus();
     check(focused()).toMatchObject({ protected: true, none: false });
+  });
+
+  it('says when a page the Assistant may not see is on screen', () => {
+    check(privateShown()).toBeNull();
+    document.body.insertAdjacentHTML(
+      'beforeend',
+      '<section hidden><div id="phone" data-assistant-private="Settings, Phone">x</div></section>',
+    );
+    // A page behind another (hidden) does not count.
+    check(privateShown()).toBeNull();
+    document.querySelector('section[hidden]')?.removeAttribute('hidden');
+    const phone = document.getElementById('phone') as HTMLElement;
+    phone.getBoundingClientRect = () =>
+      ({ left: 0, top: 0, right: 100, bottom: 50, width: 100, height: 50 }) as DOMRect;
+    check(privateShown()).toBe('Settings, Phone');
   });
 
   it('takes no input at all while the warning about Full is open', () => {

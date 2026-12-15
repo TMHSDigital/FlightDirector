@@ -38,6 +38,10 @@ export function startDaemon(
     env: {
       ...inherited,
       ELECTRON_RUN_AS_NODE: '1',
+      // Every file operation of the daemon shares this pool, and a check of a folder on a dead
+      // network share holds one of its threads until Windows gives up: four (Node's default) are
+      // soon all taken, and every flight's file work waits (#584).
+      UV_THREADPOOL_SIZE: '32',
       // Programs it starts by bare name (git, gh) come from PATH, not from a repo's folder.
       NoDefaultCurrentDirectoryInExePath: '1',
       FD_DATA_DIR: app.getPath('userData'),

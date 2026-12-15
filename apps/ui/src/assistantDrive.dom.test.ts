@@ -139,6 +139,29 @@ describe('the page side of window control', () => {
     check(driving(1004)).toBe(false);
   });
 
+  it('stops the Assistant for input in any window while it drives another (#564)', async () => {
+    // Two windows: the board, which main drives, and a pop-out, each with its own copy.
+    vi.resetModules();
+    const board = await import('./assistantDrive');
+    vi.resetModules();
+    const popout = await import('./assistantDrive');
+    vi.spyOn(Date, 'now').mockReturnValue(5000);
+    board.expect('mousedown', 1);
+    // Main tells every window it is driving.
+    board.mainDriving(true, 5000);
+    popout.mainDriving(true, 5000);
+    const boardStop = vi.fn();
+    const popoutStop = vi.fn();
+    board.onInput('mousedown', boardStop, 5001); // main's own click
+    check(boardStop).not.toHaveBeenCalled();
+    popout.onInput('keydown', popoutStop, 5100); // the user, in the pop-out
+    check(popoutStop).toHaveBeenCalledTimes(1);
+    // Once main has stopped driving, input anywhere is just input.
+    popout.mainDriving(false, 9000);
+    popout.onInput('keydown', popoutStop, 9001);
+    check(popoutStop).toHaveBeenCalledTimes(1);
+  });
+
   it('counts the user in while main types, which announces no event of its own (#494)', () => {
     const interrupted = vi.fn();
     vi.spyOn(Date, 'now').mockReturnValue(50_000);

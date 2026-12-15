@@ -16,7 +16,7 @@ import {
 } from '@fd/shared';
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { installAssistantDrive } from './assistantDrive';
+import { installAssistantDrive, mainDriving } from './assistantDrive';
 import { Board, type Resume } from './Board';
 import { DaemonClient } from './client';
 import { appendLog } from './constellation';
@@ -85,7 +85,10 @@ window.addEventListener('unhandledrejection', (e) => {
   reportPageError('unhandled rejection', e.reason);
   traceUi('page', 'unhandled rejection', {}, { message: String(e.reason).slice(0, 300) });
 });
-window.fd.onAssistantDriving((on) => useBoard.setState({ assistantDriving: on === true }));
+window.fd.onAssistantDriving((on) => {
+  useBoard.setState({ assistantDriving: on === true });
+  mainDriving(on === true);
+});
 
 function App() {
   const [state, setState] = useState<State>({ kind: 'loading' });

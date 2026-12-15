@@ -169,6 +169,15 @@ export function onInput(type: string, interrupted: () => void, now = Date.now())
 }
 
 /**
+ * Electron main says it is driving one of the app's windows (`on`), or has stopped. Every window
+ * hears it, so the user's input in any of them, not only the one being driven, is theirs and
+ * makes the Assistant stand down (#564). What main announced here is still its own.
+ */
+export function mainDriving(on: boolean, now = Date.now()): void {
+  drivingUntil = on ? Math.max(drivingUntil, now + DRIVING_MS) : 0;
+}
+
+/**
  * Whether Electron main is driving this window now: it announced input here a moment ago and the
  * user has not pressed anything of their own since (which ends it at once, in onInput). Set before
  * main's input arrives, unlike the banner, which comes over IPC.

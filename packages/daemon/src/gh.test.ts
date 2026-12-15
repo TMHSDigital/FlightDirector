@@ -4,7 +4,7 @@ import { MAX_ISSUES } from '@fd/shared';
 import { describe, expect, it } from 'vitest';
 import { readGitHubRepos } from './clone.js';
 import type { GhResult, RunGh } from './gh.js';
-import { readIssueDetail, readIssues } from './issues.js';
+import { IssuesUnreadable, readIssueDetail, readIssues } from './issues.js';
 import { readPr } from './pr.js';
 
 function fakeGh(stdout: string, err: GhResult['err'] = null) {
@@ -52,9 +52,13 @@ describe('the gh the daemon runs', () => {
     ]);
   });
 
-  it('keeps a label with a space as one word, caps the limit, and reads bad JSON as none', async () => {
+  it('keeps a label with a space as one word, caps the limit, and says when gh could not be read', async () => {
     const { run, calls } = fakeGh('not json');
-    expect(await readIssues('C:\\repo', { label: 'bug fix', limit: 10_000 }, run)).toEqual([]);
+    // The Assistant's list is told gh failed, never "no open issues" (#590); the picker gets none.
+    await expect(readIssues('C:\\repo', { label: 'bug fix', limit: 10_000 }, run)).rejects.toThrow(
+      IssuesUnreadable,
+    );
+    expect(await readIssues('C:\\repo', undefined, run)).toEqual([]);
     const args = calls[0]?.args ?? [];
     expect(args).toContain('--label=bug fix');
     expect(Number(args[args.indexOf('--limit') + 1])).toBeLessThan(10_000);

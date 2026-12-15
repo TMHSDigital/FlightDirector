@@ -22,7 +22,13 @@ import { handsOffFolder } from './assistant-limits.js';
 import { boardDigest } from './board-digest.js';
 import type { ChangeDigest } from './changes.js';
 import { FlightError } from './flights.js';
-import { ISSUE_BODY_CHARS, type IssueDetail, type IssueQuery, MAX_ISSUE_ROWS } from './issues.js';
+import {
+  ISSUE_BODY_CHARS,
+  type IssueDetail,
+  type IssueQuery,
+  IssuesUnreadable,
+  MAX_ISSUE_ROWS,
+} from './issues.js';
 import { badArguments, type ToolResult } from './mcp-tools.js';
 import { isInside } from './path-list.js';
 
@@ -430,7 +436,13 @@ export async function callAssistantTool(
       if (!root) return error(`${input.repo} is not in a git repo.`);
       if (name === 'list_issues') {
         const query = { label: input.label, limit: input.limit };
-        return ok({ repo: root, issues: await s.issues(root, query) });
+        try {
+          return ok({ repo: root, issues: await s.issues(root, query) });
+        } catch (err) {
+          // Never read as "no open issues" when gh could not be asked (#590).
+          if (err instanceof IssuesUnreadable) return error(`${err.message} (${root}).`);
+          throw err;
+        }
       }
       const detail = await s.issueDetail(root, input.issue as number);
       return detail

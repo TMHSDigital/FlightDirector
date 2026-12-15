@@ -75,10 +75,14 @@ async function gh(run: RunGh, root: string, args: string[]): Promise<string | nu
   return err ? null : stdout;
 }
 
+/** gh could not be asked: missing, signed out, offline, or the repo is not on GitHub (#590). */
+export class IssuesUnreadable extends Error {}
+
 /**
- * The open issues of the repo at `root`, newest first; none when gh is missing, signed out, or
- * offline. With a query (the Assistant's), each carries its labels. A label goes as
- * `--label=<label>`, so it is never read as another option.
+ * The open issues of the repo at `root`, newest first. With a query (the Assistant's), each
+ * carries its labels, and a gh that could not be asked rejects with IssuesUnreadable, so it is
+ * never read as "no open issues" (#590); without one (the Launch row's picker), it is none. A label
+ * goes as `--label=<label>`, so it is never read as another option.
  */
 export async function readIssues(
   root: string,
@@ -97,10 +101,18 @@ export async function readIssues(
     String(limit),
     ...(query?.label ? [`--label=${query.label}`] : []),
   ]);
-  if (out === null) return [];
+  const unreadable = () =>
+    new IssuesUnreadable(
+      'gh could not list the issues: it may be missing or signed out (gh auth login), the network may be down, or the repo is not on GitHub',
+    );
+  if (out === null) {
+    if (query) throw unreadable();
+    return [];
+  }
   try {
     return parseIssues(out, limit);
   } catch {
+    if (query) throw unreadable();
     return [];
   }
 }

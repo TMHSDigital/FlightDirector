@@ -9,6 +9,7 @@ import {
   DETAIL_LINES,
 } from './assistant-tools.js';
 import { UnknownFlightError } from './flights.js';
+import { IssuesUnreadable } from './issues.js';
 
 const flight = (id: string, more: Partial<FlightInfo> = {}): FlightInfo => ({
   id,
@@ -256,6 +257,15 @@ describe('the Assistant tools', () => {
     const out = await run('list_issues', { repo: 'D:\\plain' }, s);
     expect(out.isError).toBe(true);
     expect(out.text).toMatch(/not in a git repo/);
+    // gh that could not be asked is an error, never "no open issues" (#590).
+    const down = services({
+      issues: async () => {
+        throw new IssuesUnreadable('gh could not list the issues');
+      },
+    });
+    const failed = await run('list_issues', { repo: 'C:\\work\\shop' }, down);
+    expect(failed.isError).toBe(true);
+    expect(failed.text).toMatch(/gh could not list the issues/);
   });
 
   it('list_issues runs nothing in a folder the app does not already know', async () => {

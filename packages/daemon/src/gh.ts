@@ -4,6 +4,7 @@
 // network is an answer the callers turn into "none".
 import { type ExecFileException, execFile } from 'node:child_process';
 import { flightEnv } from './flight-env.js';
+import { trace } from './trace.js';
 
 export interface GhResult {
   err: ExecFileException | null;
@@ -18,6 +19,7 @@ export type RunGh = (
 
 export const runGh: RunGh = (args, options) =>
   new Promise((resolve) => {
+    const started = performance.now();
     execFile(
       'gh',
       [...args],
@@ -29,6 +31,18 @@ export const runGh: RunGh = (args, options) =>
         windowsHide: true,
         env: { ...flightEnv(process.env), GH_PROMPT_DISABLED: '1' },
       },
-      (err, stdout, stderr) => resolve({ err, stdout: String(stdout), stderr: String(stderr) }),
+      (err, stdout, stderr) => {
+        // In the detailed trace as git's runs are (#590): its arguments, how it ended, never its
+        // output.
+        if (trace.on('debug')) {
+          trace.emit('debug', 'daemon', 'gh', args[0] ?? 'gh', {}, () => ({
+            ...(options.cwd ? { cwd: options.cwd } : {}),
+            argv: [...args],
+            exit: err ? (err.code ?? err.signal ?? 'failed') : 0,
+            ms: Math.round(performance.now() - started),
+          }));
+        }
+        resolve({ err, stdout: String(stdout), stderr: String(stderr) });
+      },
     );
   });

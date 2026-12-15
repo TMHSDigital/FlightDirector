@@ -11,6 +11,7 @@ import {
   MISSION,
 } from './dock';
 import { flightLabel, initialPreset } from './layout';
+import { reportPageError } from './pageErrors';
 
 interface GridNode {
   type: 'leaf' | 'branch';
@@ -136,6 +137,8 @@ export function loadLayout(
     api.fromJSON(remapLayout(layout as unknown as SerializedDockview, flights));
   } catch (err) {
     console.error('could not load layout:', err);
+    // A preset takes its place and is saved over it: daemon.log says why (#592).
+    reportPageError('layout', err);
     api.clear();
     return false;
   }

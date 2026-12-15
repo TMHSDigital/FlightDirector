@@ -17,6 +17,7 @@ import {
   type SignInState,
 } from '@fd/shared';
 import { DROPPED_LIST_ERROR } from './daemonError';
+import { reportPageError } from './pageErrors';
 import { traceUi } from './uiTrace';
 
 /** The part of a browser WebSocket the client uses, so tests can pass a fake. */
@@ -139,6 +140,10 @@ export class DaemonClient {
         // A dropped flight list leaves every row as it was, which looks like a working board:
         // raise the daemon error notice, once until a list arrives that can be read.
         const type = messageType(String(event.data));
+        // In daemon.log and the error list too, whatever the trace level (#592): its type only,
+        // never what it carried.
+        const named = typeof type === 'string' ? `"${type.slice(0, 40)}" message` : 'message';
+        reportPageError('schema', `a ${named} from the daemon did not pass the schema`);
         if (!this.#listDropped && (type === 'flights' || type === 'flight')) {
           this.#listDropped = true;
           events.onError?.(DROPPED_LIST_ERROR, true);

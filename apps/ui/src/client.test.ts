@@ -1,8 +1,9 @@
-import type { ClientMessage, FlightInfo, ServerMessage } from '@fd/shared';
+import type { ClientMessage, FlightInfo, PageError, ServerMessage } from '@fd/shared';
 import { ClientMessage as ClientSchema, INPUT_MAX } from '@fd/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DaemonClient, inputChunks, type SocketLike, type TileMessage } from './client';
 import { DROPPED_LIST_ERROR, withDaemonError } from './daemonError';
+import { resetPageErrors, setPageErrorSender } from './pageErrors';
 
 class FakeSocket implements SocketLike {
   readyState = 0;
@@ -34,6 +35,7 @@ function setup() {
 
 afterEach(() => {
   vi.useRealTimers();
+  resetPageErrors();
 });
 
 describe('DaemonClient', () => {
@@ -181,7 +183,7 @@ describe('DaemonClient', () => {
     logged.mockRestore();
   });
 
-  it('raises the daemon error notice once when it drops a flight list it cannot read', () => {
+  it('raises the daemon error notice once when it drops a flight list it cannot read', async () => {
     const socket = new FakeSocket();
     const seen: string[] = [];
     const lists: FlightInfo[][] = [];
@@ -198,6 +200,16 @@ describe('DaemonClient', () => {
     socket.onmessage?.({ data: 'not json' } as MessageEvent);
     expect(lists).toEqual([]);
     expect(seen).toEqual([DROPPED_LIST_ERROR]);
+    // Every dropped message reaches daemon.log by its type, never what it carried (#592).
+    const reported: PageError[] = [];
+    setPageErrorSender(async (errors) => void reported.push(...errors));
+    await vi.waitFor(() => expect(reported).toHaveLength(3));
+    expect(reported.map((e) => [e.kind, e.message])).toEqual([
+      ['schema', 'a "flights" message from the daemon did not pass the schema'],
+      ['schema', 'a "output" message from the daemon did not pass the schema'],
+      ['schema', 'a message from the daemon did not pass the schema'],
+    ]);
+    setPageErrorSender(null);
     expect(withDaemonError(null, DROPPED_LIST_ERROR, true)).toEqual({
       reason:
         'it sent a flight list the board could not read, so the flights shown may be out of date',

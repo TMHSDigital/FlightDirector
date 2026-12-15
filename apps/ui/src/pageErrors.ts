@@ -35,7 +35,8 @@ export function reportPageError(kind: string, err: unknown, componentStack?: str
       .filter(Boolean)
       .join('\n')
       .slice(0, 4000);
-    const proc: PageError['proc'] = /^#popout=/.test(window.location.hash) ? 'popout' : 'renderer';
+    const hash = typeof window === 'undefined' ? '' : window.location.hash;
+    const proc: PageError['proc'] = /^#popout=/.test(hash) ? 'popout' : 'renderer';
     waiting.push({ proc, kind: kind.slice(0, 40), message, ...(stack ? { stack } : {}) });
     void flush();
   } catch {

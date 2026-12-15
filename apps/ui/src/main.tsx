@@ -253,6 +253,8 @@ function App() {
         saveSettings,
       });
     })().catch((err: unknown) => {
+      // It waits here until a later start (Retry) has a sender, then reaches daemon.log (#592).
+      reportPageError('start', err);
       if (!cancelled) {
         setState({ kind: 'error', message: errorText(err) });
       }

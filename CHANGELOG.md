@@ -4,6 +4,8 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+## 1.18.0 (2026-12-15)
+
 ### Changed
 
 - **Defaults for each repo.** A new **Repos** page in Settings keeps defaults for the repos you work in: a base branch, a worktree folder, a test command, members at most, a permission mode, and standing instructions for the Flight Director of missions there. It lists the repos you have used, and **Add repo** picks another. When you add a folder in the Launch dialog or pick a repo for a new mission, the fields start from that repo's defaults, and you can still change them for that start; the Assistant's launches and missions take them for whatever they leave out. The Director of every mission in the repo gets its instructions, whoever starts the mission. They are kept in FlightDirector's own data, never in the repo, and only at the PC: a phone cannot read or change them. (#511)

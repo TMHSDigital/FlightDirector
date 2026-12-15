@@ -98,23 +98,57 @@ function looksRandom(run: string): boolean {
   return changes * 3 >= run.length;
 }
 
+/** A name that holds a secret: the word may end a longer name (`DB_PASSWORD`, `PGPASSWORD`,
+ * `GITHUB_TOKEN`, `_authToken`, `--password`, `MYSQL_PWD`; not `$PWD`, the current folder). */
+const SECRET_NAME = String.raw`(?:[A-Za-z0-9_-]*?(?:token|secret|password|passwd|(?:api|access|private)[_-]?key)|[A-Za-z0-9]+_pwd)`;
+
+/**
+ * How a secret is written in a command or a log line, each with what replaces it. One list for
+ * scrubSecrets and redact, so the two cannot drift (#562).
+ */
+const CREDENTIALS: readonly [RegExp, string][] = [
+  // NAME=value, NAME: value, "name": "value", $env:NAME = "value".
+  [
+    new RegExp(
+      String.raw`(?<![A-Za-z0-9_-])(${SECRET_NAME})(["']?\s*[=:]\s*["']?)[^\s"',;&]+`,
+      'gi',
+    ),
+    '$1$2<token>',
+  ],
+  // A flag and its value after a space: --password hunter2, --token "abc".
+  [
+    /(--(?:token|secret|password|passwd|api[_-]?key|auth[_-]?token))(\s+["']?)(?!-)[^\s"',;&]+/gi,
+    '$1$2<token>',
+  ],
+  // mysql's password joined to -p: mysql -u root -phunter2.
+  [/(\bmysql(?:dump|admin)?(?:\.exe)?\b[^\r\n|;&]*?\s-p)(?=[^\s-])[^\s"',;&]+/gi, '$1<token>'],
+  // Basic auth: the header, and curl's -u user:password.
+  [/(Authorization:\s*Basic\s+)[A-Za-z0-9+/]+={0,2}/gi, '$1<token>'],
+  [/((?:^|\s)(?:-u|--user)\s+["']?[^\s:"']+:)[^\s"']+/g, '$1<token>'],
+];
+
+function scrubCredentials(text: string): string {
+  let out = text;
+  for (const [rule, by] of CREDENTIALS) out = out.replace(rule, by);
+  return out;
+}
+
 /**
  * `text` with only its secrets replaced (#517): the known tokens, a URL's user and password, a
- * bearer header, `token=` and the like, GitHub and `sk-` keys, and long hex or random base64.
- * Paths and names stay: for what is kept on this PC, unlike the diagnostics report.
+ * bearer header, `token=` and the like (CREDENTIALS), GitHub and `sk-` keys, and long hex or
+ * random base64. Paths and names stay: for what is kept on this PC, unlike the diagnostics report.
  */
 export function scrubSecrets(text: string, known: readonly string[] = []): string {
   let out = text;
   const tokens = known.filter((t) => t.length >= 8);
   if (tokens.length) out = out.replace(new RegExp(anyOf(tokens), 'g'), '<token>');
-  return (
+  out = scrubCredentials(
     out
       .replace(/(\b[a-z][a-z0-9+.-]*:\/\/)[^\s/@"'<>]+@/gi, '$1<token>@')
-      .replace(/\bBearer\s+[^\s"',;]+/gi, 'Bearer <token>')
-      .replace(
-        /\b(token|secret|password|passwd|api[_-]?key)(["']?\s*[=:]\s*["']?)[^\s"',;&]+/gi,
-        '$1$2<token>',
-      )
+      .replace(/\bBearer\s+[^\s"',;]+/gi, 'Bearer <token>'),
+  );
+  return (
+    out
       .replace(/\b(?:gh[pousr]_|github_pat_|sk-|xox[a-z]-)[A-Za-z0-9_-]{8,}/g, '<token>')
       // From 48: a git commit's 40 stay, a 64-character token goes.
       .replace(/\b[0-9a-f]{48,}\b/gi, '<token>')
@@ -152,11 +186,8 @@ export function redact(text: string, details: PrivateDetails): string {
     .replace(/\b(?!file:)[a-z][a-z0-9+.-]*:\/\/[^\s"'<>]+/gi, '<url>')
     .replace(/[\w.-]+@[\w.-]+:[^\s"'<>]+/g, '<url>')
     .replace(PATH, (found) => `<path>${PATH_END.exec(found)?.[0] ?? ''}`)
-    .replace(/\bBearer\s+[^\s"',;]+/gi, 'Bearer <token>')
-    .replace(
-      /\b(token|secret|password|passwd|api[_-]?key)(["']?\s*[=:]\s*["']?)[^\s"',;&]+/gi,
-      '$1$2<token>',
-    )
+    .replace(/\bBearer\s+[^\s"',;]+/gi, 'Bearer <token>');
+  out = scrubCredentials(out)
     .replace(/\b(?:gh[pousr]_|github_pat_|sk-|xox[a-z]-)[A-Za-z0-9_-]{8,}/g, '<token>')
     .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, '<id>')
     .replace(/\b[0-9a-f]{16,}\b/gi, '<token>')

@@ -7,7 +7,7 @@ useDefault = true
 
 [[allowlists]]
 description = "Redaction tests: synthetic tokens and a sample JWT the diagnostics report must mask"
-targetRules = ["github-pat", "generic-api-key", "jwt"]
+targetRules = ["github-pat", "generic-api-key", "jwt", "curl-auth-user", "curl-auth-header"]
 paths = ['''packages/daemon/src/diagnostics\.test\.ts''']
 
 [[allowlists]]

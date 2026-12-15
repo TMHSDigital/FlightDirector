@@ -7,6 +7,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 ### Fixed
 
 - **Remove from history waits for a mission's cleanup.** Removing a mission that had landed or been abandoned, before its cleanup had finished, left its worktrees and branches behind for good, with nothing in the app to remove them. A flight of it waiting in the resume banner could also still be resumed, as part of a mission that no longer existed. Remove from history now says why it cannot remove such a mission yet: a flight of it waits to be resumed, or its cleanup has not finished. A flight of a removed mission can no longer be resumed (#561).
+- **More secrets taken out of the activity record and diagnostics.** A password or token set in a command, such as `DB_PASSWORD=...`, `PGPASSWORD=...`, `$env:GITHUB_TOKEN = "..."`, `mysql -p...`, `--password ...`, `curl -u user:...`, or a Basic `Authorization` header, was kept as it was in a flight's activity record and could reach Copy diagnostics. They are now replaced like the other secrets (#562).
 
 ## 1.18.1 (2026-12-15)
 

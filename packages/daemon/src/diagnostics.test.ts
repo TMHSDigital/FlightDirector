@@ -9,6 +9,7 @@ import {
   parseToolVersion,
   privateDetails,
   redact,
+  scrubSecrets,
   signInLine,
   slowHooksLine,
 } from './diagnostics.js';
@@ -294,6 +295,41 @@ describe('redact: tokens', () => {
         expect(out, out).not.toContain(part);
       }
       expect(out).toMatch(/<token>|<id>|<url>/);
+    }
+  });
+
+  // Each command as a flight might run it, and the secret it must lose (#562).
+  const commands: [string, string][] = [
+    ['export DB_PASSWORD=correcthorse', 'correcthorse'],
+    ['PGPASSWORD=hunter2 psql -h db -U app', 'hunter2'],
+    ['MYSQL_PWD=hunter2 mysql app', 'hunter2'],
+    ['mysql -u root -phunter2 app', 'hunter2'],
+    ['psql --password hunter2', 'hunter2'],
+    ['gh auth login --token "abcdef123"', 'abcdef123'],
+    ['curl -u admin:hunter2 https://example.test/api', 'hunter2'],
+    ['curl -H "Authorization: Basic YWRtaW46aHVudGVyMg==" https://example.test', 'YWRtaW46'],
+    ['export AWS_SECRET_ACCESS_KEY=abcdefghijklmnopqrstuvwxyzABCDEFGH', 'abcdefghijklmnop'],
+    ['$env:GITHUB_TOKEN = "notrandomlookingvalue"', 'notrandomlookingvalue'],
+    ['npm config set //registry.npmjs.org/:_authToken=abcdefabcdef', 'abcdefabcdef'],
+  ];
+
+  it.each(commands)('takes the secret out of %s, in both (#562)', (command, secret) => {
+    expect(scrubSecrets(command)).not.toContain(secret);
+    expect(scrubSecrets(command)).toContain('<token>');
+    expect(clean(command)).not.toContain(secret);
+  });
+
+  it('keeps what only looks like a secret name (#562)', () => {
+    for (const text of [
+      'docker login --password-stdin',
+      'docker run -v $PWD:/app node',
+      'max_tokens: 4096',
+      'AWS_ACCESS_KEY_ID=AKIAEXAMPLE',
+      'git show 85f5f75a1c9e8b2d4f60a3f5c9e17b2d4f60a3f5',
+      'mysql -u root -p app',
+      'C:\\Repos\\api\\token-store\\README.md',
+    ]) {
+      expect(scrubSecrets(text)).toBe(text);
     }
   });
 

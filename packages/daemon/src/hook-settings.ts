@@ -59,6 +59,8 @@ export function boardMcpConfig(url: string) {
 
 // Seconds. The daemon answers at once; this only bounds a hung daemon.
 export const TIMEOUT = 2;
+/** Milliseconds after a hook arrives past which Claude Code may have gone on without its answer. */
+export const LATE_HOOK_MS = TIMEOUT * 1000 - 200;
 
 // Seconds. A flight's PermissionRequest is held while the user answers on its card in the app
 // (docs/SPEC.md, Hook wiring); Claude Code shows its own prompt meanwhile.

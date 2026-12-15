@@ -41,7 +41,7 @@ import { PrCache } from './pr.js';
 import { RecentStore } from './recent.js';
 import { ResumeLog, resumableRecords } from './resume.js';
 import { pageErrorLine } from './routes/app.js';
-import { mcpAnswerIsError } from './routes/hooks.js';
+import { mcpAnswerIsError, missionHookAnswer } from './routes/hooks.js';
 import { answerFailure, createDaemonServer, FIXED_ROUTE_METHODS } from './server.js';
 import { SignInWatch } from './sign-in.js';
 import { trace } from './trace.js';
@@ -1158,6 +1158,60 @@ describe('hooks API', () => {
         text: 'Refused an edit to src/Routes/login.ts, which api owns.',
       },
     ]);
+  });
+
+  it('does not call an edit refused when its answer came after Claude Code went ahead (#548)', async () => {
+    const id = '5f0c2a8e-3b1d-4e6f-9a7b-1c2d3e4f5a6b';
+    const constellation = { id, name: 'Refunds' };
+    await missions.add({
+      id,
+      name: 'Refunds',
+      goal: 'Add refunds.',
+      repo: previous.cwd,
+      base: 'main',
+      args: [],
+      cap: 6,
+      plan: null,
+      approved: true,
+      owners: [{ path: 'src/routes/**', member: 'api' }],
+      createdAt: 1,
+      landedAt: null,
+    });
+    const worktree = {
+      repo: previous.cwd,
+      path: path.join(previous.cwd, '..', 'refunds-web'),
+      branch: 'constellation/refunds/web',
+      base: 'constellation/refunds/landing',
+    };
+    const web = registry.create(previous.cwd, { constellation, name: 'web', worktree });
+    const told: string[] = [];
+    const added: string[] = [];
+    const services = {
+      registry,
+      missions,
+      inbox: { tell: (_m: string, text: string) => told.push(text) },
+      refusals: { add: (_m: string, _who: string, file: string) => added.push(file) },
+    } as unknown as Parameters<typeof missionHookAnswer>[0];
+    const payload = {
+      hook_event_name: 'PreToolUse' as const,
+      tool_name: 'Edit',
+      tool_input: { file_path: path.join(worktree.path, 'src', 'routes', 'login.ts') },
+    };
+    // It arrived 5 s ago: Claude Code stopped waiting after 2.
+    expect(await missionHookAnswer(services, web.id, payload, performance.now() - 5000)).toEqual(
+      {},
+    );
+    expect(await missions.readLog(id)).toMatchObject([
+      {
+        kind: 'ownership',
+        member: 'web',
+        text: 'Could not check an edit to src/routes/login.ts (api owns it) in time: Claude Code went ahead without the check.',
+      },
+    ]);
+    expect(told).toEqual([
+      expect.stringMatching(/went ahead unchecked; look at it before merging/),
+    ]);
+    expect(added).toEqual([]);
   });
 
   it('notes the Director when a member turn leaves a shell write to a file another owns (#195)', async () => {

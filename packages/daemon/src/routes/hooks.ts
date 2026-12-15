@@ -24,7 +24,7 @@ import type { DirectorInbox } from '../director-mail.js';
 import { createFlight, resumeOffer, startExitedAgain, startFlight } from '../flight-start.js';
 import type { FlightRegistry } from '../flights.js';
 import { flightRoot } from '../flights.js';
-import { HTTP_HOOK_EVENTS } from '../hook-settings.js';
+import { HTTP_HOOK_EVENTS, LATE_HOOK_MS } from '../hook-settings.js';
 import { hookTimes } from '../hook-timing.js';
 import {
   HOOK_HEAD,
@@ -66,6 +66,8 @@ export async function missionHookAnswer(
   },
   flightId: string,
   payload: HookPayload,
+  /** When the hook arrived (`performance.now()`), to tell an answer Claude Code no longer waits for. */
+  arrived = performance.now(),
 ): Promise<object> {
   if (payload.hook_event_name !== 'PreToolUse') return {};
   try {
@@ -84,6 +86,21 @@ export async function missionHookAnswer(
     const refused = me && mission ? await refusedEdit(me, payload, mission, guarded) : null;
     if (!me || !mission || !refused) return {};
     const who = me.name ?? flightId;
+    // Past Claude Code's hook timeout the edit has gone ahead: a refusal now would tell the log
+    // and the Director the opposite of what happened (#548).
+    if (performance.now() - arrived > LATE_HOOK_MS) {
+      const owned = refused.owner ? ` (${refused.owner} owns it)` : '';
+      void services.missions.log(mission.id, {
+        kind: 'ownership',
+        member: who,
+        text: `Could not check an edit to ${refused.file}${owned} in time: Claude Code went ahead without the check.`,
+      });
+      services.inbox.tell(
+        mission.id,
+        `${who}'s edit to ${refused.file}${owned} could not be checked in time and went ahead unchecked; look at it before merging.`,
+      );
+      return {};
+    }
     const why = refused.owner
       ? `which ${refused.owner} owns`
       : refused.slow
@@ -279,7 +296,8 @@ export async function handleHook(
   sendJson(
     res,
     200,
-    assistantHookAnswer(services, id, body) ?? (await missionHookAnswer(services, id, body)),
+    assistantHookAnswer(services, id, body) ??
+      (await missionHookAnswer(services, id, body, started)),
   );
   timed(body.hook_event_name, body.tool_name);
 }

@@ -11,11 +11,13 @@ import {
   HookPayload,
   HoustonState,
   LayoutsState,
+  MAX_BACKGROUND_TASKS,
   OwnedPath,
   parseMessage,
   RemoveWorktreeRequest,
   ServerMessage,
   SessionId,
+  takesPrompt,
 } from './protocol.js';
 
 describe('DaemonReady', () => {
@@ -313,6 +315,30 @@ describe('HookPayload display fields', () => {
     });
     expect(notice.data?.notification_type).toBe('permission_prompt');
     expect(notice.data?.message).toBeUndefined();
+  });
+
+  it('keeps a running subagent past five shells, so the flight still takes no prompt (#574)', () => {
+    const shell = (n: number) => ({ type: 'shell', status: 'running', command: `loop ${n}` });
+    const stop = (tasks: unknown[]) =>
+      HookPayload.parse({ hook_event_name: 'Stop', background_tasks: tasks }).background_tasks ??
+      [];
+    const shells = [1, 2, 3, 4, 5].map(shell);
+    const withAgent = stop([
+      ...shells,
+      { type: 'subagent', status: 'running', description: 'Review' },
+    ]);
+    expect(withAgent).toHaveLength(MAX_BACKGROUND_TASKS);
+    expect(withAgent[0]).toEqual({ type: 'subagent', description: 'Review' });
+    expect(takesPrompt({ status: 'background', background: withAgent })).toBe(false);
+    const onlyShells = stop([...shells, shell(6), { type: 'shell', status: 'done' }]);
+    expect(onlyShells.map((t) => t.description)).toEqual([
+      'loop 1',
+      'loop 2',
+      'loop 3',
+      'loop 4',
+      'loop 5',
+    ]);
+    expect(takesPrompt({ status: 'background', background: onlyShells })).toBe(true);
   });
 
   it('cuts an overlong event name instead of refusing the hook', () => {

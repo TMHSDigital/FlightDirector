@@ -1007,24 +1007,31 @@ export const HookPayload = z.looseObject({
 });
 export type HookPayload = z.infer<typeof HookPayload>;
 
-/** The running entries of a Stop's `background_tasks`, as a flight keeps them. */
+/**
+ * The running entries of a Stop's `background_tasks`, as a flight keeps them: at most
+ * MAX_BACKGROUND_TASKS, any that is not a shell first, so a subagent past the fifth shell is
+ * still kept and still blocks a prompt (takesPrompt, #574).
+ */
 function runningTasks(list: readonly unknown[]): BackgroundTask[] {
-  const out: BackgroundTask[] = [];
+  const others: BackgroundTask[] = [];
+  const shells: BackgroundTask[] = [];
   for (const item of list) {
-    if (out.length === MAX_BACKGROUND_TASKS) break;
+    if (others.length === MAX_BACKGROUND_TASKS) break;
     if (typeof item !== 'object' || item === null) continue;
     const { type, status, description, command } = item as Record<string, unknown>;
     if (status !== 'running') continue;
     const text = typeof description === 'string' && description.trim() ? description : command;
-    out.push({
+    const task = {
       type: typeof type === 'string' ? type.slice(0, 32) : 'task',
       description:
         typeof text === 'string'
           ? text.replace(/\s+/g, ' ').trim().slice(0, MAX_BACKGROUND_TEXT)
           : '',
-    });
+    };
+    if (task.type !== 'shell') others.push(task);
+    else if (shells.length < MAX_BACKGROUND_TASKS) shells.push(task);
   }
-  return out;
+  return [...others, ...shells].slice(0, MAX_BACKGROUND_TASKS);
 }
 
 // Resume. A Claude session id is a UUID; only that shape is passed to `claude --resume`.

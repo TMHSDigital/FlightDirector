@@ -184,14 +184,19 @@ describe('background work (#544)', () => {
   it('keeps a few running entries, described, with a shell by its command', () => {
     const parsed = HookPayload.parse({
       hook_event_name: 'Stop',
+      background_tasks: [shell, subagent],
+    });
+    // Anything that is not a shell comes first (#574), and a shell is told by its command.
+    expect(parsed.background_tasks).toEqual([
+      { type: 'subagent', description: 'Sleep 20 and reply' },
+      { type: 'shell', description: 'sleep 30' },
+    ]);
+    const many = HookPayload.parse({
+      hook_event_name: 'Stop',
       background_tasks: [shell, ...Array.from({ length: 9 }, () => subagent)],
     });
-    expect(parsed.background_tasks).toHaveLength(5);
-    expect(parsed.background_tasks?.[0]).toEqual({ type: 'shell', description: 'sleep 30' });
-    expect(parsed.background_tasks?.[1]).toEqual({
-      type: 'subagent',
-      description: 'Sleep 20 and reply',
-    });
+    expect(many.background_tasks).toHaveLength(5);
+    expect(many.background_tasks?.every((t) => t.type === 'subagent')).toBe(true);
   });
 });
 

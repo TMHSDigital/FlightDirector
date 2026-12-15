@@ -20,7 +20,7 @@ import { z } from 'zod';
 import { bashSignals } from './bash-signals.js';
 import type { PermissionOutcome } from './flight-record.js';
 import { flightRoot } from './flights.js';
-import { isGitPath } from './path-list.js';
+import { isClaudeConfigPath, isGitPath } from './path-list.js';
 import { EDIT_TOOLS, insideRoot, insideRootWithin, RealPathTimeout, readings } from './touched.js';
 import { trace } from './trace.js';
 
@@ -464,9 +464,13 @@ export function ruleWords(command: string): string[] | null {
     : [first, sub];
 }
 
+/** A path no standing edit rule covers: in `.git`, or one of Claude Code's own config files. */
+const noRuleFor = (rel: string) => isGitPath(rel) || isClaudeConfigPath(rel);
+
 /**
  * Whether an edit call writes a file inside `root` (the worktree of the flight that asks): every
- * path it names, in every way it can be read, is a file under `root` and not in `.git`, as written
+ * path it names, in every way it can be read, is a file under `root` and not in `.git` or Claude
+ * Code's own config (`.claude`, `.mcp.json`, `CLAUDE.md`), as written
  * and with links and junctions followed (see insideRoot; no file is read). No root, no path, or
  * any doubt: not inside.
  */
@@ -481,8 +485,9 @@ export function editsInside(root: string | undefined, input: Input): boolean {
         // Inside as written and where it really is (a junction out of the worktree is outside).
         const rel = insideRoot(root, reading);
         if (!rel) return false;
-        // Never in a .git folder, at any depth: a nested repo's hooks run code (#360).
-        return [path.relative(root, path.resolve(root, reading)), rel].every((r) => !isGitPath(r));
+        // Never in a .git folder, at any depth: a nested repo's hooks run code (#360). Nor in
+        // Claude Code's own config, whose permission rules and hooks decide what it runs.
+        return [path.relative(root, path.resolve(root, reading)), rel].every((r) => !noRuleFor(r));
       }),
   );
 }
@@ -505,7 +510,7 @@ export async function editsInsideWithin(
         const rel = await insideRootWithin(root, reading, real);
         if (!rel) return false;
         const written = path.relative(root, path.resolve(root, reading));
-        if (isGitPath(written) || isGitPath(rel)) return false;
+        if (noRuleFor(written) || noRuleFor(rel)) return false;
       }
     }
     return true;

@@ -400,6 +400,16 @@ describe('what a permission is for', () => {
       // A nested repo's or a submodule's .git too: its hooks run code (#360).
       path.join(api, 'vendor', 'lib', '.git', 'hooks', 'pre-commit'),
       'sub/.git./config',
+      // Claude Code's own config: its permission rules and hooks decide what it runs.
+      path.join(api, '.claude', 'settings.local.json'),
+      '.claude/settings.json',
+      '.CLAUDE./commands/x.md',
+      'CLAUDE~1/settings.json',
+      'pkg/.claude/agents/a.md',
+      '.mcp.json',
+      'sub/.mcp.json',
+      'CLAUDE.md',
+      'docs/CLAUDE.local.md',
       '',
     ]) {
       expect(matchesRule(rule, 'Edit', { file_path }, api), file_path).toBe(false);
@@ -444,6 +454,9 @@ describe('what a permission is for', () => {
         '/d/Flight Demo/wt/api/src/a.ts',
         'D:\\Flight Demo\\wt\\api\\.git.\\config',
         'D:\\Flight Demo\\wt\\api\\GIT~1\\config',
+        'D:\\Flight Demo\\wt\\api\\.claude\\settings.local.json',
+        'D:\\Flight Demo\\wt\\api\\CLAUDE~1\\settings.json',
+        'D:\\Flight Demo\\wt\\api\\.mcp.json',
       ]) {
         expect(editsInside(root, { file_path }), file_path).toBe(false);
         expect(await editsInsideWithin(root, { file_path }), file_path).toBe(false);

@@ -94,6 +94,25 @@ export function isGitPath(p: string): boolean {
 }
 
 /**
+ * Whether a path is one of Claude Code's own project files, at any depth: a `.claude` folder (its
+ * settings, with permission rules and hooks; commands; agents), `.mcp.json`, `CLAUDE.md`, or
+ * `CLAUDE.local.md`. Writing one changes what Claude may run, so like `.git` no standing rule
+ * covers it. Trailing dots and spaces, and short names (`CLAUDE~1`, `MCP~1.JSO`), count too.
+ */
+export function isClaudeConfigPath(p: string): boolean {
+  return p.split(/[\\/]/).some((part) => {
+    const name = part.replace(/[. ]+$/, '').toLowerCase();
+    return (
+      name === '.claude' ||
+      name === '.mcp.json' ||
+      name === 'claude.md' ||
+      name === 'claude.local.md' ||
+      /^(claude|mcp)~\d/.test(name)
+    );
+  });
+}
+
+/**
  * A JSON list of folders the daemon keeps for itself. Changes are serialized, since each one
  * reads the file and writes it back.
  */

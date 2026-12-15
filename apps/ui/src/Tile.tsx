@@ -5,6 +5,7 @@ import { SerializeAddon } from '@xterm/addon-serialize';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import { Terminal } from '@xterm/xterm';
 import { type KeyboardEvent, type RefObject, useEffect, useRef, useState } from 'react';
+import { driving } from './assistantDrive';
 import type { DaemonClient } from './client';
 import { FLIGHT_MIME } from './dock';
 import { currentFontSize, EDITOR_FONT } from './editorFont';
@@ -239,12 +240,13 @@ export function Tile({
     };
     el.addEventListener('paste', onPaste, true);
     // Right-click copies the selection, or pastes when there is none, as in Windows Terminal. A
-    // long press on a phone is left to the phone.
+    // long press on a phone is left to the phone. A right-click the Assistant sent never pastes:
+    // the clipboard holds what the user copied anywhere on the PC, not only in the app.
     const onContextMenu = (e: MouseEvent) => {
       if ((e as PointerEvent).pointerType === 'touch') return;
       e.preventDefault();
       if (t.hasSelection()) copySelection();
-      else pasteClipboard();
+      else if (!driving()) pasteClipboard();
       t.focus();
     };
     el.addEventListener('contextmenu', onContextMenu);

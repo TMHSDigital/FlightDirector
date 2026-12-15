@@ -168,6 +168,15 @@ export function onInput(type: string, interrupted: () => void, now = Date.now())
   }
 }
 
+/**
+ * Whether Electron main is driving this window now: it announced input here a moment ago and the
+ * user has not pressed anything of their own since (which ends it at once, in onInput). Set before
+ * main's input arrives, unlike the banner, which comes over IPC.
+ */
+export function driving(now = Date.now()): boolean {
+  return now < drivingUntil;
+}
+
 /** For tests: forget what was numbered and expected. */
 export function resetDrive(): void {
   numbered = new Map();

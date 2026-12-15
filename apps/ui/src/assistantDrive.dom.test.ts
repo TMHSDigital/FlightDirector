@@ -4,6 +4,7 @@ import {
   at,
   blocked,
   DRIVING_MS,
+  driving,
   expect as expectInput,
   focused,
   isProtected,
@@ -123,6 +124,19 @@ describe('the page side of window control', () => {
     onInput('mousedown', interrupted, 1000 + DRIVING_MS + 1);
     onInput('wheel', interrupted, 1000 + DRIVING_MS + 1);
     check(interrupted).toHaveBeenCalledTimes(1);
+  });
+
+  it("says it drives from main's announcement until the user's own press, or the time is up", () => {
+    check(driving(1000)).toBe(false);
+    vi.spyOn(Date, 'now').mockReturnValue(1000);
+    expectInput('mousedown');
+    // Main's right-click: its press was announced, so the context menu after it is main's too.
+    onInput('mousedown', () => {}, 1001);
+    check(driving(1002)).toBe(true);
+    check(driving(1000 + DRIVING_MS)).toBe(false);
+    // The user's own press ends it at once: their own right-click is theirs.
+    onInput('mousedown', () => {}, 1003);
+    check(driving(1004)).toBe(false);
   });
 
   it('counts the user in while main types, which announces no event of its own (#494)', () => {

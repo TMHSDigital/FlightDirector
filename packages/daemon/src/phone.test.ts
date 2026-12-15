@@ -83,12 +83,25 @@ describe('phone access', () => {
   });
 
   it('refuses a wrong code, and cancels the pairing after too many', async () => {
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
     phone.startPairing();
     for (let i = 1; i <= PAIRING_TRIES; i++) {
       await expect(phone.pair('f'.repeat(32), 'Pixel', LOGIN)).rejects.toThrow(/not right/);
       expect(phone.state().pairing === null).toBe(i === PAIRING_TRIES);
     }
     await expect(phone.pair('f'.repeat(32), 'Pixel', LOGIN)).rejects.toThrow(/No pairing/);
+    // In daemon.log, never with the code or the login; and Settings, Phone says why (#591).
+    const lines = warned.mock.calls.map((c) => String(c[0]));
+    expect(lines.filter((l) => /a wrong code \(try \d of \d\)/.test(l))).toHaveLength(
+      PAIRING_TRIES,
+    );
+    expect(lines.some((l) => /too many wrong codes/.test(l))).toBe(true);
+    expect(lines.join('\n')).not.toContain(LOGIN);
+    expect(lines.join('\n')).not.toContain('f'.repeat(32));
+    expect(phone.state().pairingEnded).toBe('too many wrong codes');
+    phone.startPairing();
+    expect(phone.state().pairingEnded).toBeUndefined();
+    warned.mockRestore();
   });
 
   it('gives a code one use and five minutes', async () => {

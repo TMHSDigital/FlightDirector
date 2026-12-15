@@ -302,6 +302,11 @@ export function PhoneSettings({ phone, shown }: { phone: PhoneApi; shown: boolea
             </div>
           ) : (
             <div className="row">
+              {state.pairingEnded && (
+                <p className="muted" role="status">
+                  The last pairing code went away: {state.pairingEnded}.
+                </p>
+              )}
               <button
                 type="button"
                 className="primary"

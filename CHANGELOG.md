@@ -10,6 +10,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ### Fixed
 
+- **Wrong pairing codes and refused phone tokens are logged.** A wrong pairing code, a pairing ended by too many of them, and a request with a phone token that opens nothing (a removed phone's, or one from another tailnet login) left no line in daemon.log, and the code just went away from Settings, Phone. Each is now in daemon.log (by a short digest of the tailnet login, never the login, the code, or the token), and Settings, Phone says why a code went away (#591).
 - **The Assistant is told when gh could not list a repo's issues.** With gh missing, signed out, or offline, its `list_issues` answered with no issues, so it could tell you a repo had none. It now gets an error saying gh could not be asked, and gh's runs appear in the detailed trace as git's do (#590).
 - **A landing that fails shows why on the board.** When the Flight Director's land failed because git could not do what the daemon asked (a held lock, a timeout, an unreadable checkout), only the Director was told. The mission view and its log now say so too, as for a refusal (#589).
 - **An edit that could not be checked is told, not just let through.** When checking a mission member's edit against file ownership failed with an error, the edit went ahead and only a line with no flight or mission in it reached daemon.log. The mission log and the Flight Director now hear of it, as for a check that came too late, and the Assistant's log says when its own guard could not check a call (#588).

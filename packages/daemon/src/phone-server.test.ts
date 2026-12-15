@@ -271,9 +271,21 @@ describe('the phone listener', () => {
   });
 
   it("takes neither the app's token nor a flight's routes", async () => {
-    expect((await phoneCall('GET', '/flights', { token: TOKEN })).status).toBe(401);
-    expect((await phoneCall('POST', '/hooks/abc', { token: TOKEN })).status).toBe(401);
-    expect((await phoneCall('GET', '/phone', { token: TOKEN })).status).toBe(401);
+    const written = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    try {
+      expect((await phoneCall('GET', '/flights', { token: TOKEN })).status).toBe(401);
+      expect((await phoneCall('POST', '/hooks/abc', { token: TOKEN })).status).toBe(401);
+      expect((await phoneCall('GET', '/phone', { token: TOKEN })).status).toBe(401);
+      // A token that opens nothing is in daemon.log once a minute, without it or the login (#591).
+      const lines = written.mock.calls
+        .map((c) => String(c[0]))
+        .filter((l) => l.includes('refused a token'));
+      expect(lines.length).toBeLessThanOrEqual(1);
+      expect(lines.join('')).not.toContain(TOKEN);
+      expect(lines.join('')).not.toContain(LOGIN);
+    } finally {
+      written.mockRestore();
+    }
   });
 
   it('lets a paired phone use the allowed routes, and only those', async () => {

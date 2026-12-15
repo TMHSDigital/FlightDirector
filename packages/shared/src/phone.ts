@@ -89,6 +89,8 @@ export const PhoneState = z.object({
       waiting: z.object({ name: PhoneName, login: TailnetLogin }).nullable(),
     })
     .nullable(),
+  /** Why the last pairing ended without a phone (too many wrong codes, it ran out), until the next. */
+  pairingEnded: z.string().max(200).optional(),
 });
 export type PhoneState = z.infer<typeof PhoneState>;
 

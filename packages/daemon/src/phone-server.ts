@@ -9,7 +9,7 @@ import path from 'node:path';
 import { PhonePairRequest, TAILSCALE_LOGIN_HEADER, TailnetLogin } from '@fd/shared';
 import { requestToken } from './auth.js';
 import { readJson, sendJson } from './http-body.js';
-import type { PhoneService } from './phone.js';
+import { loginTag, type PhoneService } from './phone.js';
 import { listenLocal } from './port.js';
 import type { Call, Services } from './routes/types.js';
 import { answerFailure, routeApi, traceRequest } from './server.js';
@@ -133,6 +133,20 @@ function logAction(device: { id: string }, action: string): void {
   process.stderr.write(`phone ${device.id.slice(0, 8)}: ${action}\n`);
 }
 
+/** When each login's refused token was last written to daemon.log. */
+const refusedLogged = new Map<string, number>();
+
+/** One daemon.log line for a phone token that opened nothing, at most once a minute per login. */
+function refusedToken(login: string, now = Date.now()): void {
+  const tag = loginTag(login);
+  if (now - (refusedLogged.get(tag) ?? Number.NEGATIVE_INFINITY) < 60_000) return;
+  if (refusedLogged.size > 100) refusedLogged.clear();
+  refusedLogged.set(tag, now);
+  process.stderr.write(
+    `phone: refused a token that is not a paired phone's (a removed one, or from another login), from login ${tag}\n`,
+  );
+}
+
 function loginOf(req: http.IncomingMessage): string | null {
   const parsed = TailnetLogin.safeParse(req.headers[TAILSCALE_LOGIN_HEADER]);
   return parsed.success ? parsed.data : null;
@@ -210,10 +224,14 @@ async function handle(
     sendJson(res, 200, paired);
     return;
   }
-  const device = phone.authenticate(requestToken(req.headers, undefined), login);
+  const presented = requestToken(req.headers, undefined);
+  const device = phone.authenticate(presented, login);
   if (!device) {
     // Not its login (#476): the trace is for the app's own workings, not who asked.
     trace.info('phone', 'refused', {}, { why: 'not paired', path: pathname });
+    // A token that opens nothing (a removed phone's, a stolen one, one from another tailnet
+    // login) is in daemon.log, once a minute per login (#591): never the token, nor the login.
+    if (presented) refusedToken(login);
     sendJson(res, 401, { error: 'This phone is not paired.' });
     return;
   }

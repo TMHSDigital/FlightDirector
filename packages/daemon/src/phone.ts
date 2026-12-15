@@ -39,6 +39,9 @@ const SEEN_SAVE_MS = 60 * 1000;
 
 const sha256 = (text: string) => createHash('sha256').update(text).digest();
 
+/** A tailnet login as daemon.log names it: 8 hex digits of its digest, never the login itself. */
+export const loginTag = (login: string) => sha256(login.toLowerCase()).toString('hex').slice(0, 8);
+
 interface Pairing {
   code: string;
   expiresAt: number;
@@ -175,8 +178,12 @@ export class PhoneService {
               : null,
           }
         : null,
+      ...(this.#pairingEnded && !this.#pairing ? { pairingEnded: this.#pairingEnded } : {}),
     };
   }
+
+  /** Why the last pairing ended without a phone, for Settings, Phone (#591). */
+  #pairingEnded: string | null = null;
 
   // Pairing, at the PC.
 
@@ -187,6 +194,7 @@ export class PhoneService {
       throw new RequestError(`At most ${MAX_PHONES} phones can be paired. Remove one first.`);
     }
     this.cancelPairing();
+    this.#pairingEnded = null;
     const expiresAt = this.#now() + PAIRING_MS;
     this.#pairing = {
       code: this.#random(16).toString('hex'),
@@ -206,6 +214,11 @@ export class PhoneService {
     this.#pairing = null;
     clearTimeout(pairing.timer);
     pairing.waiting?.settle(false, why);
+    // Settings, Phone says why the code went away (#591); a cancel at the PC needs no telling.
+    this.#pairingEnded = why === 'the pairing was cancelled at the PC' ? null : why;
+    if (why === 'too many wrong codes') {
+      console.warn('daemon: phone pairing ended: too many wrong codes were given');
+    }
     this.#changed();
   }
 
@@ -243,6 +256,11 @@ export class PhoneService {
     }
     if (!timingSafeEqual(sha256(pairing.code), sha256(code))) {
       pairing.tries += 1;
+      // Who tried, by a short digest of their tailnet login (never the code, nor the login as
+      // such), so a run of guesses is in daemon.log (#591).
+      console.warn(
+        `daemon: phone pairing: a wrong code (try ${pairing.tries} of ${PAIRING_TRIES}) from login ${loginTag(login)}`,
+      );
       if (pairing.tries >= PAIRING_TRIES) this.cancelPairing('too many wrong codes');
       return Promise.reject(new PhoneRefusal(403, 'That pairing code is not right.'));
     }

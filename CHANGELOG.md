@@ -10,6 +10,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ### Fixed
 
+- **A landing that fails shows why on the board.** When the Flight Director's land failed because git could not do what the daemon asked (a held lock, a timeout, an unreadable checkout), only the Director was told. The mission view and its log now say so too, as for a refusal (#589).
 - **An edit that could not be checked is told, not just let through.** When checking a mission member's edit against file ownership failed with an error, the edit went ahead and only a line with no flight or mission in it reached daemon.log. The mission log and the Flight Director now hear of it, as for a check that came too late, and the Assistant's log says when its own guard could not check a call (#588).
 - **A mission is not lost for one unreadable detail.** When missions.json had to be repaired, a mission with one optional detail the app could not read (its last check, when it paused, its leftover folders) was dropped whole, and with it what its cleanup and its flights' resume need. Only that detail is dropped now (#587).
 - **One bad entry no longer clears your hands-off folders.** When settings.json held one entry the app could not read in a list inside a section, such as a hands-off folder that is not a full path or a quick action in a group this version does not have, the whole list was dropped and saved that way, so the Assistant could act again on flights you had kept to yourself. Only the bad entry is dropped now (#586).

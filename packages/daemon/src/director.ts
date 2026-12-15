@@ -613,7 +613,15 @@ export async function callDirectorTool(
         landed = await s.landing.land(now, flights);
       } catch (err) {
         s.crew.landing.delete(mission.id);
-        return error(`Could not land: ${errorText(err)}`);
+        // The daemon's own git failed (a lock, a timeout, a checkout it cannot read): said on the
+        // board and in the mission log, as a refusal is, not only to the Director (#589).
+        const reason = `Could not land: ${errorText(err)}`;
+        console.error(`daemon: landing mission ${mission.id} failed:`, err);
+        await s.missions
+          .update(mission.id, (r) => ({ ...r, landRefused: reason.slice(0, 2000) }))
+          .catch(() => {});
+        await s.missions.log(mission.id, { kind: 'landing', text: reason }).catch(() => {});
+        return error(reason);
       }
       if (!landed.landed) s.crew.landing.delete(mission.id);
       if (!landed.landed) {

@@ -643,6 +643,17 @@ describe('Director tools', () => {
     expect((await t.call('land', { summary: 'Done.' })).text).toMatch(/uncommitted changes/);
     expect(t.missions.get(t.mission.id)?.landRefused).toMatch(/uncommitted changes/);
     git(repo, 'checkout', '-q', '--', 'README.md');
+    // The daemon's own git failing is on the board and in the log too, not only told (#589).
+    const land = t.s.landing.land.bind(t.s.landing);
+    t.s.landing.land = async () => {
+      throw new Error('index.lock is held');
+    };
+    expect((await t.call('land', { summary: 'Done.' })).text).toMatch(
+      /^Could not land: index\.lock is held/,
+    );
+    expect(t.missions.get(t.mission.id)?.landRefused).toMatch(/index\.lock is held/);
+    expect((await t.missions.readLog(t.mission.id)).at(-1)?.text).toMatch(/index\.lock is held/);
+    t.s.landing.land = land;
     const landed = await t.call('land', { summary: 'Done.' });
     expect(landed.isError).toBeFalsy();
     expect(landed.text).toMatch(/^Landed 1 commit on main/);

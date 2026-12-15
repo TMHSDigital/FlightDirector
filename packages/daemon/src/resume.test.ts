@@ -3,7 +3,14 @@ import os from 'node:os';
 import path from 'node:path';
 import type { FlightInfo, FlightRecord } from '@fd/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { carryOver, MAX_PENDING, ResumeLog, restartOptions, resumableRecords } from './resume.js';
+import {
+  carryOver,
+  MAX_PENDING,
+  ResumeLog,
+  restartOptions,
+  resumableRecords,
+  resumeOptions,
+} from './resume.js';
 
 let dir: string;
 let file: string;
@@ -198,6 +205,19 @@ describe('resumableRecords', () => {
     expect(
       resumableRecords([assistant, info('done', 'done', sid('d'))], 7).map((r) => r.id),
     ).toEqual(['done']);
+  });
+
+  it('marks a flight that was in a turn, and resumes it as cut off (#553)', () => {
+    const records = resumableRecords(
+      [info('working', 'working', sid('w')), info('done', 'done', sid('d'))],
+      7,
+    );
+    expect(records.map((r) => [r.id, r.busy])).toEqual([
+      ['working', true],
+      ['done', undefined],
+    ]);
+    expect(resumeOptions(records[0] as FlightRecord, sid('w')).interrupted).toBe(true);
+    expect(resumeOptions(records[1] as FlightRecord, sid('d'))).not.toHaveProperty('interrupted');
   });
 
   it('leaves out a stopped flight whose worktree was removed', () => {

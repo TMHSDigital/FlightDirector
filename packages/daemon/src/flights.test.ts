@@ -699,6 +699,21 @@ describe('FlightRegistry', () => {
     expect(pastes()).toEqual(['\u001b[200~next\u001b[201~']);
   });
 
+  it('shows a resumed flight as cut off until its next prompt (#553)', () => {
+    const pty = new FakePty();
+    const registry = new FlightRegistry(() => pty, {
+      isDirectory: () => true,
+      later: () => {},
+      noSessionStart: false,
+      soon: (fn) => fn(),
+    });
+    const { id } = registry.create(CWD, { interrupted: true });
+    registry.hook(id, { hook_event_name: 'SessionStart' });
+    expect(registry.info(id).interrupted).toBe(true);
+    registry.hook(id, { hook_event_name: 'UserPromptSubmit' });
+    expect(registry.info(id).interrupted).toBeUndefined();
+  });
+
   it('takes a prompt with only shells running in the background, held or sent (#555)', () => {
     const pty = new FakePty();
     const registry = new FlightRegistry(() => pty, {

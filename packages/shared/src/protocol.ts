@@ -828,6 +828,11 @@ export const FlightInfo = z.object({
   /** The GitHub issue it works on, so no two flights take one; kept through Resume. */
   issue: IssueNumber.optional(),
   /**
+   * Resumed from a run that ended (Quit, or a crash) in the middle of its turn: that turn was cut
+   * off, so its work is not finished. Cleared by its next prompt (#553).
+   */
+  interrupted: z.boolean().optional(),
+  /**
    * For a constellation member: files its committed work would conflict on if merged with
    * another member's branch (`with` is that flight's id) or with the base (`with` is null).
    */
@@ -1054,6 +1059,11 @@ export const FlightRecord = z.object({
   issue: IssueNumber.optional(),
   /** Set by the daemon when it lists resume offers: the folder no longer exists. Never saved. */
   folderGone: z.boolean().optional(),
+  /**
+   * It was in a turn when last saved (working, starting, needs-you, or background): a run that
+   * ended then (Quit, or a crash) cut that turn off (#553).
+   */
+  busy: z.boolean().optional(),
 });
 export type FlightRecord = z.infer<typeof FlightRecord>;
 

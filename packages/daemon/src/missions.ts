@@ -159,7 +159,9 @@ export function missionPhase(r: MissionRecord, flights: readonly FlightInfo[]): 
   const busy = members.some(
     (m) =>
       live(m) &&
-      (m.status === 'working' ||
+      // Resumed after the last run cut its turn off: its work is not finished (#553).
+      (m.interrupted === true ||
+        m.status === 'working' ||
         m.status === 'starting' ||
         m.status === 'needs-you' ||
         m.status === 'background' ||
@@ -224,7 +226,15 @@ export function missionFlightsKey(flights: readonly FlightInfo[]): string {
   return flights
     .filter((f) => f.constellation)
     .map((f) =>
-      [f.id, f.constellation?.id, f.role ?? '', live(f) ? 1 : 0, f.status, f.name ?? ''].join('\t'),
+      [
+        f.id,
+        f.constellation?.id,
+        f.role ?? '',
+        live(f) ? 1 : 0,
+        f.status,
+        f.name ?? '',
+        f.interrupted ? 1 : 0,
+      ].join('\t'),
     )
     .join('\n');
 }

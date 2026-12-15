@@ -3,6 +3,7 @@ import {
   type FlightInfo,
   FlightRecord,
   type FlightRole,
+  type FlightStatus,
   type FlightWorktree,
 } from '@fd/shared';
 import type { CreateOptions } from './flights.js';
@@ -250,8 +251,16 @@ export function restartOptions(src: StartAgainSource): CreateOptions {
  * How to start a flight that resumes `sessionId`, from a saved record or an exited flight: the
  * same as restartOptions, plus the session.
  */
-export function resumeOptions(src: StartAgainSource, sessionId: string): CreateOptions {
-  return { ...restartOptions(src), resumeSessionId: sessionId };
+export function resumeOptions(
+  src: StartAgainSource & { busy?: boolean },
+  sessionId: string,
+): CreateOptions {
+  return {
+    ...restartOptions(src),
+    resumeSessionId: sessionId,
+    // Its turn was cut off by the end of the last run: not finished until it is sent on (#553).
+    ...(src.busy ? { interrupted: true } : {}),
+  };
 }
 
 /**
@@ -285,6 +294,10 @@ export function resumableRecords(flights: readonly FlightInfo[], now: number): F
       ...(f.touched?.length ? { touched: f.touched } : {}),
       ...(f.task ? { task: f.task } : {}),
       ...(f.issue ? { issue: f.issue } : {}),
+      ...(IN_A_TURN.includes(f.status) ? { busy: true } : {}),
       savedAt: now,
     }));
 }
+
+/** Statuses of a flight in the middle of a turn, whose turn a run's end cuts off (#553). */
+const IN_A_TURN: readonly FlightStatus[] = ['working', 'starting', 'needs-you', 'background'];

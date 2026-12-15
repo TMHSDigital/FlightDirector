@@ -1,7 +1,7 @@
 // What the Director hears when something happens to a member (docs/SPEC.md, Flight Director): a
 // member's turn ends, ends on an API error, or its flight ends. Split out of director.ts (#398).
 
-import { type HookPayload, memberLabel } from '@fd/shared';
+import { type FlightRecord, type HookPayload, memberLabel } from '@fd/shared';
 import type { DirectorInbox, MemberOutbox } from './director-mail.js';
 import { type FlightRegistry, turnErrorText } from './flights.js';
 import { type MissionService, missionEnded } from './missions.js';
@@ -24,6 +24,37 @@ export function turnReport(message: string, member: string, max = MAX_TURN_REPOR
   const line = message.trim().replace(/\s+/g, ' ');
   if (line.length <= max) return line;
   return `${line.slice(0, max)} [cut here: ${line.length - max} more characters; member_report("${member}") returns it all]`;
+}
+
+/**
+ * At start: the members of a running mission that were in the middle of a turn when the last run
+ * ended (Quit, or a crash) had that turn cut off, and nothing in this run would say so (#553). The
+ * mission's log says which, and its Director is told to send them on once they are resumed.
+ * `offers` are the resume banner's records, each saying whether it was in a turn (`busy`).
+ */
+export async function tellCutOffCrews(
+  missions: Pick<MissionService, 'get' | 'log'>,
+  inbox: Pick<DirectorInbox, 'tell'>,
+  offers: readonly FlightRecord[],
+): Promise<void> {
+  const cut = new Map<string, string[]>();
+  for (const r of offers) {
+    if (!r.busy || r.role === 'director' || !r.constellation) continue;
+    const mission = missions.get(r.constellation.id);
+    if (!mission || missionEnded(mission)) continue;
+    cut.set(mission.id, [...(cut.get(mission.id) ?? []), r.name ?? 'a member']);
+  }
+  for (const [missionId, names] of cut) {
+    const list = names.join(', ');
+    await missions.log(missionId, {
+      kind: 'mission',
+      text: `FlightDirector stopped while ${list} ${names.length === 1 ? 'was' : 'were'} in the middle of a turn; that work was cut off and is not finished.`,
+    });
+    inbox.tell(
+      missionId,
+      `FlightDirector stopped while these members were in the middle of a turn: ${list}. Their turns were cut off and their work is not finished. Once they are resumed, send each one on with send_member.`,
+    );
+  }
 }
 
 /**

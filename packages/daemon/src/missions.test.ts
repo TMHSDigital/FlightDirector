@@ -10,12 +10,13 @@ import {
 } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { type FlightInfo, MAX_MISSION_CARDS, MissionInfo } from '@fd/shared';
+import { type FlightInfo, type FlightRecord, MAX_MISSION_CARDS, MissionInfo } from '@fd/shared';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type CreateOptions, FlightError, type FlightRegistry } from './flights.js';
 import { GitService } from './git.js';
 import { LandingService } from './landing.js';
 import { SettingsStore } from './layouts.js';
+import { tellCutOffCrews } from './member-reports.js';
 import { DIRECTOR_NAME, MissionConflict, missionList, startMission } from './mission-start.js';
 import {
   MAX_LOG_BYTES,
@@ -134,6 +135,48 @@ describe('missionPhase', () => {
     const done = flight('api', { status: 'done' });
     expect(missionPhase(record({ plan, approved: true }), [director, done])).toBe('integrating');
     expect(missionPhase(record({ landedAt: 5 }), [])).toBe('landed');
+  });
+
+  it('is still working while a member resumed after its turn was cut off waits (#553)', () => {
+    const cut = flight('api', { status: 'idle', interrupted: true });
+    expect(missionPhase(record({ plan, approved: true }), [director, cut])).toBe('working');
+    // Sent on and done: integrating, as usual.
+    const sent = flight('api', { status: 'done' });
+    expect(missionPhase(record({ plan, approved: true }), [director, sent])).toBe('integrating');
+    // The board hears when it is sent on.
+    expect(missionFlightsKey([director, cut])).not.toBe(
+      missionFlightsKey([director, { ...cut, interrupted: undefined }]),
+    );
+  });
+
+  it('logs and tells the Director which members a run cut off, once each mission (#553)', async () => {
+    const missions = new MissionService(null, null);
+    await missions.add(record({ plan, approved: true }));
+    const told: [string, string][] = [];
+    const offer = (name: string, over: Partial<FlightRecord> = {}): FlightRecord => ({
+      id: name,
+      cwd: `D:\\work\\${name}`,
+      args: [],
+      sessionId: '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d',
+      savedAt: 1,
+      name,
+      constellation: { id: ID, name: 'Refunds' },
+      busy: true,
+      ...over,
+    });
+    await tellCutOffCrews(missions, { tell: (id, text) => told.push([id, text]) }, [
+      offer('api'),
+      offer('web'),
+      offer('docs', { busy: undefined }),
+      offer('Flight Director', { role: 'director' }),
+      offer('other', { constellation: { id: 'gone', name: 'Gone' } }),
+    ]);
+    expect(told).toEqual([
+      [ID, expect.stringMatching(/in the middle of a turn: api, web\. .*send_member/)],
+    ]);
+    expect((await missions.readLog(ID)).at(-1)?.text).toMatch(
+      /^FlightDirector stopped while api, web were in the middle of a turn/,
+    );
   });
 
   it('is abandoned once the user gave it up, whatever its flights do', () => {

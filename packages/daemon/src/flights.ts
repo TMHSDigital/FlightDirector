@@ -294,6 +294,8 @@ export interface CreateOptions {
   startedBy?: 'assistant';
   /** The GitHub issue it works on; from a worktree branch `issue-<n>` when not given. */
   issue?: number;
+  /** Resumed after the last run cut its turn off (#553): shown so until its next prompt. */
+  interrupted?: boolean;
 }
 
 /**
@@ -506,6 +508,7 @@ export class FlightRegistry {
         ...(options.startedBy ? { startedBy: options.startedBy } : {}),
         ...(options.touched?.length ? { touched: options.touched } : {}),
         ...(options.task ? { task: options.task } : {}),
+        ...(options.interrupted ? { interrupted: true } : {}),
         ...(issue !== null ? { issue } : {}),
         ...(signIn ? { signIn: true as const } : {}),
         stopped: false,
@@ -670,6 +673,11 @@ export class FlightRegistry {
     if (payload.hook_event_name === 'UserPromptSubmit') {
       flight.promptUntil = 0;
       flight.draftAt = 0;
+      // Sent on again: the turn the last run cut off is no longer what it waits on (#553).
+      if (flight.info.interrupted) {
+        delete flight.info.interrupted;
+        changed = true;
+      }
       // Whatever Claude took, a first prompt typed by hand is no longer waiting. Nor is one that
       // was never typed (SessionStart did not arrive): it is dropped here, so the flag must not
       // go on saying it waits.

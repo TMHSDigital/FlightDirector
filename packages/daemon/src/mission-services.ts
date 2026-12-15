@@ -9,7 +9,7 @@ import type { FlightRegistry } from './flights.js';
 import { type RunGit, runGit } from './git.js';
 import { LandingService } from './landing.js';
 import type { SettingsStore } from './layouts.js';
-import { type MemberReports, wireDirectorNotes } from './member-reports.js';
+import { type MemberReports, tellCutOffCrews, wireDirectorNotes } from './member-reports.js';
 import { wireMissionCleanup } from './mission-cleanup.js';
 import { MissionService } from './missions.js';
 import { RefusedEdits } from './ownership.js';
@@ -71,6 +71,10 @@ export function createMissionServices(base: MissionBase): MissionServices {
   const outbox = new MemberOutbox(registry, missions, inbox);
   const reports: MemberReports = new Map();
   wireDirectorNotes(registry, missions, inbox, outbox, reports);
+  // Members whose turn the last run's end cut off: their Director hears it once it is back (#553).
+  void tellCutOffCrews(missions, inbox, base.resume.pending()).catch((err: unknown) =>
+    console.error('daemon: could not tell a mission its crew was cut off:', err),
+  );
   // A member's shell writes to files another member owns, noted to the Director after its turn.
   wireShellWriteWatch(
     registry,

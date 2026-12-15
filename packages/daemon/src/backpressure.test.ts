@@ -68,6 +68,45 @@ describe('outputGate', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it('catches up one snapshot at a time, so a slow client gets live output again (#565)', () => {
+    // A client that reads 100 bytes a poll, twice what its 25 busy flights print (2 bytes each),
+    // behind on all of them: their snapshots (30 bytes each) all at once (750) would put it past
+    // the cap (100) again at once, every round.
+    const flights = Array.from({ length: 25 }, (_, i) => `f${i}`);
+    const socket = fakeSocket();
+    let queued = 0;
+    Object.defineProperty(socket, 'bufferedAmount', { get: () => queued });
+    const realSend = socket.send.bind(socket);
+    socket.send = (data: string) => {
+      queued += data.length > 50 ? 30 : 2;
+      realSend(data);
+    };
+    const gate = outputGate(
+      socket,
+      (id) =>
+        gate.send({ type: 'snapshot', flightId: id, data: 'x'.repeat(40), cols: 80, rows: 24 }),
+      options,
+    );
+    queued = 101;
+    for (const id of flights) gate.send(output(id, 'lost'));
+    let live = 0;
+    for (let poll = 0; poll < 60; poll++) {
+      queued = Math.max(0, queued - 100);
+      vi.advanceTimersByTime(50);
+      // Every flight keeps printing.
+      for (const id of flights) {
+        const before = socket.sent.length;
+        gate.send(output(id, 'now'));
+        if (socket.sent.length > before) live++;
+      }
+      expect(queued).toBeLessThanOrEqual(options.cap);
+    }
+    expect(socket.sent.filter((m) => m.type === 'snapshot')).toHaveLength(flights.length);
+    expect(live).toBeGreaterThan(0);
+    // Each flight caught up once, and none is still waiting.
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('owes no snapshot to a flight the client detached from, or attached to again', () => {
     const socket = fakeSocket();
     const resync = vi.fn();

@@ -55,8 +55,9 @@ function replaces(msg: ServerMessage): string | null {
  * not reading. While more than `cap` bytes are queued, a flight's output is skipped, and of a
  * message that carries the whole of something (the flight list, a hundred flights of it, sent on
  * every change) only the newest is held (#376). Once the queue has drained, the held ones are sent
- * and `resync` is called for each skipped flight, to send a snapshot that replaces what was
- * missed. Every other message is always sent: they are small, and the board needs them.
+ * and `resync` is called for the skipped flights, one at a time while the queue stays drained, to
+ * send a snapshot that replaces what was missed (#565). Every other message is always sent: they
+ * are small, and the board needs them.
  */
 export function outputGate(
   socket: GatedSocket,
@@ -92,9 +93,12 @@ export function outputGate(
       const waiting = [...held.values()];
       held.clear();
       for (const msg of waiting) socket.send(JSON.stringify(msg));
-      const ids = [...behind];
-      behind.clear();
-      for (const id of ids) {
+      // One snapshot at a time, only while the client keeps up; the rest wait for the next look.
+      // All at once, a client behind on many busy flights was put straight back over the cap by
+      // the snapshots alone, every round, and got no live output again (#565).
+      for (const id of [...behind]) {
+        if (socket.bufferedAmount > resume) break;
+        behind.delete(id);
         try {
           resync(id);
         } catch {

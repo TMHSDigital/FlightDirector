@@ -14,6 +14,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - **More secrets taken out of the activity record and diagnostics.** A password or token set in a command, such as `DB_PASSWORD=...`, `PGPASSWORD=...`, `$env:GITHUB_TOKEN = "..."`, `mysql -p...`, `--password ...`, `curl -u user:...`, or a Basic `Authorization` header, was kept as it was in a flight's activity record and could reach Copy diagnostics. They are now replaced like the other secrets (#562).
 - **A failed conflict check no longer hides a conflict.** When git could not finish a mission's conflict check (it timed out, for example), the board showed the two members as merging cleanly until the next check, and daemon.log could not say why it failed. The board now keeps what the last check found, and daemon.log gives one line with how git ended (#569).
 - **Go to file works in very large repos.** In a repo with a few hundred thousand files, or a folder inside a home folder that is itself a repo, Go to file failed with an error. It now shows the first 20,000 names, tracked files first, and says the list was cut (#570).
+- **A window that fell behind catches up again.** After a window stopped reading for a moment (a pop-out or a phone on a slow link, a laptop waking) with many busy tiles, it could get stuck receiving every tile's whole screen again and again, never live output, while the daemon stalled each time it sent them. It now catches up one tile at a time, as fast as the window reads (#565).
 
 ## 1.18.1 (2026-12-15)
 

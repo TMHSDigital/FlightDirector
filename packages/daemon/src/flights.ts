@@ -32,6 +32,7 @@ import { RequestError } from './errors.js';
 import { isDirectoryWithin } from './folder-check.js';
 import { limitResetAt } from './limit-reset.js';
 import { samePath } from './path-list.js';
+import { loopTime } from './stall-watch.js';
 import {
   ASK_TOOL,
   AUTO_RESUME_NOTIFICATION,
@@ -543,7 +544,13 @@ export class FlightRegistry {
     // synchronous point, the serialized snapshot holds exactly the chunks already broadcast,
     // so a newly attached subscriber neither misses nor repeats output.
     pty.onData((data) => {
-      term.write(data, () => broadcast(flight, { type: 'output', flightId: id, data }));
+      loopTime.time('terminal output', () =>
+        term.write(data, () =>
+          loopTime.time('terminal output', () =>
+            broadcast(flight, { type: 'output', flightId: id, data }),
+          ),
+        ),
+      );
     });
     pty.onExit(({ exitCode: code, signal }) => {
       term.write('', () => {
@@ -616,7 +623,9 @@ export class FlightRegistry {
         ? { source: payload.source, reason: payload.reason }
         : {}),
     }));
-    for (const listener of this.#hookListeners) guarded(() => listener(flightId, payload));
+    loopTime.time('hook listeners', () => {
+      for (const listener of this.#hookListeners) guarded(() => listener(flightId, payload));
+    });
     let changed = false;
     flight.hooked = true;
     if (flight.info.hooksMissing) {
@@ -1073,7 +1082,7 @@ export class FlightRegistry {
       type: 'snapshot',
       flightId,
       // The whole mirror, which keeps as much scrollback as a tile (TILE_SCROLLBACK).
-      data: flight.serializer.serialize(),
+      data: loopTime.time('snapshots', () => flight.serializer.serialize()),
       cols: flight.term.cols,
       rows: flight.term.rows,
     });
@@ -1312,7 +1321,9 @@ export class FlightRegistry {
       this.#changed.add(flight.info.id);
     }
     if (changed.length === 0) this.#wholeList = true;
-    for (const listener of this.#changeListeners) guarded(listener);
+    loopTime.time('flight change listeners', () => {
+      for (const listener of this.#changeListeners) guarded(listener);
+    });
     // The boards hear once per turn of the event loop, as things are then: a burst of hook
     // changes (a hundred flights' worth) costs one push, not one each (#340).
     if (this.#listPushQueued) return;
@@ -1342,7 +1353,9 @@ export class FlightRegistry {
         msgs.length = 0;
         msgs.push({ type: 'flights', flights: this.#readableList() });
       }
-      for (const msg of msgs) for (const sub of this.#listSubscribers) sub.send(msg);
+      loopTime.time('board push', () => {
+        for (const msg of msgs) for (const sub of this.#listSubscribers) sub.send(msg);
+      });
     });
   }
   #listPushQueued = false;

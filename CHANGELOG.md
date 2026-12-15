@@ -4,6 +4,10 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+### Changed
+
+- **daemon.log says more about a stall.** A line about the daemon stalling now says what the daemon spent that time on (terminal output, terminal snapshots, messages from a window, work set off by a flight's change or hook), and how many stalls were left out since the last line (#568).
+
 ### Fixed
 
 - **Remove from history waits for a mission's cleanup.** Removing a mission that had landed or been abandoned, before its cleanup had finished, left its worktrees and branches behind for good, with nothing in the app to remove them. A flight of it waiting in the resume banner could also still be resumed, as part of a mission that no longer existed. Remove from history now says why it cannot remove such a mission yet: a flight of it waits to be resumed, or its cleanup has not finished. A flight of a removed mission can no longer be resumed (#561).

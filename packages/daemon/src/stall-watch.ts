@@ -41,6 +41,54 @@ export class BusyWork {
 /** The daemon's own: its routes and tool calls note themselves here. */
 export const busy = new BusyWork();
 
+/** Kinds of work named in a stall line, at most; and the least time one must take to be named. */
+const MAX_SPENT_KINDS = 4;
+const MIN_SPENT_MS = 50;
+
+/**
+ * Where the loop's time went between two ticks (#568): synchronous work that runs outside a
+ * route or tool call, such as terminal output, window messages, and what listeners do when a
+ * flight changes, which BusyWork cannot name because it is over by the time a stall is seen.
+ * Labels only, never text. Work inside other timed work counts in both.
+ */
+export class LoopTime {
+  readonly #spent = new Map<string, { ms: number; count: number }>();
+  readonly #clock: () => number;
+
+  constructor(clock: () => number = () => performance.now()) {
+    this.#clock = clock;
+  }
+
+  /** Runs `work` and adds the time it took to `label`. */
+  time<T>(label: string, work: () => T): T {
+    const start = this.#clock();
+    try {
+      return work();
+    } finally {
+      const spent = this.#spent.get(label) ?? { ms: 0, count: 0 };
+      spent.ms += this.#clock() - start;
+      spent.count += 1;
+      this.#spent.set(label, spent);
+    }
+  }
+
+  /**
+   * "terminal output 9100 ms x4000, snapshots 800 ms x11": the kinds that took the most since the
+   * last take, or "" when none took MIN_SPENT_MS; then it starts counting again.
+   */
+  take(): string {
+    const kinds = [...this.#spent]
+      .filter(([, s]) => s.ms >= MIN_SPENT_MS)
+      .sort((a, b) => b[1].ms - a[1].ms)
+      .slice(0, MAX_SPENT_KINDS);
+    this.#spent.clear();
+    return kinds.map(([l, s]) => `${l} ${Math.round(s.ms)} ms x${s.count}`).join(', ');
+  }
+}
+
+/** The daemon's own: terminal output, window messages, and flight listeners time themselves here. */
+export const loopTime = new LoopTime();
+
 /** A request path with its ids taken out: "/hooks/:id", "/missions/:id/log". */
 export function routeLabel(method: string | undefined, pathname: string): string {
   const path = pathname
@@ -57,11 +105,25 @@ export interface StallFacts {
   flights: number;
   rssMb: number;
   busy: string;
+  /** Where the loop's time went meanwhile (LoopTime.take), or "". */
+  spent?: string;
 }
 
-/** The daemon.log line for one stall. */
-export function stallLine(f: StallFacts): string {
-  return `daemon: the event loop stalled for ${f.ms} ms (${f.flights} flight${f.flights === 1 ? '' : 's'}, ${f.rssMb} MB in use; in progress: ${f.busy || 'nothing'}); hooks were not answered meanwhile`;
+/** Stalls the per-minute cap kept out of daemon.log since the last line written. */
+export interface HeldStalls {
+  count: number;
+  longestMs: number;
+  totalMs: number;
+}
+
+/** The daemon.log line for one stall, and for the stalls held back before it. */
+export function stallLine(f: StallFacts, held?: HeldStalls): string {
+  const spent = f.spent ? `; time went to: ${f.spent}` : '';
+  const before =
+    held && held.count > 0
+      ? `. Before it, ${held.count} more stall${held.count === 1 ? '' : 's'} went unwritten (longest ${held.longestMs} ms, ${Math.round(held.totalMs / 1000)} s in all)`
+      : '';
+  return `daemon: the event loop stalled for ${f.ms} ms (${f.flights} flight${f.flights === 1 ? '' : 's'}, ${f.rssMb} MB in use; in progress: ${f.busy || 'nothing'}${spent}); hooks were not answered meanwhile${before}`;
 }
 
 /** Stalls seen this run, for Copy diagnostics. */
@@ -79,28 +141,46 @@ export class StallWatch {
   #count = 0;
   #longest = 0;
   #told: number[] = [];
-  readonly #facts: () => Omit<StallFacts, 'ms'>;
+  #held: HeldStalls = { count: 0, longestMs: 0, totalMs: 0 };
+  readonly #facts: () => Omit<StallFacts, 'ms' | 'spent'>;
   readonly #warn: (line: string) => void;
+  readonly #spent: () => string;
 
-  constructor(facts: () => Omit<StallFacts, 'ms'>, warn: (line: string) => void) {
+  constructor(
+    facts: () => Omit<StallFacts, 'ms' | 'spent'>,
+    warn: (line: string) => void,
+    /** Where the loop's time went since the last tick; read, and started again, on every tick. */
+    spent: () => string = () => '',
+  ) {
     this.#facts = facts;
     this.#warn = warn;
+    this.#spent = spent;
   }
 
   tick(now: number): void {
     const last = this.#last;
     this.#last = now;
+    const spent = this.#spent();
     if (last === null) return;
     const ms = Math.round(now - last - TICK_MS);
     if (ms <= STALL_MS) return;
     this.#count += 1;
     this.#longest = Math.max(this.#longest, ms);
-    const facts = { ms, ...this.#facts() };
+    const facts = { ms, ...this.#facts(), spent };
     trace.info('loop', 'stalled', {}, () => ({ ...facts }));
     this.#told = this.#told.filter((t) => now - t < 60_000);
-    if (this.#told.length >= MAX_STALL_LINES_PER_MINUTE) return;
+    if (this.#told.length >= MAX_STALL_LINES_PER_MINUTE) {
+      // Not written, but said with the next line that is: a run of stalls shows as one (#568).
+      this.#held = {
+        count: this.#held.count + 1,
+        longestMs: Math.max(this.#held.longestMs, ms),
+        totalMs: this.#held.totalMs + ms,
+      };
+      return;
+    }
     this.#told.push(now);
-    this.#warn(stallLine(facts));
+    this.#warn(stallLine(facts, this.#held));
+    this.#held = { count: 0, longestMs: 0, totalMs: 0 };
   }
 
   summary(): StallSummary {
@@ -124,6 +204,7 @@ export function watchStalls(flights: () => number): StallWatch {
       busy: busy.summary(),
     }),
     (line) => console.warn(line),
+    () => loopTime.take(),
   );
   watching = watch;
   watch.tick(performance.now());

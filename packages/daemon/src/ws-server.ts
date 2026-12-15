@@ -7,6 +7,7 @@ import { FlightError, type FlightRegistry, type Subscriber } from './flights.js'
 import { missionList } from './mission-start.js';
 import type { MissionService } from './missions.js';
 import type { Services } from './routes/types.js';
+import { loopTime } from './stall-watch.js';
 import { trace } from './trace.js';
 
 function handleClientMessage(
@@ -127,7 +128,9 @@ export function attachWebSocket(
         }
         try {
           if (!QUIET.has(msg.type)) granted.acted?.(msg.type);
-          handleClientMessage(registry, missions, sub, msg);
+          loopTime.time(`window ${msg.type}`, () =>
+            handleClientMessage(registry, missions, sub, msg),
+          );
           // Enter in a tile, or a launch's prompt sent by hand: the user's own.
           if ((msg.type === 'input' && /[\r\n]/.test(msg.data)) || msg.type === 'send-prompt') {
             services.repeat.userActed(msg.flightId);

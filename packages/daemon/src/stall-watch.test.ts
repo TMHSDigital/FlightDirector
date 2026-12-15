@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { stallsLine } from './diagnostics.js';
 import {
   BusyWork,
+  LoopTime,
   MAX_STALL_LINES_PER_MINUTE,
   routeLabel,
   StallWatch,
@@ -74,10 +75,63 @@ describe('StallWatch', () => {
     }
     expect(lines).toHaveLength(MAX_STALL_LINES_PER_MINUTE);
     expect(watch.summary()).toEqual({ count: 6, longestMs: 2000 });
-    // A minute on, it is told again.
+    // A minute on, it is told again, with the stalls the cap held back meanwhile (#568).
     now += TICK_MS + 60_000;
     watch.tick(now);
     expect(lines).toHaveLength(MAX_STALL_LINES_PER_MINUTE + 1);
+    expect(lines.at(-1)).toMatch(
+      /hooks were not answered meanwhile\. Before it, 3 more stalls went unwritten \(longest 2000 ms, 6 s in all\)$/,
+    );
+    // And the count starts again.
+    now += TICK_MS + 61_000;
+    watch.tick(now);
+    expect(lines.at(-1)).toMatch(/meanwhile$/);
+  });
+
+  it('says where the loop spent its time during a stall (#568)', () => {
+    const lines: string[] = [];
+    let spent = '';
+    const watch = new StallWatch(
+      facts,
+      (l) => lines.push(l),
+      () => spent,
+    );
+    watch.tick(0);
+    spent = 'terminal output 3000 ms x900, snapshots 1200 ms x11';
+    watch.tick(TICK_MS + 4500);
+    expect(lines).toEqual([
+      'daemon: the event loop stalled for 4500 ms (19 flights, 240 MB in use; in progress: tool start_mission; time went to: terminal output 3000 ms x900, snapshots 1200 ms x11); hooks were not answered meanwhile',
+    ]);
+  });
+});
+
+describe('LoopTime (#568)', () => {
+  it('adds up each kind of work, names the largest, and starts again when read', () => {
+    let now = 0;
+    const loop = new LoopTime(() => now);
+    const work = (label: string, ms: number) =>
+      loop.time(label, () => {
+        now += ms;
+        return label;
+      });
+    expect(work('terminal output', 40)).toBe('terminal output');
+    work('terminal output', 40);
+    work('snapshots', 300);
+    work('window resize', 10);
+    expect(loop.take()).toBe('snapshots 300 ms x1, terminal output 80 ms x2');
+    expect(loop.take()).toBe('');
+  });
+
+  it('counts work that throws', () => {
+    let now = 0;
+    const loop = new LoopTime(() => now);
+    expect(() =>
+      loop.time('hook listeners', () => {
+        now += 70;
+        throw new Error('no');
+      }),
+    ).toThrow('no');
+    expect(loop.take()).toBe('hook listeners 70 ms x1');
   });
 });
 

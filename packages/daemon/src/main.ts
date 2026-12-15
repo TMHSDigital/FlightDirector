@@ -39,6 +39,7 @@ import { readAuthStatus, SignInWatch, unknownSignInLogger } from './sign-in.js';
 import { watchStalls } from './stall-watch.js';
 import { surviveStrayErrors } from './stray-errors.js';
 import { trace } from './trace.js';
+import { treeKills } from './tree-kill.js';
 import { WindowBridge } from './window-bridge.js';
 import { WorktreeRepoStore, WorktreeService } from './worktrees.js';
 
@@ -267,6 +268,8 @@ wireStop(
       // A phone's last change is on disk, and a clone cut off by Quit leaves no folder behind.
       { name: 'devices.json', settled: () => phone.dispose() },
       { name: 'clones', settled: () => clones.dispose() },
+      // A stopped flight's taskkill still running: Quit does not leave its tree behind (#552).
+      treeKills,
       named('layouts.json', layouts),
       named('settings.json', settings),
       named('launches.json', launches),

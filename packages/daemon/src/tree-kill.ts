@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import path from 'node:path';
 import type { PtyLike } from './flights.js';
 
@@ -40,22 +40,39 @@ export function countEnded(stdout: string): number {
   return stdout.split(/\r?\n/).filter((line) => line.trim() !== '').length;
 }
 
-/** Runs taskkill on `pid`'s tree and waits for it: Quit's shutdown must not exit before it ends. */
-export function runTaskkill(pid: number): TreeKillResult {
-  const r = spawnSync(taskkillPath(), taskkillArgs(pid), {
-    shell: false,
-    windowsHide: true,
-    encoding: 'utf8',
-    timeout: 10_000,
+/**
+ * Runs taskkill on `pid`'s tree off the event loop: mission cleanup and Quit stop several flights
+ * at once, and a blocking wait for each would stall every hook meanwhile (#549). Quit waits for
+ * the ones still running through `treeKills`.
+ */
+export function runTaskkill(pid: number): Promise<TreeKillResult> {
+  return new Promise((resolve) => {
+    execFile(
+      taskkillPath(),
+      taskkillArgs(pid),
+      { shell: false, windowsHide: true, encoding: 'utf8', timeout: 10_000 },
+      (err, stdout, stderr) => {
+        const ended = countEnded(stdout ?? '');
+        if (!err) return resolve({ ok: true, ended, detail: '' });
+        const code = (err as { code?: unknown }).code;
+        const said = (stderr ?? '').trim().split(/\r?\n/)[0] ?? '';
+        const detail =
+          typeof code === 'number' ? `status ${code}${said ? `: ${said}` : ''}` : err.message;
+        resolve({ ok: false, ended, detail });
+      },
+    );
   });
-  const ended = countEnded(r.stdout ?? '');
-  if (r.error) return { ok: false, ended, detail: r.error.message };
-  if (r.status !== 0) {
-    const said = (r.stderr ?? '').trim().split(/\r?\n/)[0] ?? '';
-    return { ok: false, ended, detail: `status ${r.status}${said ? `: ${said}` : ''}` };
-  }
-  return { ok: true, ended, detail: '' };
 }
+
+const running = new Set<Promise<void>>();
+
+/** The taskkills still running, for Quit to wait on with the stores' writes. */
+export const treeKills = {
+  name: 'taskkill',
+  settled: async (): Promise<void> => {
+    await Promise.all([...running]);
+  },
+};
 
 /** How long to wait for the exit after taskkill before closing the PTY anyway. */
 export const TREE_KILL_FALLBACK_MS = 5000;
@@ -65,7 +82,7 @@ export interface TreeKillOptions {
   label: string;
   /** For tests. */
   platform?: NodeJS.Platform;
-  run?: (pid: number) => TreeKillResult;
+  run?: (pid: number) => Promise<TreeKillResult>;
   fallbackMs?: number;
   log?: (line: string) => void;
 }
@@ -99,27 +116,35 @@ export function withTreeKill<T extends PtyLike>(child: T, options: TreeKillOptio
     if (exited) return ptyKill(signal);
     // taskkill has run and the exit is on its way, or the fallback will close the terminal.
     if (treeKilled) return;
-    const result = run(child.pid);
-    if (!result.ok) {
-      log(
-        `daemon: taskkill could not end ${label}'s process tree (${result.detail}); ended ${result.ended}, closing its terminal instead`,
-      );
-      return ptyKill(signal);
-    }
+    // Marked at once: a second stop while taskkill runs starts nothing more.
     treeKilled = true;
-    const others = Math.max(0, result.ended - 1);
-    log(
-      `daemon: ended ${label}'s process tree: ${result.ended} process${result.ended === 1 ? '' : 'es'} (${others} started by it)`,
-    );
-    fallback = setTimeout(() => {
-      if (exited) return;
-      try {
-        ptyKill();
-      } catch (err) {
-        log(`daemon: could not close ${label}'s terminal after taskkill: ${String(err)}`);
-      }
-    }, fallbackMs);
-    fallback.unref?.();
+    const done = run(child.pid)
+      .then((result) => {
+        if (!result.ok) {
+          log(
+            `daemon: taskkill could not end ${label}'s process tree (${result.detail}); ended ${result.ended}, closing its terminal instead`,
+          );
+          if (!exited) ptyKill(signal);
+          return;
+        }
+        const others = Math.max(0, result.ended - 1);
+        log(
+          `daemon: ended ${label}'s process tree: ${result.ended} process${result.ended === 1 ? '' : 'es'} (${others} started by it)`,
+        );
+        if (exited) return;
+        fallback = setTimeout(() => {
+          if (exited) return;
+          try {
+            ptyKill();
+          } catch (err) {
+            log(`daemon: could not close ${label}'s terminal after taskkill: ${String(err)}`);
+          }
+        }, fallbackMs);
+        fallback.unref?.();
+      })
+      .catch((err: unknown) => log(`daemon: taskkill failed for ${label}: ${String(err)}`))
+      .finally(() => running.delete(done));
+    running.add(done);
   };
   return child;
 }

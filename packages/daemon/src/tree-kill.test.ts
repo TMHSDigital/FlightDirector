@@ -9,6 +9,7 @@ import {
   type TreeKillResult,
   taskkillArgs,
   taskkillPath,
+  treeKills,
   withTreeKill,
 } from './tree-kill.js';
 
@@ -33,7 +34,7 @@ function fakePty(pid = 4242) {
   return { child, ptyKill: kill, exit };
 }
 
-const ended = (n: number): TreeKillResult => ({ ok: true, ended: n, detail: '' });
+const ended = async (n: number): Promise<TreeKillResult> => ({ ok: true, ended: n, detail: '' });
 
 describe('taskkill', () => {
   it("is Windows' own, by full path, with fixed arguments", () => {
@@ -64,7 +65,7 @@ describe('withTreeKill', () => {
     expect(ptyKill).toHaveBeenCalledTimes(1);
   });
 
-  it("ends the root's tree and lets the exit close the terminal, with no ConPTY kill beside it", () => {
+  it("ends the root's tree and lets the exit close the terminal, with no ConPTY kill beside it", async () => {
     vi.useFakeTimers();
     try {
       const { child, ptyKill, exit } = fakePty(4242);
@@ -73,6 +74,7 @@ describe('withTreeKill', () => {
       const wrapped = withTreeKill(child, { label: 'flight f-1', platform: 'win32', run, log });
       wrapped.kill();
       expect(run).toHaveBeenCalledWith(4242);
+      await treeKills.settled();
       expect(ptyKill).not.toHaveBeenCalled();
       expect(log).toHaveBeenCalledWith(
         "daemon: ended flight f-1's process tree: 4 processes (3 started by it)",
@@ -88,7 +90,7 @@ describe('withTreeKill', () => {
     }
   });
 
-  it('closes the terminal itself when no exit follows taskkill', () => {
+  it('closes the terminal itself when no exit follows taskkill', async () => {
     vi.useFakeTimers();
     try {
       const { child, ptyKill } = fakePty();
@@ -99,6 +101,7 @@ describe('withTreeKill', () => {
         fallbackMs: 5000,
         log: () => {},
       }).kill();
+      await treeKills.settled();
       vi.advanceTimersByTime(4999);
       expect(ptyKill).not.toHaveBeenCalled();
       vi.advanceTimersByTime(1);
@@ -108,15 +111,16 @@ describe('withTreeKill', () => {
     }
   });
 
-  it("falls back to node-pty's kill when taskkill fails, and says so", () => {
+  it("falls back to node-pty's kill when taskkill fails, and says so", async () => {
     const { child, ptyKill } = fakePty();
     const log = vi.fn();
     withTreeKill(child, {
       label: 'flight f-1',
       platform: 'win32',
-      run: () => ({ ok: false, ended: 0, detail: 'status 128' }),
+      run: async () => ({ ok: false, ended: 0, detail: 'status 128' }),
       log,
     }).kill();
+    await treeKills.settled();
     expect(ptyKill).toHaveBeenCalledTimes(1);
     expect(log.mock.calls[0]?.[0]).toContain('status 128');
   });

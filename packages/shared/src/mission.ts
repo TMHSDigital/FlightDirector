@@ -393,6 +393,8 @@ export function memberBrief(m: BriefContext, member: PlanMember): string {
     '',
     "Your worktree is a fresh checkout with nothing installed or built in it. If the repo needs its dependencies installed before it builds or tests (a lockfile such as pnpm-lock.yaml, package-lock.json, or uv.lock says so), install them first, the way the repo's own docs say, even when your task does not mention it, and start reading the code while it runs.",
     '',
+    'If you have a question about your task, do not ask the user (no AskUserQuestion): post it to the Flight Director with post_note and carry on with what you can meanwhile. The Director answers with a message, or asks the user itself.',
+    '',
     'Commit your work on your branch as you go, with clear messages: the Flight Director merges your branch, and only committed work reaches it. Do not merge, rebase, or push. When your task is done, commit and say so in a sentence or two.',
     '',
     `Your task: ${member.task}`,

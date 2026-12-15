@@ -4,6 +4,10 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+### Changed
+
+- **Mission members ask the Flight Director.** A member with a question about its task posts it to the Director instead of asking you in its own tile, so questions come to you from one place, the Director, and none waits unseen outside the mission (#516).
+
 ## 1.17.1 (2026-12-15)
 
 ### Fixed

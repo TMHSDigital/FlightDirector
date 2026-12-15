@@ -312,6 +312,14 @@ describe('missions', () => {
     expect(brief).toContain('fresh checkout with nothing installed');
     expect(brief).toContain('install them first');
   });
+
+  it('sends a member with a question to the Director, never the user (#516)', () => {
+    const ctx = { name: 'Refund Work', base: 'main', goal: 'g', cap: 6 };
+    const brief = memberBrief(ctx, { name: 'web', task: 'Build the form.', owns: [] });
+    expect(brief).toContain(
+      'If you have a question about your task, do not ask the user (no AskUserQuestion): post it to the Flight Director with post_note',
+    );
+  });
 });
 
 describe('saved missions and mission defaults', () => {

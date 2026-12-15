@@ -71,6 +71,18 @@ export function parseWorktreeList(out: string): ListedWorktree[] {
   return list;
 }
 
+/**
+ * Where worktrees go: one folder for every repo, or a repo's own (by its root, as git names it;
+ * Settings, Repos, #511). Unset means beside each repo.
+ */
+export type WorktreeRoot = string | ((repo: string) => Promise<string | undefined>) | undefined;
+
+/** The root for `repo`, as git will report a worktree under it: 8.3 names written long (#337). */
+async function rootOf(root: WorktreeRoot, repo: string): Promise<string | undefined> {
+  const chosen = typeof root === 'function' ? await root(repo) : root;
+  return chosen === undefined ? chosen : longPath(chosen);
+}
+
 /** A worktree as `WorktreeService.ensure` gives it: where to start, and whether this call made it. */
 export type EnsuredWorktree = Awaited<ReturnType<WorktreeService['ensure']>>;
 
@@ -83,7 +95,7 @@ export type EnsuredWorktree = Awaited<ReturnType<WorktreeService['ensure']>>;
  */
 export async function startInWorktree<T>(
   worktrees: Pick<WorktreeService, 'ensure' | 'remove'>,
-  where: { repo: string; flight: string; spec: WorktreeSpec; root?: string | undefined },
+  where: { repo: string; flight: string; spec: WorktreeSpec; root?: WorktreeRoot },
   start: (made: EnsuredWorktree) => Promise<T>,
   onRolledBack?: () => Promise<unknown>,
 ): Promise<T> {
@@ -132,12 +144,11 @@ export class WorktreeService {
     repoPath: string,
     flight: string,
     spec: WorktreeSpec,
-    root?: string,
+    chosen?: WorktreeRoot,
   ): Promise<{ cwd: string; worktree: FlightWorktree; created: boolean }> {
     const repo = await this.#git.root(repoPath);
-    // The chosen root as git will report the worktree under it: 8.3 names written long (#337).
-    root = root === undefined ? root : await longPath(root);
     if (!repo) throw new GitError(`not in a git repo: ${repoPath}`);
+    const root = await rootOf(chosen, repo);
     const sub = await subfolder(repo, repoPath);
     const target = worktreePath(repo, flight, root);
     await this.#run(repo, ['check-ref-format', '--branch', spec.branch]).catch(() => {
@@ -232,9 +243,7 @@ export class WorktreeService {
    * The launch worktrees of the repos containing `folders` (see inWorktreeFolder), never a main
    * worktree. A folder that is not in a repo is skipped.
    */
-  async list(folders: readonly string[], root?: string): Promise<ListedLaunchWorktree[]> {
-    // As git reports the worktrees under it, as ensure() makes them (#337, #483).
-    root = root === undefined ? root : await longPath(root);
+  async list(folders: readonly string[], root?: WorktreeRoot): Promise<ListedLaunchWorktree[]> {
     // Many folders share a repo (flights, resume offers, saved launches): find each folder's top
     // (cached), then list each top once, a few at a time.
     const tops = new Map<string, string>();
@@ -252,8 +261,10 @@ export class WorktreeService {
       const main = listed[0];
       if (!main || repos.has(pathKey(main.path))) continue;
       repos.add(pathKey(main.path));
+      // As git reports the worktrees under it, as ensure() makes them (#337, #483).
+      const under = await rootOf(root, main.path);
       for (const w of listed.slice(1)) {
-        if (inWorktreeFolder(w.path, main.path, root)) {
+        if (inWorktreeFolder(w.path, main.path, under)) {
           out.push({ repo: main.path, path: w.path, branch: w.branch });
         }
       }
@@ -306,11 +317,11 @@ export class WorktreeService {
    */
   async removeAll(
     worktree: Pick<FlightWorktree, 'repo' | 'path'>,
-    root?: string,
+    chosen?: WorktreeRoot,
     waitMs = REMOVE_WAIT_MS,
   ): Promise<void> {
     // As git reports the worktrees under it, as ensure() makes them (#337, #483).
-    root = root === undefined ? root : await longPath(root);
+    const root = await rootOf(chosen, worktree.repo);
     let last: unknown;
     for (let i = 0; i < REMOVE_TRIES; i++) {
       if (i > 0) await new Promise((r) => setTimeout(r, waitMs * i));

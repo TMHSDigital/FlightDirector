@@ -34,6 +34,8 @@ import {
   salvageRecord,
   whyKeepMission,
 } from './missions.js';
+import { isInside } from './path-list.js';
+import { RepoDefaultsStore } from './repo-defaults.js';
 import { handleForget, setMissionPaused } from './routes/missions.js';
 import type { Call } from './routes/types.js';
 import { trace } from './trace.js';
@@ -744,6 +746,29 @@ describe('startMission', () => {
     ]);
     expect(missionList(s)).toHaveLength(1);
     expect(readFileSync(path.join(repo, 'README.md'), 'utf8')).toBe('shop\n');
+  });
+
+  it("briefs the Director with the repo's standing instructions, and puts its worktree in the repo's folder (#511)", async () => {
+    const { s, create, created } = services();
+    const repoDefaults = new RepoDefaultsStore(null);
+    const trees = path.join(base, 'Shop Trees');
+    // Saved under another spelling of the root: found all the same on Windows.
+    const key = process.platform === 'win32' ? repo.toUpperCase() : repo;
+    await repoDefaults.set(key, {
+      worktreeRoot: trees,
+      instructions: 'Run the checkout tests before landing.',
+    });
+    await startMission({ ...s, repoDefaults }, { repo, goal: 'x', name: 'Briefed' }, create);
+    const director = created.at(-1);
+    expect(director?.options.prompt).toContain(
+      'From the user, for every mission in this repo: Run the checkout tests before landing.',
+    );
+    expect(isInside(director?.cwd as string, path.join(trees, 'My Shop'))).toBe(true);
+    // A repo with none: the brief and the worktree folder as before.
+    const other = services();
+    await startMission(other.s, { repo, goal: 'x', name: 'Plain' }, other.create);
+    expect(other.created.at(-1)?.options.prompt).not.toContain('in this repo:');
+    expect(isInside(other.created.at(-1)?.cwd as string, path.join(base, '.flights'))).toBe(true);
   });
 
   it('takes back the worktree and landing branch when the Director fails to start (#179)', async () => {

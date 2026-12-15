@@ -41,6 +41,7 @@ import {
   missionPaused,
 } from './missions.js';
 import type { RefusedEdits } from './ownership.js';
+import { type RepoDefaultsStore, worktreeRootFor } from './repo-defaults.js';
 import { startInWorktree, type WorktreeService } from './worktrees.js';
 
 const error = (text: string): ToolResult => ({ text, isError: true });
@@ -209,6 +210,8 @@ export interface DirectorServices {
   resumable: () => readonly FlightRecord[];
   /** What the Director tools keep between calls, per server (#328). */
   crew: CrewState;
+  /** The user's defaults for each repo (Settings, Repos, #511): its worktree folder; none when omitted. */
+  repoDefaults?: RepoDefaultsStore | undefined;
 }
 
 /** What the Director tools keep between calls, for the missions one server knows. */
@@ -263,7 +266,7 @@ async function startMember(
   mission: MissionRecord,
   member: MissionPlanType['members'][number],
 ): Promise<ToolResult> {
-  const { worktreeRoot } = await s.settings.get();
+  const worktreeRoot = await worktreeRootFor(s, mission.repo);
   // Whether the worktree was made (or found), so a failure says which step failed.
   let inWorktree = false;
   let started: FlightInfo;

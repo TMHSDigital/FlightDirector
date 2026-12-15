@@ -263,6 +263,21 @@ describe('the phone listener', () => {
     expect((await phoneCall('GET', '/phone', { token })).status).toBe(403);
     expect((await phoneCall('POST', '/phone/pairing', { token })).status).toBe(403);
     expect((await phoneCall('POST', '/hooks/abc', { token, body: {} })).status).toBe(403);
+    // Each repo's defaults are the PC's alone, read or changed (#511).
+    const shop = encodeURIComponent('D:\\Work Repos\\shop');
+    expect((await phoneCall('GET', '/repo-defaults', { token })).status).toBe(403);
+    expect(
+      (
+        await phoneCall('PUT', '/repo-defaults', {
+          token,
+          body: { repo: 'D:\\Work Repos\\shop', defaults: { cap: 2 } },
+        })
+      ).status,
+    ).toBe(403);
+    expect((await phoneCall('DELETE', `/repo-defaults?repo=${shop}`, { token })).status).toBe(403);
+    expect((await phoneCall('GET', `/repo-defaults/for?folder=${shop}`, { token })).status).toBe(
+      403,
+    );
     // Its token from another tailnet login opens nothing.
     expect((await phoneCall('GET', '/flights', { token, login: 'eve@example.com' })).status).toBe(
       401,

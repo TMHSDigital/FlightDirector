@@ -31,6 +31,7 @@ import { listenLocal } from './port.js';
 import { runPreflight } from './preflight.js';
 import { createClaudeSpawner } from './pty.js';
 import { RecentStore } from './recent.js';
+import { RepoDefaultsStore } from './repo-defaults.js';
 import { ResumeLog, resumableRecords } from './resume.js';
 import { createDaemonServer } from './server.js';
 import { shutdownDaemon, stoppedLine, wireStop } from './shutdown.js';
@@ -107,6 +108,10 @@ const worktreeRepos = new WorktreeRepoStore(
   dataDir ? path.join(dataDir, 'worktree-repos.json') : null,
 );
 const recent = new RecentStore(dataDir ? path.join(dataDir, 'recent.json') : null);
+// The user's defaults for each repo (Settings, Repos, #511): in the app's data, never the repo.
+const repoDefaults = new RepoDefaultsStore(
+  dataDir ? path.join(dataDir, 'repo-defaults.json') : null,
+);
 // Flight Director missions: their records, and a log per mission.
 const missions = new MissionService(
   dataDir ? path.join(dataDir, 'missions.json') : null,
@@ -177,6 +182,7 @@ const mission = createMissionServices({
   settings,
   missions,
   permissions,
+  repoDefaults,
 });
 // Clones are the daemon's to stop at Quit, with their half-made folders.
 const clones = new CloneService((folder) => recent.add(folder));
@@ -193,6 +199,7 @@ const server = createDaemonServer(token, {
   worktrees,
   worktreeRepos,
   recent,
+  repoDefaults,
   conflictWatch,
   mission,
   preflight,

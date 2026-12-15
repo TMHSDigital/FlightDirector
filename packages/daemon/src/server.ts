@@ -30,6 +30,7 @@ import { PhoneService } from './phone.js';
 import { servePhone } from './phone-server.js';
 import { RecordingService } from './recording.js';
 import { RepeatService } from './repeat.js';
+import { RepoDefaultsStore } from './repo-defaults.js';
 import { ReportBack } from './report-back.js';
 import { APP_PATHS, APP_ROUTES } from './routes/app.js';
 import { FLIGHT_PATHS, FLIGHT_ROUTES } from './routes/flights.js';
@@ -44,7 +45,12 @@ import { trace } from './trace.js';
 import { WindowBridge } from './window-bridge.js';
 import { attachWebSocket } from './ws-server.js';
 
-export function createDaemonServer(token: string, given: DaemonServices): http.Server {
+export function createDaemonServer(token: string, withoutDefaults: DaemonServices): http.Server {
+  // Kept in memory when omitted (tests, a bare daemon); the missions get the same one.
+  const given = {
+    ...withoutDefaults,
+    repoDefaults: withoutDefaults.repoDefaults ?? new RepoDefaultsStore(null),
+  };
   const mission = given.mission ?? createMissionServices(given);
   const signIn = given.signIn ?? new SignInWatch(async () => SIGN_IN_UNKNOWN);
   const base = {

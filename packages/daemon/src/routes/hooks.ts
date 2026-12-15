@@ -40,6 +40,7 @@ import { missionList, startMission } from '../mission-start.js';
 import { type MissionService, missionEnded, missionRules } from '../missions.js';
 import { denyAnswer, type RefusedEdits, refusedEdit } from '../ownership.js';
 import { editsInsideWithin, type PermissionDesk, permissionSummary } from '../permissions.js';
+import { canonicalRepo, defaultsFor } from '../repo-defaults.js';
 import { busy } from '../stall-watch.js';
 import { ASK_TOOL } from '../status.js';
 import { EDIT_TOOLS, realPathWithin } from '../touched.js';
@@ -450,6 +451,10 @@ function assistantActs(services: Services): AssistantActServices {
     issueHolder: (folder, issue, except) =>
       registry.issueHolder(folder, issue, (dir) => services.git.cachedRoot(dir), except),
     repoOf: async (folder) => (await services.git.cachedRoot(folder).catch(() => null)) ?? folder,
+    repoDefaults: async (folder) => {
+      const repo = await canonicalRepo(services.git, folder).catch(() => null);
+      return repo ? defaultsFor(services, repo) : {};
+    },
     followUp: (ids, decision, minutes) => services.changes.followUp(ids, decision, minutes),
     clearFollowUp: (flightId) => services.changes.clearFollowUp(flightId),
     hasDraft: (flightId) => registry.hasDraft(flightId),

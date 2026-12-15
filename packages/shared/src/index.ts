@@ -9,6 +9,7 @@ export * from './links.js';
 export * from './mission.js';
 export * from './phone.js';
 export * from './protocol.js';
+export * from './repo-defaults.js';
 export * from './settings.js';
 export * from './sign-in.js';
 export * from './trace.js';

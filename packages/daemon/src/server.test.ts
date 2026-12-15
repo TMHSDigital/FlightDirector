@@ -41,6 +41,7 @@ import { MissionService } from './missions.js';
 import { listenLocal } from './port.js';
 import { PrCache } from './pr.js';
 import { RecentStore } from './recent.js';
+import { RepoDefaultsStore } from './repo-defaults.js';
 import { ResumeLog, resumableRecords } from './resume.js';
 import { pageErrorLine } from './routes/app.js';
 import { mcpAnswerIsError, missionHookAnswer } from './routes/hooks.js';
@@ -235,6 +236,7 @@ beforeEach(async () => {
     worktrees: new WorktreeService(new GitService()),
     worktreeRepos: new WorktreeRepoStore(path.join(dataDir, 'worktree-repos.json')),
     recent: new RecentStore(path.join(dataDir, 'recent.json')),
+    repoDefaults: new RepoDefaultsStore(path.join(dataDir, 'repo-defaults.json')),
     missions,
     ownershipGit: (cwd, args) => memberGit(cwd, args),
     preflight: { missing: ['gh'] },
@@ -313,6 +315,67 @@ describe('layouts API', () => {
       expect(res.status, `${wrong} ${route}`).toBe(405);
       expect(res.headers.get('allow')).toBe(methods.join(', '));
     }
+  });
+});
+
+describe('repo defaults API (#511)', () => {
+  const shop = path.join(os.tmpdir(), 'Jane Doe', 'Work Repos', 'shop');
+
+  it('keeps one repo at a time, by its root, and lists the repos used beside them', async () => {
+    const used = path.join(os.tmpdir(), 'Jane Doe', 'Work Repos', 'api');
+    writeFileSync(path.join(dataDir, 'recent.json'), JSON.stringify([used, NOT_A_REPO]));
+    expect(await (await call('GET', '/repo-defaults')).json()).toEqual({ repos: [], used: [used] });
+    const defaults = {
+      base: 'develop',
+      worktreeRoot: path.join(os.tmpdir(), 'Jane Doe', 'trees'),
+      testCommand: 'pnpm test',
+      cap: 3,
+      mode: 'acceptEdits',
+      instructions: 'Keep the public API stable.',
+    };
+    const set = await call('PUT', '/repo-defaults', { repo: shop, defaults });
+    expect(set.status).toBe(200);
+    expect(await set.json()).toEqual({ repos: [{ repo: shop, ...defaults }] });
+    const found = await call('GET', `/repo-defaults/for?folder=${encodeURIComponent(shop)}`);
+    expect(await found.json()).toEqual(defaults);
+    const none = await call('GET', `/repo-defaults/for?folder=${encodeURIComponent(NOT_A_REPO)}`);
+    expect(await none.json()).toEqual({});
+    // Saved in the app's data folder, never in the repo.
+    expect(JSON.parse(readFileSync(path.join(dataDir, 'repo-defaults.json'), 'utf8'))).toEqual({
+      repos: [{ repo: shop, ...defaults }],
+    });
+    expect(await (await call('GET', '/repo-defaults')).json()).toEqual({
+      repos: [{ repo: shop, ...defaults }],
+      used: [used],
+    });
+    const removed = await call('DELETE', `/repo-defaults?repo=${encodeURIComponent(shop)}`);
+    expect(await removed.json()).toEqual({ repos: [] });
+  });
+
+  it("refuses bad input, a folder in no repo, and every token but the app's", async () => {
+    const bad = [
+      { repo: 'relative', defaults: {} },
+      { repo: shop, defaults: { cap: 0 } },
+      { repo: shop, defaults: { instructions: 'x'.repeat(4001) } },
+      { repo: shop, defaults: { mode: 'bypassPermissions' } },
+      { repo: shop, defaults: { unknown: true } },
+      { repo: NOT_A_REPO, defaults: { cap: 2 } },
+    ];
+    for (const body of bad) {
+      expect((await call('PUT', '/repo-defaults', body)).status, JSON.stringify(body)).toBe(400);
+    }
+    expect((await call('DELETE', '/repo-defaults')).status).toBe(400);
+    expect((await call('GET', '/repo-defaults/for?folder=relative')).status).toBe(400);
+    const assistant = await (await call('POST', '/assistant/start')).json();
+    const own = hookTokens.get(assistant.id) as string;
+    const body = { repo: shop, defaults: { cap: 2 } };
+    expect((await call('GET', '/repo-defaults', undefined, own)).status).toBe(401);
+    expect((await call('PUT', '/repo-defaults', body, own)).status).toBe(401);
+    expect((await call('DELETE', `/repo-defaults?repo=${shop}`, undefined, own)).status).toBe(401);
+    expect((await call('GET', `/repo-defaults/for?folder=${shop}`, undefined, own)).status).toBe(
+      401,
+    );
+    expect(await (await call('GET', '/repo-defaults')).json()).toMatchObject({ repos: [] });
   });
 });
 

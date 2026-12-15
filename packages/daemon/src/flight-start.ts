@@ -16,6 +16,7 @@ import {
 import { missionEnded } from './missions.js';
 import { isInside, longPath } from './path-list.js';
 import { recentFolder } from './recent.js';
+import { type RepoDefaultsSource, worktreeRootFor } from './repo-defaults.js';
 import { restartOptions, resumeOptions } from './resume.js';
 import type { Services } from './routes/types.js';
 import { startInWorktree } from './worktrees.js';
@@ -189,7 +190,8 @@ export function worktreeGone(flight: FlightInfo): string {
  * FlightError (or a RequestError) when it cannot.
  */
 export async function createFlight(
-  services: Pick<Services, 'registry' | 'recent' | 'settings' | 'worktrees' | 'worktreeRepos'>,
+  services: Pick<Services, 'registry' | 'recent' | 'settings' | 'worktrees' | 'worktreeRepos'> &
+    RepoDefaultsSource,
   body: CreateFlightRequest,
   /** What a request cannot say of itself: that the Assistant started it. */
   more: Pick<CreateOptions, 'startedBy'> = {},
@@ -197,11 +199,16 @@ export async function createFlight(
   const { cwd, worktree: spec, ...asked } = body;
   const options = { ...asked, ...more };
   if (!spec) return startFlight(services, cwd, options);
-  const { worktreeRoot } = await services.settings.get();
   // A worktree made for a flight that did not start is taken back out; the branch stays.
   return startInWorktree(
     services.worktrees,
-    { repo: cwd, flight: options.name ?? spec.branch, spec, root: worktreeRoot },
+    {
+      repo: cwd,
+      flight: options.name ?? spec.branch,
+      spec,
+      // The repo's own worktree folder (Settings, Repos, #511), else Settings, Worktrees'.
+      root: (repo) => worktreeRootFor(services, repo),
+    },
     async (made) => {
       // A worktree that was already there is reused only for a flight starting again in it, never
       // beside one still running there: two rows whose names make the same folder (api and api.)

@@ -15,6 +15,7 @@ import { UnknownFlightError } from './flights.js';
 import { MissionConflict } from './mission-start.js';
 import { type MissionRecord, missionEnded, missionFlights } from './missions.js';
 import { isInside, samePath } from './path-list.js';
+import { worktreeRootFor } from './repo-defaults.js';
 
 const live = (f: FlightInfo) => f.exit === null;
 
@@ -86,7 +87,7 @@ export async function cleanupMission(
   const kept: string[] = [];
   // Worth another try later: a flight still ending, a folder still held open.
   let retry = false;
-  const { worktreeRoot } = await s.settings.get().catch(() => ({ worktreeRoot: undefined }));
+  const worktreeRoot = await worktreeRootFor(s, mission.repo).catch(() => undefined);
   const worktrees = await s.worktrees.onBranches(mission.repo, branches).catch((err: unknown) => {
     kept.push(`the worktrees (${errorText(err)})`);
     retry = true;

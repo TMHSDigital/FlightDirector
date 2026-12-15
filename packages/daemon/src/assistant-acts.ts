@@ -34,6 +34,7 @@ import {
   PERMISSION_MODES,
   type PermissionAnswer,
   type PermissionCard,
+  type RepoDefaults,
   repoNameFromUrl,
   SEARCH_QUERY,
   type SearchHit,
@@ -702,6 +703,11 @@ export interface AssistantActServices {
   issueHolder: (folder: string, issue: number, except?: string) => Promise<FlightInfo | null>;
   /** The git root of the repo `folder` is in, or the folder itself outside a repo. */
   repoOf: (folder: string) => Promise<string>;
+  /**
+   * The defaults the user keeps for the repo `folder` is in (Settings, Repos, #511): a start
+   * takes from them only what it leaves out. Read only: no tool changes them. None when omitted.
+   */
+  repoDefaults?: (folder: string) => Promise<RepoDefaults>;
   /** Record what the user decided about idle flights (changes.ts); returns the ids recorded. */
   followUp: (
     flightIds: readonly string[],
@@ -970,16 +976,22 @@ function actContext(
   };
 
   /**
-   * Why a start with a worktree needs the user because of where its worktree goes: the worktree
-   * folder setting reaches FlightDirector's own data. Null when it does not, or is not set.
+   * Why a start with worktrees in the repos of `folders` needs the user because of where they go:
+   * the repo's own worktree folder (Settings, Repos), or else the worktree folder setting,
+   * reaches FlightDirector's own data. Null when none does, or none is set.
    */
-  const worktreeRootReason = async (appData: string): Promise<string | null> => {
+  const worktreeRootReason = async (
+    appData: string,
+    folders: readonly string[],
+  ): Promise<string | null> => {
     const { worktreeRoot } = await s.settings();
-    if (!worktreeRoot) return null;
-    const real = await s.realPath(worktreeRoot);
-    return reachesAppData(real, appData)
-      ? `its worktree would be in ${shortPath(worktreeRoot)}, which reaches FlightDirector's own data folder`
-      : null;
+    for (const folder of folders) {
+      const root = (await s.repoDefaults?.(folder))?.worktreeRoot ?? worktreeRoot;
+      if (root && reachesAppData(await s.realPath(root), appData)) {
+        return `its worktree would be in ${shortPath(root)}, which reaches FlightDirector's own data folder`;
+      }
+    }
+    return null;
   };
 
   /** Why this flight may not move to this issue: another running flight in its repo has it. */
@@ -1085,9 +1097,10 @@ async function launch(
   const reasons: string[] = [];
   // A start that reaches the app's own data asks in Full too.
   let dataReached = false;
-  const rootReason = input.flights.some((row) => row.worktree)
-    ? await worktreeRootReason(appData)
-    : null;
+  const rootReason = await worktreeRootReason(
+    appData,
+    input.flights.filter((row) => row.worktree).map((row) => row.folder),
+  );
   for (const row of input.flights) {
     const real = {
       ...row,
@@ -1221,12 +1234,19 @@ const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
     // Each row is what the app's own route would take, checked as it checks it.
     const bodies: CreateFlightRequest[] = [];
     for (const row of input.flights) {
+      // What the row leaves out comes from its repo's defaults (#511): its mode, and a worktree's
+      // base. Only the Assistant's own choice of mode is checked against the limits.
+      const own = (await s.repoDefaults?.(row.folder)) ?? {};
+      const worktree = row.worktree && {
+        ...row.worktree,
+        ...(row.worktree.base === undefined && own.base ? { base: own.base } : {}),
+      };
       const body = CreateFlightRequest.safeParse({
         cwd: row.folder,
         ...(row.name ? { name: row.name } : {}),
         ...(row.prompt ? { prompt: row.prompt } : {}),
-        args: claudeArgs(row),
-        ...(row.worktree ? { worktree: row.worktree } : {}),
+        args: claudeArgs({ ...row, mode: row.mode ?? own.mode }),
+        ...(worktree ? { worktree } : {}),
         ...(row.issue ? { issue: row.issue } : {}),
       });
       if (!body.success) return error(badArguments(tool, body.error));
@@ -1275,19 +1295,23 @@ const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
     const off = folderHandsOff(input.repo);
     if (off) return refused(`Start a mission in ${shortPath(input.repo)}`, off);
     const defaults = (await s.settings()).missionDefaults ?? {};
-    // Unset options start from the user's mission defaults, as the dialog's Advanced does.
+    // Unset options start from the repo's own defaults (Settings, Repos, #511), then the user's
+    // mission defaults, as the dialog does.
+    const own = (await s.repoDefaults?.(input.repo)) ?? {};
     const used = {
-      mode: input.mode ?? defaults.mode,
+      mode: input.mode ?? own.mode ?? defaults.mode,
       model: input.model ?? defaults.model,
-      cap: input.cap ?? defaults.cap,
+      cap: input.cap ?? own.cap ?? defaults.cap,
     };
+    const base = input.base ?? own.base;
     const body = CreateMissionRequest.safeParse({
       repo: input.repo,
       goal: input.goal,
       ...(input.name ? { name: input.name } : {}),
-      ...(input.base ? { base: input.base } : {}),
+      ...(base ? { base } : {}),
       args: claudeArgs(used),
       ...(used.cap ? { cap: used.cap } : {}),
+      ...(own.testCommand ? { testCommand: own.testCommand } : {}),
     });
     if (!body.success) return error(badArguments(tool, body.error));
     const what = `Start a mission in ${shortPath(input.repo)}`;
@@ -1296,12 +1320,12 @@ const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
     const realRepo = await s.realPath(input.repo);
     const reasons = missionNeedsUser(
       { repo: realRepo, mode: input.mode },
-      defaults.mode,
+      own.mode ?? defaults.mode,
       await s.realPath(s.home),
       appData,
     );
     // A mission's flights work in worktrees; one that reaches the app's own data asks in Full too.
-    const rootReason = await worktreeRootReason(appData);
+    const rootReason = await worktreeRootReason(appData, [input.repo]);
     if (rootReason) reasons.push(rootReason);
     const repoReached = reachesAppData(realRepo, appData);
     const repoReason = `${shortPath(realRepo)} reaches FlightDirector's own data folder`;
@@ -1317,7 +1341,7 @@ const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
             used.mode ? `mode ${used.mode}` : 'your own permission mode',
             used.model ? `model ${used.model}` : null,
             used.cap ? `at most ${used.cap} members` : null,
-            input.base ? `from ${input.base}` : null,
+            base ? `from ${base}` : null,
             input.name ? `named ${input.name}` : null,
           ]
             .filter(Boolean)

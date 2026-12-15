@@ -1,5 +1,6 @@
 // The app's own state: settings, launches, layouts, the preflight, sign-in, and diagnostics.
 import {
+  ABSOLUTE_PATH,
   AssistantAnswer,
   AssistantLevelRequest,
   type AssistantLevelState,
@@ -15,12 +16,19 @@ import {
   type RecordingState,
   RecordRequest,
   RepeatConfirmRequest,
+  type RepoDefaults,
+  type RepoDefaultsList,
+  type RepoDefaultsState,
+  SetRepoDefaultsRequest,
   Settings,
   TraceBatch,
   TraceQuery,
   type TraceView,
 } from '@fd/shared';
+import { RequestError } from '../errors.js';
 import { readJson, sendJson } from '../http-body.js';
+import { longPath, pathKey } from '../path-list.js';
+import { canonicalRepo } from '../repo-defaults.js';
 import { trace } from '../trace.js';
 import { readDaemonLog, readTrace } from '../trace-view.js';
 import { type Call, type FixedRoute, post, type Route, type Services } from './types.js';
@@ -274,4 +282,63 @@ export const APP_PATHS: Record<string, FixedRoute> = {
       sendJson(res, 200, body);
     },
   },
+  // Each repo's defaults (Settings, Repos, #511). The app's token only: never a phone's
+  // (PHONE_ALLOWED), and no tool of the Assistant's reads or changes them.
+  '/repo-defaults': {
+    GET: async ({ res, services }) =>
+      sendJson(res, 200, (await repoDefaultsList(services)) satisfies RepoDefaultsList),
+    PUT: async ({ req, res, services }) => {
+      const body = await readJson(req, res, SetRepoDefaultsRequest);
+      if (!body) return;
+      const repo = await canonicalRepo(services.git, body.repo);
+      if (!repo) throw new RequestError(`not in a git repo: ${body.repo}`);
+      const repos = await services.repoDefaults.set(repo, body.defaults);
+      sendJson(res, 200, { repos } satisfies RepoDefaultsState);
+    },
+    // One repo at a time, by the root its entry was saved under.
+    DELETE: async ({ res, services, searchParams }) => {
+      const repo = searchParams.get('repo') ?? '';
+      if (!ABSOLUTE_PATH.test(repo)) throw new RequestError('repo must be an absolute path');
+      const repos = await services.repoDefaults.remove(repo);
+      sendJson(res, 200, { repos } satisfies RepoDefaultsState);
+    },
+  },
+  // The defaults of the repo a folder is in, for the Launch dialog and the mission form to start
+  // from; none outside a repo or for a repo with none.
+  '/repo-defaults/for': {
+    GET: async ({ res, services, searchParams }) => {
+      const folder = searchParams.get('folder') ?? '';
+      if (!ABSOLUTE_PATH.test(folder)) throw new RequestError('folder must be an absolute path');
+      const repo = await canonicalRepo(services.git, folder);
+      const found = repo ? await services.repoDefaults.forRepo(repo) : null;
+      sendJson(res, 200, (found ?? {}) satisfies RepoDefaults);
+    },
+  },
 };
+
+/** The most repos Settings, Repos lists beside those with defaults. */
+const MAX_USED_REPOS = 200;
+
+/**
+ * The saved defaults, and the repos the user has used that have none: the roots of the recent
+ * folders, the repos launch worktrees were made in, and the missions' repos.
+ */
+async function repoDefaultsList(services: Services): Promise<RepoDefaultsList> {
+  const repos = await services.repoDefaults.list();
+  const recent = await services.recent.get().catch(() => [] as string[]);
+  const roots = await Promise.all(
+    recent.map(async (folder) => {
+      const root = await services.git.cachedRoot(folder).catch(() => null);
+      return root ? longPath(root) : null;
+    }),
+  );
+  const made = await services.worktreeRepos.get().catch(() => [] as string[]);
+  const seen = new Set(repos.map((r) => pathKey(r.repo)));
+  const used: string[] = [];
+  for (const repo of [...roots, ...made, ...services.missions.list().map((m) => m.repo)]) {
+    if (!repo || seen.has(pathKey(repo)) || used.length >= MAX_USED_REPOS) continue;
+    seen.add(pathKey(repo));
+    used.push(repo);
+  }
+  return { repos, used };
+}

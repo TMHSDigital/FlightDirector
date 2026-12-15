@@ -2,6 +2,8 @@ import type { FlightInfo, FlightRecord } from '@fd/shared';
 import { describe, expect, it, vi } from 'vitest';
 import { createFlight, resumeOffer, resumeRefusal } from '../flight-start.js';
 import type { MissionRecord } from '../missions.js';
+import { RepoDefaultsStore } from '../repo-defaults.js';
+import type { WorktreeRoot } from '../worktrees.js';
 import { takeWorktreeOut } from './git.js';
 import type { Services } from './types.js';
 
@@ -124,6 +126,30 @@ describe('worktree checks across a wait (#502)', () => {
       createFlight(all, { cwd: worktree.repo, worktree: { branch: 'fix' } }),
     ).rejects.toThrow(/api is already running in the worktree/);
     expect(create).not.toHaveBeenCalled();
+  });
+
+  it("makes a launch worktree in the repo's own folder, else in Settings' (#511)", async () => {
+    const roots: (string | undefined)[] = [];
+    const all = {
+      registry: { list: () => [] },
+      recent: { add: async () => undefined },
+      settings: { get: async () => ({ worktreeRoot: 'E:\\Flights' }) },
+      repoDefaults: new RepoDefaultsStore(null),
+      worktrees: {
+        // As the real one does: asks for the root once it knows the repo's.
+        ensure: async (_cwd: string, _flight: string, _spec: unknown, root: WorktreeRoot) => {
+          roots.push(typeof root === 'function' ? await root(worktree.repo) : root);
+          throw new Error('stop here');
+        },
+        remove: async () => undefined,
+      },
+      worktreeRepos: { add: async () => undefined },
+    } as unknown as Parameters<typeof createFlight>[0] & { repoDefaults: RepoDefaultsStore };
+    const start = () => createFlight(all, { cwd: worktree.repo, worktree: { branch: 'fix' } });
+    await expect(start()).rejects.toThrow('stop here');
+    await all.repoDefaults.set(worktree.repo, { worktreeRoot: 'F:\\Api Trees' });
+    await expect(start()).rejects.toThrow('stop here');
+    expect(roots).toEqual(['E:\\Flights', 'F:\\Api Trees']);
   });
 
   it('does not remove a worktree a flight started in while its changes were read', async () => {

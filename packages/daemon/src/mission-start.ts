@@ -30,6 +30,7 @@ import {
 } from './missions.js';
 import { pathKey, samePath } from './path-list.js';
 import type { PermissionDesk } from './permissions.js';
+import { defaultsFor, type RepoDefaultsStore, worktreeRootFor } from './repo-defaults.js';
 import { startInWorktree, type WorktreeRepoStore, type WorktreeService } from './worktrees.js';
 
 /** Another mission is already running under the same branches. */
@@ -45,6 +46,8 @@ export interface MissionServices {
   worktreeRepos: WorktreeRepoStore;
   /** Takes back the landing branch of a mission whose Director did not start. */
   landing: LandingService;
+  /** The user's defaults for each repo (Settings, Repos, #511); none when omitted. */
+  repoDefaults?: RepoDefaultsStore | undefined;
 }
 
 /** The Director flight's name on the board. */
@@ -180,7 +183,9 @@ async function startNamed(
     createdAt: Date.now(),
     landedAt: null,
   };
-  const { worktreeRoot } = await s.settings.get();
+  const worktreeRoot = await worktreeRootFor(s, repo);
+  // The user's standing instructions for every mission in this repo (#511), whoever starts it.
+  const repoStanding = (await defaultsFor(s, repo)).instructions;
   // Nothing owns a worktree made for a Director that did not start, so it is taken back out, and
   // the landing branch made with it: left behind, it would turn a retry into "Name 2". The name
   // was free of branches before this start, so the branch is this start's own, with no work on
@@ -207,6 +212,7 @@ async function startNamed(
           ...record,
           crewWritten: body.crew !== undefined,
           standing: (await s.settings.get().catch(() => ({}) as Settings)).directorInstructions,
+          repoStanding,
         }),
       });
     },

@@ -18,7 +18,7 @@ import {
 import { RequestError } from '../errors.js';
 import type { FileService } from '../files.js';
 import { MAX_SAVE_BODY, readJson, sendJson } from '../http-body.js';
-import { isInside } from '../path-list.js';
+import { isInside, samePath } from '../path-list.js';
 import { GIT_CONCURRENCY, mapLimit } from '../worktrees.js';
 import { flightOr404 } from './flights.js';
 import type { Call, DaemonServices, FixedRoute, Route } from './types.js';
@@ -142,7 +142,16 @@ export async function listLaunchWorktrees(
     ),
     ...(remembered ?? []),
   ];
-  const listed = await worktrees.list(folders, (await settings.get()).worktreeRoot);
+  // Each repo's own worktree folder (Settings, Repos, #511), else Settings, Worktrees'.
+  const { worktreeRoot } = await settings.get();
+  const own = await (services.repoDefaults?.list() ?? Promise.resolve([])).catch((e: unknown) => {
+    console.error('daemon: could not read repo-defaults.json:', e);
+    return [];
+  });
+  const listed = await worktrees.list(
+    folders,
+    async (repo) => own.find((r) => samePath(r.repo, repo))?.worktreeRoot ?? worktreeRoot,
+  );
   // Forget repos that are gone or have no launch worktrees left. Not when the file could not be
   // read, since a later save must not overwrite it.
   if (remembered) {

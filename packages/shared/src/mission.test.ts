@@ -248,6 +248,28 @@ describe('missions', () => {
     expect(brief.trimEnd().endsWith('The goal: Add refunds.')).toBe(true);
   });
 
+  it("frames a repo's standing instructions as the user's for this repo, only when there are some (#511)", () => {
+    const plain = directorBrief({ name: 'R', base: 'main', goal: 'g', cap: 3 });
+    expect(plain).not.toContain('in this repo:');
+    const brief = directorBrief({
+      name: 'R',
+      base: 'main',
+      goal: 'Add refunds.',
+      cap: 3,
+      standing: 'Write short commits.',
+      repoStanding: 'Run pnpm verify before landing.',
+      instructions: 'Keep it small.',
+    });
+    expect(brief).toContain(
+      'From the user, for every mission in this repo: Run pnpm verify before landing.',
+    );
+    // After the user's instructions for every mission, before this mission's own and the goal.
+    const at = (text: string) => brief.indexOf(text);
+    expect(at('for every mission:')).toBeLessThan(at('for every mission in this repo:'));
+    expect(at('for every mission in this repo:')).toBeLessThan(at('From the user: Keep it small.'));
+    expect(brief.trimEnd().endsWith('The goal: Add refunds.')).toBe(true);
+  });
+
   it('mentions record_check only when the user asked for a recorded check (#510)', () => {
     expect(directorBrief({ name: 'R', base: 'main', goal: 'g', cap: 3 })).not.toContain(
       'record_check',

@@ -15,6 +15,7 @@ import { MissionService } from './missions.js';
 import { RefusedEdits } from './ownership.js';
 import { PermissionDesk } from './permissions.js';
 import type { RecentStore } from './recent.js';
+import type { RepoDefaultsStore } from './repo-defaults.js';
 import type { ResumeLog } from './resume.js';
 import { ShellWriteWatch, wireShellWriteWatch } from './shell-writes.js';
 import type { WorktreeService } from './worktrees.js';
@@ -32,6 +33,8 @@ export interface MissionBase {
   landing?: LandingService;
   /** Read-only git for the ownership check after a member's turn; the real one when omitted. */
   ownershipGit?: RunGit;
+  /** The user's defaults for each repo (Settings, Repos, #511); none when omitted. */
+  repoDefaults?: RepoDefaultsStore;
 }
 
 export interface MissionServices {
@@ -93,6 +96,7 @@ export function createMissionServices(base: MissionBase): MissionServices {
     reports,
     crew,
     resumable: () => base.resume.pending(),
+    repoDefaults: base.repoDefaults,
     // A member starts as any flight does (#305).
     create: (cwd, options) => startFlight({ registry, recent }, cwd, options),
   };

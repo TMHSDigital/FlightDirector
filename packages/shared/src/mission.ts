@@ -335,6 +335,8 @@ export interface BriefContext {
   instructions?: string | undefined;
   /** The user's standing instructions for every mission (Settings). */
   standing?: string | undefined;
+  /** The user's standing instructions for every mission in this repo (Settings, Repos; #511). */
+  repoStanding?: string | undefined;
   /** The user wrote the crew: the plan is already approved. */
   crewWritten?: boolean | undefined;
   /** Landing needs a check recorded with record_check for the landing branch's tip (#510). */
@@ -377,6 +379,9 @@ export function directorBrief(m: BriefContext): string {
         ]
       : []),
     ...(m.standing ? ['', `From the user, for every mission: ${m.standing}`] : []),
+    ...(m.repoStanding
+      ? ['', `From the user, for every mission in this repo: ${m.repoStanding}`]
+      : []),
     ...(m.instructions ? ['', `From the user: ${m.instructions}`] : []),
     '',
     `The goal: ${m.goal}`,

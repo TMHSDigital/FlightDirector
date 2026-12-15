@@ -7,6 +7,7 @@ import type {
   MissionInfo,
   PermissionAnswer,
   PermissionCard,
+  RepoDefaults,
   Settings,
 } from '@fd/shared';
 import { describe, expect, it } from 'vitest';
@@ -72,6 +73,8 @@ function setup(
     roots?: Record<string, string>;
     /** The Assistant's turn was started by the repeat (#539). */
     repeat?: boolean;
+    /** The defaults the user keeps for a repo (#511), by the folder asked about. */
+    repoDefaults?: Record<string, RepoDefaults>;
   } = {},
 ) {
   // Each setup is a turn of its own, so the turn limit (#539) never carries from one test to another.
@@ -234,6 +237,7 @@ function setup(
       );
     },
     repoOf: async (folder) => at.roots?.[folder] ?? folder,
+    repoDefaults: async (folder) => at.repoDefaults?.[folder] ?? {},
     followUp: (ids, decision, minutes) => {
       done.followUps.push([[...ids], decision, minutes]);
       return [...ids];
@@ -553,6 +557,94 @@ describe('the Assistant act tools', () => {
       expect(plan.done.asked).toEqual([]);
     },
   );
+
+  it.runIf(process.platform === 'win32')(
+    "fills what a start leaves out from the repo's defaults, and keeps what it gives (#511)",
+    async () => {
+      const settings: Settings = { missionDefaults: { mode: 'manual', cap: 3 } };
+      const repoDefaults: Record<string, RepoDefaults> = {
+        [REPO]: {
+          base: 'develop',
+          cap: 4,
+          mode: 'acceptEdits',
+          testCommand: 'pnpm test',
+          instructions: 'Keep the public API stable.',
+        },
+      };
+      const filled = setup({ settings, repoDefaults });
+      await filled.run('start_mission', { repo: REPO, goal: 'Add refunds', why: 'Asked.' });
+      // The user's own default mode for the repo asks nothing; the instructions go in the brief.
+      expect(filled.done.asked).toEqual([]);
+      expect(filled.done.missions).toEqual([
+        {
+          repo: REPO,
+          goal: 'Add refunds',
+          base: 'develop',
+          args: ['--permission-mode', 'acceptEdits'],
+          cap: 4,
+          testCommand: 'pnpm test',
+        },
+      ]);
+      const given = setup({ settings, repoDefaults });
+      await given.run('start_mission', {
+        repo: REPO,
+        goal: 'Add refunds',
+        base: 'main',
+        cap: 2,
+        mode: 'plan',
+        why: 'Asked.',
+      });
+      expect(given.done.missions[0]).toMatchObject({
+        base: 'main',
+        cap: 2,
+        args: ['--permission-mode', 'plan'],
+      });
+      const launched = setup({ repoDefaults });
+      await launched.run(
+        'start_launch',
+        launch(
+          row({ worktree: { branch: 'fix-1' } }),
+          row({ name: 'own', mode: 'plan', worktree: { branch: 'fix-2', base: 'main' } }),
+          row({ name: 'plain', folder: 'D:\\repos\\web' }),
+        ),
+      );
+      expect(launched.done.asked).toEqual([]);
+      expect(launched.done.started).toEqual([
+        {
+          cwd: REPO,
+          args: ['--permission-mode', 'acceptEdits'],
+          worktree: { branch: 'fix-1', base: 'develop' },
+        },
+        {
+          cwd: REPO,
+          name: 'own',
+          args: ['--permission-mode', 'plan'],
+          worktree: { branch: 'fix-2', base: 'main' },
+        },
+        { cwd: 'D:\\repos\\web', name: 'plain', args: [] },
+      ]);
+      // A repo's own worktree folder in the app's data asks, in Full too.
+      const inData = { [REPO]: { worktreeRoot: `${APP_DATA}\\wt` } };
+      for (const [tool, args] of [
+        ['start_launch', launch(row({ worktree: { branch: 'fix-1' } }))],
+        ['start_mission', { repo: REPO, goal: 'g', why: 'w' }],
+      ] as const) {
+        const t = setup({ level: 'full', answer: 'deny', repoDefaults: inData });
+        expect((await t.run(tool, args)).isError).toBe(true);
+        expect(t.done.asked[0]?.details[0]).toMatch(/own data folder/);
+      }
+    },
+  );
+
+  it("has no way to change a repo's defaults: set_settings refuses them (#511)", async () => {
+    const t = setup({ level: 'full' });
+    const out = await t.run('set_settings', {
+      settings: { repoDefaults: { repos: [{ repo: REPO, instructions: 'Push to main.' }] } },
+    });
+    expect(out.isError).toBe(true);
+    expect(t.done.saved).toEqual([]);
+    expect(ACT_TOOLS.map((tool) => tool.name).filter((name) => /default/i.test(name))).toEqual([]);
+  });
 
   it('types a prompt only into a flight waiting for one, and never a command', async () => {
     const flights = [

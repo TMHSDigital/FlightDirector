@@ -357,8 +357,9 @@ export class RepeatService {
       this.#changed();
     }
     // A turn ended with Esc sends no Stop: it comes to rest from working a minute later, and the
-    // repeat's turn is over for its schedule (#417). From needs-you it may be a question that has
-    // waited a minute, still open. The Limited window stays until the user acts either way.
+    // repeat's turn is over for its schedule (#417). From needs-you it may be a permission prompt
+    // that has waited a minute, still open (an open question stays needs-you, #573). The Limited
+    // window stays until the user acts either way.
     const was = this.#lastStatus;
     this.#lastStatus = me?.status ?? null;
     if (

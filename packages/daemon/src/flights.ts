@@ -729,8 +729,8 @@ export class FlightRegistry {
     }
     // A prompt the user queued for the end of this turn goes in now, or is dropped (#344): on
     // its Stop, or when a turn that sent none (ended with Esc, or a start with no first prompt)
-    // comes to rest (#416). Never from needs-you: a question that has waited a minute also
-    // shows as done, and the prompt would answer it.
+    // comes to rest (#416). Never from needs-you: a prompt would answer what waits there (a
+    // question that has waited a minute stays needs-you, #573).
     const rested = (before === 'working' || before === 'starting') && takesPrompt(flight.info);
     if ((event === 'Stop' || event === 'StopFailure' || rested) && this.#flushQueued(flight)) {
       changed = true;
@@ -1293,7 +1293,12 @@ export class FlightRegistry {
 
   /** Apply the status reducer; returns whether the status changed. */
   #transition(flight: Flight, event: StatusEvent): boolean {
-    const next = nextStatus(flight.info.status, event, flight.waiting.length);
+    const next = nextStatus(
+      flight.info.status,
+      event,
+      flight.waiting.length,
+      flight.waiting.some((w) => w.tool === ASK_TOOL),
+    );
     // Whatever ended needs-you (the turn, a new prompt, the exit) ended its waiting calls too.
     if (next !== 'needs-you') flight.waiting = [];
     if (next === flight.info.status) return false;

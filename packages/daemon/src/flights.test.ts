@@ -1471,16 +1471,21 @@ describe('launch options', () => {
     registry.hook(id, idle);
     expect(pastes().at(-1)).toBe('\u001b[200~second\u001b[201~');
     expect(registry.info(id).queued).toBeUndefined();
-    // A question that has waited a minute also shows as done: nothing is typed into it.
+    // A question that has waited a minute stays needs-you (#573): nothing is typed into it, by the
+    // queue or anyone else.
     registry.hook(id, { hook_event_name: 'UserPromptSubmit' });
     registry.promptFlights([id], 'third', true);
-    registry.hook(id, { hook_event_name: 'PreToolUse', tool_name: 'AskUserQuestion' });
+    const question = { tool_name: 'AskUserQuestion', tool_input: { questions: [] } };
+    registry.hook(id, { hook_event_name: 'PreToolUse', ...question });
     registry.hook(id, idle);
-    expect(registry.info(id).status).toBe('done');
+    expect(registry.info(id).status).toBe('needs-you');
+    expect(registry.promptFlights([id], 'fourth', false, true).sent).toEqual([]);
     expect(pastes()).toHaveLength(2);
-    // The user's next prompt takes the queued one with it, rather than being refused as working.
-    expect(registry.promptFlights([id], 'fourth').sent).toEqual([id]);
-    expect(pastes().at(-1)).toBe('\u001b[200~third\n\nfourth\u001b[201~');
+    // Answered, the turn goes on working, and the queued prompt goes in when it ends.
+    registry.hook(id, { hook_event_name: 'PostToolUse', ...question });
+    expect(registry.info(id).status).toBe('working');
+    registry.hook(id, { hook_event_name: 'Stop' });
+    expect(pastes().at(-1)).toBe('\u001b[200~third\u001b[201~');
     expect(registry.info(id).queued).toBeUndefined();
   });
 

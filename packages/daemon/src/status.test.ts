@@ -322,7 +322,8 @@ describe('calls waiting on the user', () => {
     let waiting: readonly WaitingCall[] = [];
     for (const p of events) {
       waiting = nextWaiting(waiting, p);
-      status = nextStatus(status, { type: 'hook', payload: p }, waiting.length);
+      const asking = waiting.some((w) => w.tool === ASK_TOOL);
+      status = nextStatus(status, { type: 'hook', payload: p }, waiting.length, asking);
       if (status !== 'needs-you') waiting = [];
     }
     return { status, waiting: waiting.length };
@@ -407,6 +408,15 @@ describe('calls waiting on the user', () => {
     expect(run([ask, payload('UserPromptSubmit')])).toEqual({ status: 'working', waiting: 0 });
     const idle = payload('Notification', { notification_type: 'idle_prompt' });
     expect(run([ask, idle])).toEqual({ status: 'done', waiting: 0 });
+    // A question left open a minute is still the user's (#573): it stays needs-you, and its
+    // answer's PostToolUse takes the flight back to working, not done.
+    const question = { tool_name: ASK_TOOL, tool_input: { questions: [{ question: 'Which?' }] } };
+    const asked = [payload('PreToolUse', question), idle];
+    expect(run(asked)).toEqual({ status: 'needs-you', waiting: 1 });
+    expect(run([...asked, payload('PostToolUse', question)])).toEqual({
+      status: 'working',
+      waiting: 0,
+    });
     // No PermissionRequest was heard (an MCP form, an older Claude Code): nothing is tracked.
     const form = payload('Notification', { notification_type: 'elicitation_dialog' });
     expect(run([form, payload('PostToolUse', bash('ls'))]).status).toBe('working');

@@ -17,7 +17,13 @@ export type StatusEvent =
  * feeds it every hook event, "seen" intent, and PTY exit. `waiting` is how many of the flight's
  * calls still wait on the user once this event is counted (see nextWaiting).
  */
-export function nextStatus(current: FlightStatus, event: StatusEvent, waiting = 0): FlightStatus {
+export function nextStatus(
+  current: FlightStatus,
+  event: StatusEvent,
+  waiting = 0,
+  /** Whether a question (AskUserQuestion) is among the calls still waiting. */
+  asking = false,
+): FlightStatus {
   if (current === 'exited' || current === 'error') return current;
 
   switch (event.type) {
@@ -28,7 +34,7 @@ export function nextStatus(current: FlightStatus, event: StatusEvent, waiting = 
     case 'answered':
       return answered(current, waiting);
     case 'hook':
-      return fromHook(current, event.payload, waiting);
+      return fromHook(current, event.payload, waiting, asking);
     case 'continue':
       // Paused until the continue is typed. Dropped (cancelled, typed, or Claude Code's own
       // auto-resume took over) it is idle, not done: the user has heard of that turn already.
@@ -76,7 +82,12 @@ export const ASK_TOOL = 'AskUserQuestion';
 const answered = (current: FlightStatus, waiting: number): FlightStatus =>
   current === 'needs-you' && waiting === 0 ? 'working' : current;
 
-function fromHook(current: FlightStatus, payload: HookPayload, waiting: number): FlightStatus {
+function fromHook(
+  current: FlightStatus,
+  payload: HookPayload,
+  waiting: number,
+  asking: boolean,
+): FlightStatus {
   switch (payload.hook_event_name) {
     case 'SessionStart':
       // Also fires on /clear, resume, and auto-compaction, which can happen mid-run.
@@ -88,6 +99,9 @@ function fromHook(current: FlightStatus, payload: HookPayload, waiting: number):
       // (or a permission prompt declined with Esc) sends no Stop; Claude Code before 2.1.335
       // sends no Interrupt either, so this is what ends it there.
       if (payload.notification_type === IDLE_NOTIFICATION) {
+        // A question still open is still the user's to answer (#573): the flight stays needs-you,
+        // so nothing is typed into it, and its answer's PostToolUse takes it back to working.
+        if (current === 'needs-you' && asking) return current;
         return current === 'working' || current === 'needs-you' ? 'done' : current;
       }
       if (payload.notification_type === AGENT_INPUT_NOTIFICATION) {

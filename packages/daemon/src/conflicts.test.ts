@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { type FlightConflict, type FlightInfo, MAX_TOUCHED } from '@fd/shared';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   branchStartWith,
   ConflictWatch,
@@ -12,7 +12,7 @@ import {
   revParseWith,
   runMergeTree,
 } from './conflicts.js';
-import { runGit } from './git.js';
+import { GitError, runGit } from './git.js';
 
 describe('parseMergeTree', () => {
   it('reads the conflicted files after the tree id, once each', () => {
@@ -166,6 +166,45 @@ describe('ConflictWatch', () => {
     await watch.check(constellation.id);
     expect(runs).toBe(first + 3);
     expect(published.get('api')).toEqual([]);
+  });
+
+  it('keeps the last result when a check fails, and logs one line with how git ended (#569)', async () => {
+    const flights = [member('api', ''), member('web', '')];
+    const published = new Map<string, FlightConflict[]>();
+    const tips: Record<string, string> = {
+      'constellation/x/api': 'a1',
+      'constellation/x/web': 'w1',
+    };
+    let fail = false;
+    const watch = new ConflictWatch({
+      flights: () => flights,
+      publish: (id, c) => published.set(id, c),
+      mergeTree: async () => {
+        if (!fail) return ['shared.txt'];
+        const err = new GitError('Command failed: git merge-tree');
+        err.run = { args: ['merge-tree'], code: 'SIGTERM' };
+        throw err;
+      },
+      revParse: async (_repo, ref) => tips[ref] ?? null,
+    });
+    await watch.check(constellation.id);
+    expect(published.get('api')).toEqual([{ with: 'web', files: ['shared.txt'] }]);
+
+    // web moves on and the next check fails: the conflict found before still shows.
+    tips['constellation/x/web'] = 'w2';
+    fail = true;
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      await watch.check(constellation.id);
+      expect(published.get('api')).toEqual([{ with: 'web', files: ['shared.txt'] }]);
+      expect(errors).toHaveBeenCalledTimes(1);
+      const [line] = errors.mock.calls[0] as [string];
+      expect(line).toBe(
+        'daemon: conflict check failed for constellation/x/api and constellation/x/web, git ended with SIGTERM: Command failed: git merge-tree; the last result is kept',
+      );
+    } finally {
+      errors.mockRestore();
+    }
   });
 
   it('asks each member its own repo, in a constellation across two (#487)', async () => {

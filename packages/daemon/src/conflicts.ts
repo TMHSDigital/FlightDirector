@@ -3,12 +3,13 @@
 // `git merge-tree --write-tree`, which touches no ref, index, or working tree.
 import {
   capFiles,
+  errorText,
   type FlightConflict,
   type FlightInfo,
   type HookPayload,
   landingBranch,
 } from '@fd/shared';
-import { GitError, type RunGit, spawnGit } from './git.js';
+import { failedRun, GitError, type RunGit, spawnGit } from './git.js';
 
 /** The files a merge would conflict on: none means it merges cleanly. */
 export type MergeTree = (repo: string, a: string, b: string) => Promise<string[]>;
@@ -30,19 +31,25 @@ const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
  * repo's own config names: git's built-in merge decides.
  */
 export const runMergeTree: MergeTree = async (repo, a, b) => {
-  const { err, stdout, stderr } = await spawnGit(
-    repo,
-    ['merge-tree', '--write-tree', '--name-only', '--no-messages', '-z', a, b],
-    {
-      timeout: 15_000,
-      maxBuffer: 8 * 1024 * 1024,
-      env: { GIT_OPTIONAL_LOCKS: '0', GIT_ATTR_SOURCE: EMPTY_TREE },
-    },
-  );
+  const args = ['merge-tree', '--write-tree', '--name-only', '--no-messages', '-z', a, b];
+  const { err, stdout, stderr } = await spawnGit(repo, args, {
+    timeout: 15_000,
+    maxBuffer: 8 * 1024 * 1024,
+    env: { GIT_OPTIONAL_LOCKS: '0', GIT_ATTR_SOURCE: EMPTY_TREE },
+  });
   if (!err) return [];
   if (err.code === 1) return parseMergeTree(stdout);
-  throw new GitError(stderr.trim() || err.message);
+  // With how git ended (its exit code, or SIGTERM for the timeout), which the log needs (#569).
+  throw failedRun(args, err, stderr);
 };
+
+/** A failed conflict check as one daemon.log line: the pair, how git ended, and why. */
+export function conflictCheckFailed(a: string, b: string, err: unknown): string {
+  const ended =
+    err instanceof GitError && err.run ? `, git ended with ${err.run.code ?? 'no code'}` : '';
+  const why = errorText(err).split(/\r?\n/)[0];
+  return `daemon: conflict check failed for ${a} and ${b}${ended}: ${why}; the last result is kept`;
+}
 
 /** Resolves a branch to its commit id, or null if it does not exist. */
 export type RevParse = (repo: string, ref: string) => Promise<string | null>;
@@ -103,6 +110,9 @@ export class ConflictWatch {
   readonly #timers = new Map<string, ReturnType<typeof setTimeout>>();
   /** `<commit a> <commit b>` to the files they conflict on. */
   readonly #pairs = new Map<string, string[]>();
+  /** `<repo> <branch a> <branch b>` to the files the last check that ran found, kept when a
+   * later check of the pair fails. */
+  readonly #lastByName = new Map<string, string[]>();
   /** Runs in progress, so a check that ends after a newer one started does not publish. */
   readonly #running = new Map<string, Promise<void>>();
 
@@ -171,17 +181,21 @@ export class ConflictWatch {
       // A branch with no commits of its own yet has nothing to conflict with.
       if (!ca || !cb || ca === cb) return [];
       const key = `${repo}\0${[ca, cb].sort().join(' ')}`;
+      const named = `${repo}\0${[a, b].sort().join('\0')}`;
       let files = this.#pairs.get(key);
       if (!files) {
         try {
           files = await this.#mergeTree(repo, ca, cb);
         } catch (err) {
-          console.error(`daemon: conflict check failed for ${a} and ${b}:`, err);
-          return [];
+          // Not "merges cleanly": what the last check of these two branches found stands (#569).
+          console.error(conflictCheckFailed(a, b, err));
+          return this.#lastByName.get(named) ?? [];
         }
         if (this.#pairs.size >= MAX_PAIRS) this.#pairs.clear();
         this.#pairs.set(key, files);
       }
+      if (this.#lastByName.size >= MAX_PAIRS) this.#lastByName.clear();
+      this.#lastByName.set(named, files);
       return files;
     };
     // One merge-tree at a time per constellation keeps a large one from crowding out git.

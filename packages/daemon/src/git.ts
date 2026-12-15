@@ -31,7 +31,7 @@ export class GitError extends RequestError {
 }
 
 /** A failed git run, as a GitError that says which command it was and how it ended. */
-function failedRun(
+export function failedRun(
   args: readonly string[],
   err: { message: string; code?: unknown; signal?: unknown },
   stderr: string,

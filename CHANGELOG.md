@@ -21,6 +21,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - **Clicking a flight puts the keyboard in its terminal.** Clicking the row of a flight whose tile was already the active one left the keyboard on the row, so Enter (to answer a question, say) clicked the row again and never reached Claude Code. Its terminal now takes the keyboard every time (#558).
 - **Mission cleanup comes back for a folder it could not delete.** When a file in a mission's worktree was still held, git dropped the worktree but its folder stayed, and the next cleanup pass no longer saw it and called the mission cleaned up. Cleanup now remembers such a folder, tries it again on later passes, and names it in the mission log until it is gone (#559).
 - **The Assistant can close a flight left waiting on an old question.** A flight whose only open item was a question Claude had asked the user stayed needs-you, and the Assistant's close skipped it every time, while it could stop the same flight without asking. Now it can close such a flight, always after a card that names the open question, and stopping any flight that waits on you also asks first (#557).
+- **An Assistant card goes when the Assistant stops waiting.** Claude Code gives up on a tool call well before a card's ten minutes are up. The Assistant was then told its action failed, but the card stayed, and a later Allow still did it. The card now goes as soon as the Assistant stops waiting for it (#554).
 
 ## 1.18.1 (2026-12-15)
 

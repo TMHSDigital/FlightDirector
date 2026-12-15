@@ -651,6 +651,34 @@ describe('Assistant asks (#393)', () => {
     expect((await tool('set_settings', fontSize)).isError).toBeUndefined();
   });
 
+  it('takes down a card when the call that asked hangs up, so a late Allow does nothing (#554)', async () => {
+    const assistant = await (await call('POST', '/assistant/start')).json();
+    const own = hookTokens.get(assistant.id) as string;
+    const api = registry.create(previous.cwd, { name: 'api' });
+    registry.stop(api.id);
+    await vi.waitFor(() => expect(registry.info(api.id).exit).not.toBeNull());
+    // Claude Code stops waiting on its MCP call: the connection goes.
+    const hangUp = new AbortController();
+    const closing = fetch(`${base}/mcp/${assistant.id}`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${own}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: { name: 'close_flight', arguments: { flight: api.id, why: 'It finished.' } },
+      }),
+      signal: hangUp.signal,
+    }).catch(() => 'hung up');
+    await vi.waitFor(() => expect(asks.cards()).toHaveLength(1));
+    const id = asks.cards()[0]?.id;
+    hangUp.abort();
+    expect(await closing).toBe('hung up');
+    await vi.waitFor(() => expect(asks.cards()).toEqual([]));
+    expect((await call('POST', `/assistant/asks/${id}`, { allow: true })).status).not.toBe(200);
+    expect(registry.list().map((f) => f.id)).toContain(api.id);
+  });
+
   it('keeps counting its acts through a UserPromptSubmit its own token posts', async () => {
     const assistant = await (await call('POST', '/assistant/start')).json();
     const own = hookTokens.get(assistant.id) as string;

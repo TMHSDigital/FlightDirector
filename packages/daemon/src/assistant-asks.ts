@@ -46,9 +46,17 @@ export class AssistantAsks {
     return [...this.#pending.values()].map((p) => p.card);
   }
 
-  /** Put a card to the user and wait for how it ends. Text past the card's size is cut. */
-  ask(what: string, why: string, details: readonly string[] = []): Promise<AskOutcome> {
-    if (this.#pending.size >= MAX_ASSISTANT_ASKS) return Promise.resolve('gone');
+  /**
+   * Put a card to the user and wait for how it ends. Text past the card's size is cut. When
+   * gone aborts (the call that asked went away), the card is taken down unanswered (#554).
+   */
+  ask(
+    what: string,
+    why: string,
+    details: readonly string[] = [],
+    gone?: AbortSignal,
+  ): Promise<AskOutcome> {
+    if (this.#pending.size >= MAX_ASSISTANT_ASKS || gone?.aborted) return Promise.resolve('gone');
     const id = randomUUID();
     const card: AssistantAsk = {
       id,
@@ -63,7 +71,16 @@ export class AssistantAsks {
     };
     return new Promise((settle) => {
       const timer = setTimeout(() => this.#settle(id, 'timeout'), this.#holdMs);
-      this.#pending.set(id, { card, settle, timer });
+      const withdraw = () => this.#settle(id, 'gone');
+      gone?.addEventListener('abort', withdraw, { once: true });
+      this.#pending.set(id, {
+        card,
+        settle: (outcome) => {
+          gone?.removeEventListener('abort', withdraw);
+          settle(outcome);
+        },
+        timer,
+      });
       this.#changed();
     });
   }

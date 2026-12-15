@@ -42,6 +42,22 @@ describe('AssistantAsks', () => {
     expect(await left).toBe('gone');
   });
 
+  it('takes a card down when the call that asked goes away (#554)', async () => {
+    const asks = new AssistantAsks();
+    const hangUp = new AbortController();
+    const asked = asks.ask('Close the flight api', 'It finished.', [], hangUp.signal);
+    expect(asks.cards()).toHaveLength(1);
+    const id = asks.cards()[0]?.id as string;
+    hangUp.abort();
+    expect(await asked).toBe('gone');
+    expect(asks.cards()).toEqual([]);
+    // A later Allow finds nothing to act on.
+    expect(asks.answer(id, true)).toBe(false);
+    // One asked by a call already gone is never shown.
+    expect(await asks.ask('x', 'y', [], hangUp.signal)).toBe('gone');
+    expect(asks.cards()).toEqual([]);
+  });
+
   it('shows no more than its cap, and cuts text to the size of a card', async () => {
     const asks = new AssistantAsks();
     for (let i = 0; i < MAX_ASSISTANT_ASKS; i++) void asks.ask(`ask ${i}`, 'why');

@@ -394,7 +394,11 @@ function assistantTools(services: Services): AssistantToolServices {
 }
 
 /** What the Assistant's act tools use (assistant-acts.ts): the services the app's routes use. */
-function assistantActs(services: Services): AssistantActServices {
+/**
+ * gone: aborted when the MCP call that asked went away before its answer (Claude Code stopped
+ * waiting): a card it put up is then taken down, so a later Allow acts on nothing (#554).
+ */
+function assistantActs(services: Services, gone?: AbortSignal): AssistantActServices {
   const { registry } = services;
   return {
     flights: () => registry.list(),
@@ -409,7 +413,7 @@ function assistantActs(services: Services): AssistantActServices {
         (real) => real ?? folder,
         () => folder,
       ),
-    ask: (what, why, details) => services.asks.ask(what, why, details),
+    ask: (what, why, details) => services.asks.ask(what, why, details, gone),
     log: (entry) => services.assistantLog.add(entry),
     // Its row says the Assistant started it.
     startFlight: (body) => createFlight(services, body, { startedBy: 'assistant' }),
@@ -544,6 +548,13 @@ export async function handleBoard(
     // A tool's name only, so a stall can say what was going on (#549).
     res.once('close', busy.begin(`tool ${called.params.name.slice(0, 64)}`));
   }
+  // The caller hung up before its answer was written (it stopped waiting): what it asked the user
+  // is withdrawn (#554).
+  const hangUp = new AbortController();
+  res.once('close', () => {
+    if (!res.writableFinished) hangUp.abort();
+  });
+  const callerGone = hangUp.signal;
   if (assistant || !me.constellation) {
     const answer = await serveMcp(message, {
       instructions: ASSISTANT_INSTRUCTIONS,
@@ -552,7 +563,7 @@ export async function handleBoard(
       call: async (tool, args) => {
         try {
           return Object.hasOwn(ACT_INPUTS, tool)
-            ? await callAssistantAct(assistantActs(services), me, tool, args)
+            ? await callAssistantAct(assistantActs(services, callerGone), me, tool, args)
             : await callAssistantTool(assistantTools(services), me, tool, args);
         } catch (err) {
           console.error(`daemon: the Assistant's ${tool} failed (flight ${id}):`, err);

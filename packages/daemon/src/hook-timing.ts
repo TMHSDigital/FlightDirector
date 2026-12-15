@@ -9,6 +9,11 @@ import { trace } from './trace.js';
 export const SLOW_HOOK_MS = 500;
 /** Past this Claude Code went on without the answer. */
 export const LATE_HOOK_MS = TIMEOUT * 1000;
+/**
+ * Past this an answer may already be too late: Claude Code starts its clock before the hook reaches
+ * the daemon, so a refusal this slow is not told as one (#548).
+ */
+export const MAYBE_LATE_HOOK_MS = LATE_HOOK_MS - 200;
 /** How many of the slowest answers are kept for Copy diagnostics. */
 export const MAX_SLOWEST = 5;
 

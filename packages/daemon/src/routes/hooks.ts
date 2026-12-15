@@ -24,8 +24,8 @@ import type { DirectorInbox } from '../director-mail.js';
 import { createFlight, resumeOffer, startExitedAgain, startFlight } from '../flight-start.js';
 import type { FlightRegistry } from '../flights.js';
 import { flightRoot } from '../flights.js';
-import { HTTP_HOOK_EVENTS, LATE_HOOK_MS } from '../hook-settings.js';
-import { hookTimes } from '../hook-timing.js';
+import { HTTP_HOOK_EVENTS } from '../hook-settings.js';
+import { hookTimes, MAYBE_LATE_HOOK_MS } from '../hook-timing.js';
 import {
   HOOK_HEAD,
   hookEventInHead,
@@ -88,7 +88,7 @@ export async function missionHookAnswer(
     const who = me.name ?? flightId;
     // Past Claude Code's hook timeout the edit has gone ahead: a refusal now would tell the log
     // and the Director the opposite of what happened (#548).
-    if (performance.now() - arrived > LATE_HOOK_MS) {
+    if (performance.now() - arrived > MAYBE_LATE_HOOK_MS) {
       const owned = refused.owner ? ` (${refused.owner} owns it)` : '';
       void services.missions.log(mission.id, {
         kind: 'ownership',

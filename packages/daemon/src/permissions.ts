@@ -21,7 +21,7 @@ import { bashSignals } from './bash-signals.js';
 import type { PermissionOutcome } from './flight-record.js';
 import { flightRoot } from './flights.js';
 import { isGitPath } from './path-list.js';
-import { EDIT_TOOLS, insideRoot, readings } from './touched.js';
+import { EDIT_TOOLS, insideRoot, insideRootWithin, RealPathTimeout, readings } from './touched.js';
 import { trace } from './trace.js';
 
 /** How long a request is held: just under Claude Code's 600 second hook timeout. */
@@ -488,11 +488,47 @@ export function editsInside(root: string | undefined, input: Input): boolean {
 }
 
 /**
+ * editsInside with real paths read off the event loop (#549), for a permission request: a path
+ * too slow to read counts as not inside, so no rule covers the call and the user is asked.
+ */
+export async function editsInsideWithin(
+  root: string | undefined,
+  input: Input,
+  real?: (p: string) => Promise<string | null>,
+): Promise<boolean> {
+  const named = [input?.file_path, input?.notebook_path].filter((p) => p !== undefined);
+  if (!root || named.length === 0) return false;
+  try {
+    for (const reported of named) {
+      if (typeof reported !== 'string' || reported.length === 0) return false;
+      for (const reading of readings(reported)) {
+        const rel = await insideRootWithin(root, reading, real);
+        if (!rel) return false;
+        const written = path.relative(root, path.resolve(root, reading));
+        if (isGitPath(written) || isGitPath(rel)) return false;
+      }
+    }
+    return true;
+  } catch (err) {
+    if (err instanceof RealPathTimeout) return false;
+    throw err;
+  }
+}
+
+/**
  * The rule an "Allow like this" answer adds for this call, or null when none can cover it.
  * `root` is where the asking flight works: an edit outside it is only ever allowed one at a time.
  */
-export function ruleFor(tool: string, input: Input, root?: string): PermissionRule | null {
-  if (EDIT_TOOLS.has(tool)) return editsInside(root, input) ? { tool, scope: 'worktree' } : null;
+export function ruleFor(
+  tool: string,
+  input: Input,
+  root?: string,
+  /** Whether the call edits only inside `root`, when already worked out (editsInsideWithin). */
+  inside?: boolean,
+): PermissionRule | null {
+  if (EDIT_TOOLS.has(tool)) {
+    return (inside ?? editsInside(root, input)) ? { tool, scope: 'worktree' } : null;
+  }
   if (!SHELL_TOOLS.has(tool)) return { tool };
   const words = ruleWords(text(input?.command));
   return words ? { tool, words } : null;
@@ -507,9 +543,10 @@ export function matchesRule(
   tool: string,
   input: Input,
   root?: string,
+  inside?: boolean,
 ): boolean {
   if (rule.tool !== tool || !canonicalRule(rule)) return false;
-  if (rule.scope === 'worktree') return editsInside(root, input);
+  if (rule.scope === 'worktree') return inside ?? editsInside(root, input);
   if (rule.words === undefined) return true;
   const words = ruleWords(text(input?.command));
   return words !== null && words.join(' ') === rule.words.join(' ');
@@ -603,11 +640,13 @@ export class PermissionDesk {
     flight: FlightInfo,
     payload: HookPayload,
     rules: readonly PermissionRule[] = [],
+    /** Whether an edit stays in the flight's root, worked out off the event loop by the caller. */
+    inside?: boolean,
   ): { id: string | null; auto: boolean; answer: Promise<HookAnswer> } {
     const input = payload.tool_input as Input;
     const { tool, summary, description, change } = permissionSummary(payload);
     const root = flightRoot(flight);
-    if (missionId !== null && rules.some((r) => matchesRule(r, tool, input, root))) {
+    if (missionId !== null && rules.some((r) => matchesRule(r, tool, input, root, inside))) {
       trace.info('cards', 'allowed by a rule', { flightId: flight.id, missionId }, { tool });
       this.#outcome({
         flightId: flight.id,
@@ -620,7 +659,8 @@ export class PermissionDesk {
     }
     const id = randomUUID();
     // With the mission's rules full, a call is allowed one at a time.
-    const rule = missionId !== null && rules.length < MAX_RULES ? ruleFor(tool, input, root) : null;
+    const rule =
+      missionId !== null && rules.length < MAX_RULES ? ruleFor(tool, input, root, inside) : null;
     // What a shell command may do beyond reading in its own folder, as tags (#505).
     const command = SHELL_TOOLS.has(tool) ? text(input?.command) : '';
     const signals = command ? bashSignals(command, root) : [];

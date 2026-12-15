@@ -39,9 +39,9 @@ import { abandonMission } from '../mission-cleanup.js';
 import { missionList, startMission } from '../mission-start.js';
 import { type MissionService, missionEnded, missionRules } from '../missions.js';
 import { denyAnswer, type RefusedEdits, refusedEdit } from '../ownership.js';
-import { type PermissionDesk, permissionSummary } from '../permissions.js';
+import { editsInsideWithin, type PermissionDesk, permissionSummary } from '../permissions.js';
 import { ASK_TOOL } from '../status.js';
-import { realPathWithin } from '../touched.js';
+import { EDIT_TOOLS, realPathWithin } from '../touched.js';
 import { trace } from '../trace.js';
 import { saveSettings } from './app.js';
 import { takeWorktreeOut } from './git.js';
@@ -146,11 +146,26 @@ export async function answerPermission(
     sendJson(res, 200, {});
     return;
   }
+  // Whether an edit stays in the flight's worktree, for the mission's rules: its real paths are
+  // read off the event loop (#549), and the flight is looked at again after.
+  const inside =
+    mission && EDIT_TOOLS.has(payload.tool_name ?? '')
+      ? await editsInsideWithin(
+          flightRoot(me),
+          payload.tool_input as Record<string, unknown> | undefined,
+        )
+      : undefined;
+  const now = services.registry.find(flightId);
+  if (!now || now.exit) {
+    sendJson(res, 200, {});
+    return;
+  }
   const asked = services.permissions.ask(
     mission?.id ?? null,
-    me,
+    now,
     payload,
     mission ? missionRules(mission) : [],
+    inside,
   );
   if (mission) {
     const { tool, summary } = permissionSummary(payload);

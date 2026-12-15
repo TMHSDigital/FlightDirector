@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { MAX_TOUCHED } from '@fd/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { editsInside } from './permissions.js';
+import { editsInside, editsInsideWithin } from './permissions.js';
 import {
   addTouched,
   RealPathTimeout,
@@ -136,6 +136,18 @@ describe('a junction in the worktree (#232)', () => {
     expect(editsInside(wt, { file_path: path.join(wt, 'g', 'config') })).toBe(false);
     expect(editsInside(wt, { file_path: path.join(wt, 'in', 'a.ts') })).toBe(true);
     expect(editsInside(wt, { file_path: path.join(wt, 'src', 'a.ts') })).toBe(true);
+    // The same answers off the event loop, as a permission request reads them (#549).
+    for (const [parts, inside] of [
+      [['out', 'a.ts'], false],
+      [['g', 'config'], false],
+      [['in', 'a.ts'], true],
+      [['src', 'a.ts'], true],
+    ] as const) {
+      expect(
+        await editsInsideWithin(wt, { file_path: path.join(wt, ...parts) }),
+        parts.join('/'),
+      ).toBe(inside);
+    }
   });
 
   it('is followed the same off the event loop (#432)', async () => {

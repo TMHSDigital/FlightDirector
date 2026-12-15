@@ -7,6 +7,7 @@ import {
   cutSummary,
   denyPermission,
   editsInside,
+  editsInsideWithin,
   MAX_RULES,
   matchesRule,
   PermissionDesk,
@@ -17,6 +18,7 @@ import {
   runsInlineCode,
   salvageRules,
 } from './permissions.js';
+import { RealPathTimeout } from './touched.js';
 import { trace } from './trace.js';
 
 const M = 'mission-1';
@@ -421,27 +423,50 @@ describe('what a permission is for', () => {
     expect(editsInside(api, { file_path: path.join(api, 'docs', 'my file.md') })).toBe(true);
   });
 
-  it.runIf(process.platform === 'win32')('reads Windows spellings of a path the same way', () => {
-    const root = 'D:\\Flight Demo\\wt\\api';
-    for (const file_path of [
-      'D:\\Flight Demo\\wt\\api\\src\\a.ts',
-      'd:/flight demo/WT/API/src/a.ts',
-      '\\\\?\\D:\\Flight Demo\\wt\\api\\src\\a.ts',
-    ]) {
-      expect(editsInside(root, { file_path }), file_path).toBe(true);
-    }
-    for (const file_path of [
-      'C:\\Flight Demo\\wt\\api\\src\\a.ts',
-      'D:\\Flight Demo\\wt\\web\\a.ts',
-      '\\\\server\\share\\a.ts',
-      '/c/Windows/a.ts',
-      // Git Bash's spelling can also be read as a path on the current drive, so it asks.
-      '/d/Flight Demo/wt/api/src/a.ts',
-      'D:\\Flight Demo\\wt\\api\\.git.\\config',
-      'D:\\Flight Demo\\wt\\api\\GIT~1\\config',
-    ]) {
-      expect(editsInside(root, { file_path }), file_path).toBe(false);
-    }
+  it.runIf(process.platform === 'win32')(
+    'reads Windows spellings of a path the same way',
+    async () => {
+      const root = 'D:\\Flight Demo\\wt\\api';
+      for (const file_path of [
+        'D:\\Flight Demo\\wt\\api\\src\\a.ts',
+        'd:/flight demo/WT/API/src/a.ts',
+        '\\\\?\\D:\\Flight Demo\\wt\\api\\src\\a.ts',
+      ]) {
+        expect(editsInside(root, { file_path }), file_path).toBe(true);
+        expect(await editsInsideWithin(root, { file_path }), file_path).toBe(true);
+      }
+      for (const file_path of [
+        'C:\\Flight Demo\\wt\\api\\src\\a.ts',
+        'D:\\Flight Demo\\wt\\web\\a.ts',
+        '\\\\server\\share\\a.ts',
+        '/c/Windows/a.ts',
+        // Git Bash's spelling can also be read as a path on the current drive, so it asks.
+        '/d/Flight Demo/wt/api/src/a.ts',
+        'D:\\Flight Demo\\wt\\api\\.git.\\config',
+        'D:\\Flight Demo\\wt\\api\\GIT~1\\config',
+      ]) {
+        expect(editsInside(root, { file_path }), file_path).toBe(false);
+        expect(await editsInsideWithin(root, { file_path }), file_path).toBe(false);
+      }
+    },
+  );
+
+  it('counts an edit whose real path is too slow to read as not inside (#549)', async () => {
+    const root = path.resolve('wt', 'api');
+    const file_path = path.join(root, 'src', 'a.ts');
+    expect(await editsInsideWithin(root, { file_path }, async (p) => p)).toBe(true);
+    const slow = async (): Promise<string | null> => {
+      throw new RealPathTimeout('slow');
+    };
+    expect(await editsInsideWithin(root, { file_path }, slow)).toBe(false);
+    expect(
+      await editsInsideWithin(
+        root,
+        { file_path: path.join(root, '.git', 'config') },
+        async (p) => p,
+      ),
+    ).toBe(false);
+    expect(await editsInsideWithin(undefined, { file_path })).toBe(false);
   });
 
   it('uses the flight’s worktree, or its folder, as where it works', () => {

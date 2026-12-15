@@ -43,6 +43,7 @@ import { SidebarResize } from './Sidebar';
 import { SidebarScroll } from './SidebarScroll';
 import type { BulkId } from './selection';
 import { useBoard } from './store';
+import { shortcutKey } from './terminalKeys';
 import type { AssistantBoard } from './useAssistantBoard';
 import type { SidePanelState } from './useSidePanel';
 
@@ -272,7 +273,7 @@ export function FlightListAside({
           onKeyDown={(e) => {
             // Ctrl+Z in the list takes back a Close while its Undo line shows.
             const typing = e.target instanceof HTMLInputElement;
-            if (undo && !typing && e.ctrlKey && !e.shiftKey && e.key === 'z') {
+            if (undo && !typing && e.ctrlKey && !e.shiftKey && shortcutKey(e) === 'z') {
               e.preventDefault();
               undoClose();
               return;

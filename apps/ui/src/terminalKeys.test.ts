@@ -9,6 +9,7 @@ import {
   type KeyEventLike,
   pasteText,
   pathMentions,
+  shortcutKey,
 } from './terminalKeys';
 
 describe('droppedPaths (#302)', () => {
@@ -59,6 +60,16 @@ describe('clipboardAction', () => {
     expect(clipboardAction(key({}), true)).toBe('copy');
     expect(clipboardAction(key({ shiftKey: true, key: 'C' }), true)).toBe('copy');
     expect(clipboardAction(key({}), false)).toBe('send');
+  });
+
+  it('goes by the physical key on a layout whose letters are not Latin (#580)', () => {
+    // A Russian layout reports its own letter for the C and V keys.
+    expect(clipboardAction(key({ key: 'с', code: 'KeyC' }), true)).toBe('copy');
+    expect(clipboardAction(key({ key: 'м', code: 'KeyV' }), false)).toBe('pasteOrSend');
+    expect(shortcutKey({ key: 'я', code: 'KeyZ' })).toBe('z');
+    // A Latin layout keeps the letter on the key: AZERTY's A is on the Q key.
+    expect(shortcutKey({ key: 'a', code: 'KeyQ' })).toBe('a');
+    expect(shortcutKey({ key: 'Enter', code: 'Enter' })).toBe('enter');
   });
 
   it('pastes text on Ctrl+Shift+V, and on Ctrl+V unless the clipboard has none', () => {

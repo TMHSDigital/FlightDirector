@@ -21,10 +21,23 @@ export function pasteText(text: string): string {
 export interface KeyEventLike {
   type: string;
   key: string;
+  /** The physical key (`KeyC`), for a layout whose letters are not Latin. */
+  code?: string;
   ctrlKey: boolean;
   shiftKey: boolean;
   altKey: boolean;
   metaKey: boolean;
+}
+
+/**
+ * The letter a shortcut means, lower case: the key's own when it is a printable ASCII one (so
+ * AZERTY and Dvorak keep the letter printed on the key), else the physical key's, since a
+ * Cyrillic, Greek, Hebrew, or Arabic layout reports its own letter for Ctrl+C (#580).
+ */
+export function shortcutKey(e: Pick<KeyEventLike, 'key' | 'code'>): string {
+  if (/^[\x20-\x7e]$/.test(e.key)) return e.key.toLowerCase();
+  const letter = /^Key([A-Z])$/.exec(e.code ?? '');
+  return letter ? (letter[1] as string).toLowerCase() : e.key.toLowerCase();
 }
 
 /**
@@ -40,7 +53,7 @@ export function clipboardAction(
   hasSelection: boolean,
 ): 'copy' | 'paste' | 'pasteOrSend' | 'send' {
   if (e.type !== 'keydown' || !e.ctrlKey || e.altKey || e.metaKey) return 'send';
-  const key = e.key.toLowerCase();
+  const key = shortcutKey(e);
   if (key === 'c' && hasSelection) return 'copy';
   if (key === 'v') return e.shiftKey ? 'paste' : 'pasteOrSend';
   return 'send';

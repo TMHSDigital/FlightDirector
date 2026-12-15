@@ -7,6 +7,7 @@ import {
 } from '@fd/shared';
 import { type KeyboardEvent, useRef, useState } from 'react';
 import { PROTECTED_MARK, useHandsOff } from './handsOff';
+import { shortcutKey } from './terminalKeys';
 
 /** Marks a card the keyboard can answer (#527); "The Assistant asks" cards look alike but are not. */
 const CARD_KEYS = 'data-card-keys';
@@ -100,7 +101,7 @@ function PermissionItem({
   const onKey = (e: KeyboardEvent<HTMLLIElement>) => {
     if (e.target !== e.currentTarget || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
     const card = e.currentTarget;
-    const key = e.key.toLowerCase();
+    const key = shortcutKey(e);
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       neighbour(card, e.key === 'ArrowDown' ? 1 : -1)?.focus();

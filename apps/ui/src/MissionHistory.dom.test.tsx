@@ -27,7 +27,7 @@ const mission = (id: string, over: Partial<MissionInfo> = {}): MissionInfo => ({
 const MISSIONS = [
   mission('Refunds'),
   mission('Search', { phase: 'abandoned', repo: 'D:\\code\\catalog', landedAt: null }),
-  mission('Docs pass', { phase: 'stopped', repo: '/home/dev/site/', landedAt: null }),
+  mission('Docs pass', { phase: 'stopped', repo: '/home/jane/site/', landedAt: null }),
 ];
 
 /** Type into a field React controls: set the value past React's own setter, then tell it. */
@@ -69,7 +69,7 @@ describe('Mission history rows (#444)', () => {
   it('names the repo folder and the outcome in plain words', () => {
     expect(repoFolder('C:\\Users\\Jane Doe\\work\\shop')).toBe('shop');
     expect(repoFolder('D:\\My Repo\\')).toBe('My Repo');
-    expect(repoFolder('/home/dev/site')).toBe('site');
+    expect(repoFolder('/home/jane/site')).toBe('site');
     expect(historyOutcome(mission('a'))).toBe('Landed');
     expect(historyOutcome(mission('a', { phase: 'abandoned' }))).toBe('Abandoned');
     expect(historyOutcome(mission('a', { phase: 'stopped' }))).toBe('Stopped');

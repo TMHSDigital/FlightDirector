@@ -287,13 +287,30 @@ describe('missionsToForget', () => {
     const id = (n: number) => `5f0c2a8e-3b1d-4e6f-9a7b-00000000000${n}`;
     const records = [
       record({ id: id(1), createdAt: 1 }),
-      record({ id: id(2), createdAt: 2, landedAt: 5 }),
+      record({ id: id(2), createdAt: 2, landedAt: 5, cleanedAt: 6 }),
       record({ id: id(3), createdAt: 3 }),
       record({ id: id(4), createdAt: 4 }),
     ];
     const running = flight('d', { constellation: { id: id(1), name: 'Refunds' } });
-    expect(missionsToForget(records, [running], 1)).toEqual([id(3), id(2)]);
+    expect(missionsToForget(records, [running], [], 1)).toEqual([id(3), id(2)]);
     expect(missionsToForget(records, [running])).toEqual([]);
+  });
+
+  it('keeps one whose cleanup has not finished, or whose flights wait to be resumed (#576)', () => {
+    const id = (n: number) => `5f0c2a8e-3b1d-4e6f-9a7b-00000000000${n}`;
+    const records = [
+      // Landed, cleanup not finished: its worktrees and branches go by this record.
+      record({ id: id(1), createdAt: 1, landedAt: 2 }),
+      // Stopped, its Director waiting in the resume banner.
+      record({ id: id(2), createdAt: 2 }),
+      record({ id: id(3), createdAt: 3, landedAt: 4, cleanedAt: 5 }),
+      record({ id: id(4), createdAt: 4 }),
+    ];
+    const offers = [{ constellation: { id: id(2), name: 'Refunds' } }];
+    expect(missionsToForget(records, [], offers, 1)).toEqual([id(3)]);
+    // Once it may be forgotten, it is.
+    const cleaned = records.map((r) => (r.id === id(1) ? { ...r, cleanedAt: 9 } : r));
+    expect(missionsToForget(cleaned, [], [], 1)).toEqual([id(3), id(2), id(1)]);
   });
 });
 

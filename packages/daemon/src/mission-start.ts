@@ -8,6 +8,7 @@ import {
   DEFAULT_MEMBER_CAP,
   directorBrief,
   type FlightInfo,
+  type FlightRecord,
   landingBranch,
   type MissionInfo,
   missionName,
@@ -48,6 +49,8 @@ export interface MissionServices {
   landing: LandingService;
   /** The user's defaults for each repo (Settings, Repos, #511); none when omitted. */
   repoDefaults?: RepoDefaultsStore | undefined;
+  /** The resume banner's offers: a mission with one waiting there is not forgotten (#576). */
+  resume?: { pending(): readonly FlightRecord[] } | undefined;
 }
 
 /** The Director flight's name on the board. */
@@ -218,7 +221,9 @@ async function startNamed(
     },
     () => s.landing.deleteBranches(record, []),
   );
-  await s.missions.remove(missionsToForget(s.missions.list(), s.registry.list()));
+  await s.missions.remove(
+    missionsToForget(s.missions.list(), s.registry.list(), s.resume?.pending() ?? []),
+  );
   await s.missions.add(record);
   await s.missions.log(id, {
     kind: 'mission',

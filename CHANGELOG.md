@@ -10,6 +10,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ### Fixed
 
+- **Starting a mission keeps old missions that are not done with.** Past 100 missions, starting one forgot the oldest even when its cleanup had not finished or its flights waited in the resume banner, so its worktrees and branches were never removed and those flights could not be resumed. Such a mission is now kept until Remove from history would take it too (#576).
 - **A plan waiting for changes says so.** After Change..., the plan card kept offering Approve, which was always refused, and if FlightDirector stopped before the Flight Director heard about the changes it never did. The card now says it waits for the changed plan, with Approve off (or that a new plan replaces one you approved), and the Director is told again at the next start (#575).
 - **A subagent behind many shells still holds a flight's prompts.** A flight that ended its turn with five or more background shells listed before a running subagent was treated as ready for a prompt, so one could be typed while the subagent's own turn was about to start. The subagent is now always kept in view, and the flight waits for it (#574).
 - **A question left open stays waiting on you.** A flight whose question had waited about a minute turned done, so a Director's note, the Assistant, or a queued prompt could be typed into the question and answer it, and after you answered it the flight kept showing done while it worked. It now stays needs-you until you answer, then shows as working (#573).

@@ -330,11 +330,15 @@ export const MAX_ENDED_MISSIONS = 100;
 
 /**
  * The ended missions to forget: those landed, or with no flight on the board, beyond the newest
- * MAX_ENDED_MISSIONS. (The newest stay because a stopped Director can still be resumed.)
+ * MAX_ENDED_MISSIONS. (The newest stay because a stopped Director can still be resumed.) Only
+ * those Remove from history would also take (whyKeepMission): never one whose cleanup has not
+ * finished or whose flights wait in the resume banner (`offers`), since cleanup and resume go by
+ * the record (#576). Such a one is forgotten later, once it may be.
  */
 export function missionsToForget(
   records: readonly MissionRecord[],
   flights: readonly FlightInfo[],
+  offers: readonly { constellation?: { id: string } | undefined }[] = [],
   keep = MAX_ENDED_MISSIONS,
 ): string[] {
   const ended = records.filter(
@@ -343,6 +347,7 @@ export function missionsToForget(
   return [...ended]
     .sort((a, b) => b.createdAt - a.createdAt)
     .slice(keep)
+    .filter((r) => whyKeepMission(r, flights, offers) === null)
     .map((r) => r.id);
 }
 

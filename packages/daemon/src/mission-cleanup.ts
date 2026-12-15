@@ -1,6 +1,8 @@
 // Cleaning up after a mission that is over (docs/SPEC.md, Flight Director): stopping its crew,
 // removing its worktrees and merged branches, the passes that retry, and abandoning a mission.
 // Split out of director.ts (#398).
+
+import path from 'node:path';
 import {
   branchSlug,
   errorText,
@@ -87,6 +89,8 @@ export async function cleanupMission(
   const kept: string[] = [];
   // Worth another try later: a flight still ending, a folder still held open.
   let retry = false;
+  // Worktrees whose removal failed this pass, by folder.
+  const failed: string[] = [];
   const worktreeRoot = await worktreeRootFor(s, mission.repo).catch(() => undefined);
   const worktrees = await s.worktrees.onBranches(mission.repo, branches).catch((err: unknown) => {
     kept.push(`the worktrees (${errorText(err)})`);
@@ -129,7 +133,32 @@ export async function cleanupMission(
     } catch (err) {
       kept.push(`${name}'s worktree (${errorText(err)})`);
       retry = true;
+      failed.push(w.path);
     }
+  }
+  // Folders whose worktree git dropped while a held file kept the folder (#559): git lists them no
+  // longer, so only the record finds them. removeAll deletes one only inside the worktree folder
+  // for this repo, not listed by git, with no .git in it.
+  const owed: string[] = [];
+  for (const p of mission.leftovers ?? []) {
+    if (worktrees.some((w) => samePath(w.path, p))) continue;
+    try {
+      await s.worktrees.removeAll({ repo: mission.repo, path: p }, worktreeRoot);
+      removed.push(path.basename(p));
+    } catch (err) {
+      kept.push(`the folder ${p} (${errorText(err)})`);
+      owed.push(p);
+      retry = true;
+    }
+  }
+  const leftovers = [...new Set([...owed, ...failed])];
+  if (leftovers.join('\0') !== (mission.leftovers ?? []).join('\0')) {
+    await s.missions
+      .update(missionId, (r) => {
+        const { leftovers: _was, ...rest } = r;
+        return leftovers.length > 0 ? { ...rest, leftovers } : rest;
+      })
+      .catch((err: unknown) => console.error('daemon: could not save a mission:', err));
   }
   const deleted = await s.landing
     .deleteBranches(mission, members, !directorRuns)

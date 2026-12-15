@@ -53,6 +53,11 @@ export const MissionRecord = z.object({
   landedAt: z.number().nullable(),
   /** When its worktrees and branches were cleaned up after it ended; unset until then. */
   cleanedAt: z.number().optional(),
+  /**
+   * Folders of its worktrees that cleanup could not delete after git had dropped its record of
+   * them (a file still held): git no longer lists them, so later passes find them here (#559).
+   */
+  leftovers: z.array(z.string().max(1024)).max(200).optional(),
   /** When the user abandoned it (it never landed). */
   abandonedAt: z.number().optional(),
   /** Why the last `land` was refused, until one succeeds. */

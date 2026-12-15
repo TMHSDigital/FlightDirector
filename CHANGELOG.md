@@ -19,6 +19,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - **The Assistant's right-click on a tile only copies.** A right-click on a tile with nothing selected pastes, as in Windows Terminal; one the Assistant sent did the same. It now pastes only for you.
 - **The Assistant's turns start only when something is sent to it.** Its per-turn limit on actions, and the turns in its log in Settings, now start a new turn only when you, the repeat, or a report note sent it something, not on every prompt event its session reports.
 - **Clicking a flight puts the keyboard in its terminal.** Clicking the row of a flight whose tile was already the active one left the keyboard on the row, so Enter (to answer a question, say) clicked the row again and never reached Claude Code. Its terminal now takes the keyboard every time (#558).
+- **Mission cleanup comes back for a folder it could not delete.** When a file in a mission's worktree was still held, git dropped the worktree but its folder stayed, and the next cleanup pass no longer saw it and called the mission cleaned up. Cleanup now remembers such a folder, tries it again on later passes, and names it in the mission log until it is gone (#559).
 
 ## 1.18.1 (2026-12-15)
 

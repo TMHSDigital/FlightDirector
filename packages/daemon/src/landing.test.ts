@@ -10,7 +10,8 @@ import { execGit, type GitExec, GitService } from './git.js';
 import { LandingService } from './landing.js';
 import { abandonMission, cleanupMission, wireMissionCleanup } from './mission-cleanup.js';
 import { type MissionRecord, MissionService } from './missions.js';
-import { WorktreeService } from './worktrees.js';
+import { samePath } from './path-list.js';
+import { WorktreeService, worktreePath } from './worktrees.js';
 
 // Each test here runs many real git commands (worktrees, merges, landings). On a busy machine,
 // several pnpm verify runs at once (as a mission's members run), they take well past the 30
@@ -498,6 +499,34 @@ describe('cleanupMission', () => {
     expect(await cleanupMission(s, ID)).toBe(true);
     expect(existsSync(director)).toBe(false);
     expect(await lastLog(missions)).toBe('Cleaned up: removed 1 worktree and deleted 2 branches.');
+  });
+
+  it('comes back for a folder git dropped while a held file kept it (#559)', async () => {
+    // A member's worktree where launches and missions put them, beside the repo.
+    git(repo, 'branch', 'constellation/refunds/docs', 'main');
+    const docs = worktreePath(repo, 'refunds docs');
+    git(repo, 'worktree', 'add', '-q', docs, 'constellation/refunds/docs');
+    const missions = await landed();
+    const { s } = services(missions);
+    const real = s.worktrees.removeAll.bind(s.worktrees);
+    // EBUSY: git drops its record of the worktree, and the folder stays, empty, with no .git.
+    s.worktrees.removeAll = async (w, root, wait) => {
+      if (!samePath(w.path, docs)) return real(w, root, wait);
+      git(repo, 'worktree', 'remove', '--force', w.path);
+      mkdirSync(w.path);
+      throw new Error(`EBUSY: resource busy or locked, rmdir '${w.path}'`);
+    };
+    expect(await cleanupMission(s, ID)).toBe(false);
+    expect(existsSync(docs)).toBe(true);
+    expect(missions.get(ID)?.leftovers).toEqual([docs]);
+    expect(missions.get(ID)?.cleanedAt).toBeUndefined();
+    // The handle is let go: the next pass finds the folder by the record, git no longer lists it.
+    s.worktrees.removeAll = real;
+    expect(await cleanupMission(s, ID)).toBe(true);
+    expect(existsSync(docs)).toBe(false);
+    expect(missions.get(ID)?.leftovers).toBeUndefined();
+    expect(missions.get(ID)?.cleanedAt).toEqual(expect.any(Number));
+    expect(await lastLog(missions)).toMatch(/removed 1 worktree/);
   });
 
   it('keeps a worktree with uncommitted changes, and says so', async () => {

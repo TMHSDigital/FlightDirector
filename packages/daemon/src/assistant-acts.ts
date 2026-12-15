@@ -270,7 +270,7 @@ export const ACT_TOOLS = [
   {
     name: 'prompt_flight',
     description:
-      'Type a prompt into a flight that is idle or done, as the user would. Text only. Refused while the flight is working, starting, or waiting on the user (only they answer its permission prompts and questions), and for text that starts with /, !, or #, which Claude Code reads as a command. flight is an id from app_status. Set report to true to get one note from FlightDirector when the flights have finished the turn this starts, need the user, or ended (at most 30 minutes): end your turn then instead of checking on them; the turn the note starts runs at Limited.',
+      'Type a prompt into a flight that is idle or done, as the user would. Text only. Refused while the flight is working, starting, or waiting on the user (only they answer its permission prompts and questions), and for text that starts with /, !, or #, which Claude Code reads as a command. Refused for a member of a running mission, which its Flight Director steers: prompt the Director instead. flight is an id from app_status. Set report to true to get one note from FlightDirector when the flights have finished the turn this starts, need the user, or ended (at most 30 minutes): end your turn then instead of checking on them; the turn the note starts runs at Limited.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -327,7 +327,7 @@ export const ACT_TOOLS = [
   {
     name: 'stop_flight',
     description:
-      'Stop a running flight. It stays in the list and can be resumed with its conversation.',
+      'Stop a running flight. It stays in the list and can be resumed with its conversation. Refused for a member of a running mission: ask its Flight Director to stop it, so the mission knows it was left out.',
     inputSchema: {
       type: 'object',
       properties: { flight: { type: 'string' } },
@@ -796,6 +796,22 @@ function claudeArgs(row: {
 
 /** The phases of a mission that is over: its flights are the user's to close then. */
 const ENDED_PHASES: readonly MissionInfo['phase'][] = ['landed', 'stopped', 'abandoned'];
+/**
+ * Why the Assistant may not prompt or stop this flight, or null: a member of a running mission is
+ * steered by its Flight Director alone (#532). The Director may be prompted: it is how the user
+ * talks to a mission.
+ */
+function missionMemberRefusal(
+  missions: readonly MissionInfo[],
+  flight: FlightInfo,
+  verb: 'prompt' | 'stop',
+): string | null {
+  if (!flight.constellation || flight.role === 'director') return null;
+  const mission = missions.find((m) => m.id === flight.constellation?.id);
+  if (!mission || ENDED_PHASES.includes(mission.phase)) return null;
+  return `it is a member of the running mission ${mission.name}, which its Flight Director steers: ${verb === 'prompt' ? 'prompt the Director instead (prompt_flight to it), or use change_plan for the plan' : 'ask the Director to stop it (prompt_flight to the Director), so the mission knows it was left out'}`;
+}
+
 /** How long close_flights waits for the flights it stopped to exit. */
 const EXIT_WAIT_MS = 15_000;
 
@@ -1335,6 +1351,8 @@ const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
     const flight = target(input.flight);
     if (!flight) return unknown(input.flight);
     const typed = `Type to ${label(flight)}: ${input.text}`;
+    const member = missionMemberRefusal(s.missions(), flight, 'prompt');
+    if (member) return refused(typed, member);
     const taken = input.issue ? await issueRefusal(flight, input.issue) : null;
     if (taken) return refused(typed, taken);
     if (s.hasDraft(flight.id)) return refused(typed, TYPING);
@@ -1370,6 +1388,7 @@ const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
         continue;
       }
       const no =
+        missionMemberRefusal(s.missions(), flight, 'prompt') ??
         (input.issue ? await issueRefusal(flight, input.issue) : null) ??
         (s.hasDraft(flight.id) ? TYPING : null) ??
         promptRefusal(input.text, flight.status, flight.exit !== null, flight);
@@ -1433,6 +1452,8 @@ const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
     const flight = target(input.flight);
     if (!flight) return unknown(input.flight);
     if (flight.exit) return error(`${label(flight)} has already ended.`);
+    const member = missionMemberRefusal(s.missions(), flight, 'stop');
+    if (member) return error(`${label(flight)} was not stopped: ${member}.`);
     try {
       s.stop(flight.id);
     } catch (err) {

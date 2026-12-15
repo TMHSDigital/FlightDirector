@@ -1299,6 +1299,51 @@ describe('naming flights that share a name (#540)', () => {
   });
 });
 
+describe("a running mission's flights (#532)", () => {
+  const RUNNING = { id: 'm', name: 'Refunds' };
+  const LANDED = { id: 'm2', name: 'Old' };
+  const board = () =>
+    setup({
+      flights: [
+        ME,
+        flight('member', { status: 'done', constellation: RUNNING }),
+        flight('director', { status: 'done', role: 'director', constellation: RUNNING }),
+        flight('old', { status: 'done', constellation: LANDED }),
+      ],
+      missions: [
+        { id: 'm', name: 'Refunds', phase: 'working' } as MissionInfo,
+        { id: 'm2', name: 'Old', phase: 'landed' } as MissionInfo,
+      ],
+    });
+
+  it('prompts the Director and a landed mission’s member, never a running mission’s member', async () => {
+    const { run, done } = board();
+    const refused = await run('prompt_flight', { flight: 'member', text: 'Add tests.' });
+    expect(refused.isError).toBe(true);
+    expect(refused.text).toMatch(/member of the running mission Refunds.*prompt the Director/);
+    expect(
+      (await run('prompt_flight', { flight: 'director', text: 'Status?' })).isError,
+    ).toBeUndefined();
+    expect((await run('prompt_flight', { flight: 'old', text: 'Hi.' })).isError).toBeUndefined();
+    const batch = JSON.parse(
+      (await run('prompt_flights', { flights: ['member', 'director'], text: 'Go.', why: 'w' }))
+        .text,
+    );
+    expect(batch.sent.map((f: { id: string }) => f.id)).toEqual(['director']);
+    expect(batch.skipped[0]).toMatchObject({ id: 'member' });
+    expect(done.typed.map(([id]) => id)).toEqual(['director', 'old', 'director']);
+  });
+
+  it('stops the Director but not a running mission’s member', async () => {
+    const { run, done } = board();
+    const out = await run('stop_flight', { flight: 'member' });
+    expect(out.isError).toBe(true);
+    expect(out.text).toMatch(/ask the Director to stop it/);
+    expect((await run('stop_flight', { flight: 'director' })).isError).toBeUndefined();
+    expect(done.stopped).toEqual(['director']);
+  });
+});
+
 describe('close_flights (#533)', () => {
   const MISSION = { id: 'm', name: 'Refunds' };
   /** Services whose stop ends the flight, as a real one does a moment later. */

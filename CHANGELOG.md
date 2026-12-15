@@ -7,6 +7,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 ### Changed
 
 - **Mission members ask the Flight Director.** A member with a question about its task posts it to the Director instead of asking you in its own tile, so questions come to you from one place, the Director, and none waits unseen outside the mission (#516).
+- **The Assistant leaves a mission's crew to its Director.** It can still prompt or stop a running mission's Flight Director, but no longer prompts or stops its members: it is pointed at the Director instead, so the Director stays the one steering its crew and a member it stopped is known to have been left out on purpose (#532).
 
 ## 1.17.1 (2026-12-15)
 

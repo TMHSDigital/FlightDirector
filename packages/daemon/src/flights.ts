@@ -17,11 +17,11 @@ import {
   MAX_ASSISTANT_REPLY,
   MAX_CONFLICTS,
   MAX_QUEUED_PROMPT,
-  PROMPTABLE,
   type SearchHit,
   type ServerMessage,
   SessionId,
   TILE_SCROLLBACK,
+  takesPrompt,
 } from '@fd/shared';
 import serializeAddon from '@xterm/addon-serialize';
 import headless from '@xterm/headless';
@@ -723,8 +723,7 @@ export class FlightRegistry {
     // its Stop, or when a turn that sent none (ended with Esc, or a start with no first prompt)
     // comes to rest (#416). Never from needs-you: a question that has waited a minute also
     // shows as done, and the prompt would answer it.
-    const rested =
-      (before === 'working' || before === 'starting') && PROMPTABLE.includes(flight.info.status);
+    const rested = (before === 'working' || before === 'starting') && takesPrompt(flight.info);
     if ((event === 'Stop' || event === 'StopFailure' || rested) && this.#flushQueued(flight)) {
       changed = true;
     }
@@ -796,7 +795,7 @@ export class FlightRegistry {
     const skipped: { id: string; status: FlightStatus | null }[] = [];
     for (const id of new Set(flightIds)) {
       const flight = this.#flights.get(id);
-      const promptable = flight && !flight.info.exit && PROMPTABLE.includes(flight.info.status);
+      const promptable = flight && !flight.info.exit && takesPrompt(flight.info);
       if (flight && this.#readiness(flight, auto) === 'now') {
         // One still queued from a turn that never said it ended goes in first, with this one.
         const text = flight.queued ? `${flight.queued}\n\n${prompt}` : prompt;
@@ -1266,7 +1265,8 @@ export class FlightRegistry {
    * caller (#426): the user's prompt, the queue, continue, the Assistant, the repeat, and mail.
    */
   #readiness(flight: Flight, auto: boolean): 'now' | 'wait' | 'never' {
-    if (flight.info.exit || !PROMPTABLE.includes(flight.info.status)) return 'never';
+    // A background flight with only shells still running takes one too (#555).
+    if (flight.info.exit || !takesPrompt(flight.info)) return 'never';
     if (auto && flight.info.promptPending) return 'never';
     if (flight.promptUntil > this.#now()) return 'wait';
     if (auto && this.hasDraft(flight.info.id)) return 'wait';

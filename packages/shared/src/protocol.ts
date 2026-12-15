@@ -756,9 +756,24 @@ export type BackgroundTask = z.infer<typeof BackgroundTask>;
  */
 export const PROMPTABLE: readonly FlightStatus[] = ['idle', 'done', 'scheduled', 'paused'];
 
+/**
+ * Whether a flight in this state takes a follow-up prompt: one of PROMPTABLE, or `background` with
+ * only shells still running (#555). Claude Code takes a new prompt while a background shell runs,
+ * and a shell that never ends (a dev server, a watch loop) would otherwise shut the flight off from
+ * every prompt for as long as it runs. A subagent still blocks it: its finish starts a turn of its
+ * own, which a prompt could race.
+ */
+export function takesPrompt(f: Pick<FlightInfo, 'status' | 'background'>): boolean {
+  if (PROMPTABLE.includes(f.status)) return true;
+  const running = f.background ?? [];
+  return (
+    f.status === 'background' && running.length > 0 && running.every((t) => t.type === 'shell')
+  );
+}
+
 /** Whether a follow-up prompt reaches this flight now: it runs, and waits for the next prompt. */
-export function promptable(f: Pick<FlightInfo, 'exit' | 'status'>): boolean {
-  return !f.exit && PROMPTABLE.includes(f.status);
+export function promptable(f: Pick<FlightInfo, 'exit' | 'status' | 'background'>): boolean {
+  return !f.exit && takesPrompt(f);
 }
 
 /** The most characters of a tool's name a hook payload and a flight carry. */

@@ -103,6 +103,14 @@ describe('the Assistant limits', () => {
       ]);
     }
     expect(promptRefusal('yes', 'needs-you', false)).toMatch(/only they answer/);
+    // Background with only a shell running takes a prompt; with a subagent it waits (#555).
+    const shell = { type: 'shell', description: 'pnpm dev' };
+    expect(promptRefusal('Answer: yes.', 'background', false, { background: [shell] })).toBeNull();
+    expect(
+      promptRefusal('Answer: yes.', 'background', false, {
+        background: [shell, { type: 'subagent', description: 'Review' }],
+      }),
+    ).toMatch(/subagent still working/);
     expect(promptRefusal('Run the tests.', 'idle', true)).toMatch(/ended/);
     // Stopped at the usage limit (#531): not until it resets, nor while a continue waits.
     const at = Date.UTC(2026, 11, 13, 15);

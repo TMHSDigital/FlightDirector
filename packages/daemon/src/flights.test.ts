@@ -699,6 +699,39 @@ describe('FlightRegistry', () => {
     expect(pastes()).toEqual(['\u001b[200~next\u001b[201~']);
   });
 
+  it('takes a prompt with only shells running in the background, held or sent (#555)', () => {
+    const pty = new FakePty();
+    const registry = new FlightRegistry(() => pty, {
+      isDirectory: () => true,
+      later: () => {},
+      noSessionStart: false,
+      soon: (fn) => fn(),
+    });
+    const { id } = registry.create(CWD);
+    registry.hook(id, { hook_event_name: 'SessionStart' });
+    const pastes = () => pty.writes.filter((w) => w.startsWith('\u001b[200~'));
+    // A prompt held for the end of the turn goes in at a Stop that leaves only a shell running.
+    registry.hook(id, { hook_event_name: 'UserPromptSubmit' });
+    expect(registry.promptFlights([id], 'held', true).queued).toEqual([id]);
+    const shell = [{ type: 'shell', description: 'pnpm dev' }];
+    registry.hook(id, { hook_event_name: 'Stop', background_tasks: shell });
+    expect(registry.info(id)).toMatchObject({ status: 'background', background: shell });
+    expect(pastes()).toEqual(['\u001b[200~held\u001b[201~']);
+    // A shell that never ends does not keep a prompt out.
+    registry.hook(id, { hook_event_name: 'UserPromptSubmit' });
+    registry.hook(id, { hook_event_name: 'Stop', background_tasks: shell });
+    expect(registry.promptFlights([id], 'answer', false).sent).toEqual([id]);
+    // A subagent still running does: its finish starts a turn of its own.
+    registry.hook(id, { hook_event_name: 'UserPromptSubmit' });
+    registry.hook(id, {
+      hook_event_name: 'Stop',
+      background_tasks: [...shell, { type: 'subagent', description: 'Review' }],
+    });
+    expect(registry.promptFlights([id], 'no', false).skipped).toEqual([
+      { id, status: 'background' },
+    ]);
+  });
+
   it('types a held prompt when a turn ends with a schedule set, which waits at its prompt (#546)', () => {
     const pty = new FakePty();
     const registry = new FlightRegistry(() => pty, {

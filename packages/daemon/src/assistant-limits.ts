@@ -3,7 +3,7 @@
 // limit is not refused: it is put to the user as an "Assistant asks" card (assistant-asks.ts).
 // Pure, so each limit has a test that fails if it is removed.
 import path from 'node:path';
-import { type FlightInfo, type FlightStatus, type PERMISSION_MODES, PROMPTABLE } from '@fd/shared';
+import { type FlightInfo, type FlightStatus, type PERMISSION_MODES, takesPrompt } from '@fd/shared';
 import { cleanPrompt } from './flights.js';
 import { isInside, samePath } from './path-list.js';
 
@@ -188,14 +188,16 @@ export function promptRefusal(
   text: string,
   status: FlightStatus,
   exited: boolean,
-  wait: Pick<FlightInfo, 'continueAt' | 'limit'> = {},
+  wait: Pick<FlightInfo, 'continueAt' | 'limit' | 'background'> = {},
   now = Date.now(),
 ): string | null {
   if (exited) return 'that flight has ended';
-  if (!PROMPTABLE.includes(status)) {
+  if (!takesPrompt({ status, background: wait.background })) {
     return status === 'needs-you'
       ? 'that flight is waiting on the user (a permission or a question), and only they answer it'
-      : `that flight is ${status}; a prompt can be typed once it is idle or done`;
+      : status === 'background'
+        ? 'that flight has a subagent still working in the background; a prompt can be typed once it is done'
+        : `that flight is ${status}; a prompt can be typed once it is idle or done`;
   }
   if (wait.continueAt !== undefined) {
     return `that flight stopped at the usage limit and continues by itself at ${new Date(wait.continueAt).toISOString()}, when the limit resets`;

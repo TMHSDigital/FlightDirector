@@ -1,7 +1,7 @@
 // What FlightDirector types to a mission's Director and its members, and when (docs/SPEC.md, Flight
 // Director): the Director's inbox of notes about its crew, and a member's outbox of notes held
 // until its turn ends. Split out of director.ts (#398).
-import { type FlightInfo, memberLabel, PROMPTABLE } from '@fd/shared';
+import { type FlightInfo, memberLabel, takesPrompt } from '@fd/shared';
 import type { FlightRegistry } from './flights.js';
 import { type MissionService, missionEnded, missionFlights, missionPaused } from './missions.js';
 
@@ -102,7 +102,7 @@ export class DirectorInbox {
       if (missionPaused(mission)) continue;
       const { director } = missionFlights(missionId, flights);
       if (!director || !live(director) || director.promptPending) continue;
-      if (!PROMPTABLE.includes(director.status)) continue;
+      if (!takesPrompt(director)) continue;
       if (typeInto(this.#registry, director, notes.map(directorLine).join('\n'))) {
         this.#queued.delete(missionId);
       } else {
@@ -166,7 +166,7 @@ export class MemberOutbox {
     this.#held.set(member.id, { text: joined, waiting: held?.waiting ?? [] });
     // Idle or done, yet not typed (the user is writing to it, or a prompt was typed a moment
     // ago): no change in the flight list may follow, so try again shortly.
-    if (PROMPTABLE.includes(member.status)) this.#retry.schedule();
+    if (takesPrompt(member)) this.#retry.schedule();
     return held ? 'joined' : 'held';
   }
 
@@ -218,7 +218,7 @@ export class MemberOutbox {
       }
       // Paused by the user (#510): kept until they resume the mission.
       if (missionPaused(mission)) continue;
-      if (!PROMPTABLE.includes(f.status) || f.promptPending) continue;
+      if (!takesPrompt(f) || f.promptPending) continue;
       if (!typeInto(this.#registry, f, note.text)) {
         this.#retry.schedule();
         continue;

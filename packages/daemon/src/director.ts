@@ -391,18 +391,24 @@ export async function callDirectorTool(
       }
       const problem = planProblem(parsed.data);
       if (problem) return error(`That plan is not valid: ${problem}`);
-      await s.missions.update(mission.id, (r) => ({
-        ...r,
-        plan: parsed.data,
-        approved: false,
-        owners: planOwners(parsed.data),
-      }));
+      // The revision answers any changes asked for; one that replaces an approved plan says so.
+      const replaced = mission.approved;
+      await s.missions.update(mission.id, (r) => {
+        const { changesAskedAt: _answered, ...rest } = r;
+        return {
+          ...rest,
+          plan: parsed.data,
+          approved: false,
+          ...(r.approved || r.reapprove ? { reapprove: true } : {}),
+          owners: planOwners(parsed.data),
+        };
+      });
       await s.missions.log(mission.id, {
         kind: 'plan',
         text: `Plan proposed: ${parsed.data.members.map((m) => m.name).join(', ')}${parsed.data.summary ? `. ${parsed.data.summary}` : ''}`,
       });
       return ok(
-        'The plan is shown to the user. Tell them about it briefly and wait: FlightDirector tells you here when they approve it or ask for changes, and start_member works only after approval.',
+        `${replaced ? 'This replaces the plan the user had approved, so they must approve this one: start_member waits for it. ' : ''}The plan is shown to the user. Tell them about it briefly and wait: FlightDirector tells you here when they approve it or ask for changes, and start_member works only after approval.`,
       );
     }
 
@@ -411,7 +417,11 @@ export async function callDirectorTool(
       // A landed mission is over: its crew is stopped and its worktrees and branches removed.
       if (mission.landedAt !== null) return error('This mission has already landed.');
       if (!mission.plan || !mission.approved) {
-        return error('The plan is not approved yet. Wait for the user to approve it in the app.');
+        return error(
+          mission.reapprove
+            ? 'The plan changed after the user approved it, so they must approve the new plan in the app first. Wait for them.'
+            : 'The plan is not approved yet. Wait for the user to approve it in the app.',
+        );
       }
       const member = mission.plan.members.find((m) => sameMemberName(m.name, name));
       if (!member) {

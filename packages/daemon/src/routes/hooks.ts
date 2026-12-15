@@ -47,7 +47,7 @@ import { EDIT_TOOLS, realPathWithin } from '../touched.js';
 import { trace } from '../trace.js';
 import { saveSettings } from './app.js';
 import { takeWorktreeOut } from './git.js';
-import { answerFlightCard, answerMissionCard, approvePlan } from './missions.js';
+import { answerFlightCard, answerMissionCard, approvePlan, askPlanChanges } from './missions.js';
 import type { Call, Services } from './types.js';
 
 /** How long the Assistant's tools wait for a folder's real path: a slow share is checked as written. */
@@ -478,16 +478,7 @@ function assistantActs(services: Services, gone?: AbortSignal): AssistantActServ
     rename: (flightId, name) => registry.setName(flightId, name),
     mute: (flightId, muted) => registry.setMuted(flightId, muted),
     // As the app's own "Ask for changes", with the mission's log saying who asked.
-    changePlan: async (missionId, changes) => {
-      await services.missions.log(missionId, {
-        kind: 'plan',
-        text: `The Assistant (for you) asked for changes: ${changes}`,
-      });
-      services.inbox.tell(
-        missionId,
-        `The user wants changes to the plan (asked through the Assistant): ${changes}\nPropose the changed plan with propose_plan.`,
-      );
-    },
+    changePlan: (missionId, changes) => askPlanChanges(services, missionId, changes, 'assistant'),
     search: (query) => registry.search(query),
     missionLog: (missionId) => services.missions.readLog(missionId),
   };

@@ -22,7 +22,7 @@ import { abandonMission } from './mission-cleanup.js';
 import { startMission } from './mission-start.js';
 import { MissionService } from './missions.js';
 import { RefusedEdits } from './ownership.js';
-import { setMissionPaused } from './routes/missions.js';
+import { approvePlan, askPlanChanges, setMissionPaused } from './routes/missions.js';
 import { WorktreeRepoStore, WorktreeService } from './worktrees.js';
 
 // Each test here runs many real git commands (worktrees, merges, landings). On a busy machine,
@@ -229,6 +229,38 @@ describe('Director tools', () => {
         text: expect.stringMatching(/^Plan proposed: api, web, docs/),
       }),
     );
+  });
+
+  it('approves no plan while changes to it are asked for, and asks again for a replaced one (#556)', async () => {
+    const t = await setup('Plan Change', 3);
+    const told: string[] = [];
+    const svc = {
+      missions: t.missions,
+      inbox: { tell: (_id: string, text: string) => told.push(text) },
+    };
+    const approve = () => approvePlan(svc as never, t.mission.id, () => true, 'user');
+    await t.call('propose_plan', plan);
+    await askPlanChanges(svc as never, t.mission.id, 'Add a docs member.', 'user');
+    expect(told.at(-1)).toMatch(/^The user wants changes to the plan: Add a docs member\./);
+    // Approving the old plan now would tell the Director both at once (#556).
+    expect(await approve()).toEqual({
+      status: 409,
+      error: expect.stringMatching(/Changes to this plan were asked for/),
+    });
+    expect(t.missions.get(t.mission.id)?.approved).toBe(false);
+    // The Director's revision answers the request: it can be approved.
+    expect((await t.call('propose_plan', plan)).text).not.toMatch(/replaces/);
+    expect(await approve()).toBeNull();
+    // A revision of an approved plan says the user must approve it, and so does start_member.
+    expect((await t.call('propose_plan', plan)).text).toMatch(
+      /^This replaces the plan the user had approved/,
+    );
+    expect((await t.call('start_member', { name: 'api' })).text).toMatch(
+      /plan changed after the user approved it/,
+    );
+    expect(await approve()).toBeNull();
+    expect(t.missions.get(t.mission.id)).toMatchObject({ approved: true });
+    expect(t.missions.get(t.mission.id)?.reapprove).toBeUndefined();
   });
 
   it('starts approved members from the Director branch, once each, within the cap', async () => {

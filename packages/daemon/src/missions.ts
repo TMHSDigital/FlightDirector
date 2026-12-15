@@ -48,6 +48,13 @@ export const MissionRecord = z.object({
   /** The user wrote the crew when starting it (the Director did not plan it), for a mission like it. */
   crewWritten: z.boolean().optional(),
   approved: z.boolean(),
+  /**
+   * When the user asked for changes to the plan, until the Director proposes the changed one: the
+   * plan as it is waits for its revision and is not approved meanwhile (#556).
+   */
+  changesAskedAt: z.number().optional(),
+  /** The Director replaced a plan the user had approved: the new one needs approving again. */
+  reapprove: z.boolean().optional(),
   owners: z.array(z.object({ path: OwnedPath, member: z.string().min(1).max(80) })).max(MAX_OWNERS),
   createdAt: z.number(),
   landedAt: z.number().nullable(),

@@ -57,6 +57,15 @@ export async function approvePlan(
   if (!mission) return { status: 404, error: `no mission with id ${id}` };
   if (missionEnded(mission)) return { status: 409, error: 'this mission is over' };
   if (!mission.plan) return { status: 409, error: 'the Director has not proposed a plan yet' };
+  // Approved with changes asked for, the Director would hear both at once, and its revision would
+  // then take the approval back (#556).
+  if (mission.changesAskedAt !== undefined) {
+    return {
+      status: 409,
+      error:
+        "Changes to this plan were asked for. Wait for the Director's changed plan, then approve that.",
+    };
+  }
   if (!sameAsRead(mission.plan)) {
     return {
       status: 409,
@@ -64,11 +73,35 @@ export async function approvePlan(
     };
   }
   if (!mission.approved) {
-    await services.missions.update(id, (r) => ({ ...r, approved: true }));
+    await services.missions.update(id, (r) => {
+      const { reapprove: _done, ...rest } = r;
+      return { ...rest, approved: true };
+    });
     await services.missions.log(id, { kind: 'plan', text: `${WHO[by]} approved the plan.` });
     services.inbox.tell(id, 'The user approved the plan. Start its members with start_member.');
   }
   return null;
+}
+
+/**
+ * Ask the Director for changes to its plan, for the app's Request changes and the Assistant's
+ * change_plan: the plan waits for its revision, and approving it is refused until then (#556).
+ */
+export async function askPlanChanges(
+  services: Pick<Services, 'missions' | 'inbox'>,
+  id: string,
+  changes: string,
+  by: Actor,
+): Promise<void> {
+  await services.missions.update(id, (r) => ({ ...r, changesAskedAt: Date.now() }));
+  await services.missions.log(id, {
+    kind: 'plan',
+    text: `${WHO[by]} asked for changes: ${changes}`,
+  });
+  services.inbox.tell(
+    id,
+    `The user wants changes to the plan${by === 'assistant' ? ' (asked through the Assistant)' : ''}: ${changes}\nPropose the changed plan with propose_plan.`,
+  );
 }
 
 /**
@@ -146,14 +179,7 @@ export async function handlePlan(
   } else {
     const body = await readJson(req, res, MissionChangeRequest);
     if (!body) return;
-    await services.missions.log(id, {
-      kind: 'plan',
-      text: `You asked for changes: ${body.text}`,
-    });
-    services.inbox.tell(
-      id,
-      `The user wants changes to the plan: ${body.text}\nPropose the changed plan with propose_plan.`,
-    );
+    await askPlanChanges(services, id, body.text, 'user');
   }
   sendJson(
     res,

@@ -5,9 +5,12 @@ import { trimChars } from './trim.js';
 
 /**
  * A name as one branch-safe path component, or `fallback` when nothing is left. Never ending in
- * ".lock", which git refuses in a branch name ("notes.lock" gives notes-lock).
+ * ".lock", which git refuses in a branch name ("notes.lock" gives notes-lock). A name with letters
+ * or digits outside ASCII (Cyrillic, CJK, an accent) loses them here, so a short hash of the whole
+ * name is added, and two such names never share a branch (#578): "修复测试" is group-fd8f2fe8.
  */
-export function branchSlug(name: string, fallback: string): string {
+export function branchSlug(written: string, fallback: string): string {
+  const name = written.normalize('NFC');
   const slug = trimChars(
     name
       .toLowerCase()
@@ -15,7 +18,19 @@ export function branchSlug(name: string, fallback: string): string {
       .replace(/\.{2,}/g, '.'),
     '-.',
   ).replace(/\.lock$/, '-lock');
-  return slug || fallback;
+  const beyondAscii = [...name].filter((c) => (c.codePointAt(0) ?? 0) > 0x7f).join('');
+  if (!/[\p{L}\p{N}]/u.test(beyondAscii)) return slug || fallback;
+  return `${slug || fallback}-${nameHash(name.trim())}`;
+}
+
+/** FNV-1a over the name's UTF-16 units: 8 hex digits, the same in the daemon and the page. */
+function nameHash(name: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < name.length; i++) {
+    hash ^= name.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash.toString(16).padStart(8, '0');
 }
 
 /**

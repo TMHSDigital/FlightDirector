@@ -34,6 +34,23 @@ describe('settingUp', () => {
 });
 
 describe('branch names', () => {
+  it('gives names in other scripts their own branch (#578)', () => {
+    const names = ['修复测试', '認証の修正', 'Перевести интерфейс', 'Исправить тесты', 'Café'];
+    const landings = names.map((n) => landingBranch(n));
+    expect(new Set(landings).size).toBe(names.length);
+    expect(landingBranch('修复测试')).toBe('constellation/group-fd8f2fe8/landing');
+    // The same name gives the same branch, however its accents are composed.
+    expect(branchSlug('Café', 'group')).toBe(branchSlug('Café', 'group'));
+    expect(branchSlug('Café', 'group')).not.toBe(branchSlug('Caf', 'group'));
+    expect(memberBranch('m', 'Фронтенд')).not.toBe(memberBranch('m', 'Бэкенд'));
+    for (const n of names) {
+      expect(BranchName.safeParse(landingBranch(n)).success, n).toBe(true);
+    }
+    // An ASCII name, or one with only symbols past ASCII, is as before.
+    expect(branchSlug('Refunds', 'group')).toBe('refunds');
+    expect(branchSlug('a — b', 'group')).toBe('a-b');
+  });
+
   it('makes a branch git accepts from any member or mission name', () => {
     expect(branchSlug('API v1', 'member')).toBe('api-v1');
     expect(branchSlug('...', 'member')).toBe('member');

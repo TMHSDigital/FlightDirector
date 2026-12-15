@@ -148,3 +148,50 @@ describe('Remove from history (#444)', () => {
     expect(() => button('Remove from history...')).toThrow();
   });
 });
+
+describe('the recorded check in the mission view (#510)', () => {
+  const actions: MissionActions = {
+    loadLog: async () => {},
+    approvePlan: async () => {},
+    changePlan: async () => {},
+    answerPermission: async () => {},
+    showFlight: () => {},
+    abandon: async () => {},
+    resumeFlight: () => {},
+  };
+  const sha = 'c0ffee1234567890c0ffee1234567890c0ffee12';
+
+  it('shows that a check is required, and the last one: short sha, time, and summary', () => {
+    useBoard.setState({
+      missionsKnown: true,
+      missions: [mission({ phase: 'integrating', requireCheck: true })],
+    });
+    const { rerender } = render(<MissionPanel missionId={ID} actions={actions} />);
+    expect(find('.mission-check').textContent).toBe(
+      'A recorded check is required before landing. None recorded yet.',
+    );
+    act(() =>
+      useBoard.setState({
+        missions: [
+          mission({
+            phase: 'integrating',
+            requireCheck: true,
+            check: { commit: sha, summary: 'pnpm test: 120 passed.', at: Date.now() },
+          }),
+        ],
+      }),
+    );
+    rerender(<MissionPanel missionId={ID} actions={actions} />);
+    const line = find('.mission-check');
+    expect(line.textContent).toMatch(
+      /^A recorded check is required before landing\. Last check: c0ffee1, .+: pnpm test: 120 passed\.$/,
+    );
+    expect(find('code', line).getAttribute('title')).toBe(sha);
+  });
+
+  it('shows nothing about checks for a mission that neither requires nor has one', () => {
+    useBoard.setState({ missionsKnown: true, missions: [mission({ phase: 'integrating' })] });
+    render(<MissionPanel missionId={ID} actions={actions} />);
+    expect(document.querySelector('.mission-check')).toBeNull();
+  });
+});

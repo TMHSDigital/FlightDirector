@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { FlightInfo, LaunchesState } from '@fd/shared';
+import type { CreateMissionRequest, FlightInfo, LaunchesState } from '@fd/shared';
 import { act } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import type { LaunchApi } from './daemon';
@@ -153,5 +153,50 @@ describe('LaunchDialog', () => {
     expect([...host.querySelectorAll('p.muted')].map((p) => p.textContent)).toContain(
       'Saved "Morning set".',
     );
+  });
+});
+
+describe('Require a recorded check before landing (#510)', () => {
+  const launches = () =>
+    ({
+      get: vi.fn(async () => daily),
+      put: vi.fn(async () => {}),
+      recent: vi.fn(async () => []),
+      missionRepoDefaults: vi.fn(async () => ({})),
+      branches: vi.fn(async () => []),
+      issues: vi.fn(async () => []),
+    }) as unknown as LaunchApi;
+  const checkbox = (host: HTMLElement) => {
+    const label = [...host.querySelectorAll('label')].find(
+      (l) => l.textContent === 'Require a recorded check before landing',
+    );
+    return label?.querySelector<HTMLInputElement>('input[type="checkbox"]') ?? null;
+  };
+  const show = async (mission: CreateMissionRequest | null) => {
+    const view = render(
+      <LaunchDialog
+        launches={launches()}
+        initialKind="mission"
+        initialMission={mission}
+        onLaunched={() => {}}
+        onHelp={() => {}}
+        onSaveSettings={() => {}}
+        onClose={() => {}}
+      />,
+    );
+    await act(async () => {});
+    return view.host;
+  };
+
+  it('is off for a new mission, and can be ticked', async () => {
+    const box = checkbox(await show(null));
+    expect(box?.checked).toBe(false);
+    click(box as HTMLElement);
+    expect(box?.checked).toBe(true);
+  });
+
+  it('is ticked again for a mission like one that required it', async () => {
+    const host = await show({ repo: 'D:\\work\\shop', goal: 'Add refunds.', requireCheck: true });
+    expect(checkbox(host)?.checked).toBe(true);
   });
 });

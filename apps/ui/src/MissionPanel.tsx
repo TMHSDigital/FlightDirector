@@ -181,6 +181,23 @@ export function MissionPanel({
       ) : (
         <MissionControls mission={mission} director={director} />
       )}
+      {(mission.requireCheck || mission.check) && (
+        <p className="mission-note mission-check">
+          {mission.requireCheck && 'A recorded check is required before landing. '}
+          {mission.check ? (
+            <>
+              Last check:{' '}
+              <code title={mission.check.commit}>{mission.check.commit.slice(0, 7)}</code>,{' '}
+              <span title={FULL.format(mission.check.at)}>
+                {time(mission.check.at, new Date().toDateString())}
+              </span>
+              : {mission.check.summary}
+            </>
+          ) : (
+            'None recorded yet.'
+          )}
+        </p>
+      )}
       {(closed || missionOver(mission)) && actions.again && (
         <p>
           <button

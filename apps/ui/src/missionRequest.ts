@@ -36,6 +36,8 @@ export interface MissionForm {
   cap: string;
   testCommand: string;
   instructions: string;
+  /** Land only once the Director has recorded a check of its branch's tip (#510). */
+  requireCheck: boolean;
   writeCrew: boolean;
   crew: CrewRow[];
 }
@@ -50,6 +52,7 @@ export const EMPTY_MISSION: MissionForm = {
   cap: '',
   testCommand: '',
   instructions: '',
+  requireCheck: false,
   writeCrew: false,
   crew: [],
 };
@@ -114,6 +117,7 @@ export function missionRequest(f: MissionForm): CreateMissionRequest | string {
     ...(cap !== undefined ? { cap } : {}),
     ...(f.testCommand.trim() ? { testCommand: f.testCommand.trim() } : {}),
     ...(f.instructions.trim() ? { instructions: f.instructions.trim() } : {}),
+    ...(f.requireCheck ? { requireCheck: true } : {}),
     ...(plan ? { crew: plan } : {}),
   };
 }
@@ -160,6 +164,7 @@ export function formFromRequest(req: CreateMissionRequest, nextKey: () => number
     cap: req.cap !== undefined ? String(req.cap) : '',
     testCommand: req.testCommand ?? '',
     instructions: req.instructions ?? '',
+    requireCheck: req.requireCheck ?? false,
     writeCrew: crew.length > 0,
     crew: crew.map((m) => ({
       key: nextKey(),

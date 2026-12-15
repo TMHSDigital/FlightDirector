@@ -140,6 +140,15 @@ describe('missionFromSavedConstellation', () => {
   });
 });
 
+describe('Require a recorded check before landing (#510)', () => {
+  it('is off unless ticked, and is sent only when it is', () => {
+    expect(EMPTY_MISSION.requireCheck).toBe(false);
+    expect(missionRequest(form())).not.toHaveProperty('requireCheck');
+    expect(missionRequest(form({ requireCheck: true }))).toMatchObject({ requireCheck: true });
+    expect(formFromRequest({ repo: 'D:\\shop', goal: 'g' }, () => 1).requireCheck).toBe(false);
+  });
+});
+
 describe('formFromRequest', () => {
   it('reopens a saved mission as it was filled in', () => {
     let key = 0;
@@ -151,6 +160,7 @@ describe('formFromRequest', () => {
       cap: '3',
       testCommand: 'pnpm test',
       instructions: 'Small.',
+      requireCheck: true,
       writeCrew: true,
       crew: [{ key: 9, name: 'api', task: 'Endpoint.', owns: 'src/api, docs' }],
     });

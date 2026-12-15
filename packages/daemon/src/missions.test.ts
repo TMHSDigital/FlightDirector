@@ -90,6 +90,15 @@ describe('missionAgain (#429)', () => {
     // Its Director planned it: the next one is planned again.
     expect(missionAgain(record({ plan, goal: 'Add refunds.' })).crew).toBeUndefined();
   });
+
+  it('carries Require a recorded check (#510), and the board shows it and the last check', () => {
+    expect(missionAgain(record({ requireCheck: true })).requireCheck).toBe(true);
+    expect(missionAgain(record())).not.toHaveProperty('requireCheck');
+    const check = { commit: 'b'.repeat(40), summary: 'pnpm test passed.', at: 9 };
+    const info = MissionInfo.parse(missionInfo(record({ requireCheck: true, check }), []));
+    expect(info).toMatchObject({ requireCheck: true, check });
+    expect(missionInfo(record(), [])).not.toHaveProperty('requireCheck');
+  });
 });
 
 describe('missionFlightsKey (#292)', () => {

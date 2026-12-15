@@ -988,3 +988,101 @@ describe('a paused mission (#510)', () => {
     expect(t.outbox.held(api.id)).toBeUndefined();
   });
 });
+
+describe('record_check and the check before landing (#510)', () => {
+  /** A mission with one commit on the Director's branch and its plan approved. */
+  async function ready(name: string, requireCheck: boolean) {
+    const t = await setup(name, 3);
+    const dir = t.me.worktree?.path as string;
+    // A file of its own: an earlier test's landing put others on main.
+    writeFileSync(path.join(dir, `${name}.txt`), 'work\n');
+    git(dir, 'add', '.');
+    git(dir, 'commit', '-q', '-m', name);
+    await t.call('propose_plan', plan);
+    await t.missions.update(t.mission.id, (r) => ({
+      ...r,
+      approved: true,
+      ...(requireCheck ? { requireCheck: true } : {}),
+    }));
+    return { ...t, dir, tip: git(dir, 'rev-parse', 'HEAD').trim() };
+  }
+
+  it("records a check only of the landing branch's tip, by full sha or a prefix of 7 or more", async () => {
+    const t = await ready('Check Tip', false);
+    const before = git(repo, 'rev-parse', 'main').trim();
+    for (const commit of [before, t.tip.slice(0, 6), 'HEAD', '', `${t.tip}0`]) {
+      const answer = await t.call('record_check', { commit, summary: 'pnpm test passed.' });
+      expect([commit, answer.isError]).toEqual([commit, true]);
+      expect(answer.text).toContain(`is at ${t.tip}`);
+    }
+    expect(t.missions.get(t.mission.id)?.check).toBeUndefined();
+    expect((await t.call('record_check', { commit: t.tip, summary: '' })).isError).toBe(true);
+
+    const short = await t.call('record_check', {
+      commit: t.tip.slice(0, 7).toUpperCase(),
+      summary: 'pnpm test: 120 passed.',
+    });
+    expect(short.isError).toBeFalsy();
+    expect(t.missions.get(t.mission.id)?.check).toEqual({
+      commit: t.tip,
+      summary: 'pnpm test: 120 passed.',
+      at: expect.any(Number),
+    });
+    const long = await t.call('record_check', { commit: t.tip, summary: 'x'.repeat(2500) });
+    expect(long.text).toContain('cut to 2000 characters');
+    expect(t.missions.get(t.mission.id)?.check?.summary).toHaveLength(2000);
+    const log = (await t.missions.readLog(t.mission.id)).map((e) => e.text);
+    expect(log).toContain(`Check recorded for ${t.tip.slice(0, 7)}: pnpm test: 120 passed.`);
+  });
+
+  it('is for the Director only', async () => {
+    const t = await ready('Check Role', true);
+    await t.call('start_member', { name: 'api' });
+    const member = t.flights.at(-1) as FlightInfo;
+    const answer = await callDirectorTool(t.s, member, 'record_check', {
+      commit: t.tip,
+      summary: 'Fine.',
+    });
+    expect(answer).toMatchObject({
+      isError: true,
+      text: expect.stringMatching(/Only a mission's/),
+    });
+    expect(t.missions.get(t.mission.id)?.check).toBeUndefined();
+  });
+
+  it('lands a mission that requires a check only with one recorded for the tip it lands', async () => {
+    const t = await ready('Check Gate', true);
+    const before = git(repo, 'rev-parse', 'main').trim();
+    const none = await t.call('land', { summary: 'Done.' });
+    expect(none.isError).toBe(true);
+    expect(none.text).toMatch(/asked for a recorded check before landing\. No check is recorded/);
+    expect(none.text).toContain(`call record_check with commit ${t.tip}`);
+    expect(t.missions.get(t.mission.id)?.landRefused).toMatch(/recorded check/);
+
+    expect((await t.call('record_check', { commit: t.tip, summary: 'Tests pass.' })).isError).toBe(
+      undefined,
+    );
+    // A new commit after the check makes it stale.
+    writeFileSync(path.join(t.dir, 'check-gate-more.txt'), 'more\n');
+    git(t.dir, 'add', '.');
+    git(t.dir, 'commit', '-q', '-m', 'more');
+    const stale = await t.call('land', { summary: 'Done.' });
+    expect(stale.isError).toBe(true);
+    expect(stale.text).toContain(`The last check you recorded is of ${t.tip.slice(0, 7)}`);
+    expect(git(repo, 'rev-parse', 'main').trim()).toBe(before);
+
+    const tip = git(t.dir, 'rev-parse', 'HEAD').trim();
+    expect((await t.call('record_check', { commit: tip, summary: 'Tests pass.' })).isError).toBe(
+      undefined,
+    );
+    const landed = await t.call('land', { summary: 'Done.' });
+    expect(landed.isError).toBeFalsy();
+    expect(landed.text).toMatch(/^Landed 2 commits on main/);
+    expect(git(repo, 'rev-parse', 'main').trim()).toBe(tip);
+  });
+
+  it('lands without a check when the mission does not require one', async () => {
+    const t = await ready('No Gate', false);
+    expect((await t.call('land', { summary: 'Done.' })).isError).toBeFalsy();
+  });
+});

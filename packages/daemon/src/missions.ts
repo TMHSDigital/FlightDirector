@@ -12,6 +12,7 @@ import {
   type FlightInfo,
   MAX_MEMBER_CAP,
   MAX_MISSION_CARDS,
+  MissionCheck,
   type MissionInfo,
   MissionLogEntry,
   type MissionPhase,
@@ -73,6 +74,10 @@ export const MissionRecord = z.object({
    * holds its notes to the Director, until the user resumes it. Unset while it is not paused.
    */
   pausedAt: z.number().optional(),
+  /** Land only once a check of the landing branch's tip is recorded (#510); set at start. */
+  requireCheck: z.boolean().optional(),
+  /** The last check the Director recorded with record_check (#510). */
+  check: MissionCheck.optional(),
 });
 export type MissionRecord = z.infer<typeof MissionRecord>;
 
@@ -226,6 +231,8 @@ export function missionInfo(
     landedAt: r.landedAt,
     ...(r.landRefused && r.landedAt === null ? { landRefused: r.landRefused } : {}),
     ...(missionPaused(r) ? { pausedAt: r.pausedAt } : {}),
+    ...(r.requireCheck ? { requireCheck: true as const } : {}),
+    ...(r.check ? { check: r.check } : {}),
   };
 }
 
@@ -259,7 +266,8 @@ export function repoMissionDefaults(
 
 /**
  * What started a mission, to start another like it (#362): its repo, goal, permission mode and
- * model, cap, test command, instructions, and the plan it ended with. No name and no base: the new
+ * model, cap, test command, instructions, whether it required a check (#510), and the plan it
+ * ended with. No name and no base: the new
  * one takes its own, as a new mission does. Read only; nothing is started.
  */
 export function missionAgain(r: MissionRecord): CreateMissionRequest {
@@ -270,6 +278,7 @@ export function missionAgain(r: MissionRecord): CreateMissionRequest {
     cap: r.cap,
     ...(r.testCommand ? { testCommand: r.testCommand } : {}),
     ...(r.instructions ? { instructions: r.instructions } : {}),
+    ...(r.requireCheck ? { requireCheck: true } : {}),
     // Only a crew the user wrote: a mission its Director planned is planned again.
     ...(r.crewWritten && r.plan?.members.length ? { crew: r.plan } : {}),
   };

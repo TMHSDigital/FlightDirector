@@ -527,6 +527,21 @@ export const PermissionAnswer = z.object({
 });
 export type PermissionAnswer = z.infer<typeof PermissionAnswer>;
 
+/** The most characters a recorded check's summary keeps (record_check, #510). */
+export const MAX_CHECK_SUMMARY = 2000;
+
+/**
+ * A check the Director recorded with record_check (#510): the commit it checked (always the
+ * landing branch's tip when it was recorded, as a full sha), what it ran and saw, in its own
+ * words, and when.
+ */
+export const MissionCheck = z.object({
+  commit: z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/),
+  summary: z.string().max(MAX_CHECK_SUMMARY),
+  at: z.number(),
+});
+export type MissionCheck = z.infer<typeof MissionCheck>;
+
 /** A mission as the board shows it. */
 export const MissionInfo = z.object({
   /** The same id as its constellation. */
@@ -553,6 +568,10 @@ export const MissionInfo = z.object({
   landRefused: z.string().max(2000).optional(),
   /** When the user paused it (#510), while it is paused and not over. */
   pausedAt: z.number().optional(),
+  /** Landing needs a check recorded for the landing branch's tip (#510). */
+  requireCheck: z.literal(true).optional(),
+  /** The last check its Director recorded with record_check (#510). */
+  check: MissionCheck.optional(),
 });
 export type MissionInfo = z.infer<typeof MissionInfo>;
 
@@ -573,6 +592,8 @@ export const CreateMissionRequest = z.object({
   instructions: z.string().trim().min(1).max(4000).optional(),
   /** A crew the user wrote: starts already approved, so the Director skips planning. */
   crew: MissionPlan.optional(),
+  /** Land only once the Director has recorded a check of the landing branch's tip (#510). */
+  requireCheck: z.boolean().optional(),
 });
 export type CreateMissionRequest = z.infer<typeof CreateMissionRequest>;
 

@@ -8,6 +8,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 - **Mission history shows more, filters, and removes.** Each past mission now shows its repo's folder and how it ended (landed, abandoned, or stopped) beside its name and date. A filter box at the history's heading narrows it by name, repo, or outcome. A past mission's view has **Remove from history...**, which asks first and then forgets the mission and deletes its log; it cannot be undone, and it is done at the PC only (#444).
 - **Pause a mission.** The mission view has **Pause mission**: nothing is stopped and no work is lost, but the Flight Director cannot start or message members, or land, until you press **Resume mission**. What FlightDirector would tell the Director meanwhile is kept and given to it together when you resume. The sidebar and the mission view say the mission is paused. Pausing and resuming are done at the PC only (#510).
+- **Require a check before a mission lands.** A new option under Advanced when you start a mission, **Require a recorded check before landing**, off by default. With it on, the Flight Director must record what it ran on its branch's final commit, and what it showed, before it can land; a check of an older commit does not count. FlightDirector never runs the tests itself. The mission view shows the last check recorded (#510).
 
 ## 1.17.2 (2026-12-15)
 

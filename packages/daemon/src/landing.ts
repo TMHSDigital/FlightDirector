@@ -114,6 +114,11 @@ export class LandingService {
     return null;
   }
 
+  /** The commit a mission's landing branch is at, or null when it is missing (#510). Read only. */
+  async landingTip(mission: MissionRecord): Promise<string | null> {
+    return this.#has(mission.repo, `refs/heads/${landingBranch(mission.name)}`);
+  }
+
   /**
    * Move the base to the Director's branch, fast-forward only, if everything is ready; otherwise
    * say what to do first. Nothing is changed unless it lands.
@@ -204,6 +209,16 @@ export class LandingService {
         return { landed: true, commits: 0, base: mission.base, how: 'already' };
       }
       return refuse(`Your branch has nothing that is not in ${mission.base} yet.`);
+    }
+    // The user asked for a recorded check (#510): only one of this very commit counts. The daemon
+    // never runs the tests itself; the Director records what it ran with record_check.
+    if (mission.requireCheck && mission.check?.commit !== tip) {
+      const last = mission.check
+        ? `The last check you recorded is of ${mission.check.commit.slice(0, 7)}, but your branch is at ${tip.slice(0, 7)} now.`
+        : `No check is recorded for your branch's tip (${tip.slice(0, 7)}).`;
+      return refuse(
+        `The user asked for a recorded check before landing. ${last} Verify the current tip (run the tests on it), call record_check with commit ${tip} and a summary of what you ran and saw, then land again.`,
+      );
     }
 
     const listed = await this.#worktrees(repo);

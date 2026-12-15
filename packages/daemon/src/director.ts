@@ -9,6 +9,7 @@ import {
   type FlightInfo,
   type FlightRecord,
   landingBranch,
+  MAX_CHECK_SUMMARY,
   MissionPlan,
   type MissionPlan as MissionPlanType,
   memberBranch,
@@ -139,6 +140,16 @@ export const DIRECTOR_TOOLS = [
     },
   },
   {
+    name: 'record_check',
+    description:
+      "Record that you checked your branch as it is now: commit is its tip (the full sha, or at least 7 characters of it, from git rev-parse HEAD), and summary says what you ran and what it showed. Only your branch's current tip is accepted. When the user asked for a recorded check, land is refused until one is recorded for the commit it lands.",
+    inputSchema: {
+      type: 'object',
+      properties: { commit: { type: 'string' }, summary: { type: 'string' } },
+      required: ['commit', 'summary'],
+    },
+  },
+  {
     name: 'log',
     description:
       'Add a line to the mission log the user sees: decisions, merges, conflicts and how they were resolved, test results.',
@@ -170,6 +181,7 @@ export const DIRECTOR_INPUTS = {
   set_owner: z.object({ path: z.string().trim(), member: z.string().trim().optional() }),
   stop_member: z.object({ name: z.string().trim() }),
   land: z.object({ summary: z.string().trim() }),
+  record_check: z.object({ commit: z.string().trim(), summary: z.string().trim() }),
   log: z.object({ text: z.string().trim() }),
 } satisfies Record<(typeof DIRECTOR_TOOLS)[number]['name'], z.ZodType>;
 
@@ -613,6 +625,35 @@ export async function callDirectorTool(
       });
       return ok(
         `Landed ${commits}${where}. Tell the user it is done, in a few lines, and what is left for them (step 7 of your brief). FlightDirector now stops the members and removes their worktrees and branches. You stay here for the user: the planned work is over, so start nothing on your own, and no members. ${AFTER_LANDING} Make such changes on ${landed.base} in the folder where it is checked out, not in this worktree: your branch has landed, and your worktree and branch are removed when your session ends.`,
+      );
+    }
+
+    case 'record_check': {
+      const { commit, summary } = input('record_check');
+      if (!summary)
+        return error('record_check needs a summary of what you ran and what it showed.');
+      const landing = landingBranch(mission.name);
+      // A fixed read-only query of the branch's tip: the commit named is only compared with it.
+      const tip = await s.landing.landingTip(mission);
+      if (!tip) return error(`Your branch ${landing} is missing.`);
+      const given = commit.toLowerCase();
+      if (!/^[0-9a-f]{7,64}$/.test(given) || !tip.startsWith(given)) {
+        return error(
+          `${commit || 'That'} is not the tip of your branch: ${landing} is at ${tip}. Check that commit, then record it (the full sha, or at least its first 7 characters).`,
+        );
+      }
+      const check = { commit: tip, summary: summary.slice(0, MAX_CHECK_SUMMARY), at: Date.now() };
+      await s.missions.update(mission.id, (r) => ({ ...r, check }));
+      await s.missions.log(mission.id, {
+        kind: 'landing',
+        text: `Check recorded for ${tip.slice(0, 7)}: ${check.summary}`,
+      });
+      const cut =
+        summary.length > MAX_CHECK_SUMMARY
+          ? ` (summary cut to ${MAX_CHECK_SUMMARY} characters)`
+          : '';
+      return ok(
+        `Recorded your check of ${tip.slice(0, 7)}${cut}. It counts for landing only while your branch is at this commit: after a new commit, check and record again.`,
       );
     }
 

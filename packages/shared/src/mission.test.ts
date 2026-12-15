@@ -18,7 +18,14 @@ import {
   planProblem,
   sameMemberName,
 } from './mission.js';
-import { CreateMissionRequest, MissionPlan, OwnedPath, SavedLaunch } from './protocol.js';
+import {
+  CreateMissionRequest,
+  MAX_CHECK_SUMMARY,
+  MissionCheck,
+  MissionPlan,
+  OwnedPath,
+  SavedLaunch,
+} from './protocol.js';
 import { MAX_TEMPLATE_GOAL, Settings } from './settings.js';
 
 describe('ownership', () => {
@@ -239,6 +246,32 @@ describe('missions', () => {
     expect(brief).toContain('never push');
     expect(brief).toContain('From the user: Keep it small.');
     expect(brief.trimEnd().endsWith('The goal: Add refunds.')).toBe(true);
+  });
+
+  it('mentions record_check only when the user asked for a recorded check (#510)', () => {
+    expect(directorBrief({ name: 'R', base: 'main', goal: 'g', cap: 3 })).not.toContain(
+      'record_check',
+    );
+    const brief = directorBrief({ name: 'R', base: 'main', goal: 'g', cap: 3, requireCheck: true });
+    expect(brief).toContain('The user asked for a recorded check before landing');
+    expect(brief).toContain('call record_check with its commit (git rev-parse HEAD)');
+    expect(brief).toContain('record it again after any new commit');
+  });
+
+  it('checks a mission request and a recorded check at the boundary (#510)', () => {
+    const req = { repo: 'D:\\shop', goal: 'Add refunds.' };
+    expect(CreateMissionRequest.parse({ ...req, requireCheck: true }).requireCheck).toBe(true);
+    expect(CreateMissionRequest.safeParse({ ...req, requireCheck: 'yes' }).success).toBe(false);
+    const sha = 'a'.repeat(40);
+    expect(MissionCheck.safeParse({ commit: sha, summary: 'ok', at: 1 }).success).toBe(true);
+    // Always a full sha, never a short one or a ref.
+    for (const commit of ['abc1234', 'HEAD', 'A'.repeat(40), `${sha}z`]) {
+      expect(MissionCheck.safeParse({ commit, summary: 'ok', at: 1 }).success).toBe(false);
+    }
+    expect(
+      MissionCheck.safeParse({ commit: sha, summary: 'x'.repeat(MAX_CHECK_SUMMARY + 1), at: 1 })
+        .success,
+    ).toBe(false);
   });
 
   it('tells the Director how notes, full reports, and held prompts reach it', () => {

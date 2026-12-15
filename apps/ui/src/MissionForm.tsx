@@ -418,6 +418,17 @@ export function MissionForm({
           </label>
           <label
             className="launch-check"
+            title="The Director must record a check (what it ran on its branch's final commit, and what it showed) before it can land. FlightDirector never runs the tests itself."
+          >
+            <input
+              type="checkbox"
+              checked={f.requireCheck}
+              onChange={(e) => set({ requireCheck: e.target.checked })}
+            />
+            Require a recorded check before landing
+          </label>
+          <label
+            className="launch-check"
             title="Skip planning: you say who does what, and the Director starts this crew as it is"
           >
             <input

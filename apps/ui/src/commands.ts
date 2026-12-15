@@ -1,4 +1,13 @@
+import {
+  type FlightInfo,
+  HOTKEY_LABELS,
+  type HotkeyAction,
+  type MissionInfo,
+  type QuickAction,
+} from '@fd/shared';
 import { fuzzyScore } from './fuzzy';
+import { flightLabel } from './layout';
+import { type FlightActionId, flightActionGroups } from './rowActions';
 
 /** One thing the switcher's command mode can do (#251): an app action or a flight's own action. */
 export interface Command {
@@ -50,4 +59,152 @@ export function rankCommands(commands: readonly Command[], query: string): Comma
     scored.push({ command, score, at });
   });
   return scored.sort((a, b) => b.score - a.score || a.at - b.at).map((s) => s.command);
+}
+
+/** The app's hotkey actions the palette offers, in its order (#251). */
+const PALETTE: readonly HotkeyAction[] = [
+  'launch',
+  'mission',
+  'preset1',
+  'preset2',
+  'preset4',
+  'preset8',
+  'listView',
+  'gitPanel',
+  'filesPanel',
+  'sidebar',
+  'flightList',
+  'firstCard',
+  'help',
+  'quit',
+];
+
+/** What the command palette is built from: the board's actions and what it shows now. */
+export interface PaletteInput {
+  /** Every in-app hotkey's action. */
+  appActions: Partial<Record<HotkeyAction, () => void>>;
+  hotkeys: Record<HotkeyAction, string>;
+  assistant: {
+    /** It is turned on in Settings. */
+    on: boolean;
+    goTo: () => void;
+    /** Absent while it is in a window of its own. */
+    popOut: (() => void) | undefined;
+    runQuickAction: (action: QuickAction) => void;
+  };
+  quickActions: readonly QuickAction[];
+  openSettings: (page: 'notifications' | 'hotkeys') => void;
+  openFeedback: () => void;
+  /** How many flights Clear finished would clear, and asking it. */
+  finished: number;
+  askFinished: () => void;
+  exited: number;
+  clearExited: () => void;
+  /** How many flights a usage limit stopped can be continued at its reset, and doing it. */
+  limited: number;
+  continueLimited: () => void;
+  /** The flights the list shows, in its order. */
+  listed: readonly FlightInfo[];
+  missions: readonly MissionInfo[];
+  poppedOut: readonly string[];
+  /** Run a flight's action on its row, so it asks the same. */
+  runOnRow: (flight: FlightInfo, action: FlightActionId) => void;
+  /** The Assistant is using the window now. */
+  assistantDriving: boolean;
+}
+
+/**
+ * The command palette (">" in the switcher, #251): the app's hotkey actions with their keys, a
+ * few more, and each listed flight's own actions. While the Assistant uses the window, Quit and
+ * its own commands are not offered: they are the user's alone (#496). Pure.
+ */
+export function paletteCommands(input: PaletteInput): Command[] {
+  const { assistantDriving } = input;
+  return allPaletteCommands(input)
+    .map((c) => (c.id === 'app:quit' ? { ...c, protected: true } : c))
+    .filter((c) => !(assistantDriving && c.protected));
+}
+
+function allPaletteCommands({
+  appActions,
+  hotkeys,
+  assistant,
+  quickActions,
+  openSettings,
+  openFeedback,
+  finished,
+  askFinished,
+  exited,
+  clearExited,
+  limited,
+  continueLimited,
+  listed,
+  missions,
+  poppedOut,
+  runOnRow,
+}: PaletteInput): Command[] {
+  return [
+    ...PALETTE.flatMap((id) => {
+      const run = appActions[id];
+      return run ? [{ id: `app:${id}`, label: HOTKEY_LABELS[id], hotkey: hotkeys[id], run }] : [];
+    }),
+    ...(assistant.on
+      ? [
+          {
+            id: 'app:assistant',
+            label: 'Go to the Assistant',
+            hotkey: hotkeys.assistant,
+            protected: true,
+            run: assistant.goTo,
+          },
+          ...(assistant.popOut
+            ? [
+                {
+                  id: 'app:assistantPopOut',
+                  label: 'Pop out the Assistant',
+                  protected: true,
+                  run: assistant.popOut,
+                },
+              ]
+            : []),
+          ...quickActions.map((action) => ({
+            id: `assistant:${action.id ?? `own:${action.name}`}`,
+            label: `Assistant: ${action.name}`,
+            protected: true,
+            run: () => assistant.runQuickAction(action),
+          })),
+        ]
+      : []),
+    { id: 'app:settings', label: 'Settings', run: () => openSettings('notifications') },
+    { id: 'app:hotkeys', label: 'Change hotkeys', run: () => openSettings('hotkeys') },
+    { id: 'app:feedback', label: 'Send feedback', run: openFeedback },
+    ...(finished > 0
+      ? [{ id: 'app:clearFinished', label: `Clear finished (${finished})`, run: askFinished }]
+      : []),
+    ...(exited > 0
+      ? [{ id: 'app:clearExited', label: `Clear exited (${exited})`, run: clearExited }]
+      : []),
+    // Every flight a usage limit stopped, with a reset time Claude Code gave: continue each then.
+    ...(limited > 0
+      ? [
+          {
+            id: 'app:continueLimited',
+            label: `Continue every flight the usage limit stopped, when it resets (${limited})`,
+            run: continueLimited,
+          },
+        ]
+      : []),
+    ...listed.flatMap((flight) => {
+      const inMission = missions.some((m) => m.id === flight.constellation?.id);
+      const popped = poppedOut.includes(flight.id);
+      return flightActionGroups(flight, { popped, inMission })
+        .flat()
+        .map((a) => ({
+          id: `flight:${flight.id}:${a.id}`,
+          label: `${a.label.replace(/\.\.\.$/, '')}: ${flightLabel(flight)}`,
+          ...(a.protect ? { protected: true } : {}),
+          run: () => runOnRow(flight, a.id),
+        }));
+    }),
+  ];
 }

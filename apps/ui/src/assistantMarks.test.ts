@@ -95,11 +95,11 @@ describe('protected controls', () => {
     const at = rows.indexOf("id: 'handsOff'");
     expect(at).toBeGreaterThan(-1);
     expect(rows.slice(at, rows.indexOf('});', at))).toContain('protect: true');
-    expect(source('Board.tsx')).toMatch(/\.\.\.\(a\.protect \? \{ protected: true \} : \{\}\)/);
+    expect(source('commands.ts')).toMatch(/\.\.\.\(a\.protect \? \{ protected: true \} : \{\}\)/);
   });
 
   it("offers no Quit, nor the Assistant's own commands, in the palette while it drives (#496)", () => {
-    const board = source('Board.tsx');
+    const board = source('commands.ts');
     expect(board).toMatch(/c\.id === 'app:quit' \? \{ \.\.\.c, protected: true \}/);
     expect(board).toMatch(/assistantDriving && c\.protected/);
     for (const id of [/id: 'app:assistant',/, /id: 'app:assistantPopOut',/, /id: `assistant:/]) {

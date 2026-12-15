@@ -3,7 +3,6 @@ import {
   type DiffSpec,
   errorText,
   type FlightInfo,
-  HOTKEY_LABELS,
   type HotkeyAction,
   type LayoutsState,
   type MissionPlan,
@@ -22,11 +21,8 @@ import {
   themeDark,
 } from 'dockview-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AssistantListPanel } from './AssistantListPanel';
-import { AssistantRow } from './AssistantRow';
 import { assistantOf, withoutAssistant } from './assistant';
 import { BoardNotices } from './BoardNotices';
-import { BulkBar } from './BulkBar';
 import {
   BoardHiddenContext,
   ClientContext,
@@ -47,9 +43,8 @@ import {
   useUnsavedSync,
   useUpdateStatusSync,
 } from './boardHooks';
-import { ConstellationHead } from './ConstellationHead';
 import type { DaemonClient } from './client';
-import type { Command } from './commands';
+import { type Command, paletteCommands } from './commands';
 import {
   conflictNote,
   mergeLog,
@@ -57,7 +52,6 @@ import {
   missionFlightsToClose,
   overlapNote,
   overlapsBesideConflicts,
-  pastMissions,
   toggleMissionCollapsed,
 } from './constellation';
 import type { FlightActions, LaunchApi } from './daemon';
@@ -78,8 +72,8 @@ import {
 } from './dock';
 import { waitingInTile } from './expiredCards';
 import { FeedbackDialog } from './FeedbackDialog';
-import { FlightListHead, useHeldBuckets } from './FlightListHead';
-import { ListClear, SidebarFoot, SidebarPermissions, SidebarTop } from './FlightListSidebar';
+import { FlightListAside } from './FlightListAside';
+import { useHeldBuckets } from './FlightListHead';
 import { continueAtReset, MemoFlightRow, type RowHandlers, tilePlacement } from './FlightRow';
 import {
   arrangeFlights,
@@ -90,13 +84,11 @@ import {
   type ListChoice,
   listRows,
   missionOfRow,
-  missionRowKey,
 } from './flightList';
 import { listOrder, movedOrder, replacedInOrder } from './flightOrder';
 import type { GitApi } from './GitPanel';
 import { HelpDialog, type HelpTopic } from './HelpDialog';
 import { LaunchDialog } from './LaunchDialog';
-import { ListFoot } from './ListFoot';
 import { ListView } from './ListView';
 import {
   flightLabel,
@@ -110,22 +102,18 @@ import {
 } from './layout';
 import { useListKeys } from './listKeys';
 import { useListReorder } from './listReorder';
-import { MissionHistory } from './MissionHistory';
 import type { MissionActions } from './MissionPanel';
 import { focusFirstCard } from './PermissionCards';
 import { PhoneKeys, PhoneNav } from './PhoneNav';
 import { acceptsFlight, components, FlightTab, TileStatus, Watermark } from './panels';
 import { onPhone } from './phone';
-import { RecentFolders } from './RecentFolders';
 import { ResumeBanner } from './ResumeBanner';
 import { restoreBoard, saveLayout } from './restore';
 import { layOutApprovedPlan, onBoardOnly, revealFlight, showPhoneTerminal } from './reveal';
-import { type FlightActionId, finished, flightActionGroups } from './rowActions';
-import { SavedLaunches } from './SavedLaunches';
-import { SaveSectionSizeContext, SectionResize, useSectionSize } from './SectionResize';
+import { type FlightActionId, finished } from './rowActions';
+import { SaveSectionSizeContext, useSectionSize } from './SectionResize';
 import { SettingsDialog, type SettingsPage } from './SettingsDialog';
-import { FlightRail, SIDEBAR_DEFAULT, SidebarResize } from './Sidebar';
-import { SidebarScroll } from './SidebarScroll';
+import { FlightRail, SIDEBAR_DEFAULT } from './Sidebar';
 import { SidePanel, useWindowWidth } from './SidePanel';
 import { Switcher } from './Switcher';
 import { type BulkId, rowFlights } from './selection';
@@ -209,9 +197,6 @@ export function Board({
   const flights = useMemo(() => withoutAssistant(everyFlight), [everyFlight]);
   const hotkeys = resolveHotkeys(useBoard((s) => s.settings));
   const poppedOut = useBoard((s) => s.poppedOut);
-  const recentOpen = useBoard((s) => s.layouts.recentOpen ?? true);
-  const savedLaunchesOpen = useBoard((s) => s.layouts.savedLaunchesOpen ?? true);
-  const missionHistoryOpen = useBoard((s) => s.layouts.missionHistoryOpen ?? false);
   const sidebar = useBoard((s) => s.layouts.sidebar ?? SIDEBAR_DEFAULT);
   const missions = useBoard((s) => s.missions);
   const permissions = useBoard((s) => s.permissions);
@@ -313,8 +298,7 @@ export function Board({
   };
   const boardHidden = useBoardHidden();
   const [addError, setAddError] = useState<string | null>(null);
-  // The Undo line after a Close, and what a row's action could not do (ListFoot, #207).
-  const undo = useBoard((s) => s.undo);
+  // What a row's action could not do (ListFoot, #207).
   const [listError, setListError] = useState<string | null>(null);
   // The side panel: Files or Git, and the flight it follows or is pinned to (#261).
   const side = useSidePanel(patchLayouts);
@@ -872,107 +856,35 @@ export function Board({
     if (sidebar.collapsed) toggleSidebar();
     useBoard.setState({ rowRequest: { flightId: flight.id, action } });
   };
-  const PALETTE: readonly HotkeyAction[] = [
-    'launch',
-    'mission',
-    'preset1',
-    'preset2',
-    'preset4',
-    'preset8',
-    'listView',
-    'gitPanel',
-    'filesPanel',
-    'sidebar',
-    'flightList',
-    'firstCard',
-    'help',
-    'quit',
-  ];
-  // Built only while the switcher is open, not on every render (#294).
-  // While the Assistant uses the window, Quit and its own commands are not offered here: they
-  // are the user's alone (#496).
-  const paletteCommands = (): Command[] =>
-    allPaletteCommands()
-      .map((c) => (c.id === 'app:quit' ? { ...c, protected: true } : c))
-      .filter((c) => !(useBoard.getState().assistantDriving && c.protected));
-  const allPaletteCommands = (): Command[] => [
-    ...PALETTE.flatMap((id) => {
-      const run = appActions[id];
-      return run ? [{ id: `app:${id}`, label: HOTKEY_LABELS[id], hotkey: hotkeys[id], run }] : [];
-    }),
-    ...(assistant.on
-      ? [
-          {
-            id: 'app:assistant',
-            label: 'Go to the Assistant',
-            hotkey: hotkeys.assistant,
-            protected: true,
-            run: assistant.goTo,
-          },
-          ...(assistant.popOut
-            ? [
-                {
-                  id: 'app:assistantPopOut',
-                  label: 'Pop out the Assistant',
-                  protected: true,
-                  run: assistant.popOut,
-                },
-              ]
-            : []),
-          ...quickActions(useBoard.getState().settings).map((action) => ({
-            id: `assistant:${action.id ?? `own:${action.name}`}`,
-            label: `Assistant: ${action.name}`,
-            protected: true,
-            run: () => assistant.runQuickAction(action),
-          })),
-        ]
-      : []),
-    { id: 'app:settings', label: 'Settings', run: () => setSettingsOpen('notifications') },
-    { id: 'app:hotkeys', label: 'Change hotkeys', run: () => setSettingsOpen('hotkeys') },
-    { id: 'app:feedback', label: 'Send feedback', run: () => setFeedbackOpen(true) },
-    ...(finishedFlights.length > 0
-      ? [
-          {
-            id: 'app:clearFinished',
-            label: `Clear finished (${finishedFlights.length})`,
-            run: () => setAskingFinished(true),
-          },
-        ]
-      : []),
-    ...(exited.length > 0
-      ? [{ id: 'app:clearExited', label: `Clear exited (${exited.length})`, run: clearExited }]
-      : []),
-    // Every flight a usage limit stopped, with a reset time Claude Code gave: continue each then.
-    ...(limited.length > 0
-      ? [
-          {
-            id: 'app:continueLimited',
-            label: `Continue every flight the usage limit stopped, when it resets (${limited.length})`,
-            run: () => {
-              const now = Date.now();
-              for (const f of limited) {
-                const at = continueAtReset(f.limit?.resetAt as number, now);
-                if (at !== null) useBoard.getState().continueFlight(f.id, at);
-              }
-            },
-          },
-        ]
-      : []),
-    ...rowFlights(rows).flatMap((id) => {
-      const flight = flights.find((f) => f.id === id);
-      if (!flight) return [];
-      const inMission = missions.some((m) => m.id === flight.constellation?.id);
-      const popped = poppedOut.includes(flight.id);
-      return flightActionGroups(flight, { popped, inMission })
-        .flat()
-        .map((a) => ({
-          id: `flight:${flight.id}:${a.id}`,
-          label: `${a.label.replace(/\.\.\.$/, '')}: ${flightLabel(flight)}`,
-          ...(a.protect ? { protected: true } : {}),
-          run: () => runOnRow(flight, a.id),
-        }));
-    }),
-  ];
+  // Built only while the switcher is open, not on every render (#294) (commands.ts).
+  const buildPalette = (): Command[] => {
+    const state = useBoard.getState();
+    return paletteCommands({
+      appActions,
+      hotkeys,
+      assistant,
+      quickActions: quickActions(state.settings),
+      openSettings: setSettingsOpen,
+      openFeedback: () => setFeedbackOpen(true),
+      finished: finishedFlights.length,
+      askFinished: () => setAskingFinished(true),
+      exited: exited.length,
+      clearExited,
+      limited: limited.length,
+      continueLimited: () => {
+        const now = Date.now();
+        for (const f of limited) {
+          const at = continueAtReset(f.limit?.resetAt as number, now);
+          if (at !== null) useBoard.getState().continueFlight(f.id, at);
+        }
+      },
+      listed: rowFlights(rows).flatMap((id) => flights.find((f) => f.id === id) ?? []),
+      missions,
+      poppedOut,
+      runOnRow,
+      assistantDriving: state.assistantDriving,
+    });
+  };
   // The selection bar's actions, each for the selected flights it is valid for.
   const runBulk = (id: Exclude<BulkId, 'prompt'>, targets: FlightInfo[]) => {
     if (id === 'stop') {
@@ -1105,224 +1017,70 @@ export function Board({
                       </aside>
                     )}
                     {/* Collapsed, the list is only hidden, so a rename or an open section is kept. */}
-                    <aside
-                      className="flight-list"
-                      aria-label="Flight list"
-                      hidden={sidebar.collapsed}
-                      // On a phone it is the first screen, as wide as the phone.
-                      style={onPhone ? undefined : { width: sidebarDrag ?? sidebarFitted }}
-                    >
-                      <SidebarResize
-                        width={sidebarDrag ?? sidebarFitted}
-                        dragging={sidebarDrag !== null}
-                        onDrag={setSidebarDrag}
-                        onChange={(width) => setSidebar({ ...sidebar, width })}
-                      />
-                      <SidebarTop
-                        onLaunch={openLaunch}
-                        onAddFlight={onAddFlight}
-                        collapseRef={sidebarToggleRef}
-                        onCollapse={() => toggleSidebar(true)}
-                        addError={addError}
-                      />
-                      {onPhone ? (
-                        // On a phone the Assistant is talked to from the first screen: its reply,
-                        // a box to ask it something, and its quick actions.
-                        <AssistantListPanel assistant={assistant} />
-                      ) : (
-                        // Its onPopOut is left out only on a phone, where this row is not shown.
-                        <AssistantRow
-                          {...assistant}
-                          onAnswer={assistant.onAnswerCard}
-                          shown={
-                            assistant.flight !== null &&
-                            api?.activePanel?.id === assistant.flight.id
-                          }
-                          hotkey={hotkeys.assistant}
-                          cardsInList={listView}
-                        />
-                      )}
-                      <SidebarPermissions
-                        cards={assistant.flightCards}
-                        inTile={inTile}
-                        onAnswer={actions.answerFlightPermission}
-                        onShow={missionActions.showFlight}
-                      />
-                      {/* Saved launches, Recent, and Mission history share what the flights leave. */}
-                      <SidebarScroll
-                        className={`sidebar-sections${sections.size !== null ? ' sized' : ''}`}
-                        outerRef={sections.target}
-                        style={sections.size !== null ? { height: sections.size } : undefined}
-                      >
-                        <SavedLaunches
-                          launches={launches}
-                          reload={launchOpen}
-                          open={savedLaunchesOpen}
-                          onToggle={() => patchLayouts({ savedLaunchesOpen: !savedLaunchesOpen })}
-                          onLaunched={onLaunched}
-                        />
-                        <RecentFolders
-                          launches={launches}
-                          reload={`${launchOpen} ${flights.map((f) => f.id).join(' ')}`}
-                          open={recentOpen}
-                          onToggle={() => patchLayouts({ recentOpen: !recentOpen })}
-                          onStarted={onFlightStarted}
-                          onLaunchIn={(folder) => {
-                            setLaunchFolder(folder);
-                            openLaunch('flights');
-                          }}
-                        />
-                        <MissionHistory
-                          missions={pastMissions(missions, flights)}
-                          open={missionHistoryOpen}
-                          onToggle={() => patchLayouts({ missionHistoryOpen: !missionHistoryOpen })}
-                          onOpen={openMissionView}
-                        />
-                      </SidebarScroll>
-                      <SectionResize
-                        label="Height of the sections above the flights"
-                        {...sections.divider}
-                      />
-                      {/* The flights scroll by themselves, so they always have room. */}
-                      <SidebarScroll className="sidebar-flights">
-                        <FlightListHead
-                          flights={flights}
-                          choice={listChoice}
-                          onSort={(flightSort) => patchLayouts({ flightSort })}
-                          onStatus={setStatusFilter}
-                          onQuery={setFlightQuery}
-                        />
-                        {/* While the pointer is over the list, no change of status moves a row. */}
-                        <ul
-                          className="flights"
-                          ref={listKeys.list}
-                          onPointerEnter={() => setPointerInList(true)}
-                          onPointerLeave={() => setPointerInList(false)}
-                          onKeyDown={(e) => {
-                            // Ctrl+Z in the list takes back a Close while its Undo line shows.
-                            const typing = e.target instanceof HTMLInputElement;
-                            if (undo && !typing && e.ctrlKey && !e.shiftKey && e.key === 'z') {
-                              e.preventDefault();
-                              undoClose();
-                              return;
-                            }
-                            // Esc clears the selection, once nothing on the row has taken it.
-                            if (e.key === 'Escape' && !typing && chosen.length > 0) {
-                              e.preventDefault();
-                              clearSelection();
-                              return;
-                            }
-                            // Alt+Up and Alt+Down move the row; the plain arrows move focus.
-                            if (!reorder.onKeyDown(e)) listKeys.onKeyDown(e);
-                          }}
-                          onDragOver={reorder.onDragOver}
-                          onDragLeave={reorder.onDragLeave}
-                          onDrop={reorder.onDrop}
-                          onFocus={listKeys.onFocus}
-                          onBlur={listKeys.onBlur}
-                        >
-                          {listing.entries.map((entry) => {
-                            if (!entry.group) return flightRow(entry.flight);
-                            const { constellation, base, flights: members } = entry.group;
-                            const collapsed = missionGroup(constellation.id) === 'collapsed';
-                            return (
-                              <li key={constellation.id} className="constellation">
-                                <ConstellationHead
-                                  onAnswerPermission={actions.answerPermission}
-                                  onOpenMission={openMissionView}
-                                  constellation={constellation}
-                                  base={base}
-                                  members={members}
-                                  overlaps={overlaps}
-                                  collapsed={collapsed}
-                                  onToggleCollapsed={
-                                    listFiltered ? null : () => toggleMission(constellation.id)
-                                  }
-                                  onCloseMission={closeMission}
-                                  onError={setListError}
-                                  tabStop={listKeys.tabStop === missionRowKey(constellation.id)}
-                                />
-                                {!collapsed && <ul>{entry.shown.map(flightRow)}</ul>}
-                              </li>
-                            );
-                          })}
-                          {listing.ended.length > 0 && (
-                            <li className="ended-group">
-                              <button
-                                type="button"
-                                className="control-label section-toggle"
-                                data-row={listFiltered ? undefined : ENDED_ROW}
-                                tabIndex={listKeys.tabStop === ENDED_ROW ? 0 : -1}
-                                aria-expanded={endedOpen || listFiltered}
-                                disabled={listFiltered}
-                                title={
-                                  listFiltered
-                                    ? 'Open while the list is filtered'
-                                    : endedOpen
-                                      ? 'Hide the flights that have ended'
-                                      : 'Show the flights that have ended'
-                                }
-                                onClick={() => patchLayouts({ endedOpen: !endedOpen })}
-                              >
-                                Ended <span className="count">{listing.ended.length}</span>
-                              </button>
-                              {(endedOpen || listFiltered) && (
-                                <ul>{listing.ended.map(flightRow)}</ul>
-                              )}
-                            </li>
-                          )}
-                        </ul>
-                        {listFiltered && listing.entries.length + listing.ended.length === 0 && (
-                          <p className="flights-none">
-                            No flight matches.
-                            <button
-                              type="button"
-                              className="sidebar-link"
-                              onClick={() => {
-                                setStatusFilter(null);
-                                setFlightQuery('');
-                              }}
-                            >
-                              Show all
-                            </button>
-                          </p>
-                        )}
-                      </SidebarScroll>
-                      <ListClear
-                        exited={exited}
-                        finished={finishedFlights}
-                        missions={missions}
-                        asking={askingFinished}
-                        onAsk={setAskingFinished}
-                        onClearExited={clearExited}
-                        onClearFinished={stopAndClose}
-                      />
-                      <BulkBar
-                        selected={chosen}
-                        isPopped={(id) => poppedOut.includes(id)}
-                        onRun={runBulk}
-                        onPrompt={actions.prompt}
-                        onClear={clearSelection}
-                      />
-                      <ListFoot
-                        undo={undo}
-                        onUndo={undoClose}
-                        onExpire={flushClose}
-                        error={listError}
-                        onDismissError={() => setListError(null)}
-                      />
-                      <SidebarFoot
-                        api={api}
-                        listView={listView}
-                        onListView={() => setListView((v) => !v)}
-                        currentPreset={currentPreset}
-                        onPreset={preset}
-                        side={side}
-                        saveLayouts={saveLayouts}
-                        onSettings={setSettingsOpen}
-                        onHelp={() => setHelp({})}
-                      />
-                    </aside>
+                    <FlightListAside
+                      api={api}
+                      actions={actions}
+                      launches={launches}
+                      assistant={assistant}
+                      hotkeys={hotkeys}
+                      sidebar={sidebar}
+                      setSidebar={setSidebar}
+                      sidebarFitted={sidebarFitted}
+                      sidebarDrag={sidebarDrag}
+                      setSidebarDrag={setSidebarDrag}
+                      sidebarToggleRef={sidebarToggleRef}
+                      toggleSidebar={toggleSidebar}
+                      openLaunch={openLaunch}
+                      onAddFlight={onAddFlight}
+                      addError={addError}
+                      listView={listView}
+                      setListView={setListView}
+                      inTile={inTile}
+                      missionActions={missionActions}
+                      sections={sections}
+                      launchOpen={launchOpen}
+                      patchLayouts={patchLayouts}
+                      onLaunched={onLaunched}
+                      onFlightStarted={onFlightStarted}
+                      setLaunchFolder={setLaunchFolder}
+                      flights={flights}
+                      missions={missions}
+                      openMissionView={openMissionView}
+                      listing={listing}
+                      listChoice={listChoice}
+                      listFiltered={listFiltered}
+                      setStatusFilter={setStatusFilter}
+                      setFlightQuery={setFlightQuery}
+                      setPointerInList={setPointerInList}
+                      listKeys={listKeys}
+                      reorder={reorder}
+                      chosen={chosen}
+                      clearSelection={clearSelection}
+                      flightRow={flightRow}
+                      missionGroup={missionGroup}
+                      overlaps={overlaps}
+                      toggleMission={toggleMission}
+                      closeMission={closeMission}
+                      endedOpen={endedOpen}
+                      exited={exited}
+                      finishedFlights={finishedFlights}
+                      askingFinished={askingFinished}
+                      setAskingFinished={setAskingFinished}
+                      clearExited={clearExited}
+                      stopAndClose={stopAndClose}
+                      undoClose={undoClose}
+                      flushClose={flushClose}
+                      poppedOut={poppedOut}
+                      runBulk={runBulk}
+                      listError={listError}
+                      setListError={setListError}
+                      currentPreset={currentPreset}
+                      preset={preset}
+                      side={side}
+                      saveLayouts={saveLayouts}
+                      setSettingsOpen={setSettingsOpen}
+                      setHelp={setHelp}
+                    />
                     <div className="main">
                       <BoardNotices
                         onReconnect={onReconnect}
@@ -1464,7 +1222,7 @@ export function Board({
                   )}
                   {switcherOpen && (
                     <Switcher
-                      commands={paletteCommands()}
+                      commands={buildPalette()}
                       onClose={() => setSwitcherOpen(false)}
                       onPick={(flight) => {
                         setListView(false);

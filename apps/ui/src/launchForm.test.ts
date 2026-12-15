@@ -5,6 +5,7 @@ import {
   branchFor,
   flagValue,
   fromIssue,
+  handsOffFlight,
   launchTip,
   losesTypedText,
   MODES,
@@ -64,6 +65,23 @@ describe('samePath', () => {
     expect(samePath('C:\\..', 'C:\\')).toBe(true);
     expect(samePath('\\\\server\\share\\x', '//server/share/x/')).toBe(true);
     expect(samePath('C:\\a\\..\\repo', 'C:\\a\\repo')).toBe(false);
+  });
+});
+
+describe('handsOffFlight', () => {
+  const flight = (cwd: string, over: Partial<FlightInfo> = {}) =>
+    ({ cwd, ...over }) as Pick<FlightInfo, 'handsOff' | 'cwd' | 'worktree'>;
+  it('follows the flight flag or a hands-off folder it is in, as the daemon decides', () => {
+    expect(handsOffFlight(flight('D:\\a', { handsOff: true }), [])).toBe(true);
+    expect(handsOffFlight(flight('D:\\Work\\Secret\\api'), ['d:/work/secret'])).toBe(true);
+    expect(handsOffFlight(flight('D:\\Work\\Secret'), ['D:\\Work\\Secret\\'])).toBe(true);
+    expect(handsOffFlight(flight('D:\\Work\\Secret2'), ['D:\\Work\\Secret'])).toBe(false);
+    expect(handsOffFlight(flight('D:\\a'), undefined)).toBe(false);
+    // A worktree flight of a repo in a hands-off folder.
+    const wt = flight('D:\\.flights\\secret\\fix', {
+      worktree: { repo: 'D:\\Work\\Secret', branch: 'fix' } as FlightInfo['worktree'],
+    });
+    expect(handsOffFlight(wt, ['D:\\Work\\Secret'])).toBe(true);
   });
 });
 

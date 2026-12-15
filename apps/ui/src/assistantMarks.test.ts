@@ -54,14 +54,21 @@ describe('protected controls', () => {
     expect(tag).toContain('data-assistant-protected');
   });
 
-  it("marks the Assistant's tab and its pop-out, and the sign-in flight's (#482)", () => {
+  it("marks the Assistant's tab and its pop-out, the sign-in flight's (#482), and hands-off ones (#538)", () => {
     for (const file of ['panels.tsx', 'Popout.tsx']) {
       expect(source(file)).toMatch(
-        /\{\.\.\.\((?:flight\.)?role === 'assistant' \|\| (?:flight\.)?signIn \? \{ 'data-assistant-protected': '' \} : \{\}\)\}/,
+        /\{\.\.\.\((?:flight\.)?role === 'assistant' \|\| (?:flight\.)?signIn \|\| handsOff \? PROTECTED_MARK : \{\}\)\}/,
       );
     }
+    expect(source('panels.tsx')).toMatch(/if \(signInTile \|\| handsOff\) \{/);
     expect(source('FlightRow.tsx')).toMatch(
-      /\{\.\.\.\(flight\.signIn \? \{ 'data-assistant-protected': '' \} : \{\}\)\}/,
+      /\{\.\.\.\(flight\.signIn \|\| handsOff \? PROTECTED_MARK : \{\}\)\}/,
+    );
+    expect(source('PermissionCards.tsx')).toMatch(
+      /\{\.\.\.\(handsOff \? PROTECTED_MARK : \{\}\)\}/,
+    );
+    expect(source('handsOff.ts')).toMatch(
+      /PROTECTED_MARK = \{ 'data-assistant-protected': '' \} as const/,
     );
   });
 

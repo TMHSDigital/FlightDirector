@@ -138,11 +138,17 @@ export function at(x: number, y: number): Spot {
   return { x, y, name: el ? nameOf(el) : '', protected: el === null ? false : isProtected(el) };
 }
 
-/** What has the keyboard: typing and keys go there. `none` when nothing a key would act on has. */
+/**
+ * What has the keyboard: typing and keys go there. `none` when nothing a key would act on has. A
+ * flight's terminal never takes the Assistant's keys: what it types into a flight goes through
+ * its prompt tools and their checks (a `!` line in a terminal runs with no permission prompt, and
+ * a flight that needs the user is theirs to answer). Clicking a tile to look at it still works.
+ */
 export function focused(): { name: string; protected: boolean; none: boolean } {
   const el = document.activeElement;
   const none = el === null || el === document.body || el === document.documentElement;
-  return { name: el && !none ? nameOf(el) : '', protected: isProtected(el), none };
+  const terminal = el?.closest('.xterm') != null;
+  return { name: el && !none ? nameOf(el) : '', protected: terminal || isProtected(el), none };
 }
 
 /** Electron main is about to send this many events of this type; they are not the user's. */

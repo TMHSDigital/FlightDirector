@@ -1,11 +1,13 @@
 import { CONTINUE_WITHIN_MS, type FlightInfo, usesChrome } from '@fd/shared';
 import type { DockviewApi } from 'dockview-react';
 import { type CSSProperties, memo, useContext, useEffect, useRef, useState } from 'react';
+import { driving } from './assistantDrive';
 import { RowHandlersContext } from './boardContext';
 import type { DaemonClient } from './client';
 import { DirectorMark } from './DirectorMark';
 import { FLIGHT_MIME } from './dock';
 import { setFlightDragImage } from './dragImage';
+import { PROTECTED_MARK, useHandsOff } from './handsOff';
 import { InlineConfirm } from './InlineConfirm';
 import { flightLabel, flightTitle } from './layout';
 import { Menu, useMenu } from './Menu';
@@ -111,6 +113,7 @@ export function FlightRow({
 }) {
   const panel = placement === undefined ? api?.getPanel(flight.id) : undefined;
   const popped = useBoard((s) => s.poppedOut.includes(flight.id));
+  const handsOff = useHandsOff(flight.id);
   const rowButton = useRef<HTMLButtonElement>(null);
   const actions = useFlightActions(flight, api, client);
   // An action picked in the command palette (#251) runs here, on the row, so it asks the same
@@ -143,8 +146,9 @@ export function FlightRow({
   ].filter((note): note is string => Boolean(note));
   return (
     <li
-      // The sign-in flight's row is the user's alone (#482): window control refuses it.
-      {...(flight.signIn ? { 'data-assistant-protected': '' } : {})}
+      // The sign-in flight's row is the user's alone (#482), as is a hands-off flight's (#538):
+      // window control refuses it.
+      {...(flight.signIn || handsOff ? PROTECTED_MARK : {})}
       className={`flight-item ${flight.muted ? 'muted' : ''} ${hovering ? 'hovering' : ''} ${selected ? 'selected' : ''} ${dropLine ? `drop-${dropLine}` : ''}`}
       onPointerEnter={(e) => {
         if (e.pointerType === 'touch') return;
@@ -485,6 +489,8 @@ function useFlightActions(flight: FlightInfo, api: DockviewApi | null, client: D
       case 'mute':
         return client.setMuted(flight.id, !flight.muted);
       case 'handsOff':
+        // Only the user changes it: never from input window control sent (the palette included).
+        if (driving()) return;
         return client.setHandsOff(flight.id, flight.handsOff !== true);
       case 'cancelQueued':
         return useBoard.getState().cancelQueued(flight.id);

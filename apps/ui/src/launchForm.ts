@@ -18,19 +18,40 @@ import { flightLabel } from './layout';
  * and "." and ".." parts folded, as the daemon compares them.
  */
 export function samePath(a: string, b: string): boolean {
-  const norm = (p: string) => {
-    const lead = (p.match(/^[\\/]+/)?.[0] ?? '').replace(/\//g, '\\');
-    const parts: string[] = [];
-    for (const part of p.slice(lead.length).split(/[\\/]+/)) {
-      if (part === '' || part === '.') continue;
-      // Never above the drive: "C:\.." is "C:\".
-      if (part === '..') {
-        if (parts.length > 1) parts.pop();
-      } else parts.push(part);
-    }
-    return (lead + parts.join('\\')).toLowerCase();
-  };
-  return norm(a) === norm(b);
+  return normPath(a) === normPath(b);
+}
+
+function normPath(p: string): string {
+  const lead = (p.match(/^[\\/]+/)?.[0] ?? '').replace(/\//g, '\\');
+  const parts: string[] = [];
+  for (const part of p.slice(lead.length).split(/[\\/]+/)) {
+    if (part === '' || part === '.') continue;
+    // Never above the drive: "C:\.." is "C:\".
+    if (part === '..') {
+      if (parts.length > 1) parts.pop();
+    } else parts.push(part);
+  }
+  return (lead + parts.join('\\')).toLowerCase();
+}
+
+/** Whether `child` is `folder` or inside it, compared as samePath compares. */
+export function insidePath(child: string, folder: string): boolean {
+  const c = normPath(child);
+  const f = normPath(folder).replace(/\\$/, '');
+  return c === f || c.startsWith(`${f}\\`);
+}
+
+/**
+ * Whether the user keeps this flight to themselves (#538): marked Hands off, or in (or worktree
+ * of a repo in) a hands-off folder from Settings, Assistant, as the daemon decides it.
+ */
+export function handsOffFlight(
+  flight: Pick<FlightInfo, 'handsOff' | 'cwd' | 'worktree'>,
+  folders: readonly string[] | undefined,
+): boolean {
+  if (flight.handsOff === true) return true;
+  const where = [flight.cwd, ...(flight.worktree?.repo ? [flight.worktree.repo] : [])];
+  return (folders ?? []).some((folder) => where.some((p) => insidePath(p, folder)));
 }
 
 export interface Row {

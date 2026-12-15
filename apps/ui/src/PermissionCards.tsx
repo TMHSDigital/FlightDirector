@@ -6,6 +6,7 @@ import {
   type PermissionChange,
 } from '@fd/shared';
 import { type KeyboardEvent, useRef, useState } from 'react';
+import { PROTECTED_MARK, useHandsOff } from './handsOff';
 
 /** Marks a card the keyboard can answer (#527); "The Assistant asks" cards look alike but are not. */
 const CARD_KEYS = 'data-card-keys';
@@ -73,6 +74,9 @@ function PermissionItem({
   onAnswer: (answer: PermissionAnswer) => Promise<void>;
   onShow: ((flightId: string) => void) | undefined;
 }) {
+  // A hands-off flight's card is the user's alone (#538): window control refuses it, as
+  // answer_card does.
+  const handsOff = useHandsOff(card.flightId);
   const [denying, setDenying] = useState(false);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
@@ -112,6 +116,7 @@ function PermissionItem({
   return (
     <li
       ref={self}
+      {...(handsOff ? PROTECTED_MARK : {})}
       className="permission-card"
       // biome-ignore lint/a11y/noNoninteractiveTabindex: the card takes keys of its own (#527)
       tabIndex={0}

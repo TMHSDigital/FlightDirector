@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { unseen } from './attention';
 import { DaemonClient } from './client';
 import { getConnection, getSettings, openSocket, postPageErrors, postTrace } from './daemon';
+import { PROTECTED_MARK, useHandsOff } from './handsOff';
 import { flightLabel } from './layout';
 import { setPageErrorSender } from './pageErrors';
 import { STATUS_LABEL, StatusDot } from './StatusDot';
@@ -19,6 +20,7 @@ export function Popout({ flightId }: { flightId: string }) {
   const [listed, setListed] = useState(false);
   const [focused, setFocused] = useState(document.hasFocus());
   const flight = useBoard((s) => s.flights.find((f) => f.id === flightId));
+  const handsOff = useHandsOff(flightId);
   // Window control reaches pop-outs too: the banner shows here as on the board.
   const driving = useBoard((s) => s.assistantDriving);
 
@@ -82,8 +84,8 @@ export function Popout({ flightId }: { flightId: string }) {
     <div
       className="popout"
       // The Assistant's own pop-out is not its to use: window control refuses all of it. Nor is the
-      // sign-in flight's (#482).
-      {...(flight.role === 'assistant' || flight.signIn ? { 'data-assistant-protected': '' } : {})}
+      // sign-in flight's (#482), nor a hands-off flight's (#538).
+      {...(flight.role === 'assistant' || flight.signIn || handsOff ? PROTECTED_MARK : {})}
     >
       {driving && (
         <p

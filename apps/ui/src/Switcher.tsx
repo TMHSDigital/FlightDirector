@@ -1,5 +1,6 @@
 import { type FlightInfo, SEARCH_QUERY, type SearchHit } from '@fd/shared';
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { driving } from './assistantDrive';
 import { type Command, commandQuery, rankCommands, searchQuery } from './commands';
 import { useDialogFocus } from './dialogFocus';
 import { rankFlights } from './fuzzy';
@@ -96,7 +97,11 @@ export function Switcher({
   // After the switcher has closed and handed focus back, so a command that moves focus (a row's
   // question, a dialog) keeps it.
   const runCommand = (command: Command | undefined) => {
-    if (!command || (command.protected && useBoard.getState().assistantDriving)) return;
+    // The banner's flag comes over IPC and can lag the key that main sends; driving() is set
+    // before main's input arrives, so either one refuses.
+    if (!command || (command.protected && (useBoard.getState().assistantDriving || driving()))) {
+      return;
+    }
     onClose();
     requestAnimationFrame(() => command.run());
   };

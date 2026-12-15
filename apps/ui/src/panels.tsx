@@ -35,6 +35,7 @@ import {
 import type { FileParams } from './FilePanel';
 import { DIRECTOR_TITLE } from './FlightRow';
 import { rankFlights } from './fuzzy';
+import { PROTECTED_MARK, useHandsOff } from './handsOff';
 import { flightLabel, hiddenFlights } from './layout';
 import { MissionPanel } from './MissionPanel';
 import { NewFlightIcon } from './NewFlightIcon';
@@ -127,6 +128,7 @@ function FlightPanel({ api, params }: IDockviewPanelProps<FlightParams>) {
     const flight = s.flights.find((f) => f.id === params.flightId);
     return flight !== undefined && unseen(flight);
   });
+  const handsOff = useHandsOff(params.flightId);
 
   useEffect(() => {
     // Read again here: the tile may have been activated between its first render and now.
@@ -154,8 +156,9 @@ function FlightPanel({ api, params }: IDockviewPanelProps<FlightParams>) {
   // coming back from it repaints nothing, and the focused one takes the keyboard again.
   if (!client || !visible || boardHidden) return null;
   const tile = <Tile client={client} flightId={params.flightId} focused={active && !covered} />;
-  // The sign-in flight's terminal is the user's alone (#482): window control refuses it.
-  if (signInTile) {
+  // The sign-in flight's terminal is the user's alone (#482), as is a hands-off flight's (#538):
+  // window control refuses it.
+  if (signInTile || handsOff) {
     return (
       <div className="sign-in-tile" data-assistant-protected>
         {tile}
@@ -183,6 +186,7 @@ export function FlightTab(props: IDockviewPanelHeaderProps) {
   const color = useBoard((s) => s.flights.find((f) => f.id === flightId)?.color);
   const role = useBoard((s) => s.flights.find((f) => f.id === flightId)?.role);
   const signIn = useBoard((s) => s.flights.find((f) => f.id === flightId)?.signIn === true);
+  const handsOff = useHandsOff(flightId);
   const director = role === 'director';
   const assistant = role === 'assistant';
   // Its tab says Full as its panel above the flight list does: the level the daemon holds.
@@ -215,8 +219,8 @@ export function FlightTab(props: IDockviewPanelHeaderProps) {
       className={`fd-tab ${color ? 'accented' : ''} ${director ? 'director' : ''} ${assistant ? 'assistant' : ''}`}
       data-level={assistant ? (full ? 'full' : 'limited') : undefined}
       // The Assistant's own tab, like its tile, is not its to use (window control), nor is the
-      // sign-in flight's (#482).
-      {...(role === 'assistant' || signIn ? { 'data-assistant-protected': '' } : {})}
+      // sign-in flight's (#482), nor a hands-off flight's (#538).
+      {...(role === 'assistant' || signIn || handsOff ? PROTECTED_MARK : {})}
       style={color ? ({ '--accent': color } as React.CSSProperties) : undefined}
     >
       {status && <StatusDot status={status} />}

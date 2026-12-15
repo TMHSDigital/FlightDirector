@@ -94,6 +94,13 @@ describe('the page side of window control', () => {
     check(focused()).toEqual({ name: 'Filter flights', protected: false, none: false });
     (document.getElementById('stop') as HTMLElement).focus();
     check(focused()).toMatchObject({ protected: true, none: false });
+    // Any flight's terminal: what the Assistant types into a flight goes through its prompt tools.
+    document.body.insertAdjacentHTML(
+      'beforeend',
+      '<div class="xterm"><textarea id="term" aria-label="Terminal input"></textarea></div>',
+    );
+    (document.getElementById('term') as HTMLElement).focus();
+    check(focused()).toMatchObject({ protected: true, none: false });
   });
 
   it('takes no input at all while the warning about Full is open', () => {

@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events';
+import type { PageError } from '@fd/shared';
 import { describe, expect, it } from 'vitest';
-import { logMainErrors, mainErrorLine, watchWindow } from './main-errors.js';
+import { logMainErrors, MainErrors, mainErrorLine, watchWindow } from './main-errors.js';
 
 describe('mainErrorLine (#461)', () => {
   it('names what failed, with the first lines of a stack or the message', () => {
@@ -57,5 +58,29 @@ describe('logMainErrors (#461)', () => {
       throw new Error('disk full');
     });
     expect(() => source.emit('uncaughtException', new Error('x'))).not.toThrow();
+  });
+});
+
+describe('MainErrors (#593)', () => {
+  it("sends main's failures to the daemon's error list, once it is up, and keeps them while down", async () => {
+    const errors = new MainErrors();
+    errors.add(mainErrorLine('the update check failed', new Error('fetch failed')));
+    // How things are is no failure.
+    errors.add(mainErrorLine('the board responds again'));
+    errors.add(mainErrorLine('installing 1.2.3 from FlightDirector Setup.exe'));
+    const sent: PageError[][] = [];
+    let down = true;
+    errors.connect(async (batch) => {
+      if (down) throw new Error('ECONNREFUSED');
+      sent.push(batch);
+    });
+    await errors.flush();
+    expect(sent).toEqual([]);
+    down = false;
+    await errors.flush();
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.map((e) => [e.proc, e.message.split('\n')[0]])).toEqual([
+      ['main', 'the update check failed: Error: fetch failed'],
+    ]);
   });
 });

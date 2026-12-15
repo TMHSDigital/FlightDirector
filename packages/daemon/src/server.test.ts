@@ -1161,6 +1161,15 @@ describe('hooks API', () => {
       expect(pageErrorLine({ proc: 'renderer', kind: 'error', message: 'f'.repeat(40) })).toBe(
         'daemon: the board window hit error: <token>',
       );
+      // Electron main's are already in daemon.log: they join the error list only (#593).
+      logged.mockClear();
+      const before = (await (await call('GET', '/diagnostics/errors')).json()).unseen;
+      const main = [{ proc: 'main', kind: 'main', message: 'the update check failed: offline' }];
+      expect((await call('POST', '/page-errors', { errors: main })).status).toBe(200);
+      expect(logged).not.toHaveBeenCalled();
+      const after = await (await call('GET', '/diagnostics/errors')).json();
+      expect(after.unseen).toBe(before + 1);
+      expect(JSON.stringify(after)).toContain('main: the update check failed: offline');
     } finally {
       logged.mockRestore();
     }

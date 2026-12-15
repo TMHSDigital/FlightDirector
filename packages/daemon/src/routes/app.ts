@@ -88,6 +88,7 @@ const PAGE_TOKEN = /\b[0-9a-f]{32,}\b|\b[A-Za-z0-9_-]{40,}\b|(token=)[^&\s"']+/g
 export function pageErrorLine(e: PageError): string {
   const clean = (s: string) =>
     s.replace(PAGE_TOKEN, (_m, key?: string) => (key ? `${key}<token>` : '<token>'));
+  if (e.proc === 'main') return `main: ${clean(e.message)}${e.stack ? `\n${clean(e.stack)}` : ''}`;
   return `daemon: the ${e.proc === 'popout' ? 'pop-out' : 'board'} window hit ${e.kind}: ${clean(e.message)}${e.stack ? `\n${clean(e.stack)}` : ''}`;
 }
 
@@ -139,10 +140,15 @@ export const APP_PATHS: Record<string, FixedRoute> = {
   // A window's errors (#463), written to daemon.log whatever the trace level. The app's token
   // only, like /trace: never on the phone listener's list.
   '/page-errors': {
-    POST: async ({ req, res }) => {
+    POST: async ({ req, res, services }) => {
       const body = await readJson(req, res, PageErrorBatch);
       if (!body) return;
-      for (const e of body.errors) console.error(pageErrorLine(e));
+      for (const e of body.errors) {
+        // Electron main's are already in daemon.log, written there by main itself: here they only
+        // join the error list, its count, and Copy diagnostics (#593).
+        if (e.proc === 'main') services.errorLog.add(pageErrorLine(e));
+        else console.error(pageErrorLine(e));
+      }
       sendJson(res, 200, {});
     },
   },

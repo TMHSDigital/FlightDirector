@@ -51,7 +51,8 @@ export type TraceBatch = z.infer<typeof TraceBatch>;
  * did not catch. The daemon writes it to daemon.log whatever the trace level.
  */
 export const PageError = z.object({
-  proc: TraceProc.extract(['renderer', 'popout']),
+  /** `main` is Electron main's own (#593), already in daemon.log, for the error list. */
+  proc: TraceProc.extract(['renderer', 'popout', 'main']),
   /** What failed: render, error, unhandled rejection. */
   kind: z.string().min(1).max(40),
   message: z.string().max(1000),

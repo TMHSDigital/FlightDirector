@@ -1,8 +1,78 @@
 // Electron main's own failures, kept in daemon.log (#461). The installed app has no console, so
 // without this an error in main, or a failure main only showed in a dialog, is lost. It does not
 // import electron, so it can be unit tested.
-import { errorText } from '@fd/shared';
+import { type DaemonConnection, errorText, MAX_PAGE_ERRORS, type PageError } from '@fd/shared';
 import type { WebContents } from 'electron';
+
+/** Main's lines that say how things are, not that something failed: never in the error list. */
+const MAIN_INFO = /^main: (?:the .+ responds again|installing )/;
+
+/**
+ * Main's failures for the daemon's error list (#593): Settings, Logs, its count, and Copy
+ * diagnostics see only what passes through the daemon, and main writes its own lines straight to
+ * daemon.log. Each line is sent once, at most MAX_PAGE_ERRORS in a run, and waits while the
+ * daemon is down (restarting), as main's trace events do. Never throws.
+ */
+export class MainErrors {
+  #send: ((errors: PageError[]) => Promise<void>) | null = null;
+  #queue: PageError[] = [];
+  #count = 0;
+  #timer: ReturnType<typeof setTimeout> | null = null;
+
+  /** A line as mainErrorLine wrote it to daemon.log. */
+  add(line: string): void {
+    try {
+      if (MAIN_INFO.test(line) || this.#count >= MAX_PAGE_ERRORS) return;
+      this.#count += 1;
+      const [first = '', ...rest] = line.trimEnd().split(/\r?\n/);
+      const stack = rest.join('\n').slice(0, 4000);
+      this.#queue.push({
+        proc: 'main',
+        kind: 'main',
+        message: first.replace(/^main: /, '').slice(0, 1000),
+        ...(stack ? { stack } : {}),
+      });
+      void this.flush();
+    } catch {
+      // Reporting must never be a second error.
+    }
+  }
+
+  /** Where they go, the daemon as it is now (it changes on a restart). */
+  connect(send: (errors: PageError[]) => Promise<void>): void {
+    this.#send = send;
+    void this.flush();
+  }
+
+  async flush(): Promise<void> {
+    if (this.#timer) clearTimeout(this.#timer);
+    this.#timer = null;
+    const send = this.#send;
+    if (!send || this.#queue.length === 0) return;
+    const batch = this.#queue;
+    this.#queue = [];
+    try {
+      await send(batch);
+    } catch {
+      this.#queue = [...batch, ...this.#queue].slice(-MAX_PAGE_ERRORS);
+      this.#timer = setTimeout(() => void this.flush(), 2000);
+      this.#timer.unref?.();
+    }
+  }
+}
+
+/** A sender to the daemon's POST /page-errors with the app's token; rejects unless it took them. */
+export function errorsSender(conn: DaemonConnection): (errors: PageError[]) => Promise<void> {
+  return async (errors) => {
+    const res = await fetch(`http://127.0.0.1:${conn.port}/page-errors`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${conn.token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ errors }),
+      signal: AbortSignal.timeout(3000),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  };
+}
 
 /** The most of one error's stack kept: enough to place it, not a wall of frames. */
 const MAX_STACK_LINES = 6;

@@ -101,7 +101,7 @@ export type Services = DaemonServices &
      */
     report: (window?: { since: number; until: number }) => Promise<string>;
     /** The daemon's errors since it started (#524): the count the user has not seen, and marking them seen. */
-    errorLog: Pick<ErrorLog, 'unseen' | 'markSeen' | 'onChange'>;
+    errorLog: Pick<ErrorLog, 'add' | 'unseen' | 'markSeen' | 'onChange'>;
     /** Its last errors and warnings, redacted as the report is (#524). */
     daemonErrors: () => DaemonErrors;
   };

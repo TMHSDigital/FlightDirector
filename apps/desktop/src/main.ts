@@ -20,7 +20,13 @@ import { daemonFlights, daemonPhonePort, startDaemon } from './daemon-process.js
 import { parseDevCwds } from './dev-cwds.js';
 import { editorEnv, findVsCode } from './editor.js';
 import { registerHotkeys } from './global-hotkeys.js';
-import { logMainErrors, mainErrorLine, watchWindow } from './main-errors.js';
+import {
+  errorsSender,
+  logMainErrors,
+  MainErrors,
+  mainErrorLine,
+  watchWindow,
+} from './main-errors.js';
 import { MainTrace, traceSender } from './main-trace.js';
 import { flightFolder, openFlightFolder, openLegal } from './open-actions.js';
 import { startPopouts } from './popouts.js';
@@ -52,6 +58,13 @@ if (!app.requestSingleInstanceLock()) {
 // The daemon's stderr and main's own failures, since the installed app has no console
 // (docs/SPEC.md, Lifecycle; #461). Kept from here, so an error while starting is kept too.
 const log = new DaemonLog(path.join(app.getPath('userData'), 'logs'));
+// Main's own lines (`main: ...`) also go to the daemon's error list, once it is up (#593).
+const mainErrors = new MainErrors();
+const toFile = log.write.bind(log);
+log.write = (chunk) => {
+  toFile(chunk);
+  if (typeof chunk === 'string' && chunk.startsWith('main: ')) mainErrors.add(chunk);
+};
 logMainErrors(process, (text) => log.write(text));
 // A GPU, utility, or other helper process that ended badly (a renderer has its own handlers).
 app.on('child-process-gone', (_event, details) => {
@@ -93,6 +106,7 @@ app
     };
     mainTrace = new MainTrace(traceSender(connection));
     mainTrace.event('daemon', 'ready', {}, { port: connection.port, version: app.getVersion() });
+    mainErrors.connect(errorsSender(connection));
     // The token unlocks every flight, so only the app's own windows (the board and pop-outs, which
     // never navigate away from the UI) get it, and never a frame inside them.
     ipcMain.handle('fd:connection', (event) =>

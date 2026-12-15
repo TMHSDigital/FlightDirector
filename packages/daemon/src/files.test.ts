@@ -12,7 +12,7 @@ import {
 import os from 'node:os';
 import path from 'node:path';
 import { FIND_LINE } from '@fd/shared';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { RequestError } from './errors.js';
 import { decorate, FileService, grepExec, parseGrep, type WriteBytes, walkFiles } from './files.js';
 import { GitService, type RunGit, runGit } from './git.js';
@@ -382,6 +382,12 @@ describe('FileService.names', () => {
 
 describe('FileService.write', () => {
   const files = new FileService(new GitService());
+  // The repo is shared with every describe in this file: put back what these tests save, so the
+  // others see the fixture whatever order they run in (#566).
+  afterEach(() => {
+    writeFileSync(path.join(repo, 'README.md'), '# Repo\n');
+    writeFileSync(path.join(repo, 'src', 'app.ts'), 'export const a = 2;\n');
+  });
 
   it('saves when the file is unchanged since it was read, and returns the new hash', async () => {
     const read = await files.read(repo, 'README.md');

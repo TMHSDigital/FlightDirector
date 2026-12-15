@@ -1674,7 +1674,9 @@ describe("the Assistant's acts in one turn (#539)", () => {
     const refused = await t.run('rename_flight', { flight: 'api', name: 'late' });
     expect(refused.isError).toBe(true);
     expect(t.done.renamed.map(([, name]) => name)).not.toContain('late');
-    t.me.turnSince = (t.me.turnSince ?? 0) + 1;
+    // A turn number no setup() takes: plus one would be the next test's own turn, carrying this
+    // count into it (#566).
+    t.me.turnSince = -(t.me.turnSince ?? 0) - 1;
     expect((await t.run('rename_flight', rename)).isError).toBeFalsy();
     expect(t.done.asked).toHaveLength(1);
   });

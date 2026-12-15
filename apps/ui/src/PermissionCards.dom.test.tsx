@@ -217,8 +217,16 @@ describe('answering cards from the keyboard (#527)', () => {
 
   it('finds no card to focus when none waits, and never one of the Assistant asks', () => {
     render(<PermissionCards name="Flights" cards={[]} onAnswer={async () => {}} />);
-    document.body.insertAdjacentHTML('beforeend', '<ul><li class="permission-card">ask</li></ul>');
-    expect(focusFirstCard()).toBe(false);
+    document.body.insertAdjacentHTML(
+      'beforeend',
+      '<ul id="outside-host"><li class="permission-card">ask</li></ul>',
+    );
+    try {
+      expect(focusFirstCard()).toBe(false);
+    } finally {
+      // Not a render host, so the shared afterEach would leave it for later tests (#566).
+      document.getElementById('outside-host')?.remove();
+    }
   });
 });
 

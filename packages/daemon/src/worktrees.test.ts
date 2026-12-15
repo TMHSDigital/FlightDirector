@@ -156,7 +156,8 @@ describe('WorktreeService', () => {
   const trees = new WorktreeService(new GitService());
 
   it('makes no folder of its own when git cannot add the worktree (#389)', async () => {
-    const root = path.join(base, 'chosen root');
+    // A name no other test uses: Windows would take "Chosen Root" for the same folder (#566).
+    const root = path.join(base, 'root git never got');
     await expect(
       trees.ensure(repo, 'bad base', { branch: 'flight/bad-base', base: 'no-such-commit' }, root),
     ).rejects.toThrow(GitError);

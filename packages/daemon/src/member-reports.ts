@@ -58,6 +58,24 @@ export async function tellCutOffCrews(
 }
 
 /**
+ * At start: changes to a plan asked for in an earlier run that the Director has not answered yet.
+ * The note telling it was held in memory, so it may never have been typed (#575): it is told
+ * again, with what was asked.
+ */
+export function tellAskedChanges(
+  missions: Pick<MissionService, 'list'>,
+  inbox: Pick<DirectorInbox, 'tell'>,
+): void {
+  for (const r of missions.list()) {
+    if (r.changesAskedAt === undefined || !r.plan || missionEnded(r)) continue;
+    inbox.tell(
+      r.id,
+      `Before FlightDirector last stopped, the user asked for changes to the plan${r.changes ? `: ${r.changes}` : ''}\nPropose the changed plan with propose_plan.`,
+    );
+  }
+}
+
+/**
  * Tells a mission's Director what happens to its crew: a member finishing a turn (with its last
  * message, cut only when it is very long), or ending (exited, stopped, or crashed).
  */

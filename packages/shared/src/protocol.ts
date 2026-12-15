@@ -572,6 +572,13 @@ export const MissionInfo = z.object({
   requireCheck: z.literal(true).optional(),
   /** The last check its Director recorded with record_check (#510). */
   check: MissionCheck.optional(),
+  /**
+   * When changes to the plan were asked for, until the Director proposes the changed one: the
+   * plan is not approved meanwhile (#556, #575).
+   */
+  changesAskedAt: z.number().optional(),
+  /** The Director replaced a plan the user had approved: the new one needs approving again. */
+  reapprove: z.literal(true).optional(),
 });
 export type MissionInfo = z.infer<typeof MissionInfo>;
 

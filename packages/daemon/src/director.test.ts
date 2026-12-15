@@ -15,12 +15,13 @@ import { toolArguments } from './mcp-tools.js';
 import {
   MAX_TURN_REPORT,
   type MemberReports,
+  tellAskedChanges,
   turnReport,
   wireDirectorNotes,
 } from './member-reports.js';
 import { abandonMission } from './mission-cleanup.js';
 import { startMission } from './mission-start.js';
-import { MissionService } from './missions.js';
+import { MissionService, missionInfo } from './missions.js';
 import { RefusedEdits } from './ownership.js';
 import { approvePlan, askPlanChanges, setMissionPaused } from './routes/missions.js';
 import { WorktreeRepoStore, WorktreeService } from './worktrees.js';
@@ -248,8 +249,22 @@ describe('Director tools', () => {
       error: expect.stringMatching(/Changes to this plan were asked for/),
     });
     expect(t.missions.get(t.mission.id)?.approved).toBe(false);
+    // The board and the Assistant see it waiting (#575).
+    const record = t.missions.get(t.mission.id);
+    if (!record) throw new Error('no mission');
+    expect(missionInfo(record, []).changesAskedAt).toBeTypeOf('number');
+    // A restart before the note reached the Director tells it again, with what was asked.
+    told.length = 0;
+    tellAskedChanges(t.missions, svc.inbox);
+    expect(told).toEqual([
+      'Before FlightDirector last stopped, the user asked for changes to the plan: Add a docs member.\nPropose the changed plan with propose_plan.',
+    ]);
     // The Director's revision answers the request: it can be approved.
     expect((await t.call('propose_plan', plan)).text).not.toMatch(/replaces/);
+    expect(t.missions.get(t.mission.id)?.changes).toBeUndefined();
+    told.length = 0;
+    tellAskedChanges(t.missions, svc.inbox);
+    expect(told).toEqual([]);
     expect(await approve()).toBeNull();
     // A revision of an approved plan says the user must approve it, and so does start_member.
     expect((await t.call('propose_plan', plan)).text).toMatch(

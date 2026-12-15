@@ -53,6 +53,11 @@ export const MissionRecord = z.object({
    * plan as it is waits for its revision and is not approved meanwhile (#556).
    */
   changesAskedAt: z.number().optional(),
+  /**
+   * What was asked for, kept until the Director proposes again: the note to it is held in memory,
+   * so a restart before it reached the Director tells it again (#575).
+   */
+  changes: z.string().max(4000).optional(),
   /** The Director replaced a plan the user had approved: the new one needs approving again. */
   reapprove: z.boolean().optional(),
   owners: z.array(z.object({ path: OwnedPath, member: z.string().min(1).max(80) })).max(MAX_OWNERS),
@@ -267,6 +272,8 @@ export function missionInfo(
     ...(missionPaused(r) ? { pausedAt: r.pausedAt } : {}),
     ...(r.requireCheck ? { requireCheck: true as const } : {}),
     ...(r.check ? { check: r.check } : {}),
+    ...(r.changesAskedAt !== undefined ? { changesAskedAt: r.changesAskedAt } : {}),
+    ...(r.reapprove ? { reapprove: true as const } : {}),
   };
 }
 

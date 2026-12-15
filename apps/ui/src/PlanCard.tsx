@@ -22,6 +22,8 @@ export function PlanCard({
   const [error, setError] = useState<string | null>(null);
   const plan = mission.plan;
   if (!plan) return null;
+  // Changes were asked for: this plan waits for the Director's changed one (#556, #575).
+  const waiting = mission.changesAskedAt !== undefined;
 
   const run = async (work: () => Promise<void>) => {
     setBusy(true);
@@ -41,6 +43,16 @@ export function PlanCard({
         Plan: {plan.members.length} member{plan.members.length === 1 ? '' : 's'}
       </div>
       {plan.summary && <p className="plan-summary">{plan.summary}</p>}
+      {waiting && (
+        <p className="plan-waiting muted" role="status">
+          Waiting for the Director's changed plan. You can approve that one when it comes.
+        </p>
+      )}
+      {!waiting && mission.reapprove && (
+        <p className="plan-waiting muted">
+          This plan replaces one you approved. Approve it before the Director starts more members.
+        </p>
+      )}
       <ul className="plan-members">
         {plan.members.map((m) => (
           <li key={m.name}>
@@ -95,8 +107,12 @@ export function PlanCard({
           <button
             type="button"
             className="primary"
-            disabled={busy}
-            title="Let the Director start these members. Nothing starts before you approve."
+            disabled={busy || waiting}
+            title={
+              waiting
+                ? "Changes were asked for: approve the Director's changed plan once it comes"
+                : 'Let the Director start these members. Nothing starts before you approve.'
+            }
             onClick={() => void run(() => onApprove(plan))}
           >
             Approve

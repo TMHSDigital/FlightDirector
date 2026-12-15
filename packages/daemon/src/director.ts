@@ -395,7 +395,7 @@ export async function callDirectorTool(
       // The revision answers any changes asked for; one that replaces an approved plan says so.
       const replaced = mission.approved;
       await s.missions.update(mission.id, (r) => {
-        const { changesAskedAt: _answered, ...rest } = r;
+        const { changesAskedAt: _answered, changes: _asked, ...rest } = r;
         return {
           ...rest,
           plan: parsed.data,

@@ -93,7 +93,11 @@ export async function askPlanChanges(
   changes: string,
   by: Actor,
 ): Promise<void> {
-  await services.missions.update(id, (r) => ({ ...r, changesAskedAt: Date.now() }));
+  await services.missions.update(id, (r) => ({
+    ...r,
+    changesAskedAt: Date.now(),
+    changes: changes.slice(0, 4000),
+  }));
   await services.missions.log(id, {
     kind: 'plan',
     text: `${WHO[by]} asked for changes: ${changes}`,

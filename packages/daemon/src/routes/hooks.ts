@@ -2,7 +2,7 @@
 import type http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { errorText, HookPayload } from '@fd/shared';
+import { errorText, type FlightInfo, HookPayload } from '@fd/shared';
 import {
   ACT_INPUTS,
   ACT_TOOLS,
@@ -37,13 +37,18 @@ import {
 } from '../http-body.js';
 import { abandonMission } from '../mission-cleanup.js';
 import { missionList, startMission } from '../mission-start.js';
-import { type MissionService, missionEnded, missionRules } from '../missions.js';
+import {
+  type MissionRecord,
+  type MissionService,
+  missionEnded,
+  missionRules,
+} from '../missions.js';
 import { denyAnswer, type RefusedEdits, refusedEdit } from '../ownership.js';
 import { editsInsideWithin, type PermissionDesk, permissionSummary } from '../permissions.js';
 import { canonicalRepo, defaultsFor } from '../repo-defaults.js';
 import { busy } from '../stall-watch.js';
 import { ASK_TOOL } from '../status.js';
-import { EDIT_TOOLS, realPathWithin } from '../touched.js';
+import { EDIT_TOOLS, editPath, realPathWithin } from '../touched.js';
 import { trace } from '../trace.js';
 import { saveSettings } from './app.js';
 import { takeWorktreeOut } from './git.js';
@@ -72,16 +77,20 @@ export async function missionHookAnswer(
   arrived = performance.now(),
 ): Promise<object> {
   if (payload.hook_event_name !== 'PreToolUse') return {};
+  // Known to the catch below, so an edit that goes ahead unchecked is told where it matters.
+  let me: FlightInfo | undefined;
+  let mission: MissionRecord | undefined;
   try {
     const flights = services.registry.list();
-    const me = flights.find((f) => f.id === flightId);
-    const mission = me?.constellation ? services.missions.get(me.constellation.id) : undefined;
+    me = flights.find((f) => f.id === flightId);
+    mission = me?.constellation ? services.missions.get(me.constellation.id) : undefined;
     // A member edits only in its own worktree: never the mission's repo or another of its flights'.
+    const missionId = mission?.id;
     const guarded = mission
       ? [
           mission.repo,
           ...flights
-            .filter((f) => f.id !== flightId && f.constellation?.id === mission.id)
+            .filter((f) => f.id !== flightId && f.constellation?.id === missionId)
             .map(flightRoot),
         ]
       : [];
@@ -118,7 +127,27 @@ export async function missionHookAnswer(
     services.inbox.tell(mission.id, `${who} was refused an edit to ${refused.file}, ${why}.`);
     return denyAnswer(refused.reason);
   } catch (err) {
-    console.error('daemon: ownership check failed (the edit goes ahead):', err);
+    const where = mission ? ` mission ${mission.id}` : '';
+    console.error(
+      `daemon: ownership check failed for flight ${flightId}${where} (the edit goes ahead):`,
+      err,
+    );
+    // As for a check that came too late (#548): the mission and its Director hear of it (#588).
+    if (me && mission) {
+      const who = me.name ?? flightId;
+      const file = editPath(payload) ?? 'a file';
+      void services.missions
+        .log(mission.id, {
+          kind: 'ownership',
+          member: who,
+          text: `Could not check an edit to ${file} (${errorText(err)}): it went ahead unchecked.`,
+        })
+        .catch(() => {});
+      services.inbox.tell(
+        mission.id,
+        `${who}'s edit to ${file} could not be checked (${errorText(err)}) and went ahead unchecked; look at it before merging.`,
+      );
+    }
     return {};
   }
 }
@@ -347,6 +376,14 @@ export async function assistantHookAnswer(
     return denyAnswer(reason);
   } catch (err) {
     console.error('daemon: the Assistant guard failed (the call goes ahead):', err);
+    // In its log too, where its refusals are (#588).
+    void services.assistantLog
+      .add({
+        tool: payload.tool_name ?? 'tool',
+        text: "Its own session's call could not be checked against FlightDirector's own files, and went ahead",
+        outcome: `not checked: ${errorText(err)}`.slice(0, 200),
+      })
+      .catch(() => {});
     return null;
   }
 }

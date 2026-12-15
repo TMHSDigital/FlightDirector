@@ -1368,6 +1368,33 @@ describe('hooks API', () => {
       expect.stringMatching(/went ahead unchecked; look at it before merging/),
     ]);
     expect(added).toEqual([]);
+
+    // A check that throws lets the edit go ahead too, and the mission and its Director hear of it
+    // the same way (#588).
+    told.length = 0;
+    const logged: { text: string }[] = [];
+    const broken = {
+      ...services,
+      missions: {
+        get: () => ({
+          id,
+          repo: previous.cwd,
+          get owners(): never {
+            throw new Error('owners unreadable');
+          },
+        }),
+        log: async (_m: string, entry: { text: string }) => void logged.push(entry),
+      },
+    } as unknown as Parameters<typeof missionHookAnswer>[0];
+    expect(await missionHookAnswer(broken, web.id, payload)).toEqual({});
+    expect(logged).toEqual([
+      expect.objectContaining({
+        text: expect.stringMatching(
+          /Could not check an edit to .*owners unreadable.*went ahead unchecked/,
+        ),
+      }),
+    ]);
+    expect(told).toEqual([expect.stringMatching(/could not be checked .* went ahead unchecked/)]);
   });
 
   it('notes the Director when a member turn leaves a shell write to a file another owns (#195)', async () => {

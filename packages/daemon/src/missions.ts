@@ -159,15 +159,27 @@ export function missionPhase(r: MissionRecord, flights: readonly FlightInfo[]): 
 
 /**
  * Why the user may not remove a mission from history (#444), or null when they may: only one
- * that has ended (landed, abandoned, or stopped) and has no flight still running.
+ * that has ended (landed, abandoned, or stopped), has no flight still running or offered for
+ * resume, and whose cleanup has finished. Cleanup goes by the record, so once it is forgotten
+ * nothing would come back for its worktrees and branches (#561).
  */
-export function whyKeepMission(r: MissionRecord, flights: readonly FlightInfo[]): string | null {
+export function whyKeepMission(
+  r: MissionRecord,
+  flights: readonly FlightInfo[],
+  offers: readonly { constellation?: { id: string } | undefined }[] = [],
+): string | null {
   const phase = missionPhase(r, flights);
   if (phase !== 'landed' && phase !== 'abandoned' && phase !== 'stopped') {
     return 'This mission is still running. Abandon it, or wait for it to end, first.';
   }
   if (flights.some((f) => f.constellation?.id === r.id && live(f))) {
     return 'A flight of this mission is still running. Stop it first.';
+  }
+  if (offers.some((o) => o.constellation?.id === r.id)) {
+    return 'A flight of this mission is waiting to be resumed. Resume or dismiss it first.';
+  }
+  if (missionEnded(r) && r.cleanedAt === undefined) {
+    return 'Its cleanup has not finished: a worktree or branch is still to be removed. Try again once its log says it was cleaned up.';
   }
   return null;
 }
@@ -362,6 +374,9 @@ export class MissionService {
   readonly #memoryLogs = new Map<string, MissionLogEntry[]>();
   /** The last queued write of each mission's log file, so its lines land in the order logged. */
   readonly #logQueue = new Map<string, Promise<void>>();
+  /** Missions forgotten this run: a line logged for one later (a cleanup pass that was already
+   * running) is not written, so its deleted log is not made again (#561). */
+  readonly #forgotten = new Set<string>();
   readonly #append: AppendLine;
   #records: MissionRecord[] = [];
 
@@ -439,6 +454,7 @@ export class MissionService {
     const gone = this.#records.filter((r) => ids.includes(r.id)).map((r) => r.id);
     if (gone.length === 0) return;
     this.#records = this.#records.filter((r) => !gone.includes(r.id));
+    for (const id of gone) this.#forgotten.add(id);
     await this.#save();
     for (const id of gone) {
       this.#memoryLogs.delete(id);
@@ -479,7 +495,9 @@ export class MissionService {
       ...(line.member ? { member: line.member } : {}),
       text: line.text,
     }));
-    if (!this.#logDir) {
+    if (this.#forgotten.has(id)) {
+      // Forgotten: nothing is kept for it any more.
+    } else if (!this.#logDir) {
       this.#memoryLogs.set(id, [...(this.#memoryLogs.get(id) ?? []), line]);
     } else {
       const logDir = this.#logDir;

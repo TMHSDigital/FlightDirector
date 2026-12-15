@@ -1556,6 +1556,11 @@ describe('hooks API', () => {
     expect(running.status).toBe(409);
     expect((await running.json()).error).toMatch(/still running/);
     expect(missions.get(live)).toBeDefined();
+    // Over, but its cleanup has not finished: forgetting it would leave its worktrees (#561).
+    const unclean = await call('POST', `/missions/${id}/forget`);
+    expect(unclean.status).toBe(409);
+    expect((await unclean.json()).error).toMatch(/cleanup has not finished/);
+    await missions.update(id, (r) => ({ ...r, cleanedAt: 3 }));
 
     const res = await call('POST', `/missions/${id}/forget`);
     expect(res.status).toBe(200);

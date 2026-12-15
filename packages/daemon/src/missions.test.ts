@@ -260,8 +260,8 @@ describe('Remove from history (#444)', () => {
     flight('dir', { role: 'director', name: DIRECTOR_NAME, ...over });
 
   it('lets only a mission that has ended, with no flight running, be removed', () => {
-    expect(whyKeepMission(record({ landedAt: 5 }), [])).toBeNull();
-    expect(whyKeepMission(record({ abandonedAt: 5 }), [director(ended)])).toBeNull();
+    expect(whyKeepMission(record({ landedAt: 5, cleanedAt: 6 }), [])).toBeNull();
+    expect(whyKeepMission(record({ abandonedAt: 5, cleanedAt: 6 }), [director(ended)])).toBeNull();
     // Stopped: its Director ended without landing.
     expect(whyKeepMission(record(), [director(ended), flight('api', ended)])).toBeNull();
     expect(whyKeepMission(record(), [])).toBeNull();
@@ -273,7 +273,24 @@ describe('Remove from history (#444)', () => {
     expect(whyKeepMission(record(), [director(ended), flight('api')])).toMatch(/Stop it first/);
     // Another mission's running flight does not count.
     const other = flight('x', { constellation: { id: 'other', name: 'Other' } });
-    expect(whyKeepMission(record({ landedAt: 5 }), [other])).toBeNull();
+    expect(whyKeepMission(record({ landedAt: 5, cleanedAt: 6 }), [other])).toBeNull();
+  });
+
+  it('keeps a mission whose cleanup has not finished, or whose flight waits to resume (#561)', () => {
+    // Landed or abandoned, but cleanup still owes a worktree or branch.
+    expect(whyKeepMission(record({ landedAt: 5 }), [])).toMatch(/cleanup has not finished/);
+    expect(whyKeepMission(record({ abandonedAt: 5 }), [])).toMatch(/cleanup has not finished/);
+    // A landed mission's Director in the resume banner: its worktree stays while it is offered.
+    const offer = { constellation: { id: ID } };
+    expect(whyKeepMission(record({ landedAt: 5, cleanedAt: 6 }), [], [offer])).toMatch(
+      /waiting to be resumed/,
+    );
+    // A stopped mission (never landed or abandoned) has no cleanup, but its offers still count.
+    expect(whyKeepMission(record(), [], [offer])).toMatch(/waiting to be resumed/);
+    // Another mission's offer does not.
+    expect(
+      whyKeepMission(record({ landedAt: 5, cleanedAt: 6 }), [], [{ constellation: { id: 'x' } }]),
+    ).toBeNull();
   });
 
   it('forgets the mission and deletes its log through the route, and refuses otherwise', async () => {
@@ -283,7 +300,7 @@ describe('Remove from history (#444)', () => {
       const m = new MissionService(path.join(dir, 'missions.json'), logs);
       await m.load();
       const running = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
-      await m.add(record({ abandonedAt: 5 }));
+      await m.add(record({ abandonedAt: 5, cleanedAt: 6 }));
       await m.add(record({ id: running, name: 'Live' }));
       await m.log(ID, { kind: 'plan', text: 'a' });
       await m.log(running, { kind: 'plan', text: 'b' });
@@ -301,7 +318,11 @@ describe('Remove from history (#444)', () => {
         };
         const call = {
           res,
-          services: { missions: m, registry: { list: () => flights } },
+          services: {
+            missions: m,
+            registry: { list: () => flights },
+            resume: { pending: () => [] },
+          },
         } as unknown as Call;
         const match = /^\/missions\/([^/]+)\/forget$/.exec(`/missions/${id}/forget`);
         await handleForget(call, match as RegExpExecArray);
@@ -593,6 +614,17 @@ describe('MissionService', () => {
     release();
     await Promise.all([settling, removing]);
     // The late line was written first, so it did not bring the deleted file back.
+    expect(existsSync(path.join(logs, `${ID}.jsonl`))).toBe(false);
+  });
+
+  it('writes no line for a mission once it is forgotten (#561)', async () => {
+    const logs = path.join(dir, 'forgotten logs');
+    const m = new MissionService(null, logs, () => 42);
+    await m.add(record());
+    await m.log(ID, { kind: 'plan', text: 'kept' });
+    await m.remove([ID]);
+    // A cleanup pass that was already running logs what it did after the remove.
+    await m.log(ID, { kind: 'landing', text: 'Cleaned up' });
     expect(existsSync(path.join(logs, `${ID}.jsonl`))).toBe(false);
   });
 

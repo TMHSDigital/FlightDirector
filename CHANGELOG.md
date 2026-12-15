@@ -4,6 +4,10 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+### Fixed
+
+- **Remove from history waits for a mission's cleanup.** Removing a mission that had landed or been abandoned, before its cleanup had finished, left its worktrees and branches behind for good, with nothing in the app to remove them. A flight of it waiting in the resume banner could also still be resumed, as part of a mission that no longer existed. Remove from history now says why it cannot remove such a mission yet: a flight of it waits to be resumed, or its cleanup has not finished. A flight of a removed mission can no longer be resumed (#561).
+
 ## 1.18.1 (2026-12-15)
 
 1.18.0 was tagged but never published: its installer build stopped on a packaging check. Everything below ships in 1.18.1.

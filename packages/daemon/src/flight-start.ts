@@ -136,6 +136,11 @@ export async function resumeRefusal(
   if (!(await registry.isDirectory(record.cwd)))
     return `this flight's folder is gone: ${record.cwd}`;
   const mission = record.constellation && missions?.get(record.constellation.id);
+  // A mission removed from history has no record to resume into: its Director's tools and its
+  // members' board would answer "no mission" (#561).
+  if (record.constellation && missions && !mission) {
+    return 'its mission is no longer kept, so this flight cannot resume';
+  }
   // A landed mission keeps its Director's worktree and branch while it waits here
   // (mission-cleanup.ts), so the user can resume it and keep talking to it (#485).
   const keptDirector = record.role === 'director' && mission && mission.landedAt !== null;

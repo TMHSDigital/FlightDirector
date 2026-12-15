@@ -3,7 +3,9 @@ import { useEffect, useRef, useState } from 'react';
 
 /**
  * Whether a mission may be removed from history (#444): it has ended (landed, abandoned, or
- * stopped) and no flight of it is still running. The daemon checks the same before it forgets.
+ * stopped) and no flight of it is still running. The daemon checks the same before it forgets,
+ * and also refuses while a flight of it waits to be resumed or its cleanup has not finished
+ * (#561); the view then shows the reason it gives.
  */
 export function canForgetMission(
   mission: Pick<MissionInfo, 'id' | 'phase'>,

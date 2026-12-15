@@ -46,6 +46,12 @@ describe('resumeRefusal (#371)', () => {
     expect(await resumeRefusal(services({ abandonedAt: 5 }), record)).toMatch(/Refunds is over/);
   });
 
+  it('refuses a member or Director of a mission no longer kept (#561)', async () => {
+    expect(await resumeRefusal(services(null), record)).toMatch(/no longer kept/);
+    const director = { ...record, role: 'director' as const, name: 'Flight Director' };
+    expect(await resumeRefusal(services(null), director)).toMatch(/no longer kept/);
+  });
+
   it("lets a landed mission's Director resume, but not an abandoned one's (#485)", async () => {
     const director = {
       ...record,

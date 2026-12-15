@@ -266,7 +266,7 @@ export async function handleForget({ res, services }: Call, match: RegExpExecArr
     sendJson(res, 404, { error: `no mission with id ${id}` });
     return;
   }
-  const why = whyKeepMission(mission, services.registry.list());
+  const why = whyKeepMission(mission, services.registry.list(), services.resume.pending());
   if (why) {
     sendJson(res, 409, { error: why });
     return;

@@ -67,6 +67,14 @@ describe('branch names', () => {
     for (const ok of ['main', 'feature/login', 'constellation/a.b/landing', 'v1.2', 'a/b.locked']) {
       expect(BranchName.safeParse(ok).success, ok).toBe(true);
     }
+    // Letters of any script, as git takes them (#579), accents composed or not.
+    for (const ok of ['développement', 'feature/café', 'разработка', '功能/登录', 'Café']) {
+      expect(BranchName.safeParse(ok).success, ok).toBe(true);
+    }
+    // Never a space, a control, a quote, or a symbol, of any script.
+    for (const bad of ['a b', 'a​b', '—x', 'a“b', '-разработка']) {
+      expect(BranchName.safeParse(bad).success, bad).toBe(false);
+    }
     for (const bad of [
       '-x',
       'a..b',

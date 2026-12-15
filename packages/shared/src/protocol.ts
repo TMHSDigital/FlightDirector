@@ -128,16 +128,17 @@ export const ClaudeArgs = z
 
 /**
  * A branch or base ref for a worktree. Stricter than git (which the daemon also asks, through
- * check-ref-format): letters, digits, and . _ / - only, never starting with - (so it can never be
- * read as an option), no "..", "//", "@{", or a trailing "/" or ".", and no part between slashes
- * that starts with "." or ends with ".lock" (git refuses both).
+ * check-ref-format): letters and digits of any script (and their accents), and . _ / - only,
+ * never starting with - (so it can never be read as an option), no "..", "//", "@{", or a
+ * trailing "/" or ".", and no part between slashes that starts with "." or ends with ".lock" (git
+ * refuses both). A branch such as `développement` or `разработка` is a valid one (#579).
  */
 export const BranchName = z
   .string()
   .min(1)
   .max(200)
   .regex(
-    /^(?![-/.])(?!.*\.\.)(?!.*\/\/)(?!.*\/\.)(?!.*[/.]$)(?!.*\.lock(?:\/|$))[A-Za-z0-9._/-]+$/,
+    /^(?![-/.])(?!.*\.\.)(?!.*\/\/)(?!.*\/\.)(?!.*[/.]$)(?!.*\.lock(?:\/|$))[\p{L}\p{M}\p{N}._/-]+$/u,
     'not a valid branch name',
   );
 

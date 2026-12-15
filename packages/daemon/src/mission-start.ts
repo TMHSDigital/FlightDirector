@@ -154,7 +154,12 @@ async function startNamed(
   const slug = branchSlug(name, 'group');
   // The base must be a branch: it is what the work lands on.
   const base = body.base ?? (await s.worktrees.currentBranch(repo));
-  if (!base || !BranchName.safeParse(base).success) {
+  if (base && !BranchName.safeParse(base).success) {
+    throw new RequestError(
+      `${base.slice(0, 200)} is not a branch name a mission can land on. Check out another branch, or set Base branch under Advanced.`,
+    );
+  }
+  if (!base) {
     throw new RequestError(
       'The repo is not on a branch. Check out the branch the work should land on, or set Base branch under Advanced.',
     );

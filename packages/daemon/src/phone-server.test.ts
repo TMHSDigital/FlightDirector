@@ -284,20 +284,26 @@ describe('the phone listener', () => {
     );
   });
 
-  it('logs a pairing as one line with no time of its own, which daemon.log adds (#460)', async () => {
+  it("logs a pairing as one line by device id, never the login or the phone's name (#460, #560)", async () => {
     const written: string[] = [];
     const spy = vi.spyOn(process.stderr, 'write').mockImplementation((chunk) => {
       written.push(String(chunk));
       return true;
     });
     try {
-      await pair('Pixel');
+      await pair("Jane's Pixel");
     } finally {
       spy.mockRestore();
     }
-    expect(written.filter((l) => l.includes('phone "Pixel"'))).toEqual([
-      `phone "Pixel": paired, as ${LOGIN}\n`,
+    const devices: { id: string; name: string }[] = (await (await appCall('GET', '/phone')).json())
+      .devices;
+    const id = devices.find((d) => d.name === "Jane's Pixel")?.id ?? 'none';
+    expect(written.filter((l) => l.startsWith('phone '))).toEqual([
+      `phone ${id.slice(0, 8)}: paired\n`,
     ]);
+    const all = written.join('');
+    expect(all).not.toContain(LOGIN);
+    expect(all).not.toContain("Jane's Pixel");
   });
 
   it('never pairs from a phone alone: the code must be right and the user must allow it', async () => {

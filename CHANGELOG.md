@@ -15,6 +15,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 - **Stopping a flight ends what it started.** On Windows, stopping a flight (Stop, Stop and close, the Assistant's stop, a mission's cleanup, or Quit) ended its `claude` but left the background shells it had started running, with everything they launched: loops that kept opening windows, servers holding ports, builds still writing into a worktree. Now the flight's whole process tree is ended, and daemon.log says how many processes went with it (#552).
 - **No crash when several flights stop at once.** The daemon could die with a native crash while stopping or closing several flights together (Tidy up, a mission's cleanup, Quit), ending every flight on the board. It came from a race in the terminal library's Windows code, now fixed by moving to the version that locks it; stopping a flight also no longer goes through the call that raced (#551).
+- **daemon.log no longer holds a phone's login.** Pairing a phone wrote its tailnet login, an email address, to daemon.log, and each phone's actions were logged under the name you gave it. Phones are now named there by the start of their device id only. A daemon.log or daemon.old.log from before this version may still hold a login; you can delete them (#560).
 
 ## 1.17.2 (2026-12-15)
 

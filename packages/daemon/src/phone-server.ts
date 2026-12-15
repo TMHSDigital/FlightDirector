@@ -125,8 +125,12 @@ export function phoneAsset(uiDir: string, pathname: string): string | null {
  * One line in daemon.log for what a phone did that changes something. Never what it typed. No
  * time of its own: daemon.log puts one before every line (#460).
  */
-function logAction(device: { name: string }, action: string): void {
-  process.stderr.write(`phone ${JSON.stringify(device.name)}: ${action}\n`);
+/**
+ * One line in daemon.log for what a phone changed, by the start of its device id: never its tailnet
+ * login (an email address) nor the name the user gave it, which can carry a person's name (#560).
+ */
+function logAction(device: { id: string }, action: string): void {
+  process.stderr.write(`phone ${device.id.slice(0, 8)}: ${action}\n`);
 }
 
 function loginOf(req: http.IncomingMessage): string | null {
@@ -202,7 +206,7 @@ async function handle(
       if (!res.writableFinished) gone.abort();
     });
     const paired = await phone.pair(body.code, body.name, login, gone.signal);
-    logAction(paired, `paired, as ${login}`);
+    logAction(phone.authenticate(paired.token, login) ?? { id: 'unknown' }, 'paired');
     sendJson(res, 200, paired);
     return;
   }

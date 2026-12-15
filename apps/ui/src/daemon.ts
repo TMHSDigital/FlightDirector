@@ -49,6 +49,9 @@ import {
   RecentFolderList,
   RecordingState,
   RepeatState,
+  RepoDefaults,
+  RepoDefaultsList,
+  RepoDefaultsState,
   RepoMissionDefaults,
   type SaveFileRequest,
   SaveFileResponse,
@@ -353,6 +356,14 @@ export interface LaunchApi {
   missionLog(missionId: string): Promise<MissionLogEntry[]>;
   /** What the last mission in this repo used, to start the next one from. */
   missionRepoDefaults(repo: string): Promise<RepoMissionDefaults>;
+  /** Each repo's defaults (Settings, Repos, #511), and the other repos used, for Settings. */
+  repoDefaults(): Promise<RepoDefaultsList>;
+  /** Keep these defaults for the repo `repo` is in, in place of what it had. */
+  setRepoDefaults(repo: string, defaults: RepoDefaults): Promise<RepoDefaultsState>;
+  /** Forget a repo's defaults, by the root it was saved under. */
+  removeRepoDefaults(repo: string): Promise<RepoDefaultsState>;
+  /** The defaults of the repo a folder is in; none when it has none. */
+  repoDefaultsFor(folder: string): Promise<RepoDefaults>;
   /** What started a mission, to start another like it (#362). */
   missionAgain(missionId: string): Promise<CreateMissionRequest>;
   /** A repo's branch names, for a worktree's Branch and From suggestions (#246). */
@@ -445,6 +456,17 @@ export function launchApi(conn: DaemonConnection): LaunchApi {
     missionRepoDefaults: async (repo) =>
       RepoMissionDefaults.parse(
         await request(conn, 'GET', `/missions/repo-defaults?repo=${encodeURIComponent(repo)}`),
+      ),
+    repoDefaults: async () => RepoDefaultsList.parse(await request(conn, 'GET', '/repo-defaults')),
+    setRepoDefaults: async (repo, defaults) =>
+      RepoDefaultsState.parse(await request(conn, 'PUT', '/repo-defaults', { repo, defaults })),
+    removeRepoDefaults: async (repo) =>
+      RepoDefaultsState.parse(
+        await request(conn, 'DELETE', `/repo-defaults?repo=${encodeURIComponent(repo)}`),
+      ),
+    repoDefaultsFor: async (folder) =>
+      RepoDefaults.parse(
+        await request(conn, 'GET', `/repo-defaults/for?folder=${encodeURIComponent(folder)}`),
       ),
     branches: async (repo) =>
       BranchList.parse(await request(conn, 'GET', `/git/branches?repo=${encodeURIComponent(repo)}`))

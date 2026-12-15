@@ -32,6 +32,7 @@ import { MissionTemplatesSettings } from './MissionTemplatesSettings';
 import { PageNav } from './PageNav';
 import { PhoneSettings } from './PhoneSettings';
 import { QuickActionsSettings } from './QuickActionsSettings';
+import { RepoDefaultsSettings } from './RepoDefaultsSettings';
 import { signInTitle } from './SignInStatus';
 import { useBoard } from './store';
 import { TraceViewer } from './TraceViewer';
@@ -48,6 +49,7 @@ const SETTINGS_SECTIONS = [
   { id: 'hotkeys', label: 'Hotkeys' },
   { id: 'worktrees', label: 'Worktrees' },
   { id: 'missions', label: 'Missions' },
+  { id: 'repos', label: 'Repos' },
   { id: 'assistant', label: 'Assistant' },
   { id: 'phone', label: 'Phone (unstable)' },
   { id: 'claude', label: 'Claude Code' },
@@ -60,7 +62,7 @@ export type SettingsPage = (typeof SETTINGS_SECTIONS)[number]['id'];
 
 /**
  * A small settings area: version, updates, notifications, terminal font size, worktrees, mission
- * defaults, logs, the hotkeys, and About (licence, notices, support, donations).
+ * defaults, each repo's defaults, logs, the hotkeys, and About (licence, notices, support, donations).
  */
 export function SettingsDialog({
   launches,
@@ -476,6 +478,11 @@ export function SettingsDialog({
                 </label>
               </div>
               <MissionTemplatesSettings settings={settings} onSaveSettings={onSaveSettings} />
+            </section>
+
+            <section id="settings-repos" role="tabpanel" hidden={page !== 'repos'}>
+              <h3>Repos</h3>
+              <RepoDefaultsSettings launches={launches} shown={page === 'repos'} />
             </section>
 
             <section

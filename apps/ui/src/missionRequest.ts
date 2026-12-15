@@ -9,6 +9,7 @@ import {
   type MissionPlan,
   type MissionTemplate,
   planProblem,
+  type RepoDefaults,
   type RepoMissionDefaults,
   type SavedLaunch,
   type Settings,
@@ -199,14 +200,32 @@ export function withDefaults(f: MissionForm, defaults: Settings['missionDefaults
   };
 }
 
+/** What a new mission in a repo starts from: the last mission there, and the repo's own defaults. */
+export type RepoStart = RepoMissionDefaults & { base?: string | undefined };
+
 /**
- * A new mission's form with what the last mission in its repo used (docs/SPEC.md, Flight
- * Director, step 7). Only fields the user has not changed are filled: ones still empty, or still
+ * What a new mission in a repo starts from (#511): the repo's own defaults (Settings, Repos) where
+ * it has them, else what its last mission used. Its standing instructions are not among them: the
+ * daemon adds those to the Director's brief.
+ */
+export function repoStart(last: RepoMissionDefaults, own: RepoDefaults): RepoStart {
+  return {
+    ...last,
+    ...(own.mode ? { mode: own.mode } : {}),
+    ...(own.cap !== undefined ? { cap: own.cap } : {}),
+    ...(own.testCommand ? { testCommand: own.testCommand } : {}),
+    ...(own.base ? { base: own.base } : {}),
+  };
+}
+
+/**
+ * A new mission's form with what its repo starts from (docs/SPEC.md, Flight Director, step 7;
+ * repoStart). Only fields the user has not changed are filled: ones still empty, or still
  * holding the Settings default. Resolves to the same form when nothing changes.
  */
 export function withRepoDefaults(
   f: MissionForm,
-  repo: RepoMissionDefaults,
+  repo: RepoStart,
   defaults: Settings['missionDefaults'],
 ): MissionForm {
   const untouched = (value: string, fallback: string | undefined) =>
@@ -223,6 +242,7 @@ export function withRepoDefaults(
         : f.cap,
     testCommand: f.testCommand || repo.testCommand || '',
     instructions: f.instructions || repo.instructions || '',
+    base: f.base || repo.base || '',
   };
   const same = (Object.keys(next) as (keyof MissionForm)[]).every((k) => next[k] === f[k]);
   return same ? f : next;

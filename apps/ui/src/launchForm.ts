@@ -64,6 +64,16 @@ export function fromIssue(issue: {
   };
 }
 
+/**
+ * The rows with a repo's default base branch (Settings, Repos, #511) as From in the rows of that
+ * folder whose From is still empty. The same rows when nothing changes.
+ */
+export function withRepoBase(rows: Row[], repoPath: string, base: string | undefined): Row[] {
+  if (!base) return rows;
+  const fill = (r: Row) => samePath(r.repoPath, repoPath) && r.base === '';
+  return rows.some(fill) ? rows.map((r) => (fill(r) ? { ...r, base } : r)) : rows;
+}
+
 /** Switch a row's own prompt on or off, keeping its text either way. */
 export function toggleOwnPrompt(row: Row): Pick<Row, 'prompt' | 'draft'> {
   return row.prompt === null

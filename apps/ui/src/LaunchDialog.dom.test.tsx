@@ -38,6 +38,7 @@ async function open(initialFlights?: FlightInfo[]) {
     put: vi.fn(async () => {}),
     recent: vi.fn(async () => []),
     missionRepoDefaults: vi.fn(async () => ({})),
+    repoDefaultsFor: vi.fn(async () => ({})),
     branches: vi.fn(async () => []),
     issues: vi.fn(async () => []),
   } as unknown as LaunchApi;
@@ -163,6 +164,7 @@ describe('Require a recorded check before landing (#510)', () => {
       put: vi.fn(async () => {}),
       recent: vi.fn(async () => []),
       missionRepoDefaults: vi.fn(async () => ({})),
+      repoDefaultsFor: vi.fn(async () => ({})),
       branches: vi.fn(async () => []),
       issues: vi.fn(async () => []),
     }) as unknown as LaunchApi;
@@ -198,5 +200,93 @@ describe('Require a recorded check before landing (#510)', () => {
   it('is ticked again for a mission like one that required it', async () => {
     const host = await show({ repo: 'D:\\work\\shop', goal: 'Add refunds.', requireCheck: true });
     expect(checkbox(host)?.checked).toBe(true);
+  });
+});
+
+describe("a repo's defaults (#511)", () => {
+  const shop = 'D:\\Work Repos\\shop';
+  const launches = () =>
+    ({
+      get: vi.fn(async () => ({ launches: [] })),
+      put: vi.fn(async () => {}),
+      recent: vi.fn(async () => []),
+      missionRepoDefaults: vi.fn(async () => ({ testCommand: 'npm test', cap: 2 })),
+      repoDefaultsFor: vi.fn(async (folder: string) =>
+        folder === shop
+          ? {
+              base: 'develop',
+              mode: 'acceptEdits',
+              cap: 4,
+              testCommand: 'pnpm test',
+              instructions: 'Run pnpm verify before landing.',
+            }
+          : {},
+      ),
+      branches: vi.fn(async () => []),
+      issues: vi.fn(async () => []),
+    }) as unknown as LaunchApi;
+  const field = (host: HTMLElement, label: string) =>
+    [...host.querySelectorAll('label')]
+      .find((l) => l.querySelector('span')?.textContent === label)
+      ?.querySelector<HTMLInputElement | HTMLSelectElement>('input, select') ?? null;
+
+  it("fills a new folder's From and the permission mode from them, and they can still be changed", async () => {
+    const { host } = render(
+      <LaunchDialog
+        launches={launches()}
+        initialFolder={shop}
+        onLaunched={() => {}}
+        onHelp={() => {}}
+        onSaveSettings={() => {}}
+        onClose={() => {}}
+      />,
+    );
+    await act(async () => {});
+    click(host.querySelector('.launch-wt input[type="checkbox"]') as HTMLElement);
+    const from = host.querySelector<HTMLInputElement>('input[placeholder="HEAD"]');
+    expect(from?.value).toBe('develop');
+    const mode = field(host, 'Permission mode') as HTMLSelectElement;
+    expect(mode.value).toBe('acceptEdits');
+    choose(mode, 'plan');
+    expect(mode.value).toBe('plan');
+  });
+
+  it("starts a new mission from them over the last mission's, and says the Director gets the instructions", async () => {
+    const { host } = render(
+      <LaunchDialog
+        launches={launches()}
+        initialKind="mission"
+        initialMission={{ repo: shop, goal: 'Add refunds.' }}
+        onLaunched={() => {}}
+        onHelp={() => {}}
+        onSaveSettings={() => {}}
+        onClose={() => {}}
+      />,
+    );
+    await act(async () => {});
+    expect(field(host, 'Base branch')?.value).toBe('develop');
+    expect(field(host, 'Members at most')?.value).toBe('4');
+    expect(field(host, 'Test command')?.value).toBe('pnpm test');
+    expect(field(host, 'Permission mode')?.value).toBe('acceptEdits');
+    expect(host.textContent).toContain('standing instructions for this repo');
+    // Not typed into the form: the daemon adds them to the brief.
+    expect(host.textContent).not.toContain('Run pnpm verify before landing.');
+  });
+
+  it('changes nothing for a repo with none', async () => {
+    const { host } = render(
+      <LaunchDialog
+        launches={launches()}
+        initialFolder="D:\\Work Repos\\web"
+        onLaunched={() => {}}
+        onHelp={() => {}}
+        onSaveSettings={() => {}}
+        onClose={() => {}}
+      />,
+    );
+    await act(async () => {});
+    click(host.querySelector('.launch-wt input[type="checkbox"]') as HTMLElement);
+    expect(host.querySelector<HTMLInputElement>('input[placeholder="HEAD"]')?.value).toBe('');
+    expect((field(host, 'Permission mode') as HTMLSelectElement).value).toBe('');
   });
 });

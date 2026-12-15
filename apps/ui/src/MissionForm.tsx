@@ -7,6 +7,8 @@ import {
   type MissionTemplate,
   missionName,
   missionTemplates,
+  type RepoDefaults,
+  type RepoMissionDefaults,
   type Settings,
 } from '@fd/shared';
 import { useEffect, useRef, useState } from 'react';
@@ -18,6 +20,7 @@ import {
   type MissionForm as Form,
   missionRequest,
   missionTexts,
+  repoStart,
   withRepoDefaults,
   withTemplate,
 } from './missionRequest';
@@ -82,26 +85,34 @@ export function MissionForm({
   // Switching to Flights drops this form and its text with it.
   useEffect(() => () => onUnsavedText(false), [onUnsavedText]);
 
-  // A new mission starts from what the last one in its repo used. A saved mission keeps its own.
+  // A new mission starts from the repo's own defaults (Settings, Repos, #511) and what the last
+  // one in its repo used. A saved mission keeps its own.
   const repo = f.repo;
   const fresh = !savedAs;
+  // The repo has standing instructions for its Director: the daemon adds them to the brief.
+  const [standingFor, setStandingFor] = useState<string | null>(null);
   useEffect(() => {
     if (!repo || !fresh) return;
     let live = true;
-    launches.missionRepoDefaults(repo).then(
-      (found) => {
-        if (!live) return;
-        kept.current = [...kept.current, ...typedText([found.instructions])];
-        setF((old) => {
-          if (old.repo !== repo) return old;
-          const next = withRepoDefaults(old, found, useBoard.getState().settings.missionDefaults);
-          if (next !== old) setFilledFrom(repo);
-          return next;
-        });
-      },
-      // Only a convenience: without it the form keeps the Settings defaults.
-      () => undefined,
-    );
+    // Each only a convenience: without them the form keeps the Settings defaults.
+    void Promise.all([
+      launches.missionRepoDefaults(repo).catch(() => ({})),
+      launches.repoDefaultsFor(repo).catch(() => ({})),
+    ]).then(([last, own]: [RepoMissionDefaults, RepoDefaults]) => {
+      if (!live) return;
+      kept.current = [...kept.current, ...typedText([last.instructions])];
+      setStandingFor(own.instructions ? repo : null);
+      setF((old) => {
+        if (old.repo !== repo) return old;
+        const next = withRepoDefaults(
+          old,
+          repoStart(last, own),
+          useBoard.getState().settings.missionDefaults,
+        );
+        if (next !== old) setFilledFrom(repo);
+        return next;
+      });
+    });
     return () => {
       live = false;
     };
@@ -250,7 +261,12 @@ export function MissionForm({
         </div>
         {filledFrom === f.repo && fresh && (
           <p className="muted mission-filled">
-            Advanced starts from your last mission in this repo.
+            Advanced starts from this repo's saved defaults or your last mission in it.
+          </p>
+        )}
+        {standingFor === f.repo && fresh && (
+          <p className="muted mission-filled">
+            The Director also gets your standing instructions for this repo, from Settings, Repos.
           </p>
         )}
         {templates.length > 0 && (

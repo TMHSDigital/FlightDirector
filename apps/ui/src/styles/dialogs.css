@@ -535,3 +535,42 @@
   font-size: 11px;
   white-space: pre;
 }
+
+/* Settings, Repos (#511): each repo used, and its defaults when a row is open. */
+.repo-defaults-list {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+}
+
+.repo-defaults-list > li {
+  padding: 3px 0;
+  border-top: 1px solid var(--line);
+}
+
+.repo-defaults-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.repo-defaults-row .source {
+  flex: 1;
+  min-width: 0;
+}
+
+.repo-defaults-row .muted {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.repo-defaults-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 6px 0 8px;
+}

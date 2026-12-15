@@ -10,6 +10,7 @@ import {
   missionRequest,
   missionTexts,
   parseOwns,
+  repoStart,
   withDefaults,
   withRepoDefaults,
   withTemplate,
@@ -221,6 +222,21 @@ describe('withRepoDefaults', () => {
     expect(withRepoDefaults(untouched, {}, undefined)).toBe(untouched);
     // A mode this version does not offer is left out.
     expect(withRepoDefaults(form(), { mode: 'bypassPermissions' }, undefined).mode).toBe('');
+  });
+  it("takes the repo's own defaults over its last mission's, never its instructions (#511)", () => {
+    const own = { base: 'develop', mode: 'plan' as const, cap: 2, instructions: 'For the brief.' };
+    const start = repoStart(last, own);
+    expect(start).toEqual({ ...last, base: 'develop', mode: 'plan', cap: 2 });
+    expect(withRepoDefaults(form(), start, undefined)).toMatchObject({
+      base: 'develop',
+      mode: 'plan',
+      cap: '2',
+      testCommand: 'pnpm verify',
+      instructions: 'Small.',
+    });
+    // A base the user typed stays.
+    expect(withRepoDefaults(form({ base: 'main' }), start, undefined).base).toBe('main');
+    expect(repoStart(last, {})).toEqual(last);
   });
 });
 

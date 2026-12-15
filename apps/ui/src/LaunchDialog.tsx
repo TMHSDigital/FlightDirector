@@ -28,6 +28,7 @@ import {
   toggleOwnPrompt,
   typedText,
   uniqueName,
+  withRepoBase,
 } from './launchForm';
 import { flightTitle } from './layout';
 import { MissionForm, nextCrewKey } from './MissionForm';
@@ -178,6 +179,17 @@ export function LaunchDialog({
       }
       return next;
     });
+    // A new folder starts from its repo's defaults (Settings, Repos, #511): a worktree's From, and
+    // the permission mode while none is chosen. Only a convenience: without them nothing changes.
+    for (const repoPath of paths) {
+      launches.repoDefaultsFor(repoPath).then(
+        (own) => {
+          setRows((old) => withRepoBase(old, repoPath, own.base));
+          if (own.mode) setMode((old) => old || (own.mode as string));
+        },
+        () => undefined,
+      );
+    }
   };
 
   // Opened from a Recent row: start with that folder. Only on open, not on every render.

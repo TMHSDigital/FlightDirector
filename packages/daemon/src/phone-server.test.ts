@@ -227,6 +227,31 @@ describe('the phone listener', () => {
     await rm(dataDir, { recursive: true, force: true });
   });
 
+  it('closes a listener whose port could not be kept, and does not try again by itself (#582)', async () => {
+    expect((await appCall('POST', '/phone/enabled', { enabled: false })).status).toBe(200);
+    await expect.poll(() => phone.state().port).toBeNull();
+    const real = phone.setListening.bind(phone);
+    let tries = 0;
+    vi.spyOn(phone, 'setListening').mockImplementation(async (port, error) => {
+      if (port !== null) {
+        tries++;
+        throw new Error('devices.json could not be written');
+      }
+      return real(port, error);
+    });
+    await appCall('POST', '/phone/enabled', { enabled: true });
+    await expect.poll(() => phone.state().error).toMatch(/could not be written/);
+    await new Promise((r) => setTimeout(r, 200));
+    // One try, its listener closed: nothing answers on the port it had.
+    expect(tries).toBe(1);
+    await expect(fetch(listener)).rejects.toThrow();
+    // Turned off and on, it tries again.
+    vi.mocked(phone.setListening).mockRestore();
+    await appCall('POST', '/phone/enabled', { enabled: false });
+    await appCall('POST', '/phone/enabled', { enabled: true });
+    await expect.poll(() => phone.state().port).not.toBeNull();
+  });
+
   it('answers nothing without the tailnet header Serve adds, not even its page', async () => {
     expect((await phoneCall('GET', '/', { login: null })).status).toBe(403);
     expect((await phoneCall('GET', '/flights', { login: null })).status).toBe(403);

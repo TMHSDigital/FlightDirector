@@ -284,10 +284,18 @@ export function servePhone(
       });
       next.removeAllListeners('error');
     }
-    // Its old port is taken (or it never had one): another, which Serve must then be pointed at.
-    port ??= await listenLocal(next);
-    server = next;
-    await phone.setListening(port);
+    try {
+      // Its old port is taken (or it never had one): another, which Serve must then be pointed at.
+      port ??= await listenLocal(next);
+      // Held as the listener only once its port is kept: one that could not be saved is closed
+      // again, never left listening with nothing to close it (#582).
+      await phone.setListening(port);
+      server = next;
+    } catch (err) {
+      next.closeAllConnections();
+      next.close();
+      throw err;
+    }
   };
 
   const stop = async () => {
@@ -310,13 +318,19 @@ export function servePhone(
       .catch(async (err: unknown) => {
         console.error('daemon: the phone listener could not start:', err);
         server = null;
+        // Not tried again until phone access is turned off and on: the failure's own change
+        // notice would otherwise start the next try at once, without end (#582).
+        failed = true;
         await phone
           .setListening(null, err instanceof Error ? err.message : String(err))
           .catch(() => {});
       });
     return queue;
   };
+  let failed = false;
   phone.onChange(() => {
+    if (!phone.enabled()) failed = false;
+    if (failed) return;
     if (phone.enabled() !== (server !== null)) void sync();
   });
   void sync();

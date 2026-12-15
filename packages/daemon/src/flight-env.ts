@@ -3,13 +3,22 @@
 // (for example, transcript saving turns off). User configuration such as
 // CLAUDE_CODE_GIT_BASH_PATH is kept. FlightDirector's own flight variables go too: started from
 // inside a flight, the sign-in tile (which sets none of its own) would otherwise carry that
-// flight's hook token.
+// flight's hook token. What Electron main tells the daemon goes too: the data folder's path, the
+// UI's, the last lines of the previous run's log, and the dev switches are the daemon's alone.
 const STRIP = new Set(
   [
     'ELECTRON_RUN_AS_NODE',
     'FD_TOKEN',
     'FD_FLIGHT_ID',
     'FD_DAEMON_URL',
+    'FD_DATA_DIR',
+    'FD_APP_VERSION',
+    'FD_UI_DIR',
+    'FD_PREVIOUS_RUN',
+    'FD_PROFILE',
+    'FD_DEV_CWD',
+    'FD_UI_URL',
+    'FD_DEV_NONCE',
     'CLAUDECODE',
     'CLAUDE_PID',
     'CLAUDE_EFFORT',

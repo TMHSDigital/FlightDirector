@@ -31,9 +31,12 @@ export function startDaemon(
   previousRun?: string,
 ): Promise<DaemonProcess> {
   const entry = fileURLToPath(import.meta.resolve('@fd/daemon/main'));
+  // Only this app's own restart says how a run before ended: never one inherited from a
+  // FlightDirector this one was started inside.
+  const { FD_PREVIOUS_RUN: _inherited, ...inherited } = process.env;
   const child = spawn(process.execPath, [entry], {
     env: {
-      ...process.env,
+      ...inherited,
       ELECTRON_RUN_AS_NODE: '1',
       // Programs it starts by bare name (git, gh) come from PATH, not from a repo's folder.
       NoDefaultCurrentDirectoryInExePath: '1',

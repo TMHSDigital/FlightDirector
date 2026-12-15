@@ -165,7 +165,7 @@ describe('SettingsStore holds only what was written (#478)', () => {
     const file = path.join(dir, 'once settings.json');
     await writeFile(file, JSON.stringify({ toastOnDone: true }));
     const store = new SettingsStore(file);
-    const read = vi.spyOn(Object.getPrototypeOf(SettingsStore.prototype), 'get');
+    const read = vi.spyOn(JsonStore.prototype, 'get');
     const [a, b] = await Promise.all([store.get(), store.get()]);
     expect(read).toHaveBeenCalledTimes(1);
     expect(a).toBe(b);

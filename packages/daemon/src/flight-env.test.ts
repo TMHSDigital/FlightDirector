@@ -33,6 +33,27 @@ describe('flightEnv', () => {
     expect(env).toEqual({ Path: 'C:\\Windows', NO_PROXY: '127.0.0.1,localhost' });
   });
 
+  it('keeps what Electron main tells the daemon out of every flight', () => {
+    const env = flightEnv({
+      Path: 'C:\\Windows',
+      FD_DATA_DIR: 'C:\\Users\\Jane\\AppData\\Roaming\\FlightDirector',
+      FD_APP_VERSION: '1.0.0',
+      FD_UI_DIR: 'C:\\app\\ui',
+      FD_PREVIOUS_RUN: 'last lines',
+      FD_PROFILE: 'dev',
+      FD_DEV_CWD: 'D:\\a',
+      FD_UI_URL: 'http://127.0.0.1:5173',
+      FD_DEV_NONCE: 'n',
+      FD_DEMO_ROOT: 'D:\\demo',
+    });
+    // The demo's stand-in claude reads its own FD_DEMO_ variables.
+    expect(env).toEqual({
+      Path: 'C:\\Windows',
+      FD_DEMO_ROOT: 'D:\\demo',
+      NO_PROXY: '127.0.0.1,localhost',
+    });
+  });
+
   it("never sends the daemon's loopback through a proxy, keeping the user's own exceptions", () => {
     expect(
       flightEnv({ HTTP_PROXY: 'http://proxy:8080', no_proxy: 'corp.example, LOCALHOST' }),

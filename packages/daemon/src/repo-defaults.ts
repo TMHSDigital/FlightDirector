@@ -10,7 +10,7 @@ import {
 } from '@fd/shared';
 import { RequestError } from './errors.js';
 import type { GitService } from './git.js';
-import { JsonStore, type SettingsStore } from './layouts.js';
+import { HeldJsonStore, type SettingsStore } from './layouts.js';
 import { longPath, pathKey, samePath } from './path-list.js';
 
 /**
@@ -51,8 +51,11 @@ function fieldsOf(entry: RepoDefaultsEntry): RepoDefaults {
   return fields;
 }
 
-/** repo-defaults.json: each repo's defaults. Changes are serialized: each reads and writes back. */
-export class RepoDefaultsStore extends JsonStore<RepoDefaultsState> {
+/**
+ * repo-defaults.json: each repo's defaults. Changes are serialized: each reads and writes back.
+ * Held in memory as the settings are: a repo's default mode feeds the Assistant's limits.
+ */
+export class RepoDefaultsStore extends HeldJsonStore<RepoDefaultsState> {
   #queue: Promise<unknown> = Promise.resolve();
 
   constructor(file: string | null) {

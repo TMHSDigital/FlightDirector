@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { guardedCall } from './assistant-guard.js';
+import { guardedCall, guardedCallReal } from './assistant-guard.js';
+import { RealPathTimeout } from './touched.js';
 
 const dataDir = 'C:\\Users\\Jane Doe\\AppData\\Roaming\\FlightDirector';
 const at = { dataDir, own: `${dataDir}\\assistant` };
@@ -62,6 +63,9 @@ describe.runIf(process.platform === 'win32')('the guard on the Assistant flight'
       'Get-Content $env:APPDATA\\Flight*\\settings.json',
       'type %LOCALAPPDATA%\\x',
       `dir "${dataDir}\\assistant\\.."`,
+      // .NET's name for the folder, and its 8.3 short name.
+      "$d = [Environment]::GetFolderPath('ApplicationData'); Get-Content $d\\FlightDirector\\x",
+      'type C:\\Users\\JANEDO~1\\AppData\\Roaming\\FLIGHT~1\\settings.json',
     ]) {
       expect([command, shell(command) !== null]).toEqual([command, true]);
     }
@@ -132,6 +136,19 @@ describe.runIf(process.platform === 'win32')('the Assistant and the logs (#406)'
     expect(read('Glob', { pattern: 'logs/*', path: dataDir })).not.toBeNull();
   });
 
+  it('refuses a search from just above the data folder, or one whose glob names it', () => {
+    const roaming = 'C:\\Users\\Jane Doe\\AppData\\Roaming';
+    expect(read('Grep', { pattern: 'x', path: roaming })).not.toBeNull();
+    expect(read('Grep', { pattern: 'x', path: 'C:\\Users\\Jane Doe\\AppData' })).not.toBeNull();
+    expect(read('Glob', { pattern: '**/*.log', path: roaming })).not.toBeNull();
+    expect(
+      read('Grep', { pattern: 'x', path: 'C:\\Users\\Jane Doe', glob: 'FlightDirector/logs/*' }),
+    ).not.toBeNull();
+    // The home folder or a drive is not refused for that alone.
+    expect(read('Grep', { pattern: 'x', path: 'C:\\Users\\Jane Doe', glob: '*.ts' })).toBeNull();
+    expect(read('Grep', { pattern: 'x', path: 'D:\\' })).toBeNull();
+  });
+
   it('lets a Glob of anything else through', () => {
     for (const pattern of ['*.md', '**/*.ts', 'notes/*', 'D:\\repos\\api\\src\\**\\*.ts']) {
       expect([pattern, read('Glob', { pattern })]).toEqual([pattern, null]);
@@ -144,5 +161,28 @@ describe.runIf(process.platform === 'win32')('the Assistant and the logs (#406)'
     expect(read('Read', { file_path: 'D:\\repos\\api\\README.md' })).toBeNull();
     expect(read('Grep', { pattern: 'x', path: 'D:\\repos\\api' })).toBeNull();
     expect(read('Grep', { pattern: 'x' })).toBeNull();
+  });
+});
+
+describe.runIf(process.platform === 'win32')('the guard on real paths', () => {
+  const short = 'C:\\Users\\JANEDO~1\\AppData\\Roaming\\FLIGHT~1';
+  // Stands in for realpath: the short spelling is the data folder.
+  const real = async (p: string): Promise<string | null> => p.replace(short, dataDir);
+  const call = (tool: string, input: Record<string, unknown>, r = real) =>
+    guardedCallReal({ tool_name: tool, tool_input: input }, at, r);
+
+  it("refuses a write or a log read through the data folder's short name", async () => {
+    expect(await call('Write', { file_path: `${short}\\settings.json` })).not.toBeNull();
+    expect(await call('Edit', { file_path: `${short}\\layouts.json` })).not.toBeNull();
+    expect(await call('Read', { file_path: `${short}\\logs\\daemon.log` })).not.toBeNull();
+    expect(await call('Write', { file_path: `${short}\\assistant\\notes.md` })).toBeNull();
+    expect(await call('Write', { file_path: 'D:\\repos\\api\\x.ts' })).toBeNull();
+  });
+
+  it('refuses a path whose real form cannot be read in time', async () => {
+    const slow = async (): Promise<string | null> => {
+      throw new RealPathTimeout('slow');
+    };
+    expect(await call('Write', { file_path: '\\\\nas\\share\\x.ts' }, slow)).toMatch(/in time/);
   });
 });

@@ -8,7 +8,8 @@
 import path from 'node:path';
 import type { HookPayload } from '@fd/shared';
 import { plainPath } from './assistant-limits.js';
-import { isInside } from './path-list.js';
+import { isInside, relativeBelow } from './path-list.js';
+import { RealPathTimeout, realPathWithin } from './touched.js';
 
 /** The tools that write a file, by the input field that names it. */
 const FILE_TOOLS: Readonly<Record<string, string>> = {
@@ -65,6 +66,14 @@ export function guardedCall(
     const reaches = (full: string) =>
       isInside(full, logs) || (isInside(logs, full) && isInside(full, at.dataDir));
     let refused = typeof named === 'string' && named !== '' && reaches(where);
+    // A search from just above the data folder (AppData, Roaming) takes the logs in; one from the
+    // home folder or a drive is left to the rest of these checks.
+    const toData = relativeBelow(where, at.dataDir);
+    refused ||= toData !== null && toData !== '' && toData.split(path.sep).length <= 2;
+    // Grep's glob is a path pattern too: one naming the data folder reaches it from anywhere.
+    const glob = tool === 'Grep' ? input.glob : undefined;
+    refused ||=
+      typeof glob === 'string' && flat(glob).includes(path.basename(at.dataDir).toLowerCase());
     // Glob's pattern is a path too, from `path` or its own folder: its words before the first
     // wildcard say where it starts, and a `..` after a wildcard could go anywhere.
     const given = tool === 'Glob' ? input.pattern : undefined;
@@ -81,6 +90,12 @@ export function guardedCall(
   }
   if (SHELL_TOOLS.has(tool)) {
     const raw = typeof input.command === 'string' ? flat(input.command) : '';
+    // The data folder's 8.3 short name starts with the first six letters of its name (FLIGHT~1).
+    const short = `${path
+      .basename(at.dataDir)
+      .replace(/[^A-Za-z0-9]/g, '')
+      .slice(0, 6)
+      .toLowerCase()}~`;
     // Its own folder, by its full name, is its own: taken out before anything else is looked for.
     // Only the folder itself: assistant.json and assistant-log.jsonl beside it start the same way
     // and are the app's.
@@ -88,8 +103,11 @@ export function guardedCall(
     const command = raw.replace(new RegExp(`${own}(?=$|[\\\\\\s"'\`;|&)<>,])`, 'g'), '<own>');
     const names =
       command.includes(flat(at.dataDir)) ||
-      // Nothing else of the Assistant's is under AppData, by any spelling of the way there.
+      // Nothing else of the Assistant's is under AppData, by any spelling of the way there:
+      // the folder's name, .NET's name for it (GetFolderPath('ApplicationData')), its short name.
       command.includes('appdata') ||
+      command.includes('applicationdata') ||
+      command.includes(short) ||
       // From its own folder, the folder above is the app's data.
       /(^|[\s"'=;|&(])\.\.(\\|$|[\s"';|&)])/.test(command) ||
       command.includes('<own>\\..');
@@ -98,4 +116,44 @@ export function guardedCall(
       : null;
   }
   return null;
+}
+
+/**
+ * guardedCall, then the same check on the real path of what a file tool names: Windows opens the
+ * data folder by its 8.3 short name (FLIGHT~1) too, which no check of the text can see. A path
+ * whose real form cannot be read in time is refused: only the Assistant waits on this, never a
+ * flight of the user's.
+ */
+export async function guardedCallReal(
+  payload: Pick<HookPayload, 'tool_name' | 'tool_input'>,
+  at: { dataDir: string; own: string },
+  real: (p: string) => Promise<string | null> = (p) => realPathWithin(p),
+): Promise<string | null> {
+  const said = guardedCall(payload, at);
+  if (said) return said;
+  const tool = payload.tool_name ?? '';
+  const input = (payload.tool_input ?? {}) as Record<string, unknown>;
+  const field = Object.hasOwn(FILE_TOOLS, tool)
+    ? FILE_TOOLS[tool]
+    : Object.hasOwn(READ_TOOLS, tool)
+      ? READ_TOOLS[tool]
+      : undefined;
+  const named = field ? input[field] : undefined;
+  if (typeof named !== 'string' || !named) return null;
+  try {
+    const [target, dataDir, own] = await Promise.all([
+      real(fullPath(at.own, named)),
+      real(at.dataDir),
+      real(at.own),
+    ]);
+    if (!target || !dataDir || !own) return null;
+    // Checked again as if the real path had been written.
+    return guardedCall(
+      { tool_name: tool, tool_input: { ...input, [field as string]: target } },
+      { dataDir, own },
+    );
+  } catch (err) {
+    if (!(err instanceof RealPathTimeout)) throw err;
+    return `${named} could not be checked in time, so the Assistant may not use it. Try a local path.`;
+  }
 }

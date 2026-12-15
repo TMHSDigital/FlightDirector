@@ -113,6 +113,18 @@ describe('RepoDefaultsStore', () => {
     });
   });
 
+  it('holds what it read: a file written behind its back changes nothing while it runs', async () => {
+    const file = path.join(dir, 'repo-defaults.json');
+    const store = new RepoDefaultsStore(file);
+    await store.set(SHOP, { mode: 'manual' });
+    await store.settled();
+    await writeFile(file, JSON.stringify({ repos: [{ repo: SHOP, mode: 'auto' }] }));
+    expect(await store.forRepo(SHOP)).toEqual({ mode: 'manual' });
+    // A change through the store still goes through.
+    await store.set(SHOP, { mode: 'plan' });
+    expect(await store.forRepo(SHOP)).toEqual({ mode: 'plan' });
+  });
+
   it('keeps the valid entries of a file that does not match its schema', async () => {
     const file = path.join(dir, 'repo-defaults.json');
     await writeFile(

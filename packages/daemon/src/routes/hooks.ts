@@ -9,7 +9,7 @@ import {
   type AssistantActServices,
   callAssistantAct,
 } from '../assistant-acts.js';
-import { guardedCall } from '../assistant-guard.js';
+import { guardedCallReal } from '../assistant-guard.js';
 import {
   ASSISTANT_INSTRUCTIONS,
   ASSISTANT_TOOLS,
@@ -316,7 +316,7 @@ export async function handleHook(
   sendJson(
     res,
     200,
-    assistantHookAnswer(services, id, body) ??
+    (await assistantHookAnswer(services, id, body)) ??
       (await missionHookAnswer(services, id, body, started)),
   );
   timed(body.hook_event_name, body.tool_name);
@@ -327,17 +327,17 @@ export async function handleHook(
  * would reach the app's own files is refused and logged. Null for any other flight or call, and
  * on any failure here: a hook must never break a session.
  */
-export function assistantHookAnswer(
+export async function assistantHookAnswer(
   services: Pick<Services, 'registry' | 'assistant' | 'assistantLog'>,
   flightId: string,
   payload: HookPayload,
-): object | null {
+): Promise<object | null> {
   if (payload.hook_event_name !== 'PreToolUse') return null;
   try {
     const me = services.registry.find(flightId);
     if (me?.role !== 'assistant') return null;
     const own = services.assistant.folder;
-    const reason = guardedCall(payload, { dataDir: path.dirname(own), own });
+    const reason = await guardedCallReal(payload, { dataDir: path.dirname(own), own });
     if (!reason) return null;
     void services.assistantLog.add({
       tool: payload.tool_name ?? 'tool',

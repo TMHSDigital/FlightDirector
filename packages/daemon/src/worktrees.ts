@@ -63,6 +63,11 @@ export interface ListedWorktree {
   path: string;
   /** The branch checked out (without refs/heads/), or null when detached. */
   branch: string | null;
+  /**
+   * Why git keeps it locked, '' when locked with no reason; unset when not locked. A `git worktree
+   * add` that was stopped part way leaves it locked "initializing" (#585).
+   */
+  locked?: string;
 }
 
 export interface ListedLaunchWorktree extends ListedWorktree {
@@ -78,9 +83,11 @@ export function parseWorktreeList(out: string): ListedWorktree[] {
     const wt = lines.find((l) => l.startsWith('worktree '));
     if (!wt) continue;
     const branch = lines.find((l) => l.startsWith('branch '));
+    const locked = lines.find((l) => l === 'locked' || l.startsWith('locked '));
     list.push({
       path: path.normalize(wt.slice('worktree '.length)),
       branch: branch ? branch.slice('branch '.length).replace(/^refs\/heads\//, '') : null,
+      ...(locked !== undefined ? { locked: locked.slice('locked'.length).trim() } : {}),
     });
   }
   return list;
@@ -185,6 +192,13 @@ export class WorktreeService {
       existing = undefined;
     }
     if (existing) {
+      // A git worktree add that was stopped part way (its time ran out, or the app stopped) left
+      // it locked and maybe half checked out: never started in as if it were whole (#585).
+      if (existing.locked?.startsWith('initializing')) {
+        throw new GitError(
+          `${target} is a worktree git never finished making. Remove it in a terminal with git worktree remove -f -f "${target}", then start again.`,
+        );
+      }
       if (existing.branch !== spec.branch) {
         throw new GitError(
           `${target} is already a worktree on ${existing.branch ?? 'a detached HEAD'}, not ${spec.branch}`,
@@ -316,8 +330,14 @@ export class WorktreeService {
       await this.#run(worktree.repo, ['worktree', 'list', '--porcelain']),
     );
     // Only a path git lists as a worktree of this repo (never the main worktree) is removed.
-    const known = listed.slice(1).some((w) => samePath(w.path, worktree.path));
+    const known = listed.slice(1).find((w) => samePath(w.path, worktree.path));
     if (!known) throw new GitError(`not a worktree of ${worktree.repo}: ${worktree.path}`);
+    // Git refuses a locked one, and only the user unlocks it (#585): said plainly.
+    if (known.locked !== undefined) {
+      throw new GitError(
+        `${worktree.path} is locked${known.locked ? ` (${known.locked})` : ''}, so git will not remove it. Unlock or remove it in a terminal with git worktree remove -f -f.`,
+      );
+    }
     // A folder deleted by hand leaves only git's record of it, which git drops only when forced.
     const gone = !(await exists(worktree.path));
     await this.#run(worktree.repo, [

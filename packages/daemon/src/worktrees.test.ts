@@ -132,6 +132,10 @@ describe('worktree helpers', () => {
       { path: path.normalize('D:/work/.flights/repo/api'), branch: 'flight/api' },
       { path: path.normalize('D:/x'), branch: null },
     ]);
+    // A lock, and why (#585): an add stopped part way is locked "initializing".
+    const locked =
+      'worktree D:/work/repo\nbranch refs/heads/main\n\nworktree D:/w/a\nbranch refs/heads/a\nlocked initializing\n\nworktree D:/w/b\nbranch refs/heads/b\nlocked\n';
+    expect(parseWorktreeList(locked).map((w) => w.locked)).toEqual([undefined, 'initializing', '']);
   });
 
   it('accepts ordinary branch names and refuses option-like or malformed ones', () => {
@@ -209,6 +213,18 @@ describe('WorktreeService', () => {
     expect(again.worktree.path).toBe(first.worktree.path);
     expect(again.worktree.path).toBe(path.join(base, '.flights', 'My Repo', 'reused'));
     await expect(trees.ensure(repo, 'reused', { branch: 'other' })).rejects.toThrow(GitError);
+  });
+
+  it('never starts in a worktree git never finished making, nor removes a locked one (#585)', async () => {
+    const made = await trees.ensure(repo, 'half made', { branch: 'flight/half-made' });
+    // What a git worktree add stopped part way leaves: the worktree locked "initializing".
+    git(repo, 'worktree', 'lock', '--reason', 'initializing', made.worktree.path);
+    await expect(trees.ensure(repo, 'half made', { branch: 'flight/half-made' })).rejects.toThrow(
+      /never finished making/,
+    );
+    await expect(trees.remove(made.worktree, false)).rejects.toThrow(/is locked \(initializing\)/);
+    git(repo, 'worktree', 'unlock', made.worktree.path);
+    await trees.remove(made.worktree, false);
   });
 
   it('checks out an existing branch, and uses a chosen root', async () => {

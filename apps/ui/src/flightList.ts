@@ -69,9 +69,15 @@ export function statusChips(
  * its folder, or its worktree's branch, ignoring case. An empty filter matches every flight.
  */
 export function matchesFilter(flight: FlightInfo, query: string): boolean {
-  const text = [flightLabel(flight), flight.cwd, flight.worktree?.branch ?? '']
-    .join('\n')
-    .toLowerCase();
+  return matchesWords([flightLabel(flight), flight.cwd, flight.worktree?.branch ?? ''], query);
+}
+
+/**
+ * Whether every word typed is somewhere in these texts, ignoring case: the flight list's filter,
+ * and Mission history's (#444). An empty query matches.
+ */
+export function matchesWords(texts: readonly string[], query: string): boolean {
+  const text = texts.join('\n').toLowerCase();
   return query
     .toLowerCase()
     .split(/\s+/)

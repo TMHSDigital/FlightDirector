@@ -102,10 +102,12 @@ function ReviewTile({ api, params }: IDockviewPanelProps<ReviewParams>) {
   );
 }
 
-function MissionTile({ params }: IDockviewPanelProps<{ missionId: string }>) {
+function MissionTile({ api, params }: IDockviewPanelProps<{ missionId: string }>) {
   const actions = useContext(MissionContext);
   if (!actions) return null;
-  return <MissionPanel missionId={params.missionId} actions={actions} />;
+  return (
+    <MissionPanel missionId={params.missionId} actions={actions} onRemoved={() => api.close()} />
+  );
 }
 
 function FlightPanel({ api, params }: IDockviewPanelProps<FlightParams>) {

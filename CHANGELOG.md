@@ -4,6 +4,10 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+### Changed
+
+- **Mission history shows more, filters, and removes.** Each past mission now shows its repo's folder and how it ended (landed, abandoned, or stopped) beside its name and date. A filter box at the history's heading narrows it by name, repo, or outcome. A past mission's view has **Remove from history...**, which asks first and then forgets the mission and deletes its log; it cannot be undone, and it is done at the PC only (#444).
+
 ## 1.17.2 (2026-12-15)
 
 ### Changed

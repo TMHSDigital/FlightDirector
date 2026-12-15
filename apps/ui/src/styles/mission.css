@@ -112,12 +112,58 @@
   gap: 8px;
 }
 
-/* Mission history: a past mission's name, and the day it ended. */
+/* Mission history: a past mission's name, and below it its repo, how it ended, and the day. */
+.mission-history .history-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.mission-history .history-filter {
+  padding: 4px 0 2px;
+}
+
+.mission-history .history-filter input {
+  width: 100%;
+  padding: 3px 8px;
+  font-size: 12px;
+}
+
+.mission-history li {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+  padding-bottom: 2px;
+}
+
+.mission-history .recent-start {
+  max-width: 100%;
+  padding-bottom: 0;
+}
+
 .mission-history .history-how {
-  flex: none;
+  max-width: 100%;
+  overflow: hidden;
   color: var(--text-3);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mission-history .history-none {
+  margin: 4px 0 0;
+  font-size: 12px;
+}
+
+/* Remove from history asks first, in place (#444). */
+.mission-forget-confirm {
+  margin: 8px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--amber);
+  border-radius: var(--radius);
+  background: var(--surface-2);
 }
 
 .mission-log {

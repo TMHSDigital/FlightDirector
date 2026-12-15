@@ -73,6 +73,8 @@ describe('what a phone may ask', () => {
       ['POST', '/phone/pairing/confirm'],
       ['DELETE', '/phone/devices'],
       ['DELETE', '/phone/devices/abc'],
+      // Removing a mission from history deletes its log: only at the PC (#444).
+      ['POST', '/missions/m1/forget'],
       ['POST', '/hooks/abc'],
       ['POST', '/mcp/abc'],
       ['GET', '/mcp/abc'],

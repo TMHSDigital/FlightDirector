@@ -32,7 +32,10 @@ import {
   parseLogTail,
   repoMissionDefaults,
   salvageRecord,
+  whyKeepMission,
 } from './missions.js';
+import { handleForget } from './routes/missions.js';
+import type { Call } from './routes/types.js';
 import { trace } from './trace.js';
 import { WorktreeRepoStore, WorktreeService } from './worktrees.js';
 
@@ -237,6 +240,81 @@ describe('missionsToForget', () => {
     const running = flight('d', { constellation: { id: id(1), name: 'Refunds' } });
     expect(missionsToForget(records, [running], 1)).toEqual([id(3), id(2)]);
     expect(missionsToForget(records, [running])).toEqual([]);
+  });
+});
+
+describe('Remove from history (#444)', () => {
+  const ended = { exit: { exitCode: 0 }, status: 'exited' as const };
+  const director = (over: Partial<FlightInfo> = {}) =>
+    flight('dir', { role: 'director', name: DIRECTOR_NAME, ...over });
+
+  it('lets only a mission that has ended, with no flight running, be removed', () => {
+    expect(whyKeepMission(record({ landedAt: 5 }), [])).toBeNull();
+    expect(whyKeepMission(record({ abandonedAt: 5 }), [director(ended)])).toBeNull();
+    // Stopped: its Director ended without landing.
+    expect(whyKeepMission(record(), [director(ended), flight('api', ended)])).toBeNull();
+    expect(whyKeepMission(record(), [])).toBeNull();
+    // Still running: planning, waiting for approval, or working.
+    expect(whyKeepMission(record(), [director()])).toMatch(/still running/);
+    expect(whyKeepMission(record({ plan }), [director()])).toMatch(/still running/);
+    // Over, but a flight of it has not stopped yet.
+    expect(whyKeepMission(record({ landedAt: 5 }), [director()])).toMatch(/Stop it first/);
+    expect(whyKeepMission(record(), [director(ended), flight('api')])).toMatch(/Stop it first/);
+    // Another mission's running flight does not count.
+    const other = flight('x', { constellation: { id: 'other', name: 'Other' } });
+    expect(whyKeepMission(record({ landedAt: 5 }), [other])).toBeNull();
+  });
+
+  it('forgets the mission and deletes its log through the route, and refuses otherwise', async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'fd forget '));
+    try {
+      const logs = path.join(dir, 'missions');
+      const m = new MissionService(path.join(dir, 'missions.json'), logs);
+      await m.load();
+      const running = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
+      await m.add(record({ abandonedAt: 5 }));
+      await m.add(record({ id: running, name: 'Live' }));
+      await m.log(ID, { kind: 'plan', text: 'a' });
+      await m.log(running, { kind: 'plan', text: 'b' });
+      const flights = [director({ constellation: { id: running, name: 'Live' } })];
+      const forget = async (id: string) => {
+        const answer: { status?: number; body?: unknown } = {};
+        const res = {
+          headersSent: false,
+          writeHead: (status: number) => {
+            answer.status = status;
+          },
+          end: (text: string) => {
+            answer.body = JSON.parse(text);
+          },
+        };
+        const call = {
+          res,
+          services: { missions: m, registry: { list: () => flights } },
+        } as unknown as Call;
+        const match = /^\/missions\/([^/]+)\/forget$/.exec(`/missions/${id}/forget`);
+        await handleForget(call, match as RegExpExecArray);
+        return answer;
+      };
+
+      expect(await forget('not-a-uuid')).toEqual({
+        status: 400,
+        body: { error: 'That is not a mission id.' },
+      });
+      expect((await forget('11111111-1111-4111-8111-111111111111')).status).toBe(404);
+      const refused = await forget(running);
+      expect(refused.status).toBe(409);
+      expect(refused.body).toEqual({ error: expect.stringMatching(/still running/) });
+      expect(m.get(running)).toBeDefined();
+      expect(existsSync(path.join(logs, `${running}.jsonl`))).toBe(true);
+
+      expect(await forget(ID)).toEqual({ status: 200, body: { forgotten: ID } });
+      expect(m.get(ID)).toBeUndefined();
+      expect(existsSync(path.join(logs, `${ID}.jsonl`))).toBe(false);
+      expect(JSON.parse(readFileSync(path.join(dir, 'missions.json'), 'utf8'))).toHaveLength(1);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

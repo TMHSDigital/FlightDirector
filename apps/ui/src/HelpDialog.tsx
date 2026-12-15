@@ -242,7 +242,9 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                   <strong>Save as template</strong> keeps yours, and Settings, Missions holds them
                   with the defaults and the instructions every Director gets.{' '}
                   <strong>Save mission</strong> puts one under <strong>Saved launches</strong>, and{' '}
-                  <strong>Mission history</strong> opens past missions read-only.
+                  <strong>Mission history</strong> opens past missions read-only, with a filter by
+                  name, repo, or how they ended, and <strong>Remove from history</strong> in a past
+                  mission's view.
                 </p>
               </Topic>
 

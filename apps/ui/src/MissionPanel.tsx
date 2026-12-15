@@ -17,6 +17,7 @@ import {
   SETTING_UP_TITLE,
 } from './constellation';
 import { MissionControls } from './MissionControls';
+import { canForgetMission, MissionForget } from './MissionForget';
 import { PermissionCards } from './PermissionCards';
 import { PlanCard } from './PlanCard';
 import { StatusDot } from './StatusDot';
@@ -37,6 +38,11 @@ export interface MissionActions {
   resumeFlight: (flight: FlightInfo) => void;
   /** Open Launch on Mission, filled in like this one (#362); nothing starts until Start. */
   again?: (missionId: string) => void;
+  /**
+   * Remove a mission that has ended from history and delete its log (#444). Absent on the phone,
+   * where nothing is removed.
+   */
+  forget?: (missionId: string) => Promise<void>;
 }
 
 const NO_LOG: MissionLogEntry[] = [];
@@ -95,14 +101,18 @@ const MissionLog = memo(function MissionLog({
  * A mission at a glance (docs/SPEC.md, Flight Director, step 5), in a tile beside the flights:
  * the goal and phase, the plan, permissions waiting on you, the crew, and the log, newest first,
  * all of it or one kind of line. A mission with no flight left in the flight list (opened from
- * Mission history) is shown read-only: nothing here acts on it.
+ * Mission history) is shown read-only: nothing here acts on it but Start a mission like this and,
+ * once nothing of it runs, Remove from history (#444).
  */
 export function MissionPanel({
   missionId,
   actions,
+  onRemoved,
 }: {
   missionId: string;
   actions: MissionActions;
+  /** The mission was removed from history: close its view. */
+  onRemoved?: () => void;
 }) {
   const mission = useBoard((s) => s.missions.find((m) => m.id === missionId));
   const missionsKnown = useBoard((s) => s.missionsKnown);
@@ -179,6 +189,9 @@ export function MissionPanel({
             Start a mission like this...
           </button>
         </p>
+      )}
+      {(closed || missionOver(mission)) && actions.forget && canForgetMission(mission, flights) && (
+        <MissionForget mission={mission} onForget={actions.forget} onRemoved={onRemoved} />
       )}
 
       <section>

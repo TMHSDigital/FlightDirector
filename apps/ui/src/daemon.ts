@@ -26,6 +26,8 @@ import {
   type FlightRecord,
   FlightRecordList,
   type FlightTemplate,
+  ForgetMissionRequest,
+  ForgetMissionResponse,
   GitHubRepoList,
   GitSummaryResponse,
   IssueList,
@@ -142,6 +144,11 @@ export interface FlightActions {
   changePlan(missionId: string, text: string): Promise<void>;
   /** Abandon a mission that has not landed: its flights stop and its worktrees are removed. */
   abandonMission(missionId: string): Promise<void>;
+  /**
+   * Remove a mission that has ended from history, and delete its log (#444). The daemon refuses
+   * one still running.
+   */
+  forgetMission(missionId: string): Promise<void>;
   /** Answer a permission a mission's flight is waiting on. Only the user does this. */
   answerPermission(missionId: string, cardId: string, answer: PermissionAnswer): Promise<void>;
   /** Answer a permission a flight in no mission is waiting on. Only the user does this. */
@@ -261,6 +268,10 @@ export function flightActions(conn: DaemonConnection): FlightActions {
     },
     abandonMission: async (id) => {
       await request(conn, 'POST', `/missions/${encodeURIComponent(id)}/abandon`);
+    },
+    forgetMission: async (missionId) => {
+      const { id } = ForgetMissionRequest.parse({ id: missionId });
+      ForgetMissionResponse.parse(await request(conn, 'POST', `/missions/${id}/forget`));
     },
     answerPermission: async (id, cardId, answer) => {
       await request(

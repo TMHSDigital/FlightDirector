@@ -575,6 +575,17 @@ export const CreateMissionRequest = z.object({
 export type CreateMissionRequest = z.infer<typeof CreateMissionRequest>;
 
 /**
+ * Remove from history (#444): forget one mission that has ended and delete its log. The id is the
+ * route's path (`POST /missions/<id>/forget`, the app's token only); the daemon checks it here.
+ */
+export const ForgetMissionRequest = z.object({ id: z.uuid() });
+export type ForgetMissionRequest = z.infer<typeof ForgetMissionRequest>;
+
+/** The answer once the mission and its log are gone. */
+export const ForgetMissionResponse = z.object({ forgotten: z.uuid() });
+export type ForgetMissionResponse = z.infer<typeof ForgetMissionResponse>;
+
+/**
  * What the last mission in a repo used (docs/SPEC.md, Flight Director, step 7), offered as the
  * starting values of the next one there. Empty when the repo has had no mission.
  */

@@ -3,6 +3,8 @@ import type http from 'node:http';
 import {
   CreateMissionRequest,
   type CreateMissionResponse,
+  ForgetMissionRequest,
+  type ForgetMissionResponse,
   MissionApproveRequest,
   MissionChangeRequest,
   type MissionPlan,
@@ -12,7 +14,7 @@ import { startFlight } from '../flight-start.js';
 import { readJson, sendJson } from '../http-body.js';
 import { abandonMission } from '../mission-cleanup.js';
 import { missionList, startMission } from '../mission-start.js';
-import { missionAgain, missionEnded, repoMissionDefaults } from '../missions.js';
+import { missionAgain, missionEnded, repoMissionDefaults, whyKeepMission } from '../missions.js';
 import { samePath } from '../path-list.js';
 import { addRule } from '../permissions.js';
 import { type Call, type FixedRoute, post, type Route, type Services } from './types.js';
@@ -245,6 +247,32 @@ export async function handleAbandon(
   );
 }
 
+/**
+ * Remove from history (#444): forget one mission and delete its log, through the same forget the
+ * daemon uses for the oldest ended missions. The app's token only (never a flight's, never a
+ * phone's: not in PHONE_ALLOWED), and only for a mission that has ended and has no flight running.
+ */
+export async function handleForget({ res, services }: Call, match: RegExpExecArray): Promise<void> {
+  const asked = ForgetMissionRequest.safeParse({ id: decodeURIComponent(match[1] as string) });
+  if (!asked.success) {
+    sendJson(res, 400, { error: 'That is not a mission id.' });
+    return;
+  }
+  const { id } = asked.data;
+  const mission = services.missions.get(id);
+  if (!mission) {
+    sendJson(res, 404, { error: `no mission with id ${id}` });
+    return;
+  }
+  const why = whyKeepMission(mission, services.registry.list());
+  if (why) {
+    sendJson(res, 409, { error: why });
+    return;
+  }
+  await services.missions.remove([id]);
+  sendJson(res, 200, { forgotten: id } satisfies ForgetMissionResponse);
+}
+
 /** A mission's log, oldest first (docs/SPEC.md, Flight Director, step 5). */
 export async function handleMissionLog(
   { res, services }: Call,
@@ -264,6 +292,7 @@ export const MISSION_ROUTES: Route[] = [
   { pattern: /^\/missions\/([^/]+)\/permissions\/([^/]+)$/, takes: post, handle: handlePermission },
   { pattern: /^\/permissions\/([^/]+)$/, takes: post, handle: handleFlightPermission },
   { pattern: /^\/missions\/([^/]+)\/abandon$/, takes: post, handle: handleAbandon },
+  { pattern: /^\/missions\/([^/]+)\/forget$/, takes: post, handle: handleForget },
   {
     pattern: /^\/missions\/([^/]+)\/log$/,
     takes: (method) => method === 'GET',

@@ -144,6 +144,21 @@ export function missionPhase(r: MissionRecord, flights: readonly FlightInfo[]): 
 }
 
 /**
+ * Why the user may not remove a mission from history (#444), or null when they may: only one
+ * that has ended (landed, abandoned, or stopped) and has no flight still running.
+ */
+export function whyKeepMission(r: MissionRecord, flights: readonly FlightInfo[]): string | null {
+  const phase = missionPhase(r, flights);
+  if (phase !== 'landed' && phase !== 'abandoned' && phase !== 'stopped') {
+    return 'This mission is still running. Abandon it, or wait for it to end, first.';
+  }
+  if (flights.some((f) => f.constellation?.id === r.id && live(f))) {
+    return 'A flight of this mission is still running. Stop it first.';
+  }
+  return null;
+}
+
+/**
  * The members started so far, one entry per name: a member stopped and started again has a
  * flight for each start, and the running one (else the newest) stands for it. Listing every
  * flight would pass what MissionInfo.started carries (MAX_MEMBER_CAP * 4) after enough restarts,

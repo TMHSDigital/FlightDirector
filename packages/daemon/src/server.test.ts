@@ -13,6 +13,7 @@ import {
   Diagnostics,
   FlightInfo,
   FlightList,
+  ForgetMissionResponse,
   landingBranch,
   RecordingState,
   type ServerMessage,
@@ -1452,6 +1453,53 @@ describe('hooks API', () => {
     expect((await res.json()).phase).toBe('abandoned');
     expect(missions.get(id)?.abandonedAt).toEqual(expect.any(Number));
     expect(registry.info(member.id).stopped).toBe(true);
+  });
+
+  it('removes an ended mission from history for the app only, and never a running one (#444)', async () => {
+    const id = '5f0c2a8e-3b1d-4e6f-9a7b-1c2d3e4f5a6b';
+    const live = '5f0c2a8e-3b1d-4e6f-9a7b-1c2d3e4f5a6c';
+    const add = (mid: string, abandonedAt?: number) =>
+      missions.add({
+        id: mid,
+        name: mid === id ? 'Refunds' : 'Live',
+        goal: 'g',
+        repo: previous.cwd,
+        base: 'main',
+        args: [],
+        cap: 6,
+        plan: null,
+        approved: false,
+        owners: [],
+        createdAt: 1,
+        landedAt: null,
+        ...(abandonedAt ? { abandonedAt } : {}),
+      });
+    await add(id, 2);
+    await add(live);
+    await missions.log(id, { kind: 'plan', text: 'Planned.' });
+    const director = registry.create(previous.cwd, {
+      constellation: { id: live, name: 'Live' },
+      role: 'director',
+    });
+    const own = hookTokens.get(director.id) as string;
+    // A flight's own token never removes a mission.
+    expect((await call('POST', `/missions/${id}/forget`, undefined, own)).status).toBe(401);
+    expect((await call('POST', '/missions/nope/forget')).status).toBe(400);
+    expect(
+      (await call('POST', '/missions/7c9e6679-7425-40de-944b-e07fc1f90ae7/forget')).status,
+    ).toBe(404);
+    const running = await call('POST', `/missions/${live}/forget`);
+    expect(running.status).toBe(409);
+    expect((await running.json()).error).toMatch(/still running/);
+    expect(missions.get(live)).toBeDefined();
+
+    const res = await call('POST', `/missions/${id}/forget`);
+    expect(res.status).toBe(200);
+    expect(ForgetMissionResponse.parse(await res.json())).toEqual({ forgotten: id });
+    expect(missions.get(id)).toBeUndefined();
+    expect(await missions.readLog(id)).toEqual([]);
+    const listed = (await (await call('GET', '/missions')).json()) as { id: string }[];
+    expect(listed.map((m) => m.id)).toEqual([live]);
   });
 
   it('approves only the plan the user read, and only with the app token', async () => {

@@ -40,6 +40,7 @@ import { missionList, startMission } from '../mission-start.js';
 import { type MissionService, missionEnded, missionRules } from '../missions.js';
 import { denyAnswer, type RefusedEdits, refusedEdit } from '../ownership.js';
 import { editsInsideWithin, type PermissionDesk, permissionSummary } from '../permissions.js';
+import { busy } from '../stall-watch.js';
 import { ASK_TOOL } from '../status.js';
 import { EDIT_TOOLS, realPathWithin } from '../touched.js';
 import { trace } from '../trace.js';
@@ -302,6 +303,9 @@ export async function handleHook(
       `named an event the daemon does not know (${JSON.stringify(body.hook_event_name)}); a newer Claude Code?`,
     );
   }
+  if (KNOWN_HOOK_EVENTS.has(body.hook_event_name)) {
+    res.once('close', busy.begin(`hook ${body.hook_event_name}`));
+  }
   registry.hook(id, body);
   if (body.hook_event_name === 'PermissionRequest') {
     await answerPermission(services, id, body, res);
@@ -528,6 +532,11 @@ export async function handleBoard(
     return;
   }
   const traced = traceToolCall(id, me.role ?? 'member', message, res);
+  const called = message as { method?: unknown; params?: { name?: unknown } };
+  if (called?.method === 'tools/call' && typeof called.params?.name === 'string') {
+    // A tool's name only, so a stall can say what was going on (#549).
+    res.once('close', busy.begin(`tool ${called.params.name.slice(0, 64)}`));
+  }
   if (assistant || !me.constellation) {
     const answer = await serveMcp(message, {
       instructions: ASSISTANT_INSTRUCTIONS,

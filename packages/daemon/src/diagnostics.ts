@@ -24,6 +24,7 @@ import {
 } from '@fd/shared';
 import { runGh } from './gh.js';
 import { SLOW_HOOK_MS } from './hook-timing.js';
+import { STALL_MS } from './stall-watch.js';
 import type { TraceLine } from './trace.js';
 
 /** The kinds of name the report replaces, each by its own placeholder (`<repo>`, `<branch>`). */
@@ -438,6 +439,14 @@ export interface DiagnosticsFacts {
   features?: FeatureFacts;
   /** Hooks the daemon was slow to answer this run (#522): event names and times only. */
   slowHooks?: { slow: number; slowest: readonly { event: string; ms: number }[] };
+  /** Stalls of the daemon's event loop this run (#549): how many, and the longest. */
+  stalls?: { count: number; longestMs: number };
+}
+
+/** "Daemon stalls: none past 1000 ms", or how many and the longest (#549). */
+export function stallsLine(stalls: NonNullable<DiagnosticsFacts['stalls']>): string {
+  if (stalls.count === 0) return `Daemon stalls: none past ${STALL_MS} ms`;
+  return `Daemon stalls: ${stalls.count} past ${STALL_MS} ms; longest ${stalls.longestMs} ms (daemon.log says what was in progress)`;
 }
 
 /** "none", or "3 past 500 ms; slowest PreToolUse 2400 ms, Stop 700 ms". */
@@ -492,6 +501,7 @@ export function diagnosticsReport(facts: DiagnosticsFacts): string {
     `Daemon: running for ${duration(facts.uptimeMs)}`,
     ...(facts.features ? [featuresLine(facts.features)] : []),
     ...(facts.slowHooks ? [slowHooksLine(facts.slowHooks)] : []),
+    ...(facts.stalls ? [stallsLine(facts.stalls)] : []),
     // The error that brought the last daemon down is not this one's: Electron main passed it on.
     ...(facts.previousRun
       ? [
@@ -615,6 +625,7 @@ export async function daemonDiagnostics(
     phones?: readonly { name: string; login: string }[];
     features?: FeatureFacts;
     slowHooks?: DiagnosticsFacts['slowHooks'];
+    stalls?: DiagnosticsFacts['stalls'];
   },
   now: number = Date.now(),
 ): Promise<string> {
@@ -636,6 +647,7 @@ export async function daemonDiagnostics(
     ...(source.previousRun ? { previousRun: source.previousRun } : {}),
     ...(state.features ? { features: state.features } : {}),
     ...(state.slowHooks ? { slowHooks: state.slowHooks } : {}),
+    ...(state.stalls ? { stalls: state.stalls } : {}),
     now,
     details: detailsFor(source, state),
   });

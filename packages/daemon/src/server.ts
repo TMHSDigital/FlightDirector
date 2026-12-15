@@ -39,6 +39,7 @@ import { MISSION_PATHS, MISSION_ROUTES } from './routes/missions.js';
 import { PHONE_PATHS, PHONE_ROUTES } from './routes/phone.js';
 import type { Call, DaemonServices, FixedRoute, Route, Services } from './routes/types.js';
 import { SignInWatch, wireSignIn } from './sign-in.js';
+import { busy, routeLabel, stallSummary } from './stall-watch.js';
 import { trace } from './trace.js';
 import { WindowBridge } from './window-bridge.js';
 import { attachWebSocket } from './ws-server.js';
@@ -118,6 +119,7 @@ export function createDaemonServer(token: string, given: DaemonServices): http.S
       phones: services.phone.state().devices,
       features: await features(),
       slowHooks: hookTimes.summary(),
+      stalls: stallSummary(),
     });
   /** Which features are in use, for the report: levels and counts only (#523). */
   const features = async (): Promise<FeatureFacts> => {
@@ -378,6 +380,8 @@ async function handleHttp(
   const presented = requestToken(req.headers, undefined);
   const { pathname, searchParams } = new URL(req.url ?? '/', 'http://127.0.0.1');
   const call: Call = { req, res, services, searchParams };
+  // Noted while it runs, so a stall can say what was going on (#549).
+  res.once('close', busy.begin(routeLabel(req.method, pathname)));
   traceRequest(
     req,
     res,

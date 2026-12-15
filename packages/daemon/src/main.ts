@@ -35,6 +35,7 @@ import { ResumeLog, resumableRecords } from './resume.js';
 import { createDaemonServer } from './server.js';
 import { shutdownDaemon, stoppedLine, wireStop } from './shutdown.js';
 import { readAuthStatus, SignInWatch, unknownSignInLogger } from './sign-in.js';
+import { watchStalls } from './stall-watch.js';
 import { surviveStrayErrors } from './stray-errors.js';
 import { trace } from './trace.js';
 import { WindowBridge } from './window-bridge.js';
@@ -223,6 +224,9 @@ listenLocal(server).then(
     daemonUrl = `http://127.0.0.1:${port}`;
     const ready: DaemonReady = { type: 'ready', port, token };
     process.stdout.write(`${JSON.stringify(ready)}\n`);
+    // Stalls of the event loop go to daemon.log with what was in progress (#549); from here, so
+    // the work of starting up is not taken for one.
+    watchStalls(() => registry.list().length);
     // Once Claude Code's sign-in is known: signed out, it waits for the sign-in instead.
     void signIn
       .check()

@@ -8,6 +8,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 - **Cleanup says what it kept.** When a mission landed and every member's worktree had uncommitted files (a game engine's import files, say), cleanup kept them all, rightly, but logged nothing, so the mission log never said the crew was still there or why. Its first pass now names each worktree it kept and the reason (#550).
 - **No false "Refused" in a mission log.** When the daemon was too busy to answer a member's edit check within Claude Code's 2 seconds, Claude Code went ahead with the edit, yet the log and the Director were told it was refused. Now they are told the edit could not be checked in time and went ahead, naming the file and any owner, so the Director can look at it (#548).
+- **The daemon says when it stalls.** If the daemon is blocked for more than a second, when no hook can be answered and Claude Code goes on without its checks, daemon.log now says for how long, with how many flights there were, the memory in use, and what was in progress, and Copy diagnostics counts the stalls. A permission rule's check of where an edit really is no longer blocks the daemon (#549).
 
 ## 1.17.0 (2026-12-14)
 

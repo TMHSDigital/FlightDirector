@@ -62,6 +62,7 @@ import { RequestError } from './errors.js';
 import { FlightError } from './flights.js';
 import { badArguments, type ToolResult } from './mcp-tools.js';
 import { pathKey, samePath } from './path-list.js';
+import { ASK_TOOL } from './status.js';
 import type { WindowTool } from './window-bridge.js';
 
 /** How many flights one prompt_flights types into at most. */
@@ -718,6 +719,8 @@ export interface AssistantActServices {
   clearFollowUp: (flightId: string) => void;
   /** Whether the user is typing in this flight's tile now: nothing is typed into their words. */
   hasDraft: (flightId: string) => boolean;
+  /** The tools of a flight's calls waiting on the user; none known when not given (#557). */
+  waitingTools?: (flightId: string) => readonly string[];
   /** Whether the Assistant's current turn was started by the repeat (#539); false if not given. */
   repeatTurn?: () => boolean;
   /**
@@ -1235,6 +1238,13 @@ const reportOn = (s: AssistantActServices, ids: string[], what: string): string 
   s.reportBack ? s.reportBack(ids, what) : 'reports are off';
 
 /** Every act tool's handler. Each runs only after callAssistantAct's checks: input, level, turn. */
+/** Whether all a needs-you flight waits on is a question to the user (AskUserQuestion), #557. */
+function onlyAsking(c: ActContext, f: FlightInfo): boolean {
+  if (f.status !== 'needs-you') return false;
+  const tools = c.s.waitingTools?.(f.id) ?? [];
+  return tools.length > 0 && tools.every((t) => t === ASK_TOOL);
+}
+
 const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
   start_launch: async (c, input) => {
     const { s, tool, full, refused, folderHandsOff } = c;
@@ -1489,6 +1499,17 @@ const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
     if (flight.exit) return error(`${label(flight)} has already ended.`);
     const member = missionMemberRefusal(s.missions(), flight, 'stop');
     if (member) return error(`${label(flight)} was not stopped: ${member}.`);
+    // A flight waiting on the user is stopped only on the user's word, in Full too, as
+    // close_flights closes one (#557): stopping it ends what it waits on.
+    if (flight.status === 'needs-you') {
+      const asked = await c.needsUser(
+        `Stop ${label(flight)}`,
+        `It is waiting on you${onlyAsking(c, flight) ? ' with a question' : ''}; stopping it ends that.`,
+        [],
+        true,
+      );
+      if (asked) return asked;
+    }
     try {
       s.stop(flight.id);
     } catch (err) {
@@ -1538,7 +1559,7 @@ const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
     const notFinished = (f: FlightInfo): string | null =>
       f.constellation && running.has(f.constellation.id)
         ? 'it is in a running mission, whose Flight Director decides about it'
-        : f.exit || f.status === 'done' || f.status === 'idle'
+        : f.exit || f.status === 'done' || f.status === 'idle' || onlyAsking(c, f)
           ? null
           : `it is ${f.status}`;
     const skipped: { id: string; name?: string; why: string }[] = [];
@@ -1559,10 +1580,21 @@ const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
         card: full ? null : 'one card naming them all, for the user to allow',
       });
     }
+    // A flight with a question open for the user is closed only on the user's word, in Full too:
+    // the card names it, so they decide knowing (#557).
+    const asking = chosen.filter((f) => !f.exit && onlyAsking(c, f)).map(label);
     const stop = await needsUser(
       `Stop and close ${chosen.length} finished flight${chosen.length === 1 ? '' : 's'} (take them off the list)`,
       input.why,
-      wrapNames(names),
+      [
+        ...wrapNames(names),
+        ...(asking.length > 0
+          ? wrapNames(asking).map((line, i) =>
+              i === 0 ? `A question waits for you in: ${line}` : line,
+            )
+          : []),
+      ],
+      asking.length > 0,
     );
     if (stop) return stop;
     // As the app's own close: one that started a turn while the card waited is left alone.

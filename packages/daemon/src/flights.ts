@@ -1129,6 +1129,11 @@ export class FlightRegistry {
    * Whether the user seems to be writing a prompt in this flight: something was typed in its
    * tile and not sent, within the last DRAFT_MS. Text pasted now would be sent with theirs.
    */
+  /** The tools of the flight's calls waiting on the user (a permission prompt, a question). */
+  waitingTools(flightId: string): string[] {
+    return (this.#flights.get(flightId)?.waiting ?? []).map((w) => w.tool);
+  }
+
   hasDraft(flightId: string): boolean {
     const flight = this.#flights.get(flightId);
     return flight !== undefined && flight.draftAt > 0 && this.#now() - flight.draftAt < DRAFT_MS;

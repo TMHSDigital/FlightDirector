@@ -1509,6 +1509,38 @@ describe('close_flights (#533)', () => {
     expect(done.closed).toEqual(['idle']);
     expect(out.skipped).toEqual([{ id: 'done', name: 'done', why: 'it is working now' }]);
   });
+
+  it('closes a flight held only by a question, always on a card that says so (#557)', async () => {
+    const asked = flight('asked', { status: 'needs-you' });
+    const perm = flight('perm', { status: 'needs-you' });
+    const waiting: Record<string, string[]> = { asked: ['AskUserQuestion'], perm: ['Bash'] };
+    const full = board({ level: 'full' });
+    full.flights.push(asked, perm);
+    full.services.waitingTools = (id) => waiting[id] ?? [];
+    const out = JSON.parse(
+      (await full.run('close_flights', { flights: ['asked', 'perm'], why: 'Stale.' })).text,
+    );
+    // Asked in Full too, naming the open question.
+    expect(full.done.asked).toHaveLength(1);
+    expect(full.done.asked[0]?.details).toEqual(['asked', 'A question waits for you in: asked']);
+    expect(full.done.closed).toEqual(['asked']);
+    // A permission prompt still waits for the user in its tile: never closed this way.
+    expect(out.skipped).toEqual([{ id: 'perm', name: 'perm', why: 'it is needs-you' }]);
+  });
+});
+
+describe('stop_flight on a flight waiting on the user (#557)', () => {
+  it('asks first, in Full too, as close_flights does', async () => {
+    const asked = flight('asked', { status: 'needs-you' });
+    const full = setup({ level: 'full', flights: [ME, asked], answer: 'deny' });
+    full.services.waitingTools = () => ['AskUserQuestion'];
+    expect((await full.run('stop_flight', { flight: 'asked' })).isError).toBe(true);
+    expect(full.done.asked[0]).toMatchObject({
+      what: 'Stop asked',
+      why: 'It is waiting on you with a question; stopping it ends that.',
+    });
+    expect(full.done.stopped).toEqual([]);
+  });
 });
 
 describe('resuming past the running-flights limit (#535)', () => {

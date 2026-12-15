@@ -522,7 +522,13 @@ describe('Assistant asks (#393)', () => {
     expect(registry.info(api.id).status).toBe('needs-you');
     expect((await tool('prompt_flight', { flight: api.id, text: 'yes' })).isError).toBe(true);
 
-    expect((await tool('stop_flight', { flight: api.id })).isError).toBeUndefined();
+    // Stopping a flight that waits on the user asks first, in Full too (#557).
+    const stopping = tool('stop_flight', { flight: api.id });
+    await vi.waitFor(() => expect(asks.cards()).toHaveLength(1));
+    expect(
+      (await call('POST', `/assistant/asks/${asks.cards()[0]?.id}`, { allow: true })).status,
+    ).toBe(200);
+    expect((await stopping).isError).toBeUndefined();
     await vi.waitFor(() => expect(registry.info(api.id).exit).not.toBeNull());
     // Close: held until the user answers its card, through the app.
     const closing = tool('close_flight', { flight: api.id, why: 'It is finished.' });
@@ -538,6 +544,7 @@ describe('Assistant asks (#393)', () => {
       'prompt_flight',
       'prompt_flight',
       'prompt_flight',
+      'stop_flight',
       'stop_flight',
       'close_flight',
       'close_flight',

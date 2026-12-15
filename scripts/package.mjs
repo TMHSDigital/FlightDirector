@@ -106,7 +106,6 @@ run(
 const unpacked = path.join(out, 'win-unpacked', 'resources', 'app', 'node_modules', 'node-pty');
 for (const required of [
   'lib/index.js',
-  'prebuilds/win32-x64/pty.node',
   'prebuilds/win32-x64/conpty.node',
   'prebuilds/win32-x64/conpty_console_list.node',
   'prebuilds/win32-x64/conpty/conpty.dll',

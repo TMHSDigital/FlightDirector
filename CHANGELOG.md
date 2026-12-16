@@ -4,12 +4,15 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+## 1.19.0 (2026-12-15)
+
 ### Changed
 
 - **daemon.log says more about a stall.** A line about the daemon stalling now says what the daemon spent that time on (terminal output, terminal snapshots, messages from a window, work set off by a flight's change or hook), and how many stalls were left out since the last line (#568).
 
 ### Fixed
 
+- **A mission whose repo was deleted or moved can be removed from history.** Its cleanup could never finish, so Remove from history kept refusing it. Now cleanup stops, says so in the mission's log, and the mission can be removed. A repo on a drive that is not plugged in is tried again instead.
 - **A repo's defaults survive a setting from a newer version.** One unknown field in a repo's saved defaults no longer drops that repo's defaults, its worktree folder among them, after going back to an older version (#621).
 - **Old traces go, and the Assistant log keeps no secrets.** A detailed trace older than 14 days is deleted when FlightDirector starts, even with logging off, so one written with Include content does not stay for months. The Assistant log takes tokens and passwords out of the prompts it records, as the activity record does (#622).
 - **The board stops waiting on a daemon that does not answer.** A request that gets no answer within a minute (five and a half for starting a flight or mission, or removing a worktree, where git may write a whole checkout) now fails with "FlightDirector did not answer in time" instead of leaving a button or the start screen waiting. A prompt sent again with **Send when it finishes** moments after it was typed, as when a phone's link drops before the answer, is no longer queued a second time (#620).

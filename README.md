@@ -63,6 +63,8 @@ Eight sessions today means eight windows, each costing memory and screen space, 
 | **An Assistant asks card.** What it wants, why the app stopped it, and its reason. | **Limited and Full.** Full waits behind a warning you must tick. |
 | <img src="docs/images/phone.png" width="300" alt="The phone page: the Assistant's reply and box, and a permission card under Waiting on you with Allow and Deny"> | ![Launch opened from Save as launch: a flight's folder, color, worktree branch, and name ready to save](docs/images/save-launch.png) |
 | **Phone access.** Usable but unstable, off by default, over your own Tailscale network. | **Save as launch.** Flights already running become a saved launch. |
+| ![Settings, Assistant, the Assistant log: a launch it started, with the prompt it typed, and the card it asked first with your answer](docs/images/assistant-log.png) | |
+| **The Assistant log.** Everything it did, newest first, with the prompts it typed. | |
 
 ![Demo: one flight from Recent, then a saved launch of four where one turns red and is allowed on its card, and the Git view with the diff of a worktree flight's change.](docs/images/demo.gif)
 

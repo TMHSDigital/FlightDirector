@@ -157,8 +157,10 @@ export interface FlightActions {
   /** Like resume, with a new conversation. */
   restart(flightId: string): Promise<FlightInfo>;
   close(flightId: string): Promise<void>;
-  /** Type one prompt into each of these flights that is idle or done; the rest are skipped. */
-  /** With `hold`, a flight that cannot take it now gets it when its turn ends (#344). */
+  /**
+   * Type one prompt into each of these flights that waits for its next prompt; the rest are
+   * skipped. With `hold`, a flight that cannot take it now gets it when its turn ends (#344).
+   */
   prompt(flightIds: string[], prompt: string, hold?: boolean): Promise<PromptFlightsResponse>;
   /** Cancel the prompt queued for a flight's turn end. */
   cancelQueued(flightId: string): Promise<void>;
@@ -200,7 +202,6 @@ export interface FlightActions {
    * after a restart.
    */
   setAssistantLevel(level: 'limited' | 'full'): Promise<void>;
-  /** The newest lines of the Assistant log, oldest first. */
   /** The newest lines of the Assistant log that match the query (#442), oldest first. */
   assistantLog(query?: {
     before?: number;

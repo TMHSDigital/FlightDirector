@@ -175,10 +175,10 @@ function FlightPanel({ api, params }: IDockviewPanelProps<FlightParams>) {
   );
 }
 
-/** dockview's own tab, with the flight's status dot in front. */
 /** What a flight tile's X does, as its label and tooltip. */
 const HIDE_TILE = 'Hide from the board (the flight keeps running)';
 
+/** dockview's own tab, with the flight's status dot in front. */
 export function FlightTab(props: IDockviewPanelHeaderProps) {
   const flightId =
     props.api.component === FLIGHT ? (props.params as Partial<FlightParams>).flightId : undefined;

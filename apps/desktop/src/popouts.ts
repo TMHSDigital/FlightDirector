@@ -71,9 +71,9 @@ export function startPopouts(
   );
 
   return {
-    // After a daemon restart their flights are gone (resumed flights get new ids).
     // The pop-outs that are open, by flight id, for the Assistant's window control.
     windows: () => popouts,
+    // After a daemon restart their flights are gone (resumed flights get new ids).
     closeAll: () => {
       for (const win of popouts.values()) win.close();
     },

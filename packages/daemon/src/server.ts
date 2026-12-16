@@ -183,7 +183,6 @@ export function createDaemonServer(token: string, withoutDefaults: DaemonService
   return server;
 }
 
-/** The repeating quick action, typed through the app's own prompt path (repeat.ts). */
 /**
  * Each flight's activity record (#517): its hooks and its permissions' outcomes are appended, and
  * its record goes when it is closed. Records left by earlier runs go once they are old.
@@ -226,6 +225,7 @@ function reportsFor(
   });
 }
 
+/** The repeating quick action, typed through the app's own prompt path (repeat.ts). */
 function repeatFor(
   services: Omit<Services, 'report' | 'repeat' | 'assistantReports' | 'errorLog' | 'daemonErrors'>,
 ): RepeatService {

@@ -440,9 +440,9 @@ function assistantTools(services: Services): AssistantToolServices {
   };
 }
 
-/** What the Assistant's act tools use (assistant-acts.ts): the services the app's routes use. */
 /**
- * gone: aborted when the MCP call that asked went away before its answer (Claude Code stopped
+ * What the Assistant's act tools use (assistant-acts.ts): the services the app's routes use.
+ * `gone` is aborted when the MCP call that asked went away before its answer (Claude Code stopped
  * waiting): a card it put up is then taken down, so a later Allow acts on nothing (#554).
  */
 function assistantActs(services: Services, gone?: AbortSignal): AssistantActServices {

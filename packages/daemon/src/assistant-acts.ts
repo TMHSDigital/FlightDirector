@@ -1243,7 +1243,6 @@ const windowAct =
 const reportOn = (s: AssistantActServices, ids: string[], what: string): string | null =>
   s.reportBack ? s.reportBack(ids, what) : 'reports are off';
 
-/** Every act tool's handler. Each runs only after callAssistantAct's checks: input, level, turn. */
 /** Whether all a needs-you flight waits on is a question to the user (AskUserQuestion), #557. */
 function onlyAsking(c: ActContext, f: FlightInfo): boolean {
   if (f.status !== 'needs-you') return false;
@@ -1251,6 +1250,7 @@ function onlyAsking(c: ActContext, f: FlightInfo): boolean {
   return tools.length > 0 && tools.every((t) => t === ASK_TOOL);
 }
 
+/** Every act tool's handler. Each runs only after callAssistantAct's checks: input, level, turn. */
 const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
   start_launch: async (c, input) => {
     const { s, tool, refused, folderHandsOff } = c;
@@ -1806,7 +1806,8 @@ const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
     }
     const next = SettingsSchema.strict().safeParse(merged);
     if (!next.success) return error(badArguments(tool, next.error));
-    // Whatever was sent, those three are written back exactly as they were.
+    // Whatever was sent, these three are written back exactly as they were (activityRecord, the
+    // fourth of PROTECTED_SETTINGS, was refused above).
     const saved = { ...next.data };
     for (const key of ['assistant', 'hotkeys', 'logging'] as const) {
       if (current[key] === undefined) delete saved[key];

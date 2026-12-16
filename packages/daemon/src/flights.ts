@@ -955,13 +955,10 @@ export class FlightRegistry {
   }
 
   /**
-   * The running flight, other than `except`, that works on this issue in this repo (its folder, or
-   * the repo its worktree was made from), or null. No two flights take one issue.
-   */
-  /**
    * The running flight, but `except`, that works on this issue in the repo `folder` is in, or
-   * null. Repos are compared by their git root (`rootOf`, null outside a repo), so a subfolder of
-   * a repo and a worktree flight of it are one repo (#529); a folder in no repo is its own.
+   * null: no two flights take one issue. Repos are compared by their git root (`rootOf`, null
+   * outside a repo), so a subfolder of a repo and a worktree flight of it are one repo (#529); a
+   * folder in no repo is its own.
    */
   async issueHolder(
     folder: string,
@@ -1150,15 +1147,15 @@ export class FlightRegistry {
     ignoreIfExited(() => flight.pty.write(data));
   }
 
-  /**
-   * Whether the user seems to be writing a prompt in this flight: something was typed in its
-   * tile and not sent, within the last DRAFT_MS. Text pasted now would be sent with theirs.
-   */
   /** The tools of the flight's calls waiting on the user (a permission prompt, a question). */
   waitingTools(flightId: string): string[] {
     return (this.#flights.get(flightId)?.waiting ?? []).map((w) => w.tool);
   }
 
+  /**
+   * Whether the user seems to be writing a prompt in this flight: something was typed in its
+   * tile and not sent, within the last DRAFT_MS. Text pasted now would be sent with theirs.
+   */
   hasDraft(flightId: string): boolean {
     const flight = this.#flights.get(flightId);
     return flight !== undefined && flight.draftAt > 0 && this.#now() - flight.draftAt < DRAFT_MS;

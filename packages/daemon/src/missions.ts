@@ -27,6 +27,7 @@ import {
 import { z } from 'zod';
 import type { ReadText } from './json-file.js';
 import { JsonStore } from './layouts.js';
+import { guarded } from './listeners.js';
 import { MAX_RULES, PermissionRule, salvageRules } from './permissions.js';
 import { trace } from './trace.js';
 
@@ -568,7 +569,7 @@ export class MissionService {
       await written;
       if (this.#logQueue.get(id) === written) this.#logQueue.delete(id);
     }
-    for (const listener of this.#logListeners) listener(id, line);
+    for (const listener of this.#logListeners) guarded(() => listener(id, line), 'a mission log');
     return line;
   }
 
@@ -594,7 +595,7 @@ export class MissionService {
   }
 
   async #save(): Promise<void> {
-    for (const listener of this.#listeners) listener();
+    for (const listener of this.#listeners) guarded(listener, 'a mission');
     if (this.#unread) {
       // Never save over a file that was not read: read it now, and keep the missions it holds
       // beside the ones started or changed since.
@@ -609,7 +610,7 @@ export class MissionService {
         this.#unread = false;
         const known = new Set(this.#records.map((r) => r.id));
         this.#records = [...saved.filter((r) => !known.has(r.id)), ...this.#records];
-        for (const listener of this.#listeners) listener();
+        for (const listener of this.#listeners) guarded(listener, 'a mission');
       }
     }
     await this.#store

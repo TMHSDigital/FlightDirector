@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { type FlightInfo, type HookPayload, MAX_CARD_CHANGE } from '@fd/shared';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { flightRoot } from './flights.js';
 import {
   addRule,
   allowAnswer,
@@ -493,7 +494,7 @@ describe('what a permission is for', () => {
     expect(await editsInsideWithin(undefined, { file_path })).toBe(false);
   });
 
-  it('uses the flight’s worktree, or its folder, as where it works', () => {
+  it('uses the flight’s worktree, or its folder, as where it works', async () => {
     const api = path.resolve('work trees', 'api');
     const desk = new PermissionDesk();
     const member = {
@@ -506,17 +507,30 @@ describe('what a permission is for', () => {
       tool_name: 'Edit',
       tool_input: { file_path },
     });
-    const asked = desk.ask(M, member, edit(path.join(api, 'a.ts')));
+    // As the hook route asks: whether the edit stays inside is read off the event loop first.
+    const ask = async (file_path: string, rules: PermissionRule[] = []) =>
+      desk.ask(
+        M,
+        member,
+        edit(file_path),
+        rules,
+        await editsInsideWithin(flightRoot(member), { file_path }),
+      );
+    const asked = await ask(path.join(api, 'a.ts'));
     expect(desk.cards(M)[0]?.like).toContain('inside the worktree');
     const rule = desk.answer(asked.id as string, { decision: 'allow-mission' })?.rule;
     expect(rule).toEqual({ tool: 'Edit', scope: 'worktree' });
     const rules = [rule as PermissionRule];
-    expect(desk.ask(M, member, edit(path.join(api, 'b.ts')), rules).auto).toBe(true);
+    expect((await ask(path.join(api, 'b.ts'), rules)).auto).toBe(true);
     // The repo itself is not the member's worktree: it asks, and offers no rule.
-    const outside = desk.ask(M, member, edit(path.resolve('repo', 'b.ts')), rules);
+    const outside = await ask(path.resolve('repo', 'b.ts'), rules);
     expect(outside.auto).toBe(false);
     expect(desk.cards(M)[0]?.like).toBeUndefined();
     expect(desk.answer(outside.id as string, { decision: 'allow-mission' })?.rule).toBeNull();
+    // An edit whose place was not worked out is never covered, and nothing reads the disk (#633).
+    const unknown = desk.ask(M, member, edit(path.join(api, 'c.ts')), rules);
+    expect(unknown.auto).toBe(false);
+    expect(desk.cards(M)[0]?.like).toBeUndefined();
   });
 
   it('keeps from disk only a rule it could have made itself', () => {
@@ -619,6 +633,23 @@ describe('PermissionDesk', () => {
     expect(desk.cards(M)).toEqual([]);
     expect(changes).toBe(2);
     expect(desk.answer(asked.id as string, { decision: 'allow' })).toBeNull();
+  });
+
+  it('keeps a card answerable when a change listener throws (#633)', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const desk = new PermissionDesk(60_000, () => 5);
+    let later = 0;
+    desk.onChange(() => {
+      throw new Error('a broken listener');
+    });
+    desk.onChange(() => later++);
+    const asked = desk.ask(M, flight('f1', 'api'), bash('npm install'));
+    expect(desk.cards(M)).toHaveLength(1);
+    desk.answer(asked.id as string, { decision: 'allow' });
+    expect(await asked.answer).toEqual(allowAnswer());
+    expect(later).toBe(2);
+    expect(error).toHaveBeenCalledWith('daemon: a permission listener failed:', expect.any(Error));
+    error.mockRestore();
   });
 
   it('denies with the user’s reason, or a default one', async () => {

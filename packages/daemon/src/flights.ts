@@ -32,6 +32,7 @@ import { generateToken, tokensMatch } from './auth.js';
 import { RequestError } from './errors.js';
 import { isDirectoryWithin } from './folder-check.js';
 import { limitResetAt } from './limit-reset.js';
+import { guarded } from './listeners.js';
 import { samePath } from './path-list.js';
 import { loopTime } from './stall-watch.js';
 import {
@@ -638,7 +639,9 @@ export class FlightRegistry {
         : {}),
     }));
     loopTime.time('hook listeners', () => {
-      for (const listener of this.#hookListeners) guarded(() => listener(flightId, payload));
+      for (const listener of this.#hookListeners) {
+        guarded(() => listener(flightId, payload), 'a flight');
+      }
     });
     let changed = false;
     flight.hooked = true;
@@ -1369,7 +1372,7 @@ export class FlightRegistry {
     }
     if (changed.length === 0) this.#wholeList = true;
     loopTime.time('flight change listeners', () => {
-      for (const listener of this.#changeListeners) guarded(listener);
+      for (const listener of this.#changeListeners) guarded(listener, 'a flight');
     });
     // The boards hear once per turn of the event loop, as things are then: a burst of hook
     // changes (a hundred flights' worth) costs one push, not one each (#340).
@@ -1551,14 +1554,6 @@ function ignoreIfExited(action: () => void): void {
  * state change, fail the hook, or escape from an exit event, where nothing would catch it and the
  * daemon would end with every flight.
  */
-function guarded(run: () => void): void {
-  try {
-    run();
-  } catch (err) {
-    console.error('daemon: a flight listener failed:', err);
-  }
-}
-
 function broadcast(flight: Flight, msg: ServerMessage): void {
   for (const sub of flight.subscribers) sub.send(msg);
 }

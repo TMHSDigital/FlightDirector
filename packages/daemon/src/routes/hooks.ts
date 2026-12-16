@@ -6,8 +6,10 @@ import { errorText, type FlightInfo, HookPayload } from '@fd/shared';
 import {
   ACT_INPUTS,
   ACT_TOOLS,
+  type ActState,
   type AssistantActServices,
   callAssistantAct,
+  newActState,
 } from '../assistant-acts.js';
 import { guardedCallReal } from '../assistant-guard.js';
 import {
@@ -440,6 +442,9 @@ function assistantTools(services: Services): AssistantToolServices {
   };
 }
 
+/** The Assistant's ActState of each daemon, by its services (one per daemon). */
+const actStates = new WeakMap<Services, ActState>();
+
 /**
  * What the Assistant's act tools use (assistant-acts.ts): the services the app's routes use.
  * `gone` is aborted when the MCP call that asked went away before its answer (Claude Code stopped
@@ -447,7 +452,14 @@ function assistantTools(services: Services): AssistantToolServices {
  */
 function assistantActs(services: Services, gone?: AbortSignal): AssistantActServices {
   const { registry } = services;
+  // Built anew for each call, so what the tools keep between calls is held per daemon (#633).
+  let state = actStates.get(services);
+  if (!state) {
+    state = newActState();
+    actStates.set(services, state);
+  }
   return {
+    state,
     flights: () => registry.list(),
     settings: () => services.settings.get(),
     home: os.homedir(),

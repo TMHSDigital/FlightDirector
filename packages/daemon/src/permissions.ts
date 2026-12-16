@@ -21,6 +21,7 @@ import { z } from 'zod';
 import { bashSignals } from './bash-signals.js';
 import type { PermissionOutcome } from './flight-record.js';
 import { flightRoot } from './flights.js';
+import { guarded } from './listeners.js';
 import { isClaudeConfigPath, isGitPath } from './path-list.js';
 import { EDIT_TOOLS, insideRoot, insideRootWithin, RealPathTimeout, readings } from './touched.js';
 import { trace } from './trace.js';
@@ -657,12 +658,17 @@ export class PermissionDesk {
     flight: FlightInfo,
     payload: HookPayload,
     rules: readonly PermissionRule[] = [],
-    /** Whether an edit stays in the flight's root, worked out off the event loop by the caller. */
+    /**
+     * Whether an edit stays in the flight's root, worked out off the event loop by the caller
+     * (editsInsideWithin). Not given for an edit, it counts as not inside: no rule covers it and
+     * the user is asked, and the blocking real-path read of editsInside never runs here (#633).
+     */
     inside?: boolean,
   ): { id: string | null; auto: boolean; answer: Promise<HookAnswer> } {
     const input = payload.tool_input as Input;
     const { tool, summary, description, change } = permissionSummary(payload);
     const root = flightRoot(flight);
+    if (EDIT_TOOLS.has(tool)) inside ??= false;
     if (missionId !== null && rules.some((r) => matchesRule(r, tool, input, root, inside))) {
       trace.info('cards', 'allowed by a rule', { flightId: flight.id, missionId }, { tool });
       this.#outcome({
@@ -791,7 +797,7 @@ export class PermissionDesk {
   }
 
   #changed(): void {
-    for (const listener of this.#listeners) listener();
+    for (const listener of this.#listeners) guarded(listener, 'a permission');
   }
 
   readonly #outcomes: ((o: PermissionOutcome) => void)[] = [];
@@ -802,12 +808,6 @@ export class PermissionDesk {
   }
 
   #outcome(o: PermissionOutcome): void {
-    for (const listener of this.#outcomes) {
-      try {
-        listener(o);
-      } catch (err) {
-        console.error('daemon: a permission listener failed:', err);
-      }
-    }
+    for (const listener of this.#outcomes) guarded(() => listener(o), 'a permission');
   }
 }

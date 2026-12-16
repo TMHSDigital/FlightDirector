@@ -637,6 +637,11 @@ export const ACT_TOOLS = [
 
 /** What the act tools use: the daemon's own services, each as the app's routes call it. */
 export interface AssistantActServices {
+  /**
+   * What the tools keep between calls, the same object on every call of one daemon (newActState).
+   * Without it, kept by this services object, which a test reuses across its calls.
+   */
+  state?: ActState;
   flights: () => FlightInfo[];
   settings: () => Promise<Settings>;
   /** The user's home folder, which no flight of the Assistant's starts in unasked. */
@@ -835,30 +840,48 @@ function wrapNames(names: readonly string[]): string[] {
 /** Why nothing is typed into a flight: the user's unsent words there would be sent with it. */
 const TYPING = 'the user is typing in that flight; try again once they have sent it';
 
-/**
- * The issues a start_launch has checked and not yet started, by repo and number (#528): a second
- * start, or a prompt that moves a flight, finds one taken while the first start still waits on its
- * card or on `git worktree add`. Given back once the start is over: its flight holds the issue then.
- */
-const claimedIssues = new Set<string>();
-/**
- * The flights each start_launch underway has not started yet, by the order the starts claimed in,
- * so a start counts those of the starts before it (#528).
- */
-const startsUnderway = new Map<number, number>();
-let lastStart = 0;
-/**
- * What the Assistant has done in its current turn (#539), told apart by when the turn began as the
- * daemon saw it start (ActServices.assistantTurn), never by a hook its own token can post: acting
- * calls, the flights they named, and whether the user let it go on past the limit for the rest of
- * the turn.
- */
-let turnActs = {
-  turn: undefined as number | null | undefined,
-  calls: 0,
-  flights: 0,
-  allowed: false,
-};
+/** What the Assistant's tools keep between calls, one per daemon (#633). */
+export interface ActState {
+  /**
+   * The issues a start_launch has checked and not yet started, by repo and number (#528): a
+   * second start, or a prompt that moves a flight, finds one taken while the first start still
+   * waits on its card or on `git worktree add`. Given back once the start is over: its flight
+   * holds the issue then.
+   */
+  claimedIssues: Set<string>;
+  /**
+   * The flights each start_launch underway has not started yet, by the order the starts claimed
+   * in, so a start counts those of the starts before it (#528).
+   */
+  startsUnderway: Map<number, number>;
+  lastStart: number;
+  /**
+   * What the Assistant has done in its current turn (#539), told apart by when the turn began as
+   * the daemon saw it start (ActServices.assistantTurn), never by a hook its own token can post:
+   * acting calls, the flights they named, and whether the user let it go on past the limit for
+   * the rest of the turn.
+   */
+  turnActs: { turn: number | null | undefined; calls: number; flights: number; allowed: boolean };
+}
+/** A daemon's ActState, made once and passed in AssistantActServices.state on every call. */
+export function newActState(): ActState {
+  return {
+    claimedIssues: new Set(),
+    startsUnderway: new Map(),
+    lastStart: 0,
+    turnActs: { turn: undefined, calls: 0, flights: 0, allowed: false },
+  };
+}
+const actStates = new WeakMap<AssistantActServices, ActState>();
+function actState(s: AssistantActServices): ActState {
+  if (s.state) return s.state;
+  let state = actStates.get(s);
+  if (!state) {
+    state = newActState();
+    actStates.set(s, state);
+  }
+  return state;
+}
 const issueKey = (repo: string, issue: number) => `${pathKey(repo)}#${issue}`;
 
 /** Why a flight may not take an issue: this one already works on it. */
@@ -1001,7 +1024,8 @@ function actContext(
     const folder = flight.worktree?.repo ?? flight.cwd;
     const holder = await s.issueHolder(folder, issue, flight.id);
     if (holder) return issueTaken(label(holder), issue);
-    return claimedIssues.has(issueKey(await s.repoOf(folder), issue)) ? issueStarting(issue) : null;
+    const claimed = actState(s).claimedIssues;
+    return claimed.has(issueKey(await s.repoOf(folder), issue)) ? issueStarting(issue) : null;
   };
   /**
    * A resume starts a flight too: past MAX_UNASKED_FLIGHTS running it asks, as a start does (#535).
@@ -1009,7 +1033,7 @@ function actContext(
    */
   const resumeLimit = async (name: string): Promise<ToolResult | null> => {
     let underway = 0;
-    for (const left of startsUnderway.values()) underway += left;
+    for (const left of actState(s).startsUnderway.values()) underway += left;
     const after =
       s.flights().filter((f) => !f.exit && !f.signIn && f.id !== me.id).length + underway + 1;
     if (after <= MAX_UNASKED_FLIGHTS) return null;
@@ -1076,6 +1100,7 @@ async function launch(
   order: number,
 ): Promise<ToolResult> {
   const { s, me, tool, full, label, refused, needsUser, worktreeRootReason } = c;
+  const underway = actState(s).startsUnderway;
   /** Why a row may not start: a running flight already works on its issue. */
   const taken = async (): Promise<ToolResult | null> => {
     for (const { issue, row } of issues) {
@@ -1089,7 +1114,7 @@ async function launch(
   /** The running flights but the Assistant's own, and those the starts before this one will start. */
   const running = () => {
     let ahead = 0;
-    for (const [other, left] of startsUnderway) if (other < order) ahead += left;
+    for (const [other, left] of underway) if (other < order) ahead += left;
     return s.flights().filter((f) => !f.exit && !f.signIn && f.id !== me.id).length + ahead;
   };
   // The limits look at the folders as the disk has them: a short name, a link, or another
@@ -1168,7 +1193,7 @@ async function launch(
     const row = input.flights[i] as LaunchRow;
     try {
       const flight = await s.startFlight(body).finally(() => {
-        startsUnderway.set(order, (startsUnderway.get(order) ?? 1) - 1);
+        underway.set(order, (underway.get(order) ?? 1) - 1);
       });
       started.push({ id: flight.id, name: label(flight), folder: flight.cwd });
       if (row.prompt) prompted.push(flight.id);
@@ -1286,18 +1311,19 @@ const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
       issues.push({ key, issue, row });
     }
     // Claimed with no wait between the look and the claim, so overlapping starts see each other.
-    const busy = issues.find((i) => claimedIssues.has(i.key));
+    const state = actState(s);
+    const busy = issues.find((i) => state.claimedIssues.has(i.key));
     if (busy) return refused(`Start ${describeRow(busy.row)}`, issueStarting(busy.issue));
     // A preview claims nothing and counts after every start under way.
     if (c.preview) return launch(c, input, bodies, issues, Number.MAX_SAFE_INTEGER);
-    for (const i of issues) claimedIssues.add(i.key);
-    const order = ++lastStart;
-    startsUnderway.set(order, input.flights.length);
+    for (const i of issues) state.claimedIssues.add(i.key);
+    const order = ++state.lastStart;
+    state.startsUnderway.set(order, input.flights.length);
     try {
       return await launch(c, input, bodies, issues, order);
     } finally {
-      for (const i of issues) claimedIssues.delete(i.key);
-      startsUnderway.delete(order);
+      for (const i of issues) state.claimedIssues.delete(i.key);
+      state.startsUnderway.delete(order);
     }
   },
   start_mission: async (c, input) => {
@@ -2067,16 +2093,18 @@ export async function callAssistantAct(
   // before any await, so calls made at once all count.
   if (!UNCOUNTED_ACTS.has(tool) && !preview) {
     const turnNow = s.assistantTurn ? s.assistantTurn() : me.turnSince;
-    if (turnActs.turn !== turnNow) {
-      turnActs = { turn: turnNow, calls: 0, flights: 0, allowed: false };
+    const state = actState(s);
+    if (state.turnActs.turn !== turnNow) {
+      state.turnActs = { turn: turnNow, calls: 0, flights: 0, allowed: false };
     }
+    const acts = state.turnActs;
     const repeat = s.repeatTurn?.() ?? false;
     const limit = TURN_LIMITS[repeat ? 'repeat' : 'user'];
-    const done = { calls: turnActs.calls, flights: turnActs.flights };
-    turnActs.calls += 1;
-    turnActs.flights += flightsNamed(checked.data);
-    if (!turnActs.allowed && (turnActs.calls > limit.calls || turnActs.flights > limit.flights)) {
-      const turn = turnActs.turn;
+    const done = { calls: acts.calls, flights: acts.flights };
+    acts.calls += 1;
+    acts.flights += flightsNamed(checked.data);
+    if (!acts.allowed && (acts.calls > limit.calls || acts.flights > limit.flights)) {
+      const turn = acts.turn;
       const asked = await needsUser(
         `Go on acting this turn: ${tool}`,
         `The Assistant has acted ${done.calls} times this turn, on ${done.flights} flights${repeat ? ', in a turn the repeat started' : ''}. Allow lets it go on for the rest of this turn.`,
@@ -2084,7 +2112,8 @@ export async function callAssistantAct(
         true,
       );
       if (asked) return asked;
-      if (turnActs.turn === turn) turnActs.allowed = true;
+      // The turn may have changed while the card waited: only its own record is let go on.
+      if (state.turnActs.turn === turn) state.turnActs.allowed = true;
     }
   }
 

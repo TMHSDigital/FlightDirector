@@ -9,6 +9,7 @@ import {
   MAX_ASSISTANT_ASKS,
   PERMISSION_HOLD_MS,
 } from '@fd/shared';
+import { guarded } from './listeners.js';
 
 /**
  * How a card ended: the user allowed or denied it; nobody answered in time; or it was never
@@ -110,6 +111,6 @@ export class AssistantAsks {
   }
 
   #changed(): void {
-    for (const listener of this.#listeners) listener();
+    for (const listener of this.#listeners) guarded(listener, 'an Assistant asks');
   }
 }

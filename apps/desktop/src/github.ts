@@ -87,14 +87,34 @@ export function releaseProblem(err: unknown): string {
   return 'Could not reach GitHub. Check the connection, then Check now.';
 }
 
+/**
+ * What really went wrong, for daemon.log (#594): Node's fetch throws "fetch failed" with the
+ * reason (a name not found, a refused or reset connection, a certificate a proxy re-signed, a
+ * timeout) in its cause, which the user's sentence leaves out.
+ */
+export function releaseCause(err: unknown): string {
+  if (!(err instanceof Error)) return String(err);
+  const cause = (err as { cause?: unknown }).cause as
+    | { code?: unknown; message?: unknown }
+    | undefined;
+  const why =
+    typeof cause?.code === 'string'
+      ? cause.code
+      : typeof cause?.message === 'string'
+        ? cause.message
+        : null;
+  return why ? `${err.message} (${why})` : err.message;
+}
+
 const API = `https://api.github.com/repos/${UPDATE_REPO}/releases`;
 const DOWNLOAD = `https://github.com/${UPDATE_REPO}/releases/download`;
 const JSON_TYPE = 'application/vnd.github+json';
 
 /**
- * The newest release and its update.json, or null when its tag is not vX.Y.Z or its update.json
- * is missing, too large, not one, or names another version than the tag. Throws what the request
- * threw.
+ * The newest release and its update.json. A release that is not one an app can update from (its
+ * tag is not vX.Y.Z, or its update.json is too large, not one, or names another version than the
+ * tag) is a ReleaseError, never "no update" (#594): a bad release would otherwise leave every app
+ * saying it is up to date, with nothing in Settings or daemon.log. Throws what the request threw.
  */
 export async function latestRelease(
   fetch: Fetch,
@@ -103,7 +123,9 @@ export async function latestRelease(
     await getFromGitHub(fetch, `${API}/latest`, JSON_TYPE, 30_000)
   ).json()) as { tag_name?: unknown };
   const tag = release.tag_name;
-  if (typeof tag !== 'string' || !TAG.test(tag)) return null;
+  if (typeof tag !== 'string' || !TAG.test(tag)) {
+    throw new ReleaseError("the newest release's tag is not a version (vX.Y.Z).");
+  }
   const res = await getFromGitHub(
     fetch,
     `${DOWNLOAD}/${tag}/update.json`,
@@ -111,9 +133,15 @@ export async function latestRelease(
     30_000,
   );
   const text = await res.text();
-  if (text.length > MAX_MANIFEST_BYTES) return null;
+  if (text.length > MAX_MANIFEST_BYTES) {
+    throw new ReleaseError(`the update.json of ${tag} is too large.`);
+  }
   const manifest = parseManifest(text);
-  return manifest && `v${manifest.version}` === tag ? { tag, manifest } : null;
+  if (!manifest) throw new ReleaseError(`the update.json of ${tag} is not valid.`);
+  if (`v${manifest.version}` !== tag) {
+    throw new ReleaseError(`the update.json of ${tag} names ${manifest.version}, not ${tag}.`);
+  }
+  return { tag, manifest };
 }
 
 /**

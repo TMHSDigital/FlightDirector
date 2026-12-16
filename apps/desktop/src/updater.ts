@@ -3,7 +3,13 @@ import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { app, type BrowserWindow, ipcMain } from 'electron';
 import { fromWindow } from './checks.js';
-import { downloadInstaller, latestRelease, releaseProblem, UPDATE_REPO } from './github.js';
+import {
+  downloadInstaller,
+  latestRelease,
+  releaseCause,
+  releaseProblem,
+  UPDATE_REPO,
+} from './github.js';
 import { mainErrorLine } from './main-errors.js';
 import {
   installRefusal,
@@ -49,13 +55,30 @@ export function startUpdates(
   let last: unknown = null;
   // A check that keeps failing (offline) is said once, not every hour.
   let loggedProblem: string | null = null;
+  // What really went wrong, for daemon.log, beside the sentence the user sees (#594).
+  let cause: string | null = null;
   const checker = updateChecker({
-    latest: () => latestRelease(fetch),
+    latest: () =>
+      latestRelease(fetch).then(
+        (release) => {
+          cause = null;
+          return release;
+        },
+        (err: unknown) => {
+          cause = releaseCause(err);
+          throw err;
+        },
+      ),
     problem: releaseProblem,
     publish: (status) => {
       last = status;
       if (status.error && status.error !== loggedProblem) {
-        log(mainErrorLine('the update check failed', status.error));
+        log(
+          mainErrorLine(
+            'the update check failed',
+            cause ? `${status.error} [${cause}]` : status.error,
+          ),
+        );
       }
       loggedProblem = status.error;
       if (!board.isDestroyed()) board.webContents.send('fd:update-status', status);

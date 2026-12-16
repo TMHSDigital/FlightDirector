@@ -10,6 +10,7 @@ import {
   getFromGitHub,
   latestRelease,
   ReleaseError,
+  releaseCause,
   releaseProblem,
   UPDATE_REPO,
 } from './github.js';
@@ -95,9 +96,11 @@ describe('latestRelease', () => {
     ]);
   });
 
-  it('is null for an update.json larger than any real one (#358)', async () => {
+  it('refuses an update.json larger than any real one (#358, #594)', async () => {
     const big = { 'update.json': JSON.stringify(manifest).padEnd(64 * 1024 + 1, ' ') };
-    expect(await latestRelease(fakeGitHub({ tag_name: 'v1.7.1' }, big).fetch)).toBeNull();
+    await expect(latestRelease(fakeGitHub({ tag_name: 'v1.7.1' }, big).fetch)).rejects.toThrow(
+      /too large/,
+    );
   });
 
   it('says GitHub is limiting requests when it answers 403 (#358)', async () => {
@@ -108,14 +111,31 @@ describe('latestRelease', () => {
     expect(releaseProblem(err)).toMatch(/limiting requests/);
   });
 
-  it('is null for a tag that is not a version, or an update.json for another version', async () => {
+  it('says what is wrong with a release no app can update from, never "up to date" (#594)', async () => {
     const odd = fakeGitHub({ tag_name: 'nightly' }, {});
-    expect(await latestRelease(odd.fetch)).toBeNull();
+    const tag = await latestRelease(odd.fetch).catch((e: unknown) => e);
+    expect(tag).toBeInstanceOf(ReleaseError);
+    expect(releaseProblem(tag)).toMatch(/tag is not a version/);
     expect(odd.urls).toHaveLength(1);
     const other = { 'update.json': JSON.stringify(manifest) };
-    expect(await latestRelease(fakeGitHub({ tag_name: 'v1.7.2' }, other).fetch)).toBeNull();
+    await expect(latestRelease(fakeGitHub({ tag_name: 'v1.7.2' }, other).fetch)).rejects.toThrow(
+      /names 1\.7\.1, not v1\.7\.2/,
+    );
     const partial = { 'update.json': JSON.stringify({ version: '1.7.1' }) };
-    expect(await latestRelease(fakeGitHub({ tag_name: 'v1.7.1' }, partial).fetch)).toBeNull();
+    await expect(latestRelease(fakeGitHub({ tag_name: 'v1.7.1' }, partial).fetch)).rejects.toThrow(
+      /not valid/,
+    );
+  });
+
+  it('gives the real reason a request failed, for daemon.log (#594)', () => {
+    const failed = new TypeError('fetch failed', {
+      cause: Object.assign(new Error('unable to verify the first certificate'), {
+        code: 'UNABLE_TO_VERIFY_LEAF_SIGNATURE',
+      }),
+    });
+    expect(releaseCause(failed)).toBe('fetch failed (UNABLE_TO_VERIFY_LEAF_SIGNATURE)');
+    expect(releaseCause(new Error('plain'))).toBe('plain');
+    expect(releaseProblem(failed)).toMatch(/Could not reach GitHub/);
   });
 });
 

@@ -4,6 +4,10 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+### Changed
+
+- **Every window starts a little faster.** The Launch, Settings, and Help dialogs load the first time they open, so pop-outs and the phone page no longer load them at all (#635).
+
 ### Fixed
 
 - **The installed app ignores FD_DEV_CWD.** Started from a shell where `pnpm dev` had set it, the installed app started a flight in each of its folders, and again on every reload. `FlightDirector.cmd` clears it too, `pnpm logs` reads a dev profile's logs only for a name the app would take and says which folder it read, and the variables the daemon and `pnpm dev` use are documented (#634).

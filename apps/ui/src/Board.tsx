@@ -20,7 +20,7 @@ import {
   type DockviewReadyEvent,
   themeDark,
 } from 'dockview-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { assistantOf, withoutAssistant } from './assistant';
 import { BoardNotices } from './BoardNotices';
 import {
@@ -87,8 +87,7 @@ import {
 } from './flightList';
 import { listOrder, movedOrder, replacedInOrder } from './flightOrder';
 import type { GitApi } from './GitPanel';
-import { HelpDialog, type HelpTopic } from './HelpDialog';
-import { LaunchDialog } from './LaunchDialog';
+import type { HelpTopic } from './HelpDialog';
 import { ListView } from './ListView';
 import {
   flightLabel,
@@ -112,7 +111,7 @@ import { restoreBoard, saveLayout } from './restore';
 import { layOutApprovedPlan, onBoardOnly, revealFlight, showPhoneTerminal } from './reveal';
 import { type FlightActionId, finished } from './rowActions';
 import { SaveSectionSizeContext, useSectionSize } from './SectionResize';
-import { SettingsDialog, type SettingsPage } from './SettingsDialog';
+import type { SettingsPage } from './SettingsDialog';
 import { FlightRail, SIDEBAR_DEFAULT } from './Sidebar';
 import { SidePanel, useWindowWidth } from './SidePanel';
 import { Switcher } from './Switcher';
@@ -128,6 +127,16 @@ import { useSidePanel } from './useSidePanel';
 import { removeWorktreeAsked } from './worktreeRemoval';
 
 const SAVE_LAST_DELAY_MS = 500;
+
+// Shown only behind a click, and never in a pop-out or on the phone: each loads when first opened,
+// so the entry chunk stays inside its budget (#635).
+const LaunchDialog = lazy(() =>
+  import('./LaunchDialog').then((m) => ({ default: m.LaunchDialog })),
+);
+const SettingsDialog = lazy(() =>
+  import('./SettingsDialog').then((m) => ({ default: m.SettingsDialog })),
+);
+const HelpDialog = lazy(() => import('./HelpDialog').then((m) => ({ default: m.HelpDialog })));
 
 /** dockview's dark theme with gaps between tiles, matching --tile-gap in styles/base.css. */
 const TILE_THEME = { ...themeDark, gap: 6 };
@@ -1188,40 +1197,42 @@ export function Board({
                       }}
                     />
                   )}
-                  {launchOpen && (
-                    <LaunchDialog
-                      onSaveSettings={saveSettings}
-                      onHelp={(topic) => setHelp({ topic })}
-                      launches={launches}
-                      initialFolder={launchFolder}
-                      initialFlights={launchFlights}
-                      initialKind={launchKind}
-                      initialMission={launchMission}
-                      onLaunched={onLaunched}
-                      onClose={() => {
-                        setLaunchOpen(false);
-                        setLaunchFolder(null);
-                        setLaunchMission(null);
-                        setLaunchFlights(null);
-                      }}
-                    />
-                  )}
-                  {settingsOpen !== null && (
-                    <SettingsDialog
-                      launches={launches}
-                      initialPage={settingsOpen}
-                      onSaveSettings={saveSettings}
-                      readAssistantLog={actions.assistantLog}
-                      phone={actions.phone}
-                      onAssistantLevel={assistant.setLevel}
-                      onClose={() => setSettingsOpen(null)}
-                      onHelp={() => {
-                        setSettingsOpen(null);
-                        setHelp({});
-                      }}
-                    />
-                  )}
-                  {help && <HelpDialog topic={help.topic} onClose={() => setHelp(null)} />}
+                  <Suspense fallback={null}>
+                    {launchOpen && (
+                      <LaunchDialog
+                        onSaveSettings={saveSettings}
+                        onHelp={(topic) => setHelp({ topic })}
+                        launches={launches}
+                        initialFolder={launchFolder}
+                        initialFlights={launchFlights}
+                        initialKind={launchKind}
+                        initialMission={launchMission}
+                        onLaunched={onLaunched}
+                        onClose={() => {
+                          setLaunchOpen(false);
+                          setLaunchFolder(null);
+                          setLaunchMission(null);
+                          setLaunchFlights(null);
+                        }}
+                      />
+                    )}
+                    {settingsOpen !== null && (
+                      <SettingsDialog
+                        launches={launches}
+                        initialPage={settingsOpen}
+                        onSaveSettings={saveSettings}
+                        readAssistantLog={actions.assistantLog}
+                        phone={actions.phone}
+                        onAssistantLevel={assistant.setLevel}
+                        onClose={() => setSettingsOpen(null)}
+                        onHelp={() => {
+                          setSettingsOpen(null);
+                          setHelp({});
+                        }}
+                      />
+                    )}
+                    {help && <HelpDialog topic={help.topic} onClose={() => setHelp(null)} />}
+                  </Suspense>
                   {feedbackOpen && (
                     <FeedbackDialog
                       view={listView ? 'list view' : 'board'}

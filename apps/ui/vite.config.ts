@@ -37,9 +37,9 @@ const devNonce: Plugin = {
 };
 
 // Size budgets instead of Vite's single 500 kB warning (issue #9). The entry chunk is React,
-// dockview, xterm and its addons, zod with the shared schemas, and the app's own components and
-// dialogs, all needed for the first paint of the board: about 1.35 MB at 1.7.7, and it loads from
-// local disk. Monaco is its own lazy chunk (about 3.2 MB) loaded with the first diff or file tab.
+// dockview, xterm and its addons, zod with the shared schemas, and the app's own components, all
+// needed for the first paint of the board: about 1.37 MB at 1.19.0, and it loads from local disk.
+// The Launch, Settings, and Help dialogs are lazy chunks of their own (#635). Monaco is its own lazy chunk (about 3.2 MB) loaded with the first diff or file tab.
 // The entry's budget leaves about 100 kB of room for the app to grow (#318); a chunk over its
 // budget is a real regression, such as Monaco pulled into the entry.
 const ENTRY_BUDGET_KB = 1450;
@@ -52,8 +52,9 @@ const budgets: Plugin = {
       if (chunk.type !== 'chunk') continue;
       const kb = Buffer.byteLength(chunk.code) / 1024;
       const budget = chunk.isEntry ? ENTRY_BUDGET_KB : LAZY_BUDGET_KB;
+      // An error, not a warning: a warning passes the build and verify, and went unseen (#635).
       if (kb > budget) {
-        this.warn(`${chunk.fileName} is ${Math.round(kb)} kB, over its ${budget} kB budget`);
+        this.error(`${chunk.fileName} is ${Math.round(kb)} kB, over its ${budget} kB budget`);
       }
     }
   },

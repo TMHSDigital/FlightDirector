@@ -2,7 +2,7 @@
 
 <h3 align="center">Every coding session you run, on one board.</h3>
 
-<p align="center">See what each one is doing and jump to the one that needs you. Or write a goal, approve the plan, and a Flight Director runs a crew of sessions until it lands on your branch. A desktop app for Claude Code on Windows 10 and 11.</p>
+<p align="center">See what each one is doing and jump to the one that needs you. Or write a goal, approve the plan, and a Flight Director runs a crew of sessions until it lands on your branch. A desktop app for Claude Code on Windows 10 and 11 (x64).</p>
 
 <p align="center"><a href="https://github.com/TMHSDigital/FlightDirector/releases/latest"><b>Download for Windows</b></a> · <a href="https://tmhsdigital.github.io/FlightDirector/">Website</a> · <a href="CHANGELOG.md">Changelog</a></p>
 
@@ -82,7 +82,7 @@ FlightDirector is not an IDE, and it does not stage, commit, or open pull reques
 
 ## Install
 
-You need Windows 10 or 11, [Claude Code](https://docs.anthropic.com/en/docs/claude-code) signed in with `claude` on your `PATH`, and [Git for Windows](https://git-scm.com/download/win). The [GitHub CLI](https://cli.github.com/) (`gh`), signed in, is optional: it adds pull request checks, the Issue picker, and your repos in Clone.
+You need Windows 10 or 11 on x64 (Windows 11 on ARM runs it under emulation, untested), [Claude Code](https://docs.anthropic.com/en/docs/claude-code) signed in with `claude` on your `PATH`, and [Git for Windows](https://git-scm.com/download/win). The [GitHub CLI](https://cli.github.com/) (`gh`), signed in, is optional: it adds pull request checks, the Issue picker, and your repos in Clone.
 
 1. Download `FlightDirector Setup <version>.exe` from the [latest release](https://github.com/TMHSDigital/FlightDirector/releases/latest).
 2. Run it. It installs for your user only, with no admin rights. It is not code-signed, so if SmartScreen warns, choose **More info**, then **Run anyway**.

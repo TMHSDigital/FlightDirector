@@ -98,8 +98,10 @@ for (const required of [
   }
 }
 
+// x64 on any host: electron-builder.json ships only node-pty's win32-x64 files, so a build for the
+// host's architecture on ARM64 Windows would have none it can load (#628).
 run(
-  `pnpm exec electron-builder --win nsis --projectDir release/app --config ${JSON.stringify(path.join(root, 'scripts', 'electron-builder.json'))}`,
+  `pnpm exec electron-builder --win nsis --x64 --projectDir release/app --config ${JSON.stringify(path.join(root, 'scripts', 'electron-builder.json'))}`,
 );
 
 // electron-builder.json leaves out node-pty's other platforms, symbols, and sources. What node-pty

@@ -17,7 +17,7 @@ import {
 } from '@fd/shared';
 import { RequestError } from './errors.js';
 import { type RunGh, runGh } from './gh.js';
-import { NO_REPO_HOOKS } from './git.js';
+import { gitEnv, NO_REPO_HOOKS } from './git.js';
 
 /** The last progress step git printed ("Receiving objects:  45% (12/27)"), or nulls. */
 export function cloneProgress(stderr: string): { phase: string | null; percent: number | null } {
@@ -72,7 +72,7 @@ export type SpawnClone = (args: readonly string[], cwd: string) => ChildProcess;
  */
 export function cloneEnv(base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
   return {
-    ...base,
+    ...gitEnv(base),
     ...NO_REPO_HOOKS,
     GIT_TERMINAL_PROMPT: '0',
     GIT_ALLOW_PROTOCOL: 'https:ssh',

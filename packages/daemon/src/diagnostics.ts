@@ -23,6 +23,7 @@ import {
   timeLeft,
 } from '@fd/shared';
 import { runGh } from './gh.js';
+import { gitEnv } from './git.js';
 import { SLOW_HOOK_MS } from './hook-timing.js';
 import { STALL_MS } from './stall-watch.js';
 import type { TraceLine } from './trace.js';
@@ -399,7 +400,7 @@ export async function toolVersion(tool: 'git' | 'gh'): Promise<string | null> {
     execFile(
       tool,
       ['--version'],
-      { encoding: 'utf8', timeout: 5_000, windowsHide: true },
+      { encoding: 'utf8', timeout: 5_000, windowsHide: true, env: gitEnv() },
       (err, stdout) => resolve(err ? null : parseToolVersion(stdout)),
     );
   });

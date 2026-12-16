@@ -17,6 +17,7 @@ import {
   type PrInfo,
 } from '@fd/shared';
 import { RequestError } from './errors.js';
+import { flightEnv } from './flight-env.js';
 import { LOG_FORMAT, parseLog, parseNameStatus, parseStatus } from './git-parse.js';
 import { isInside } from './path-list.js';
 import { PrCache } from './pr.js';
@@ -52,6 +53,32 @@ export function isGitWrite(args: readonly string[]): boolean {
   if (cmd === 'worktree') return sub === 'add' || sub === 'remove';
   if (cmd === 'branch') return args.includes('-d') || args.includes('-D');
   return cmd === 'merge' || cmd === 'update-ref';
+}
+
+/** Variables that would point git at another repository than the folder it runs in. */
+const OTHER_REPO_VARS = new Set([
+  'GIT_DIR',
+  'GIT_WORK_TREE',
+  'GIT_INDEX_FILE',
+  'GIT_COMMON_DIR',
+  'GIT_OBJECT_DIRECTORY',
+  'GIT_ALTERNATE_OBJECT_DIRECTORIES',
+  'GIT_NAMESPACE',
+]);
+
+/**
+ * The environment every git the daemon runs starts from (#614): the flights' cleaned one
+ * (flightEnv: no hook token or Claude Code session variable from a terminal FlightDirector was
+ * started in, as for gh), without the variables that would point it at another repository.
+ */
+export function gitEnv(
+  env: Record<string, string | undefined> = process.env,
+): Record<string, string> {
+  const out = flightEnv(env);
+  for (const key of Object.keys(out)) {
+    if (OTHER_REPO_VARS.has(key.toUpperCase())) delete out[key];
+  }
+  return out;
 }
 
 /**
@@ -153,7 +180,7 @@ export function repoGitEnv(cwd: string): Promise<Record<string, string>> {
       ['config', '--show-scope', '--includes', '--name-only', '--get-regexp', FILTER_KEY_ERE],
       {
         cwd,
-        env: { ...process.env, ...NO_REPO_HOOKS, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C' },
+        env: { ...gitEnv(), ...NO_REPO_HOOKS, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C' },
         encoding: 'utf8',
         timeout: 15_000,
         windowsHide: true,
@@ -185,7 +212,7 @@ export async function spawnGit(
       {
         cwd,
         env: {
-          ...process.env,
+          ...gitEnv(),
           ...overrides,
           GIT_TERMINAL_PROMPT: '0',
           LC_ALL: 'C',

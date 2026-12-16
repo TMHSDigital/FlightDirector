@@ -6,6 +6,7 @@ import { mkdir, mkdtemp, rm, symlink, utimes, writeFile } from 'node:fs/promises
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { cloneEnv } from './clone.js';
 import { RequestError } from './errors.js';
 import {
   branchNames,
@@ -14,12 +15,14 @@ import {
   execGit,
   GitError,
   GitService,
+  gitEnv,
   isGitWrite,
   MAX_LISTED_CHANGES,
   noRepoCommands,
   ROOT_REUSE_MS,
   type RunGit,
   repoFilterDrivers,
+  spawnGit,
 } from './git.js';
 import { isInside } from './path-list.js';
 import { PrCache } from './pr.js';
@@ -50,6 +53,57 @@ describe('repo filter drivers', () => {
     expect(env.GIT_CONFIG_VALUE_7).toBe('');
     expect(env.GIT_CONFIG_KEY_10).toBe('filter.x.required');
     expect(env.GIT_CONFIG_VALUE_10).toBe('false');
+  });
+});
+
+describe("git's environment (#614)", () => {
+  const outer = {
+    PATH: 'C:\\Windows',
+    FD_TOKEN: 'a'.repeat(64),
+    CLAUDE_CODE_MESSAGING_TOKEN: 'b'.repeat(32),
+    git_dir: 'C:\\elsewhere\\.git',
+    GIT_WORK_TREE: 'C:\\elsewhere',
+    GIT_INDEX_FILE: 'C:\\elsewhere\\.git\\index',
+    GIT_CEILING_DIRECTORIES: 'C:\\Users',
+  };
+
+  it("keeps no hook token, session variable, or other repo's variable", () => {
+    for (const env of [gitEnv(outer), cloneEnv(outer)]) {
+      expect(Object.keys(env)).toEqual(expect.arrayContaining(['PATH', 'GIT_CEILING_DIRECTORIES']));
+      for (const key of [
+        'FD_TOKEN',
+        'CLAUDE_CODE_MESSAGING_TOKEN',
+        'git_dir',
+        'GIT_WORK_TREE',
+        'GIT_INDEX_FILE',
+      ]) {
+        expect(env).not.toHaveProperty(key);
+      }
+    }
+  });
+
+  it('runs git in its own folder, whatever GIT_DIR the daemon inherited', async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'fd-git-env-'));
+    const other = await mkdtemp(path.join(os.tmpdir(), 'fd-git-env-other-'));
+    const saved = process.env.GIT_DIR;
+    try {
+      execFileSync('git', ['init', '-q', dir]);
+      execFileSync('git', ['init', '-q', other]);
+      process.env.GIT_DIR = path.join(other, '.git');
+      const { err, stdout } = await spawnGit(dir, ['rev-parse', '--absolute-git-dir'], {
+        timeout: 15_000,
+        maxBuffer: 1024 * 1024,
+      });
+      expect(err).toBeNull();
+      expect(path.resolve(stdout.trim()).toLowerCase()).toBe(
+        path.resolve(dir, '.git').toLowerCase(),
+      );
+    } finally {
+      if (saved === undefined) delete process.env.GIT_DIR;
+      else process.env.GIT_DIR = saved;
+      await rm(dir, { recursive: true, force: true });
+      await rm(other, { recursive: true, force: true });
+    }
   });
 });
 

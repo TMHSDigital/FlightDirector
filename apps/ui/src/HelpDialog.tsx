@@ -262,28 +262,31 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                 <p>
                   It starts in Limited. It reads the app through tools FlightDirector gives it and
                   acts through them: it starts launches and missions, types a prompt into a flight
-                  that is idle or done, and stops flights. Anything past its limits waits on a{' '}
-                  <strong>The Assistant asks</strong> card under its row, with{' '}
+                  waiting for its next prompt, and stops flights. Anything past its limits waits on
+                  a <strong>The Assistant asks</strong> card under its row, with{' '}
                   <strong>Allow</strong> and <strong>Deny</strong>: a start with a looser permission
                   mode than yours, with Claude in Chrome, or in a whole drive, your home folder, or
-                  the app's data, and every close of a flight or removal of a worktree. It never
-                  types into a flight that needs you, nor a command (text that starts with /, !, or
-                  #), and cannot answer a permission card, approve a plan, land a mission, or change
-                  a setting.
+                  the app's data, a stop of a flight that waits on you, and every close of a flight
+                  or removal of a worktree. It can look at this window: a picture of the whole
+                  window, other flights' tiles included, goes to its Claude session. It never types
+                  into a flight that needs you, nor a command (text that starts with /, !, or #),
+                  and cannot answer a permission card, approve a plan, land a mission, or change a
+                  setting.
                 </p>
                 <h4>Full</h4>
                 <p>
                   <strong>Full</strong> ("act as me") is off until you turn it on in Settings,
                   Assistant, behind a warning. Then it acts as you, without asking: it answers
                   permission cards (never its own), approves plans, lands and abandons missions,
-                  closes flights, removes worktrees, and changes settings. It is dangerous: anything
-                  it reads (an issue, a README, a flight's output) could steer it. It can never turn
-                  Full on itself, and each time FlightDirector starts it is back in Limited until
-                  you click <strong>Keep Full</strong> on the board. In Full it can also use this
-                  window with the mouse and keyboard, never its own controls, the Assistant,
-                  Hotkeys, and Phone settings, detailed logging, or an app hotkey; the board then
-                  says <strong>The Assistant is using the app</strong> with <strong>Stop</strong>,
-                  and your own mouse or keyboard stops it at once.
+                  closes flights, removes worktrees, and changes settings. Stopping or closing a
+                  flight that waits on you still asks. It is dangerous: anything it reads (an issue,
+                  a README, a flight's output) could steer it. It can never turn Full on itself, and
+                  each time FlightDirector starts it is back in Limited until you click{' '}
+                  <strong>Keep Full</strong> on the board. In Full it can also use this window with
+                  the mouse and keyboard, never its own controls, the Assistant, Hotkeys, and Phone
+                  settings, detailed logging, or an app hotkey; the board then says{' '}
+                  <strong>The Assistant is using the app</strong> with <strong>Stop</strong>, and
+                  your own mouse or keyboard stops it at once.
                 </p>
                 <h4>Quick actions and Repeat</h4>
                 <p>
@@ -494,6 +497,10 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                     and instructions for every Director.
                   </li>
                   <li>
+                    <strong>Repos</strong>: each repo's own defaults for launches and missions
+                    there.
+                  </li>
+                  <li>
                     <strong>Assistant</strong>: whether it runs, its permission mode and model,
                     Claude in Chrome, Limited or Full, your quick actions, and the Assistant log.
                   </li>
@@ -511,9 +518,10 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                   <li>
                     <strong>Logs</strong>: <strong>Detailed logging</strong> (off unless you turn it
                     on: a step-by-step record of what the app does, for finding a bug, kept on this
-                    PC), the logs folder, <strong>Copy diagnostics</strong> (a report for a bug,
-                    with paths, names, and tokens removed), <strong>Send feedback</strong>, and the
-                    support page.
+                    PC), <strong>Record a bug</strong> (that record for a few minutes while you make
+                    the bug happen), the logs folder, <strong>Copy diagnostics</strong> (a report
+                    for a bug, with paths, names, and tokens removed),{' '}
+                    <strong>Send feedback</strong>, and the support page.
                   </li>
                   <li>
                     <strong>About</strong>: the licence, third-party notices, the changelog,

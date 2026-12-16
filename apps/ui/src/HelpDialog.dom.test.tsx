@@ -48,6 +48,7 @@ describe('HelpDialog', () => {
       'Hotkeys',
       'Worktrees',
       'Missions',
+      'Repos',
       'Assistant',
       'Phone (unstable)',
       'Claude Code',

@@ -44,8 +44,8 @@ Eight sessions today means eight windows, each costing memory and screen space, 
 ![The Assistant in the list view: asked what needs me, it answers with what is on the board, then asks on a card before starting a flight with a looser permission mode, and the flight starts once allowed.](docs/images/assistant.gif)
 
 - **Ask it about the board.** What needs you, what a flight did, how a mission is going, which issues of a repo are open. `Ctrl+Alt+F11` goes to it from any app.
-- **It acts within limits.** It starts launches and missions, prompts flights that are idle or done, and stops flights. Anything past its limits (a looser permission mode than yours, more than 12 flights at once, a close, a worktree removal, a clone) waits on a card until you allow it. In Limited it never answers a permission card or approves a plan.
-- **Full is yours to turn on.** Off by default, behind a warning you must tick, it lets the Assistant act as you. It is dangerous, since anything it reads could steer it, and each run starts Limited again until you keep Full.
+- **It acts within limits.** It starts launches and missions, prompts flights waiting for their next prompt, and stops flights. Anything past its limits (a looser permission mode than yours, more than 12 flights at once, stopping a flight that waits on you, a close, a worktree removal, a clone) waits on a card until you allow it. In Limited it never answers a permission card or approves a plan.
+- **Full is yours to turn on.** Off by default, behind a warning you must tick, it lets the Assistant act as you, except that stopping or closing a flight that waits on you still asks. It is dangerous, since anything it reads could steer it, and each run starts Limited again until you keep Full.
 - **Everything it does is logged**, with the prompts it typed, in Settings, Assistant.
 
 <details>

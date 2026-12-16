@@ -111,7 +111,9 @@ describe('FileService', () => {
       expect(found.hits.length).toBeGreaterThan(0);
       expect(found.hits.every((h) => h.text.length <= FIND_LINE + 3)).toBe(true);
     } finally {
-      rmSync(big, { recursive: true, force: true });
+      // The git grep cut off at the buffer can hold the folder a moment after it is killed, and
+      // Windows refuses the delete meanwhile (EPERM) under a loaded run.
+      rmSync(big, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
     }
   });
 

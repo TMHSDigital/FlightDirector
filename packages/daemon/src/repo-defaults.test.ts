@@ -113,6 +113,16 @@ describe('RepoDefaultsStore', () => {
     });
   });
 
+  it('keeps a repo whose entry has a field a newer build wrote (#621)', async () => {
+    const file = path.join(dir, 'repo-defaults.json');
+    const root = 'E:\\trees';
+    await writeFile(
+      file,
+      JSON.stringify({ repos: [{ repo: SHOP, worktreeRoot: root, futureSetting: true }] }),
+    );
+    expect(await new RepoDefaultsStore(file).forRepo(SHOP)).toEqual({ worktreeRoot: root });
+  });
+
   it('holds what it read: a file written behind its back changes nothing while it runs', async () => {
     const file = path.join(dir, 'repo-defaults.json');
     const store = new RepoDefaultsStore(file);

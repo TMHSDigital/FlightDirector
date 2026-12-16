@@ -13,27 +13,34 @@ export const MAX_REPO_TEST_COMMAND = 500;
 
 const AbsolutePath = z.string().max(1024).regex(ABSOLUTE_PATH, 'must be an absolute path');
 
-/** One repo's defaults: every field optional, and an unset one changes nothing. */
-export const RepoDefaults = z
-  .object({
-    /** The branch worktree launches and missions start from, when a start does not say. */
-    base: BranchName.optional(),
-    /** Where this repo's launch and mission worktrees go, in place of Settings, Worktrees. */
-    worktreeRoot: AbsolutePath.optional(),
-    /** A mission's test command. */
-    testCommand: z.string().trim().min(1).max(MAX_REPO_TEST_COMMAND).optional(),
-    /** A mission's member cap. */
-    cap: z.number().int().min(1).max(MAX_MEMBER_CAP).optional(),
-    /** The permission mode for launches and missions here. */
-    mode: z.enum(PERMISSION_MODES).optional(),
-    /** Standing instructions for the Flight Director of every mission in this repo. */
-    instructions: z.string().trim().min(1).max(MAX_REPO_INSTRUCTIONS).optional(),
-  })
-  .strict();
+const repoDefaultsShape = {
+  /** The branch worktree launches and missions start from, when a start does not say. */
+  base: BranchName.optional(),
+  /** Where this repo's launch and mission worktrees go, in place of Settings, Worktrees. */
+  worktreeRoot: AbsolutePath.optional(),
+  /** A mission's test command. */
+  testCommand: z.string().trim().min(1).max(MAX_REPO_TEST_COMMAND).optional(),
+  /** A mission's member cap. */
+  cap: z.number().int().min(1).max(MAX_MEMBER_CAP).optional(),
+  /** The permission mode for launches and missions here. */
+  mode: z.enum(PERMISSION_MODES).optional(),
+  /** Standing instructions for the Flight Director of every mission in this repo. */
+  instructions: z.string().trim().min(1).max(MAX_REPO_INSTRUCTIONS).optional(),
+};
+
+/**
+ * One repo's defaults, as a request sets them: every field optional, an unset one changes
+ * nothing, and a key it does not know is refused.
+ */
+export const RepoDefaults = z.object(repoDefaultsShape).strict();
 export type RepoDefaults = z.infer<typeof RepoDefaults>;
 
-/** A repo's defaults as saved: keyed by the repo's root, as git names it. */
-export const RepoDefaultsEntry = RepoDefaults.extend({ repo: AbsolutePath }).strict();
+/**
+ * A repo's defaults as saved: keyed by the repo's root, as git names it. Read with keys it does
+ * not know left out, not refused: a field a newer build wrote does not drop the repo's whole
+ * entry, its worktree folder with it (#621).
+ */
+export const RepoDefaultsEntry = z.object({ ...repoDefaultsShape, repo: AbsolutePath });
 export type RepoDefaultsEntry = z.infer<typeof RepoDefaultsEntry>;
 
 /** repo-defaults.json. */

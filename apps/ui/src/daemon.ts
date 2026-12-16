@@ -82,14 +82,19 @@ export async function getConnection(): Promise<DaemonConnection> {
 
 /** How long the page waits for most answers: well past the daemon's own git and gh limits. */
 export const REQUEST_TIMEOUT_MS = 60_000;
-/** Starting a flight or a mission, or removing a worktree: git may write a whole checkout. */
+/**
+ * Starting a flight or a mission, removing a worktree, or abandoning a mission (which answers once
+ * its worktrees are removed): git may write a whole checkout.
+ */
 export const SLOW_REQUEST_TIMEOUT_MS = 330_000;
 
 /** How long to wait for an answer to this request (#620). */
 export function requestTimeout(method: string, path: string): number {
   const route = path.split('?')[0] ?? path;
   const slow =
-    (method === 'POST' && ['/flights', '/missions', '/worktrees/remove'].includes(route)) ||
+    (method === 'POST' &&
+      (['/flights', '/missions', '/worktrees/remove'].includes(route) ||
+        /^\/missions\/[^/]+\/abandon$/.test(route))) ||
     route.endsWith('/worktree');
   return slow ? SLOW_REQUEST_TIMEOUT_MS : REQUEST_TIMEOUT_MS;
 }

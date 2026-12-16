@@ -188,6 +188,8 @@ describe('request', () => {
     expect(requestTimeout('POST', '/worktrees/remove')).toBe(SLOW_REQUEST_TIMEOUT_MS);
     expect(requestTimeout('DELETE', '/flights/f1/worktree?force=1')).toBe(SLOW_REQUEST_TIMEOUT_MS);
     expect(requestTimeout('POST', '/prompt')).toBe(REQUEST_TIMEOUT_MS);
+    expect(requestTimeout('POST', '/missions/m%201/abandon')).toBe(SLOW_REQUEST_TIMEOUT_MS);
+    expect(requestTimeout('POST', '/missions/m1/approve')).toBe(REQUEST_TIMEOUT_MS);
   });
 
   it('says the daemon did not answer when the wait runs out', async () => {

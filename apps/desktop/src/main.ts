@@ -237,7 +237,9 @@ app
           .then(({ response }) => {
             if (win.isDestroyed() || quitting) return;
             if (response === 1) {
-              app.quit();
+              // The app's own Quit: it asks as any Quit does, and sets quitting, without which the
+              // board's close handler would cancel the quit and hide it.
+              void requestQuit();
               return;
             }
             crashReloads.length = 0;

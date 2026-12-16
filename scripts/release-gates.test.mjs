@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { NODE_PTY_WIN32_FILES } from './node-pty-files.mjs';
-import { allowed, prodPackages } from './notices.mjs';
+import { allowed, BUNDLED, prodPackages } from './notices.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const json = (file) => JSON.parse(readFileSync(path.join(root, file), 'utf8'));
@@ -57,5 +57,14 @@ describe('release gates', () => {
       .filter((p) => !allowed(p.license))
       .map((p) => `${p.name} (${p.license})`);
     expect(refused).toEqual([]);
+  });
+
+  it('carries the notices of what ships inside a package (#600, #626)', { timeout: 60_000 }, () => {
+    expect(BUNDLED).toMatch(/conpty\.dll and OpenConsole\.exe[\s\S]*Microsoft Corporation/);
+    expect(BUNDLED).toMatch(/codicon\.ttf[\s\S]*CC-BY-4\.0/);
+    // Monaco's own notices for the code it vendors (the Node.js path code, vscode-swift).
+    const monaco = prodPackages().find((p) => p.name === 'monaco-editor');
+    expect(monaco).toBeDefined();
+    expect(existsSync(path.join(monaco?.paths[0] ?? '', 'ThirdPartyNotices.txt'))).toBe(true);
   });
 });

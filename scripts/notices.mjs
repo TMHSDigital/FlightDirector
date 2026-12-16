@@ -60,11 +60,40 @@ export function allowed(expr) {
   return result === true && at === tokens.length;
 }
 
-function licenceText(dir, pkg) {
-  const files = readdirSync(dir).filter((n) => /^(licen[cs]e|copying|notice)/i.test(n));
+/**
+ * A package with no licence file whose code is another's, by name: its notice is that one's
+ * licence file, which names the real holders (#600).
+ */
+const SIBLING_LICENCE = { '@xterm/headless': '@xterm/xterm' };
+
+/**
+ * What ships inside a package without being a package of its own, with its own notice (#600,
+ * #626): node-pty's Windows Terminal binaries and Monaco's codicon font.
+ */
+export const BUNDLED = `Windows Terminal: conpty.dll and OpenConsole.exe (shipped in node-pty's prebuilds)
+Licence: MIT
+Copyright (c) Microsoft Corporation. All rights reserved.
+
+${MIT}
+
+The third-party code Windows Terminal itself includes is listed in https://github.com/microsoft/terminal/blob/main/NOTICE.md.
+
+${'='.repeat(72)}
+
+Codicons: codicon.ttf (shipped with Monaco Editor)
+Licence: CC-BY-4.0 (the font and icons), MIT (the code)
+Copyright (c) Microsoft Corporation. From https://github.com/microsoft/vscode-codicons, under the Creative Commons Attribution 4.0 International licence, https://creativecommons.org/licenses/by/4.0/.`;
+
+function licenceText(dir, pkg, dirs = new Map()) {
+  // Monaco keeps the notices of the code it vendors in ThirdPartyNotices.txt (#600).
+  const files = readdirSync(dir).filter((n) =>
+    /^(licen[cs]e|copying|notice|third.?party.?notices)/i.test(n),
+  );
   if (files.length > 0) {
     return files.map((f) => readFileSync(path.join(dir, f), 'utf8').trim()).join('\n\n');
   }
+  const sibling = dirs.get(SIBLING_LICENCE[pkg.name]);
+  if (sibling) return licenceText(sibling, { ...pkg, name: SIBLING_LICENCE[pkg.name] });
   const meta = JSON.parse(readFileSync(path.join(dir, 'package.json'), 'utf8'));
   const author = typeof meta.author === 'string' ? meta.author : meta.author?.name;
   const holder = author ?? `the authors of ${pkg.name}`;
@@ -99,10 +128,14 @@ export function writeNotices(out) {
     );
   }
 
-  const parts = packages.map(
-    (p) =>
-      `${p.name} ${p.versions.join(', ')}\nLicence: ${p.license}\n\n${licenceText(p.paths[0], p)}`,
-  );
+  const dirs = new Map(packages.map((p) => [p.name, p.paths[0]]));
+  const parts = [
+    ...packages.map(
+      (p) =>
+        `${p.name} ${p.versions.join(', ')}\nLicence: ${p.license}\n\n${licenceText(p.paths[0], p, dirs)}`,
+    ),
+    BUNDLED,
+  ];
   const header =
     'FlightDirector includes the following third-party software. Each is used under its own licence, shown below. FlightDirector itself is under the PolyForm Strict License 1.0.0 (LICENSE.md).';
   writeFileSync(out, `${header}\n\n${parts.join(`\n\n${'='.repeat(72)}\n\n`)}\n`);

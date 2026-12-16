@@ -3,7 +3,12 @@
 // this machine: the diagnostics report does not read it.
 import { appendFile, mkdir, readFile, rename, stat } from 'node:fs/promises';
 import path from 'node:path';
-import { AssistantLogEntry, type AssistantLogQuery, MAX_ASSISTANT_LOG_TEXT } from '@fd/shared';
+import {
+  AssistantLogEntry,
+  type AssistantLogQuery,
+  MAX_ASSISTANT_LOG_TEXT,
+  type TurnStarter,
+} from '@fd/shared';
 import { scrubSecrets } from './diagnostics.js';
 import { readTail } from './missions.js';
 
@@ -26,7 +31,7 @@ export class AssistantLog {
   /** Writes go one after another, so lines never interleave and the size check is true. */
   #queue: Promise<void> = Promise.resolve();
   /** The Assistant's turn now, and who started it (#542); none between turns. */
-  #turn: () => { turn: number; startedBy: 'user' | 'repeat' | 'report' } | null = () => null;
+  #turn: () => { turn: number; startedBy: TurnStarter } | null = () => null;
 
   constructor(file: string | null, now: () => number = Date.now) {
     this.#file = file;
@@ -34,9 +39,7 @@ export class AssistantLog {
   }
 
   /** Where each line learns the Assistant's turn (#542). */
-  setTurnSource(
-    source: () => { turn: number; startedBy: 'user' | 'repeat' | 'report' } | null,
-  ): void {
+  setTurnSource(source: () => { turn: number; startedBy: TurnStarter } | null): void {
     this.#turn = source;
   }
 
@@ -100,7 +103,7 @@ export class AssistantLog {
       });
   }
 
-  #turnNow(): { turn: number; startedBy: 'user' | 'repeat' | 'report' } | null {
+  #turnNow(): { turn: number; startedBy: TurnStarter } | null {
     try {
       return this.#turn();
     } catch {

@@ -52,7 +52,12 @@ export function groupByTurn(lines: readonly AssistantLogEntry[]): LogGroup[] {
   return groups;
 }
 
-const WHO = { user: 'you', repeat: 'the repeat', report: 'a report' } as const;
+const WHO = {
+  user: 'you',
+  repeat: 'the repeat',
+  report: 'a report',
+  outside: 'a message from outside the app (Remote Control)',
+} as const;
 
 function readAt(): number {
   try {

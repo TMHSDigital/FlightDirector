@@ -331,8 +331,15 @@ export const AssistantLogEntry = z.object({
   outcome: z.string().max(200).optional(),
   /** The Assistant's turn it was in (#542): when that turn started, and who started it. */
   turn: z.number().optional(),
-  startedBy: z.enum(['user', 'repeat', 'report']).optional(),
+  startedBy: z.enum(['user', 'repeat', 'report', 'outside']).optional(),
 });
+
+/**
+ * Who started one of the Assistant's turns (#542): the user (the app, a tile, or a phone), the
+ * repeat, a report note, or, while it runs with Remote Control (#637), a prompt that none of
+ * those typed, taken to come from Claude Duet, claude.ai, or the Claude app.
+ */
+export type TurnStarter = NonNullable<AssistantLogEntry['startedBy']>;
 export type AssistantLogEntry = z.infer<typeof AssistantLogEntry>;
 
 /** The acts that decide for the user in Full: the log's Decisions filter (#442). */

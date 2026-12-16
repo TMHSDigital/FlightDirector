@@ -358,6 +358,36 @@ describe('a turn the repeat started', () => {
     expect(repeat.assistantTurn()).toEqual(turn);
   });
 
+  it('takes a prompt no one in the app typed, at rest with Remote Control, as from outside (#637)', () => {
+    const prompt = () =>
+      repeat.hook('me', { hook_event_name: 'UserPromptSubmit', prompt: 'what needs me?' });
+    // Without Remote Control, no such turn: as before.
+    prompt();
+    expect(repeat.assistantTurn()).toBeNull();
+    flights = flights.map((f) => (f.role === 'assistant' ? { ...f, remote: 'Home' } : f));
+    prompt();
+    expect(repeat.assistantTurn()).toEqual({ at: now, by: 'outside' });
+    expect(log.at(-1)?.text).toBe('A message from outside the app (Remote Control), 14 characters');
+    // Mid-turn, a prompt it could post itself is part of that turn.
+    const turn = repeat.assistantTurn();
+    assistant('working', {}, { hooks: false });
+    now += 1000;
+    prompt();
+    expect(repeat.assistantTurn()).toEqual(turn);
+  });
+
+  it('keeps the Limited a repeat set through a turn from outside (#637)', async () => {
+    flights = flights.map((f) => (f.role === 'assistant' ? { ...f, remote: 'Home' } : f));
+    repeat.appTyped();
+    repeat.hook('me', { hook_event_name: 'UserPromptSubmit' });
+    assistant('working', {}, { hooks: false });
+    assistant('done', {}, { hooks: false });
+    repeat.hook('me', { hook_event_name: 'Stop' });
+    repeat.hook('me', { hook_event_name: 'UserPromptSubmit' });
+    expect(repeat.turnStartedBy()).toBe('outside');
+    expect(repeat.inRepeatTurn()).toBe(true);
+  });
+
   it('holds a note while the user has just written to the Assistant (#534)', () => {
     expect(repeat.busyForNote()).toBe(false);
     repeat.userActed('me');

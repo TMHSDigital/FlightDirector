@@ -17,9 +17,11 @@ import {
   type RepeatState,
   repeatRefusal,
   type Settings,
+  type TurnStarter,
 } from '@fd/shared';
 import type { ChangeJournal } from './changes.js';
 import { RequestError } from './errors.js';
+import { trace } from './trace.js';
 
 /** How often the repeat looks whether it is due. */
 export const TICK_MS = 60_000;
@@ -45,6 +47,20 @@ export interface RepeatDeps {
 /** An action that checks what changed: it fires only when something needs it. */
 function isCheck(action: QuickAction): boolean {
   return action.id === 'needs-me' || /changes_since|board_digest/.test(action.prompt);
+}
+
+/**
+ * Whether a UserPromptSubmit that no one in the app typed starts a turn from outside the app
+ * (#637): only while the Assistant runs with Remote Control, and only when it was at rest (done
+ * or idle), with no repeat turn open. One that comes mid-turn is part of that turn, as before.
+ */
+export function outsideTurn(me: FlightInfo, repeatTurnOpen: boolean): boolean {
+  return (
+    me.remote !== undefined &&
+    me.exit === null &&
+    !repeatTurnOpen &&
+    (me.status === 'done' || me.status === 'idle')
+  );
 }
 
 const assistantOf = (flights: readonly FlightInfo[]) =>
@@ -81,9 +97,9 @@ export class RepeatService {
    * until its next turn starts (#542). Its own hook token can post a UserPromptSubmit, so only a
    * turn one of these started is a new turn.
    */
-  #typedBy: 'user' | 'repeat' | 'report' | null = null;
+  #typedBy: TurnStarter | null = null;
   /** Who started the Assistant's turn now: the user, unless the app typed it. */
-  #turnBy: 'user' | 'repeat' | 'report' = 'user';
+  #turnBy: TurnStarter = 'user';
   /** When the Assistant's current turn started, as the daemon saw it; null before the first. */
   #turnStartedAt: number | null = null;
   /** Paused on a StopFailure whose error text the registry has not set yet. */
@@ -273,7 +289,7 @@ export class RepeatService {
   }
 
   /** Who started the Assistant's current turn (#542): the user, the repeat, or a report note. */
-  turnStartedBy(): 'user' | 'repeat' | 'report' {
+  turnStartedBy(): TurnStarter {
     return this.#turnBy;
   }
 
@@ -283,7 +299,7 @@ export class RepeatService {
    * with its own hook token, starts none, so it can neither reset its per-turn limit (#539) nor
    * change who the log says started the turn. Null before its first such turn.
    */
-  assistantTurn(): { at: number; by: 'user' | 'repeat' | 'report' } | null {
+  assistantTurn(): { at: number; by: TurnStarter } | null {
     return this.#turnStartedAt === null ? null : { at: this.#turnStartedAt, by: this.#turnBy };
   }
 
@@ -309,7 +325,7 @@ export class RepeatService {
   }
 
   /** A hook of any flight's, before the registry applies it: the Assistant's start and end its turns. */
-  hook(flightId: string, payload: { hook_event_name: string }): void {
+  hook(flightId: string, payload: { hook_event_name: string; prompt?: unknown }): void {
     const me = assistantOf(this.#deps.flights());
     if (!me || me.id !== flightId) return;
     const event = payload.hook_event_name;
@@ -319,6 +335,18 @@ export class RepeatService {
       this.#turnBy = this.#typedBy;
       this.#typedBy = null;
       this.#turnStartedAt = this.#now();
+    } else if (event === 'UserPromptSubmit' && outsideTurn(me, this.#turnAt !== null)) {
+      // Remote Control (#637): a prompt no one in the app typed, while the Assistant was at
+      // rest, came from Claude Duet, claude.ai, or the Claude app. It starts a turn at the level
+      // the user set, but never lifts the repeat's Limited: its own token could post this too.
+      this.#turnBy = 'outside';
+      this.#turnStartedAt = this.#now();
+      const length = typeof payload.prompt === 'string' ? payload.prompt.length : 0;
+      trace.info('remote', 'outside turn', { flightId }, () => ({ length }));
+      void this.#deps.log({
+        tool: 'remote',
+        text: `A message from outside the app (Remote Control), ${length} characters`,
+      });
     }
     if (event === 'UserPromptSubmit' && this.#turnAt !== null) {
       this.#turnSeen = true;

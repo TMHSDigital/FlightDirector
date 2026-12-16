@@ -1696,6 +1696,23 @@ describe('hooks API', () => {
     });
   });
 
+  it('logs a refused MCP board request once per flight (#618)', async () => {
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      for (let i = 0; i < 2; i++) {
+        const res = await call('POST', '/mcp/no-such-flight', {}, 'x'.repeat(64));
+        expect(res.status).toBe(401);
+      }
+      expect(warned.mock.calls.map((c) => String(c[0]))).toEqual([
+        expect.stringMatching(
+          /^daemon: an MCP board request for flight no-such-flight was refused/,
+        ),
+      ]);
+    } finally {
+      warned.mockRestore();
+    }
+  });
+
   it('answers 400 invalid JSON to a body that is not JSON (#623)', async () => {
     const res = await fetch(`${base}/prompt`, {
       method: 'POST',

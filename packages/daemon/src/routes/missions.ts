@@ -132,19 +132,26 @@ export async function answerMissionCard(
     : null;
   if (!done) return false;
   const rule = done.rule;
+  let kept = true;
   if (rule) {
     await services.missions
       .update(missionId, (r) =>
         missionEnded(r) ? r : { ...r, rules: addRule(r.rules ?? [], rule) },
       )
-      .catch((err: unknown) => console.error('daemon: could not keep a permission rule:', err));
+      .catch((err: unknown) => {
+        kept = false;
+        console.error(`daemon: could not keep a permission rule for mission ${missionId}:`, err);
+      });
   }
+  // The log says what holds (#618): a rule whose save failed allows this call only.
   const how =
     body.decision === 'deny'
       ? `${WHO[by]} denied${body.reason ? ` (${body.reason})` : ''}`
-      : rule
+      : rule && kept
         ? `${WHO[by]} allowed this and calls like it for the mission`
-        : `${WHO[by]} allowed`;
+        : rule
+          ? `${WHO[by]} allowed this once; the rule for calls like it could not be kept`
+          : `${WHO[by]} allowed`;
   await services.missions.log(missionId, {
     kind: 'permission',
     member: done.card.member,

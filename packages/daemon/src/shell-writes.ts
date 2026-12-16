@@ -169,7 +169,10 @@ export function wireShellWriteWatch(
       watch
         .check(flightId)
         .catch((err: unknown) =>
-          console.error('daemon: could not check a member turn against file ownership:', err),
+          console.error(
+            `daemon: could not check the turn of flight ${flightId} against file ownership:`,
+            err,
+          ),
         );
     });
   });

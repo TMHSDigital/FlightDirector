@@ -143,7 +143,7 @@ export class ConflictWatch {
       setTimeout(() => {
         this.#timers.delete(constellationId);
         this.check(constellationId).catch((err: unknown) =>
-          console.error('daemon: conflict check failed:', err),
+          console.error(`daemon: conflict check failed for constellation ${constellationId}:`, err),
         );
       }, this.#delay),
     );

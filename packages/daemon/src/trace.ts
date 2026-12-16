@@ -80,6 +80,8 @@ export class Tracer {
   #writing: Promise<void> = Promise.resolve();
   #recent: TraceLine[] = [];
   #pruned = false;
+  /** The last write failed: said once, and again when one succeeds (#618). */
+  #writeFailed = false;
 
   constructor({
     dir,
@@ -234,11 +236,27 @@ export class Tracer {
           const oldest = this.#part - this.#keepParts;
           if (oldest >= 0) await rm(this.#partFile(this.#dir, oldest), { force: true });
         }
-      } catch {
-        // Logging never breaks the app.
+        if (this.#writeFailed) {
+          this.#writeFailed = false;
+          process.stderr.write('daemon: the detailed trace is being written again\n');
+        }
+      } catch (err) {
+        // Logging never breaks the app, but a trace the user asked for that is not being written
+        // is said once, straight to daemon.log, and again once it is written again (#618).
+        if (!this.#writeFailed) {
+          this.#writeFailed = true;
+          process.stderr.write(
+            `daemon: the detailed trace could not be written (${err instanceof Error ? err.message : String(err)}); events are lost until it can\n`,
+          );
+        }
       }
     });
     return this.#writing;
+  }
+
+  /** Whether the last write of the trace failed. */
+  writeFailed(): boolean {
+    return this.#writeFailed;
   }
 
   /** Delete the traces of all but the newest runs before this one. Never any other file. */

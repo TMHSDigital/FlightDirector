@@ -72,7 +72,7 @@ export class LandingWatch {
       setTimeout(() => {
         this.#timers.delete(missionId);
         this.check(missionId).catch((err: unknown) =>
-          console.error('daemon: could not read a mission branch:', err),
+          console.error(`daemon: could not read the branch of mission ${missionId}:`, err),
         );
       }, this.#delay),
     );

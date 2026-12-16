@@ -274,7 +274,7 @@ const MAX_HOOK_TROUBLES = 1000;
  */
 export function logHookTrouble(
   flightId: string,
-  kind: 'token' | 'body' | 'event',
+  kind: 'token' | 'body' | 'event' | 'mcp-token' | 'mcp-flight' | 'mcp-body',
   why: string,
 ): void {
   const id = flightId.replace(/[^\w-]/g, '?').slice(0, 64);
@@ -282,7 +282,9 @@ export function logHookTrouble(
   if (loggedHookTroubles.has(key)) return;
   if (loggedHookTroubles.size >= MAX_HOOK_TROUBLES) loggedHookTroubles.clear();
   loggedHookTroubles.add(key);
-  console.warn(`daemon: a hook for flight ${id} ${why} (said once per flight)`);
+  // The MCP board's refusals too (#618): a Director's or the Assistant's tools that never connect.
+  const what = kind.startsWith('mcp') ? 'an MCP board request' : 'a hook';
+  console.warn(`daemon: ${what} for flight ${id} ${why} (said once per flight)`);
 }
 
 /**
@@ -541,6 +543,7 @@ export async function handleBoard(
   const { registry } = services;
   const id = decodeURIComponent(match[1] as string);
   if (!registry.hookTokenMatches(id, presented)) {
+    logHookTrouble(id, 'mcp-token', 'was refused: no flight has that id and token');
     sendJson(res, 401, { error: 'unauthorized' });
     return;
   }
@@ -548,6 +551,7 @@ export async function handleBoard(
   // The Assistant has its own tools here; every other flight needs a constellation.
   const assistant = me?.role === 'assistant';
   if (!me || (!assistant && !me.constellation)) {
+    logHookTrouble(id, 'mcp-flight', 'was refused: the flight is in no mission');
     sendJson(res, 404, { error: 'not a constellation member' });
     return;
   }
@@ -555,6 +559,7 @@ export async function handleBoard(
   // it. Once the flight has ended (Stop, a crash, the mission's cleanup) nothing speaks for it:
   // an ended Director must not go on starting or steering members.
   if (me.exit) {
+    logHookTrouble(id, 'mcp-flight', 'was refused: the flight has ended');
     sendJson(res, 409, { error: 'this flight has ended' });
     return;
   }
@@ -571,6 +576,7 @@ export async function handleBoard(
     message = undefined;
   }
   if (message === undefined) {
+    logHookTrouble(id, 'mcp-body', 'could not be read (not JSON, or too large)');
     sendJson(res, 400, {
       jsonrpc: '2.0',
       id: null,

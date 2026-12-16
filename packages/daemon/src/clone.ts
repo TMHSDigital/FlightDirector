@@ -165,11 +165,17 @@ export class CloneService {
       if (job.status.state !== 'cloning') return;
       if (code === 0 && !err) {
         job.status = { ...job.status, state: 'done', phase: 'Done', percent: 100 };
-        await this.#onDone(target).catch(() => {});
+        await this.#onDone(target).catch((e: unknown) =>
+          console.error(`daemon: could not add the clone ${target} to Recent:`, e),
+        );
         return;
       }
       // The folder goes before the failure is told, so the page never sees it left behind.
       const error = err ? `Could not start git: ${err.message}` : cloneError(job.stderr);
+      // In daemon.log too, past the 20 jobs kept (#618), with any sign-in a URL carried taken out.
+      console.warn(
+        `daemon: the clone into ${target} failed: ${error.replace(/\/\/[^/@\s]+@/g, '//')}`,
+      );
       await removeOwnFolder(target);
       if (job.status.state === 'cloning') job.status = { ...job.status, state: 'failed', error };
     };

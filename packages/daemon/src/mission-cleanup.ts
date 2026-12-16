@@ -158,7 +158,7 @@ export async function cleanupMission(
         const { leftovers: _was, ...rest } = r;
         return leftovers.length > 0 ? { ...rest, leftovers } : rest;
       })
-      .catch((err: unknown) => console.error('daemon: could not save a mission:', err));
+      .catch((err: unknown) => console.error(`daemon: could not save mission ${missionId}:`, err));
   }
   const deleted = await s.landing
     .deleteBranches(mission, members, !directorRuns)
@@ -171,7 +171,7 @@ export async function cleanupMission(
   if (finished) {
     await s.missions
       .update(missionId, (r) => ({ ...r, cleanedAt: Date.now() }))
-      .catch((err: unknown) => console.error('daemon: could not save a mission:', err));
+      .catch((err: unknown) => console.error(`daemon: could not save mission ${missionId}:`, err));
   }
   // A pass that changed nothing and is not the last says nothing, unless it is the first and kept
   // something: otherwise a crew kept whole (each worktree with uncommitted files) is never told.
@@ -217,11 +217,21 @@ export function wireMissionCleanup(
           // Something was still held open; it is usually free moments later.
           tries.set(missionId, n);
           setTimeout(() => void run(missionId), retryMs).unref();
+        } else if (!directorStays(s, mission) && n === CLEANUP_RETRIES + 1) {
+          // Out of tries: the mission's log says so once, not only the first pass (#618).
+          tries.set(missionId, n);
+          const kept = mission.leftovers?.length ? `: kept ${mission.leftovers.join(', ')}` : '';
+          void s.missions
+            .log(missionId, {
+              kind: 'mission',
+              text: `Cleanup stopped trying${kept}. It is tried again when FlightDirector next starts.`,
+            })
+            .catch(() => {});
         }
       })
       .catch((err: unknown) => {
         running.delete(missionId);
-        console.error('daemon: mission cleanup failed:', err);
+        console.error(`daemon: cleanup of mission ${missionId} failed:`, err);
       });
     running.set(missionId, pass);
     return pass;

@@ -1,7 +1,7 @@
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Tracer } from './trace.js';
 
 let dir: string;
@@ -21,6 +21,36 @@ const lines = async (file: string) =>
     .map((l) => JSON.parse(l));
 
 describe('the trace', () => {
+  it('says once when it cannot be written, and once when it can again (#618)', async () => {
+    let full = true;
+    const t = new Tracer({
+      dir,
+      now: () => now,
+      append: async () => {
+        if (full) throw new Error('ENOSPC: no space left on device');
+      },
+    });
+    t.setLevel({ level: 'info' });
+    const said = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    try {
+      for (let i = 0; i < 3; i++) {
+        t.info('flights', 'status', { flightId: 'a' }, { i });
+        await t.flush();
+      }
+      expect(t.writeFailed()).toBe(true);
+      full = false;
+      t.info('flights', 'status', { flightId: 'a' }, { i: 4 });
+      await t.flush();
+      expect(t.writeFailed()).toBe(false);
+      expect(said.mock.calls.map((c) => String(c[0]))).toEqual([
+        expect.stringMatching(/^daemon: the detailed trace could not be written \(ENOSPC/),
+        'daemon: the detailed trace is being written again\n',
+      ]);
+    } finally {
+      said.mockRestore();
+    }
+  });
+
   it('writes nothing while off, and never builds what it would have written', async () => {
     const t = new Tracer({ dir, now: () => now });
     let built = 0;

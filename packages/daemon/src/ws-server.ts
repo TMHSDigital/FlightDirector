@@ -169,7 +169,10 @@ export function attachWebSocket(
         } catch (err) {
           // One flight's failure must never take down the daemon and every other flight.
           if (!(err instanceof FlightError))
-            console.error('daemon: websocket message failed:', err);
+            console.error(
+              `daemon: websocket message ${msg.type}${'flightId' in msg ? ` for flight ${msg.flightId}` : ''} failed:`,
+              err,
+            );
           sub.send({ type: 'error', message: errorText(err) });
         }
       });

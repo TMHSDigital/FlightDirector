@@ -2,7 +2,15 @@
 // stopping an isolated FlightDirector (launch.ps1), and a small DevTools protocol client built on
 // Node's own fetch and WebSocket. See docs/SPEC.md, Demo harness.
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -289,6 +297,26 @@ export async function stopDemo(demo) {
 }
 
 /**
+ * The demo's daemon.log, after a failure: its last lines on stderr, and its logs folder copied to
+ * FD_E2E_LOGS when that is set (CI uploads it). Never throws.
+ */
+function keepDaemonLog(demo) {
+  try {
+    const logs = path.join(demo.data, 'logs');
+    const file = path.join(logs, 'daemon.log');
+    if (existsSync(file)) {
+      const tail = readFileSync(file, 'utf8').split(/\r?\n/).slice(-100).join('\n');
+      console.error(`--- the last lines of daemon.log ---\n${tail}\n---`);
+    }
+    if (process.env.FD_E2E_LOGS && existsSync(logs)) {
+      cpSync(logs, process.env.FD_E2E_LOGS, { recursive: true });
+    }
+  } catch (err) {
+    console.error(`Could not keep daemon.log: ${err.message}`);
+  }
+}
+
+/**
  * Creates a demo (`options` as for createDemo), starts it, runs `fn(cdp, demo)`, and always stops
  * it and deletes its folder.
  */
@@ -301,6 +329,10 @@ export async function withDemo(port, options, fn) {
     await startDemo(demo, port);
     cdp = await connect(port);
     return await fn(cdp, demo);
+  } catch (err) {
+    // The instance's own account of the failure, before its folder is deleted (#599).
+    keepDaemonLog(demo);
+    throw err;
   } finally {
     cdp?.close();
     process.off('SIGINT', stop);

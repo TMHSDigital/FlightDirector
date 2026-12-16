@@ -73,7 +73,7 @@ pnpm logs            # read the detailed trace (logs\trace-*.jsonl) as a timelin
 - Small conventional commits (`feat:`, `fix:`, `refactor:`, `docs:`, `test:`, `chore:`), one logical change each.
 - Run `pnpm verify` and make sure it passes before every commit.
 - Add user-facing changes to `CHANGELOG.md` under Unreleased. When releasing with `pnpm update-app`, first move them under the new version (commit that before the release, since it needs a clean tree), then push with `git push --follow-tags`.
-- Every version gets a GitHub release, not only a tag, with the installer and `update.json` attached: installed apps update only from GitHub Releases. The pushed tag starts `.github/workflows/release.yml`: a `build` job with a read-only token runs `pnpm verify` and `pnpm e2e` and then builds both on GitHub's Windows runner, then an `attest-and-publish` job that installs nothing attests their build provenance and runs `pnpm publish-release` (as `node scripts/publish-release.mjs`). Watch it finish (`gh run watch`); run `pnpm publish-release` by hand only if the workflow cannot, and never upload a local build over the workflow's files.
+- Every version gets a GitHub release, not only a tag, with the installer and `update.json` attached: installed apps update only from GitHub Releases. The pushed tag starts `.github/workflows/release.yml`: a `build` job with a read-only token runs the audit gate, `pnpm verify`, and `pnpm e2e` and then builds both on GitHub's Windows runner, a `verify-oldest-node` job runs `pnpm verify` on Node 22 beside it, then an `attest-and-publish` job that installs nothing attests their build provenance and runs `pnpm publish-release` (as `node scripts/publish-release.mjs`). Watch it finish (`gh run watch`); run `pnpm publish-release` by hand only if the workflow cannot, and never upload a local build over the workflow's files.
 
 ## CI
 
@@ -82,7 +82,7 @@ pnpm logs            # read the detailed trace (logs\trace-*.jsonl) as a timelin
 - GitHub Actions runs these workflows in `.github/workflows`, all read-only unless noted, with actions pinned to commit SHAs:
   - `ci.yml`: the same `pnpm verify` on `windows-latest` with Node 22, 24, and 26, for every push to `main` and every pull request.
   - `e2e.yml`: `pnpm build`, `pnpm e2e`, then `pnpm package` (so a packaging break shows before a tag is pushed) on `windows-latest`, for every push to `main`, every pull request, nightly, and by hand; a failed smoke test prints the end of the instance's daemon.log and uploads its logs.
-  - `dependency-review.yml`: `node scripts/audit-gate.mjs` (the `pnpm audit` gate `pnpm update-app` runs) on every pull request; it fails on an advisory not accepted in `scripts/audit-check.mjs`.
+  - `dependency-review.yml`: `node scripts/audit-gate.mjs` (the `pnpm audit` gate `pnpm update-app` runs) on every pull request, on pushes to `main` that change a `package.json`, the lockfile, or the gate's scripts, daily, and by hand; it fails on an advisory not accepted in `scripts/audit-check.mjs`.
   - `pages.yml`: deploys the website (`site/`, with `docs/images` and `docs/brand`) when they change on `main`, or by hand; its deploy job can write Pages.
   - `release.yml`: on a pushed `vX.Y.Z` tag, builds, attests, and publishes the release (see Git above); by hand, it builds and attests only.
 - Keep any workflow to fixed steps with the least permissions it needs, and pin new actions by SHA.

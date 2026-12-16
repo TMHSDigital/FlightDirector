@@ -1,12 +1,24 @@
-# On a pull request, refuse the change while pnpm audit reports an advisory not accepted in
-# scripts/audit-check.mjs: the same gate pnpm update-app runs before each release. It reads only the
-# lockfile and the registry's advisory data, with no install and no dependency graph (which is off
-# for this repository, so GitHub's dependency review cannot run). Licences of shipped packages are
-# checked by scripts/notices.mjs when the installer is built.
+# Fail while pnpm audit reports an advisory not accepted in scripts/audit-check.mjs: the same gate
+# pnpm update-app runs before each release. On a pull request; on main when the dependencies or the
+# accepted list change there (they are mostly changed on main, not in pull requests, #624); and
+# daily, for advisories published since. It reads only the lockfile and the registry's advisory
+# data, with no install and no dependency graph (which is off for this repository, so GitHub's
+# dependency review cannot run). Licences of shipped packages are checked by scripts/notices.mjs
+# when the installer is built.
 name: Dependency review
 
 on:
   pull_request:
+  push:
+    branches: [main]
+    paths:
+      - pnpm-lock.yaml
+      - "**/package.json"
+      - scripts/audit-check.mjs
+      - scripts/audit-gate.mjs
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
 
 permissions:
   contents: read

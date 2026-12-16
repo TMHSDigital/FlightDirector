@@ -40,6 +40,9 @@ jobs:
         run: corepack enable
       - name: Install
         run: pnpm install --frozen-lockfile
+      # The gate pnpm update-app runs, here too, so a tag pushed by hand is audited (#624).
+      - name: Refuse an advisory not accepted in scripts/audit-check.mjs
+        run: node scripts/audit-gate.mjs
       - name: Check the tag names this version
         if: github.event_name == 'push'
         shell: pwsh
@@ -67,8 +70,30 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # The oldest Node that package.json's engines allows, beside the build's Node 24, so a commit that
+  # fails there is never published (#624). Read-only, and nothing it makes is kept.
+  verify-oldest-node:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Enable pnpm (the version pinned in package.json)
+        run: corepack enable
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Verify
+        run: pnpm verify
+
   attest-and-publish:
-    needs: build
+    needs: [build, verify-oldest-node]
     # Nothing here needs Windows: node, git, and gh only.
     runs-on: ubuntu-latest
     timeout-minutes: 15

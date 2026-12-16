@@ -4,6 +4,10 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+### Added
+
+- **Delete traces.** Settings, Logs has a button that deletes every detailed trace in the logs folder, the current one too, such as one written with Include content before you share your PC or a log. daemon.log stays (#622).
+
 ### Changed
 
 - **Every window starts a little faster.** The Launch, Settings, and Help dialogs load the first time they open, so pop-outs and the phone page no longer load them at all (#635).

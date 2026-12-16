@@ -1832,6 +1832,10 @@ export type TraceView = z.infer<typeof TraceView>;
 export const DaemonLogTail = z.object({ text: z.string(), cut: z.boolean() });
 export type DaemonLogTail = z.infer<typeof DaemonLogTail>;
 
+/** DELETE /logs/trace (#622): how many trace files the user's Delete traces removed. */
+export const TracesDeleted = z.object({ deleted: z.number().int().nonnegative() });
+export type TracesDeleted = z.infer<typeof TracesDeleted>;
+
 /**
  * The daemon's last errors and warnings, newest first, redacted as the report is, and how many
  * errors since it started the user has not seen (#524). GET /diagnostics/errors, the app's token only.

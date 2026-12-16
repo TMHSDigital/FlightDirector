@@ -267,6 +267,37 @@ export class Tracer {
     return this.#writeFailed;
   }
 
+  /**
+   * The user's Delete traces (#622): every trace-*.jsonl in the logs folder, this run's too, after
+   * what is queued now is written, and the recent lines Copy diagnostics would take. Never any
+   * other file. How many files went.
+   */
+  deleteAll(): Promise<number> {
+    this.#queue = [];
+    this.#recent = [];
+    const done = this.#writing.then(async () => {
+      const dir = this.#dir;
+      if (!dir) return 0;
+      let count = 0;
+      for (const f of await readdir(dir).catch(() => [] as string[])) {
+        if (!TRACE_FILE.test(f)) continue;
+        const file = path.join(dir, f);
+        if (!(await stat(file).catch(() => null))?.isFile()) continue;
+        await rm(file, { force: true });
+        count++;
+      }
+      // This run's file is gone too: the next line starts it again.
+      this.#size = 0;
+      this.#part = 0;
+      return count;
+    });
+    this.#writing = done.then(
+      () => undefined,
+      () => undefined,
+    );
+    return done;
+  }
+
   /** Delete the traces of all but the newest runs before this one. Never any other file. */
   async #prune(): Promise<void> {
     const dir = this.#dir;

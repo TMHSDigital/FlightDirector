@@ -23,6 +23,7 @@ import {
   Settings,
   TraceBatch,
   TraceQuery,
+  type TracesDeleted,
   type TraceView,
 } from '@fd/shared';
 import { RequestError } from '../errors.js';
@@ -252,6 +253,9 @@ export const APP_PATHS: Record<string, FixedRoute> = {
       await trace.flush();
       sendJson(res, 200, (await readTrace(trace.directory(), query.data)) satisfies TraceView);
     },
+    // Delete traces (#622): every trace-*.jsonl, nothing else in the logs folder.
+    DELETE: async ({ res }) =>
+      sendJson(res, 200, { deleted: await trace.deleteAll() } satisfies TracesDeleted),
   },
   '/logs/daemon': {
     GET: async ({ res }) =>

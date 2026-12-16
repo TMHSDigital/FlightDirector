@@ -685,6 +685,7 @@ export function SettingsDialog({
                 onRecord={record}
                 onStopRecording={stopRecording}
                 onCopyRecording={() => copyDiagnostics(true)}
+                onDeleteTraces={launches.deleteTraces}
               />
               <DaemonErrorsList shown={page === 'logs'} read={launches.seenDaemonErrors} />
               <TraceViewer readTrace={launches.trace} readDaemonLog={launches.daemonLog} />

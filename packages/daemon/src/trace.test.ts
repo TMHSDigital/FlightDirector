@@ -156,6 +156,26 @@ describe('the trace', () => {
     expect(mine.length).toBeGreaterThan(1);
   });
 
+  it("deletes every trace when the user asks, this run's too, and nothing else (#622)", async () => {
+    await writeFile(path.join(dir, 'trace-2026-12-09T00-00-00.jsonl'), '{}\n');
+    await writeFile(path.join(dir, 'trace-2026-12-09T00-00-00.1.jsonl'), '{}\n');
+    await writeFile(path.join(dir, 'daemon.log'), 'not mine');
+    await writeFile(path.join(dir, 'trace-notes.txt'), 'not mine');
+    const t = new Tracer({ dir, now: () => now });
+    t.setLevel({ level: 'info', content: true });
+    t.info('x', 'typed', {}, { text: 'secret' });
+    await t.flush();
+    t.info('x', 'queued', {}, {});
+    expect(await t.deleteAll()).toBe(3);
+    expect((await readdir(dir)).sort()).toEqual(['daemon.log', 'trace-notes.txt']);
+    // Nothing kept for Copy diagnostics, and the next line starts this run's file again.
+    expect(t.recent(60_000)).toEqual([]);
+    t.info('x', 'after', {}, {});
+    await t.flush();
+    const [file] = (await readdir(dir)).filter((f) => f.endsWith('.jsonl'));
+    expect((await lines(path.join(dir, file as string))).map((l) => l.e)).toEqual(['after']);
+  });
+
   it('deletes traces older than 14 days at start, with logging off (#622)', async () => {
     // now is 2026-12-10: the 11-25 run is past 14 days, the 12-01 run is not.
     for (const run of ['2026-11-25T00-00-00', '2026-12-01T00-00-00']) {

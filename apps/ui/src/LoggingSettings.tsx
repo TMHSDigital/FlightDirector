@@ -27,6 +27,7 @@ export function LoggingSettings({
   onRecord,
   onStopRecording,
   onCopyRecording,
+  onDeleteTraces,
 }: {
   settings: Settings;
   onSaveSettings: (settings: Settings) => Promise<void> | void;
@@ -36,8 +37,22 @@ export function LoggingSettings({
   onStopRecording?: () => void;
   /** Copy diagnostics with the last recording's trace. */
   onCopyRecording?: () => void;
+  /** Delete every trace file (#622); how many went. */
+  onDeleteTraces?: () => Promise<number>;
 }) {
   const [error, setError] = useState<string | null>(null);
+  // Delete traces asks once more before it deletes, then says how many files went.
+  const [deleting, setDeleting] = useState<'ask' | 'busy' | null>(null);
+  const [deleted, setDeleted] = useState<string | null>(null);
+  const deleteTraces = () => {
+    if (!onDeleteTraces) return;
+    setDeleting('busy');
+    setError(null);
+    onDeleteTraces()
+      .then((n) => setDeleted(n === 1 ? 'Deleted 1 trace file.' : `Deleted ${n} trace files.`))
+      .catch((err: unknown) => setError(errorText(err)))
+      .finally(() => setDeleting(null));
+  };
   const level = settings.logging?.level ?? 'off';
   const content = settings.logging?.content === true;
   const save = (next: { level: TraceLevel; content?: boolean }) => {
@@ -84,6 +99,34 @@ export function LoggingSettings({
             only their length is. Turn it off again before sharing a log.
           </span>
         </label>
+      )}
+      {onDeleteTraces && (
+        <div className="row">
+          {deleting === 'ask' ? (
+            <>
+              <span>Delete every trace in the logs folder, this run's too?</span>
+              <button type="button" onClick={deleteTraces}>
+                Delete
+              </button>
+              <button type="button" onClick={() => setDeleting(null)}>
+                Cancel
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              title="Delete the trace files (trace-*.jsonl), with anything written with content; daemon.log stays"
+              disabled={deleting === 'busy'}
+              onClick={() => {
+                setDeleted(null);
+                setDeleting('ask');
+              }}
+            >
+              Delete traces
+            </button>
+          )}
+          {deleted && <span role="status">{deleted}</span>}
+        </div>
       )}
       <h4>Activity record</h4>
       <label className="row">

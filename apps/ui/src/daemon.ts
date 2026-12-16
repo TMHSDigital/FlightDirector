@@ -59,6 +59,7 @@ import {
   SearchHits,
   Settings,
   type TraceQuery,
+  TracesDeleted,
   TraceView,
   type WindowTraceEvent,
   WorktreeChanges,
@@ -418,6 +419,8 @@ export interface LaunchApi {
   /** The detailed trace and the end of daemon.log, to read in Settings, Logs (#520). */
   trace(query: TraceQuery): Promise<TraceView>;
   daemonLog(): Promise<DaemonLogTail>;
+  /** Delete traces (#622): every trace file; how many went. */
+  deleteTraces(): Promise<number>;
   stopRecording(): Promise<RecordingState>;
   /** The daemon's last errors, redacted, now marked seen (#524). */
   seenDaemonErrors(): Promise<DaemonErrors>;
@@ -531,6 +534,8 @@ export function launchApi(conn: DaemonConnection): LaunchApi {
       );
     },
     daemonLog: async () => DaemonLogTail.parse(await request(conn, 'GET', '/logs/daemon')),
+    deleteTraces: async () =>
+      TracesDeleted.parse(await request(conn, 'DELETE', '/logs/trace')).deleted,
     stopRecording: async () =>
       RecordingState.parse(await request(conn, 'DELETE', '/logging/record')),
     seenDaemonErrors: async () =>

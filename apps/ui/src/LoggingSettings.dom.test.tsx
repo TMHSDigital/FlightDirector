@@ -116,3 +116,43 @@ describe('Settings, Logs: Record a bug (#521)', () => {
     expect(timeLeftText(60_500, 0)).toBe('1:01');
   });
 });
+
+describe('Settings, Logs: Delete traces (#622)', () => {
+  const button = (host: HTMLElement, label: string) =>
+    [...host.querySelectorAll('button')].find((b) => b.textContent === label) as
+      | HTMLButtonElement
+      | undefined;
+
+  it('asks once more, deletes, says how many went, and is protected', async () => {
+    const onDeleteTraces = vi.fn(async () => 3);
+    const { host } = render(
+      <LoggingSettings settings={{}} onSaveSettings={() => {}} onDeleteTraces={onDeleteTraces} />,
+    );
+    await act(async () => button(host, 'Delete traces')?.click());
+    expect(onDeleteTraces).not.toHaveBeenCalled();
+    await act(async () => button(host, 'Cancel')?.click());
+    expect(button(host, 'Delete traces')).toBeDefined();
+    await act(async () => button(host, 'Delete traces')?.click());
+    await act(async () => button(host, 'Delete')?.click());
+    expect(onDeleteTraces).toHaveBeenCalledOnce();
+    expect(host.querySelector('[role=status]')?.textContent).toBe('Deleted 3 trace files.');
+    for (const el of host.querySelectorAll('button')) {
+      expect(el.closest('[data-assistant-protected]')).not.toBeNull();
+    }
+  });
+
+  it('says why when it fails', async () => {
+    const { host } = render(
+      <LoggingSettings
+        settings={{}}
+        onSaveSettings={() => {}}
+        onDeleteTraces={async () => {
+          throw new Error('The folder is in use');
+        }}
+      />,
+    );
+    await act(async () => button(host, 'Delete traces')?.click());
+    await act(async () => button(host, 'Delete')?.click());
+    expect(host.querySelector('.error')?.textContent).toContain('The folder is in use');
+  });
+});

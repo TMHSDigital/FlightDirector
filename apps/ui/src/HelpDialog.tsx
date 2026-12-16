@@ -518,10 +518,11 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                   <li>
                     <strong>Logs</strong>: <strong>Detailed logging</strong> (off unless you turn it
                     on: a step-by-step record of what the app does, for finding a bug, kept on this
-                    PC), <strong>Record a bug</strong> (that record for a few minutes while you make
-                    the bug happen), the logs folder, <strong>Copy diagnostics</strong> (a report
-                    for a bug, with paths, names, and tokens removed),{' '}
-                    <strong>Send feedback</strong>, and the support page.
+                    PC, and <strong>Delete traces</strong> to remove it),{' '}
+                    <strong>Record a bug</strong> (that record for a few minutes while you make the
+                    bug happen), the logs folder, <strong>Copy diagnostics</strong> (a report for a
+                    bug, with paths, names, and tokens removed), <strong>Send feedback</strong>, and
+                    the support page.
                   </li>
                   <li>
                     <strong>About</strong>: the licence, third-party notices, the changelog,

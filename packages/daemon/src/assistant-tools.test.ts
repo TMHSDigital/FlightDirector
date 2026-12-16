@@ -247,6 +247,15 @@ describe('the Assistant tools', () => {
     expect((await run('list_launches')).json).toEqual({ launches: [] });
   });
 
+  it("get_settings leaves out the Remote Control settings, the user's alone (#637)", async () => {
+    const s = services({
+      settings: async () => ({
+        assistant: { model: 'opus', remoteControl: true, remoteName: 'Home', remoteFlights: true },
+      }),
+    });
+    expect((await run('get_settings', {}, s)).json).toEqual({ assistant: { model: 'opus' } });
+  });
+
   it('list_issues reads the repo that holds the folder, and says when there is none', async () => {
     const { json } = await run('list_issues', { repo: 'C:\\work\\shop\\src' });
     expect(json).toEqual({

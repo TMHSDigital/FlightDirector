@@ -13,6 +13,7 @@ import { flightLabel, flightTitle } from './layout';
 import { Menu, useMenu } from './Menu';
 import type { MenuItem } from './menuMath';
 import { onPhone } from './phone';
+import { RemoteMark } from './RemoteMark';
 import { popOut, revealFlight } from './reveal';
 import {
   type AskedActionId,
@@ -256,6 +257,7 @@ export function FlightRow({
               by Assistant
             </span>
           )}
+          <RemoteMark flight={flight} />
           {usesChrome(flight.args) && !flight.exit && (
             <span
               className="started-by"

@@ -42,6 +42,7 @@ import { NewFlightIcon } from './NewFlightIcon';
 import { onPhone } from './phone';
 import { PREFLIGHT_RESTART, preflightNotes } from './preflight';
 import { QuickActions } from './QuickActions';
+import { RemoteMark } from './RemoteMark';
 import type { ReviewParams } from './ReviewPanel';
 import { STATUS_LABEL, StatusDot } from './StatusDot';
 import { useBoard } from './store';
@@ -186,6 +187,10 @@ export function FlightTab(props: IDockviewPanelHeaderProps) {
   const color = useBoard((s) => s.flights.find((f) => f.id === flightId)?.color);
   const role = useBoard((s) => s.flights.find((f) => f.id === flightId)?.role);
   const signIn = useBoard((s) => s.flights.find((f) => f.id === flightId)?.signIn === true);
+  const remote = useBoard((s) => {
+    const f = s.flights.find((x) => x.id === flightId);
+    return f && !f.exit ? f.remote : undefined;
+  });
   const handsOff = useHandsOff(flightId);
   const director = role === 'director';
   const assistant = role === 'assistant';
@@ -234,6 +239,7 @@ export function FlightTab(props: IDockviewPanelHeaderProps) {
           Full
         </span>
       )}
+      <RemoteMark flight={{ ...(remote ? { remote } : {}), exit: null }} />
       {unsaved && <span className="unsaved-dot" title="Unsaved changes" />}
       <DockviewDefaultTab {...props} {...(unsaved ? { closeActionOverride: close } : {})} />
     </div>

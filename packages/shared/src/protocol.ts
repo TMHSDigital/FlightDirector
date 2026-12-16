@@ -939,6 +939,11 @@ export const FlightInfo = z.object({
    * turn that ends with none running.
    */
   background: z.array(BackgroundTask).max(MAX_BACKGROUND_TASKS).optional(),
+  /**
+   * The name its session was started with Claude Code's Remote Control under (#637), so Claude
+   * Duet, claude.ai, and the Claude app can reach it; absent when it was started without.
+   */
+  remote: z.string().max(200).optional(),
   /** Claude's last message ended on a question (#571); gone with the next prompt. */
   asked: z.literal(true).optional(),
   /**

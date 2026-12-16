@@ -116,6 +116,48 @@ describe('FlightRegistry', () => {
     expect(registry.list()).toEqual([info]);
   });
 
+  it('adds Remote Control itself, before --resume, and never for the sign-in flight (#637)', () => {
+    const spawned: { args: string[] }[] = [];
+    const asked: { role?: string | undefined; label: string }[] = [];
+    const registry = new FlightRegistry(
+      ({ args }) => {
+        spawned.push({ args });
+        return new FakePty();
+      },
+      {
+        isDirectory: () => true,
+        soon: (fn) => fn(),
+        remoteFor: (f) => {
+          asked.push(f);
+          return f.role === 'assistant' ? 'FlightDirector Assistant (PC)' : null;
+        },
+      },
+    );
+    const a = registry.create(CWD, {
+      role: 'assistant',
+      name: 'Assistant',
+      resumeSessionId: '0b7a0f2e-5d1e-4f43-9b8e-3b5f1c2d4e6a',
+      args: ['--model', 'opus'],
+    });
+    expect(spawned[0]?.args).toEqual([
+      '--remote-control',
+      'FlightDirector Assistant (PC)',
+      '--resume',
+      '0b7a0f2e-5d1e-4f43-9b8e-3b5f1c2d4e6a',
+      '--model',
+      'opus',
+    ]);
+    expect(a.remote).toBe('FlightDirector Assistant (PC)');
+    // Its own args keep only what the caller gave, so a resume does not pass it twice.
+    expect(a.args).toEqual(['--model', 'opus']);
+    const plain = registry.create(CWD);
+    expect(plain.remote).toBeUndefined();
+    expect(spawned[1]?.args).toEqual([]);
+    expect(asked.at(-1)).toEqual({ role: undefined, label: 'My Repo' });
+    registry.create(CWD, { signIn: true });
+    expect(asked).toHaveLength(2);
+  });
+
   it('finds one flight by id, as a copy, and undefined for an unknown id', () => {
     const { registry } = setup();
     const info = registry.create(CWD);

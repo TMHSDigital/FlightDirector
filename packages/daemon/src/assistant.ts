@@ -92,10 +92,15 @@ export interface AssistantDeps {
    * and tool URLs written for a flight hold the daemon's address. Always when omitted.
    */
   canStart?: () => boolean;
+  /** The Assistant log: each start says whether Remote Control is on, and its name (#637). */
+  log?: (entry: { tool: string; text: string }) => Promise<void>;
   /** For tests: making its folder, and the clock. */
   mkdir?: (folder: string) => Promise<unknown>;
   now?: () => number;
 }
+
+/** How long a restart waits for the running Assistant to end before starting it again. */
+export const RESTART_WAIT_MS = 10_000;
 
 const logged = (what: string) => (err: unknown) => console.error(`daemon: ${what}:`, err);
 
@@ -187,6 +192,23 @@ export class AssistantService {
     return this.#startOnce(false);
   }
 
+  /**
+   * Restart it so a setting that applies at its start (Remote Control, #637, its mode, model, or
+   * Chrome) applies now: the one running is stopped, then started again on the same
+   * conversation. Only the user asks for this, from Settings.
+   */
+  async restart(): Promise<FlightInfo> {
+    const old = this.flight();
+    if (old && !old.exit) {
+      this.#deps.registry.stop(old.id);
+      const until = this.#now() + RESTART_WAIT_MS;
+      while (!this.flight()?.exit && this.#now() < until) {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+    }
+    return this.#startOnce(false);
+  }
+
   #startOnce(fresh: boolean): Promise<FlightInfo> {
     this.#starting ??= this.#start(fresh).finally(() => {
       this.#starting = null;
@@ -227,6 +249,12 @@ export class AssistantService {
       ...(sessionId ? { resumeSessionId: sessionId } : {}),
     });
     this.#resumed = sessionId ? { id: flight.id, at: this.#now() } : null;
+    void this.#deps.log?.({
+      tool: 'session',
+      text: flight.remote
+        ? `Started with Remote Control as "${flight.remote}": reachable from Claude Duet, claude.ai, and the Claude app`
+        : 'Started without Remote Control',
+    });
     return flight;
   }
 

@@ -71,7 +71,14 @@ export async function saveSettings(
   const section = { ...assistant, ...(mode ? { mode } : {}), ...(repeat ? { repeat } : {}) };
   const { assistant: _old, ...rest } = body;
   const next: Settings = Object.keys(section).length ? { ...rest, assistant: section } : rest;
+  const before = await services.settings.get().catch((): Settings => ({}));
   await services.settings.put(next);
+  // A new way in, or one closed (#637): in daemon.log and the trace whenever it changes.
+  const remoteChange = remoteSettingsChange(before, next);
+  if (remoteChange) {
+    trace.info('remote', 'settings', {}, () => ({ change: remoteChange }));
+    process.stderr.write(`daemon: Remote Control settings changed: ${remoteChange}\n`);
+  }
   // Detailed logging follows the user's setting at once (docs/SPEC.md, Detailed logging).
   trace.setLevel(next.logging);
   services.registry.announce({ type: 'settings', settings: next });
@@ -80,6 +87,27 @@ export async function saveSettings(
     .settingsChanged(next)
     .catch((err: unknown) => console.error('daemon: the Assistant did not follow:', err));
   return next;
+}
+
+/**
+ * What changed in the Remote Control settings between two saves (#637), as "the Assistant on,
+ * every flight off, the Assistant's name set", or "" when nothing did. Names it only, never the
+ * name itself: that is on the flight's start line.
+ */
+export function remoteSettingsChange(before: Settings, after: Settings): string {
+  const a = before.assistant ?? {};
+  const b = after.assistant ?? {};
+  const changes: string[] = [];
+  if ((a.remoteControl === true) !== (b.remoteControl === true)) {
+    changes.push(`the Assistant ${b.remoteControl === true ? 'on' : 'off'}`);
+  }
+  if ((a.remoteFlights === true) !== (b.remoteFlights === true)) {
+    changes.push(`every flight ${b.remoteFlights === true ? 'on' : 'off'}`);
+  }
+  if (a.remoteName !== b.remoteName) {
+    changes.push(`the Assistant's name ${b.remoteName === undefined ? 'automatic' : 'set'}`);
+  }
+  return changes.length ? `${changes.join(', ')} (from the next start)` : '';
 }
 
 /** A token-shaped run, or a token in a URL, in what a window reports: never written. */
@@ -201,6 +229,11 @@ export const APP_PATHS: Record<string, FixedRoute> = {
       const flight = await services.assistant.start();
       sendJson(res, running && !running.exit ? 200 : 201, flight);
     },
+  },
+  '/assistant/restart': {
+    // Restart the Assistant (Settings, Assistant), so its start settings apply now (#637). The
+    // app's token only: not on the phone's list, and no tool of the Assistant's reaches it.
+    POST: async ({ res, services }) => sendJson(res, 201, await services.assistant.restart()),
   },
   '/launches': {
     GET: async ({ res, services }) => sendJson(res, 200, await services.launches.get()),

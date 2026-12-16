@@ -32,6 +32,7 @@ import { MissionTemplatesSettings } from './MissionTemplatesSettings';
 import { PageNav } from './PageNav';
 import { PhoneSettings } from './PhoneSettings';
 import { QuickActionsSettings } from './QuickActionsSettings';
+import { RemoteControlSettings } from './RemoteControlSettings';
 import { RepoDefaultsSettings } from './RepoDefaultsSettings';
 import { signInTitle } from './SignInStatus';
 import { useBoard } from './store';
@@ -72,9 +73,12 @@ export function SettingsDialog({
   onSaveSettings,
   readAssistantLog,
   onAssistantLevel,
+  onRestartAssistant,
   phone,
   initialPage = 'notifications',
 }: {
+  /** Stop the Assistant and start it again, so its start settings apply now (#637). */
+  onRestartAssistant: () => Promise<unknown>;
   /** Phone access, for the Phone page. */
   phone: PhoneApi;
   launches: LaunchApi;
@@ -560,6 +564,12 @@ export function SettingsDialog({
                 />
                 Let it use Claude in Chrome
               </label>
+              <RemoteControlSettings
+                key={settings.assistant?.remoteName ?? ''}
+                settings={settings}
+                saveAssistant={saveAssistant}
+                onRestart={onRestartAssistant}
+              />
               <h4>Hands off</h4>
               <p className="muted">
                 The Assistant reads the flights in these folders, and in folders inside them, but

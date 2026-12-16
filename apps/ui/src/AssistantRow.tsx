@@ -10,6 +10,7 @@ import { ASSISTANT_TITLE, AssistantMark } from './AssistantMark';
 import type { AssistantRowState } from './assistant';
 import { PermissionCards } from './PermissionCards';
 import { RepeatLine } from './QuickActionStrip';
+import { RemoteMark } from './RemoteMark';
 import { rowDetail, rowStatus } from './rowText';
 import { StatusDot } from './StatusDot';
 import { useNow } from './time';
@@ -129,6 +130,7 @@ export function AssistantRow({
             <span className="row-top">
               <AssistantMark title={ASSISTANT_TITLE} />
               <span className="name">{ASSISTANT_NAME}</span>
+              <RemoteMark flight={flight} />
             </span>
             {/* Under its name, with its dot: the top line is the name's and the buttons'. */}
             <span className="detail">

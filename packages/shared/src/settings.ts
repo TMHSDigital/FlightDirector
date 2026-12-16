@@ -51,6 +51,72 @@ export const AssistantRepeat = z.object({
 });
 export type AssistantRepeat = z.infer<typeof AssistantRepeat>;
 
+/**
+ * A Remote Control session's name (#637), as `claude --remote-control <name>` takes it. It goes on
+ * a command line, through cmd.exe for an npm shim, so only plain characters, and it starts with a
+ * letter or digit so it can never be read as a flag.
+ */
+export const REMOTE_NAME_MAX = 60;
+const REMOTE_NAME_CHARS = /^[A-Za-z0-9][A-Za-z0-9 ._,:'()-]*$/;
+export const RemoteName = z
+  .string()
+  .trim()
+  .min(1)
+  .max(REMOTE_NAME_MAX)
+  .regex(REMOTE_NAME_CHARS, "letters, digits, spaces, and . _ , : ' ( ) - only");
+
+/** `text` with only the characters a Remote Control name may hold, spaces squeezed. */
+function remoteChars(text: string): string {
+  return text
+    .replace(/[^A-Za-z0-9 ._,:'()-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/^[^A-Za-z0-9]+/, '');
+}
+
+/** The rule every flight's Remote Control name carries, so Duet answers it only when asked. */
+export const REMOTE_FLIGHT_RULE = '(FlightDirector: answer only when the Assistant asks)';
+/** The most of a flight's own name that goes before the rule. */
+export const REMOTE_FLIGHT_LABEL_MAX = 40;
+
+/** The Assistant's Remote Control name when the user set none: "FlightDirector Assistant (PC)". */
+export function defaultRemoteName(computer: string): string {
+  const host = remoteChars(computer).slice(0, 30).trim();
+  return host ? `FlightDirector Assistant (${host})` : 'FlightDirector Assistant';
+}
+
+/**
+ * The Remote Control name a flight starts with (#637), or null for none: the Assistant's when
+ * its switch is on (the user's name, or the automatic one), and any other flight's, named with
+ * REMOTE_FLIGHT_RULE, when "every flight" is on.
+ */
+export function remoteSessionName(
+  settings: Settings,
+  flight: { role?: string | undefined; label: string; computer: string },
+): string | null {
+  const a = settings.assistant;
+  if (flight.role === 'assistant') {
+    if (a?.remoteControl !== true) return null;
+    return a.remoteName ?? defaultRemoteName(flight.computer);
+  }
+  if (a?.remoteFlights !== true) return null;
+  const label = remoteChars(flight.label).slice(0, REMOTE_FLIGHT_LABEL_MAX).trim() || 'Flight';
+  return `${label} ${REMOTE_FLIGHT_RULE}`;
+}
+
+/**
+ * Whether Remote Control can connect with this sign-in: a claude.ai plan through Anthropic's own
+ * API. Unknown counts as yes, since Claude Code says so itself when it cannot.
+ */
+export function remoteEligible(s: {
+  known: boolean;
+  method: string | null;
+  provider: string | null;
+}): boolean {
+  if (!s.known) return true;
+  return s.method === 'claude.ai' && (s.provider === null || s.provider === 'firstParty');
+}
+
 /** Saved overrides; actions not listed use their default. */
 export const Settings = z.object({
   hotkeys: z.partialRecord(HotkeyAction, Binding).optional(),
@@ -119,6 +185,15 @@ export const Settings = z.object({
       model: z.string().trim().min(1).max(100).optional(),
       /** Its own session may use Claude in Chrome (`claude --chrome`), from its next start. */
       chrome: z.boolean().optional(),
+      /**
+       * Its session starts with Claude Code's Remote Control (#637), so Claude Duet, claude.ai,
+       * and the Claude app reach it; from its next start. The user's alone, like the whole section.
+       */
+      remoteControl: z.boolean().optional(),
+      /** The name its Remote Control session shows; automatic when absent. */
+      remoteName: RemoteName.optional(),
+      /** Every other flight started from then on gets Remote Control too, named with a rule. */
+      remoteFlights: z.boolean().optional(),
       /**
        * Folders whose flights the Assistant reads but never acts on (#538): none in them, or in a
        * folder inside one, is prompted, stopped, closed, resumed, or started. The user's alone:

@@ -229,6 +229,11 @@ export class HeldJsonStore<T> extends JsonStore<T> {
   /** The first read, shared by every get() that comes while it runs (#478). */
   #reading: Promise<T> | null = null;
 
+  /** What it holds now, without waiting: null before the first read finished. */
+  held(): T | null {
+    return this.#held;
+  }
+
   /** A read that fails is not kept: the next one tries the file again. */
   override async get(): Promise<T> {
     if (this.#held) return this.#held;

@@ -60,6 +60,7 @@ describe('what a phone may ask', () => {
     for (const [method, route] of [
       ['PUT', '/settings'],
       ['POST', '/assistant/level'],
+      ['POST', '/assistant/restart'],
       ['PUT', '/layouts'],
       ['PUT', '/launches'],
       ['POST', '/clone'],

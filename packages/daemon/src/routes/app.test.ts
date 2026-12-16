@@ -4,7 +4,7 @@ import { AssistantService, AssistantStore } from '../assistant.js';
 import { ChangeJournal } from '../changes.js';
 import type { FlightRegistry } from '../flights.js';
 import { RepeatService } from '../repeat.js';
-import { saveSettings } from './app.js';
+import { remoteSettingsChange, saveSettings } from './app.js';
 import type { Services } from './types.js';
 
 describe('saveSettings (#503)', () => {
@@ -61,5 +61,20 @@ describe('saveSettings (#503)', () => {
       assistant: { mode: 'full', repeat: { action: 'needs-me', minutes: 15 } },
     });
     expect(held).toEqual(await saving);
+  });
+});
+
+describe('remoteSettingsChange (#637)', () => {
+  it('names what changed, never the name itself', () => {
+    expect(remoteSettingsChange({}, {})).toBe('');
+    expect(
+      remoteSettingsChange(
+        {},
+        { assistant: { remoteControl: true, remoteFlights: true, remoteName: 'Home' } },
+      ),
+    ).toBe("the Assistant on, every flight on, the Assistant's name set (from the next start)");
+    expect(
+      remoteSettingsChange({ assistant: { remoteControl: true, remoteName: 'Home' } }, {}),
+    ).toBe("the Assistant off, the Assistant's name automatic (from the next start)");
   });
 });

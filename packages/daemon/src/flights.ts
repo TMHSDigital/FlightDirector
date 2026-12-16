@@ -410,6 +410,9 @@ export class FlightRegistry {
   readonly #later: (fn: () => void, ms: number) => void;
   readonly #noSessionStart: boolean;
   readonly #soon: (fn: () => void) => void;
+  readonly #remoteFor:
+    | ((flight: { role?: FlightRole | undefined; label: string }) => string | null)
+    | undefined;
   #colorIndex = 0;
 
   constructor(
@@ -420,7 +423,13 @@ export class FlightRegistry {
       later = (fn, ms) => void setTimeout(fn, ms),
       noSessionStart = false,
       soon = (fn) => void setImmediate(fn),
+      remoteFor,
     }: {
+      /**
+       * The Remote Control name a flight starts with, from the settings as the daemon holds them
+       * (#637), or null for none. Never asked for the sign-in flight.
+       */
+      remoteFor?: (flight: { role?: FlightRole | undefined; label: string }) => string | null;
       isDirectory?: (p: string) => boolean | Promise<boolean>;
       now?: () => number;
       later?: (fn: () => void, ms: number) => void;
@@ -431,6 +440,7 @@ export class FlightRegistry {
     } = {},
   ) {
     this.#noSessionStart = noSessionStart;
+    this.#remoteFor = remoteFor;
     this.#soon = soon;
     this.#spawn = spawn;
     this.#isDirectory = isDirectory;
@@ -472,7 +482,16 @@ export class FlightRegistry {
 
     const id = randomUUID();
     const hookToken = generateToken();
-    const spawnArgs = resumeSessionId ? ['--resume', resumeSessionId, ...args] : args;
+    // Remote Control (#637): the daemon adds it, as it adds --resume, never a caller's args.
+    const remote = signIn
+      ? null
+      : (this.#remoteFor?.({ role: options.role, label: options.name ?? path.basename(cwd) }) ??
+        null);
+    const spawnArgs = [
+      ...(remote ? ['--remote-control', remote] : []),
+      ...(resumeSessionId ? ['--resume', resumeSessionId] : []),
+      ...args,
+    ];
     let pty: PtyLike;
     try {
       pty = this.#spawn({
@@ -530,6 +549,7 @@ export class FlightRegistry {
         ...(options.interrupted ? { interrupted: true } : {}),
         ...(issue !== null ? { issue } : {}),
         ...(signIn ? { signIn: true as const } : {}),
+        ...(remote ? { remote } : {}),
         stopped: false,
         crashSeen: false,
         hooksMissing: false,
@@ -560,7 +580,18 @@ export class FlightRegistry {
       role: options.role ?? null,
       worktree: options.worktree?.branch ?? null,
       resumed: resumeSessionId !== undefined,
+      remote,
     }));
+    // Reachable from outside the app from now on (#637): said in daemon.log too, every time.
+    if (remote) {
+      trace.info('remote', 'started', { flightId: id }, () => ({
+        name: remote,
+        role: options.role ?? null,
+      }));
+      process.stderr.write(
+        `daemon: flight ${id}${options.role === 'assistant' ? ' (the Assistant)' : ''} started with Remote Control as "${remote}"\n`,
+      );
+    }
 
     // Broadcast each chunk only after the headless terminal has parsed it. Then, at any
     // synchronous point, the serialized snapshot holds exactly the chunks already broadcast,

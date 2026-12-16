@@ -1,7 +1,7 @@
 import os from 'node:os';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
-import { type DaemonReady, SIGN_IN_UNKNOWN } from '@fd/shared';
+import { type DaemonReady, remoteSessionName, SIGN_IN_UNKNOWN } from '@fd/shared';
 import { AssistantService, AssistantStore } from './assistant.js';
 import { AssistantAsks } from './assistant-asks.js';
 import { AssistantLog } from './assistant-log.js';
@@ -76,7 +76,12 @@ const registry = new FlightRegistry(
     daemonUrl: () => daemonUrl,
     hooksDir: path.join(dataDir ?? path.join(os.tmpdir(), 'FlightDirector'), 'hooks'),
   }),
-  { noSessionStart: preflight.missing.includes('curl') },
+  {
+    noSessionStart: preflight.missing.includes('curl'),
+    // Remote Control (#637) from the settings as the daemon holds them, read before any start.
+    remoteFor: ({ role, label }) =>
+      remoteSessionName(settings.held() ?? {}, { role, label, computer: os.hostname() }),
+  },
 );
 const layouts = new LayoutStore(dataDir ? path.join(dataDir, 'layouts.json') : null);
 const resume = await ResumeLog.open(dataDir ? path.join(dataDir, 'flights.json') : null);
@@ -174,6 +179,7 @@ const assistant = new AssistantService({
   folder: path.join(dataDir ?? path.join(os.tmpdir(), 'FlightDirector'), 'assistant'),
   claudeMissing: preflight.missing.includes('claude'),
   canStart: () => daemonUrl !== '',
+  log: (entry) => assistantLog.add(entry),
 });
 // Window control for the Assistant: requests to Electron main go out as lines on stdout, and its
 // answers come back as lines on stdin (docs/SPEC.md, Assistant). Nothing listens for them.

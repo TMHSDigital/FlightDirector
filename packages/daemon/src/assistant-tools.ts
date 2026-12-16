@@ -368,8 +368,18 @@ export async function callAssistantTool(
           asked: new Date(c.askedAt).toISOString(),
         })),
       });
-    case 'get_settings':
-      return ok(await s.settings());
+    case 'get_settings': {
+      // Remote Control's settings are the user's alone (#637): not read by any tool either.
+      const all = await s.settings();
+      if (!all.assistant) return ok(all);
+      const {
+        remoteControl: _on,
+        remoteName: _name,
+        remoteFlights: _flights,
+        ...assistant
+      } = all.assistant;
+      return ok({ ...all, assistant });
+    }
     case 'list_launches':
       return ok(await s.launches());
     case 'board_digest': {

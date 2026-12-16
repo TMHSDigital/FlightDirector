@@ -793,6 +793,18 @@ export class FlightRegistry {
   }
 
   /**
+   * Type text into one flight as FlightDirector (a Director's board, its mail, a report note):
+   * promptFlights with nothing held and the draft and first-prompt guards on, so no caller can
+   * swap the two flags and drop the guard (#632).
+   */
+  typeFor(
+    flightId: string,
+    text: string,
+  ): { sent: string[]; skipped: { id: string; status: FlightStatus | null }[] } {
+    return this.promptFlights([flightId], text, false, true);
+  }
+
+  /**
    * Type one follow-up prompt into each listed flight that is idle or done (PROMPTABLE), the
    * same way as a first prompt. The others are skipped with their status, or null if unknown. A
    * flight with a prompt still in flight is skipped as working, which it is about to be.

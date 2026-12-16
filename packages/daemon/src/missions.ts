@@ -10,6 +10,7 @@ import {
   ClaudeArgs,
   type CreateMissionRequest,
   type FlightInfo,
+  flagValue,
   MAX_MEMBER_CAP,
   MAX_MISSION_CARDS,
   MissionCheck,
@@ -318,12 +319,8 @@ export function repoMissionDefaults(
     .filter((r) => same(r.repo, repo))
     .sort((a, b) => b.createdAt - a.createdAt)[0];
   if (!last) return {};
-  const flag = (name: string) => {
-    const i = last.args.indexOf(name);
-    return i >= 0 ? last.args[i + 1] : undefined;
-  };
-  const mode = flag('--permission-mode');
-  const model = flag('--model');
+  const mode = flagValue(last.args, '--permission-mode');
+  const model = flagValue(last.args, '--model');
   return {
     ...(mode ? { mode } : {}),
     ...(model ? { model } : {}),

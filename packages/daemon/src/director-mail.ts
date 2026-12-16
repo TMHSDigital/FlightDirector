@@ -13,7 +13,7 @@ import { type MissionService, missionEnded, missionFlights, missionPaused } from
 function typeInto(registry: FlightRegistry, f: FlightInfo, text: string): boolean {
   if (!live(f)) return false;
   // The registry's own rule for what FlightDirector types (#426).
-  return registry.promptFlights([f.id], text, false, true).sent.length > 0;
+  return registry.typeFor(f.id, text).sent.length > 0;
 }
 
 /**

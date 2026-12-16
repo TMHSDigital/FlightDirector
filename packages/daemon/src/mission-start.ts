@@ -10,6 +10,7 @@ import {
   type FlightInfo,
   type FlightRecord,
   landingBranch,
+  MISSION_OVER_PHASES,
   type MissionInfo,
   missionName,
   planOwners,
@@ -95,7 +96,7 @@ export async function startMission(
         (r) =>
           samePath(r.repo, repo) &&
           branchSlug(r.name, 'group') === branchSlug(candidate, 'group') &&
-          !['landed', 'stopped', 'abandoned'].includes(missionPhase(r, flights)),
+          !MISSION_OVER_PHASES.includes(missionPhase(r, flights)),
       );
   // An ended mission of this name whose cleanup has not finished still holds it: that cleanup
   // goes by branch name, and would reach a new mission's worktrees and branches (#419).

@@ -10,11 +10,11 @@ import {
   ABSOLUTE_PATH,
   type AssistantLevel,
   BranchName,
-  CHROME_FLAG,
   CloneRequest,
   type CloneStatus,
   CreateFlightRequest,
   CreateMissionRequest,
+  claudeFlags,
   errorText,
   FirstPrompt,
   FlightId,
@@ -29,6 +29,7 @@ import {
   MAX_ASK_DETAILS,
   MAX_MEMBER_CAP,
   MAX_WINDOW_TYPE,
+  MISSION_OVER_PHASES,
   type MissionInfo,
   type MissionLogEntry,
   PERMISSION_MODES,
@@ -193,6 +194,14 @@ const WHY = {
 const MODE = { type: 'string', enum: [...PERMISSION_MODES] };
 
 const FULL_ONLY = 'Only in Full ("act as me"), which the user turns on in Settings.';
+
+/**
+ * The settings no tool changes, one list for the refusal, the write-back, and the tool's
+ * description (#632): the Assistant's own section, the hotkeys, detailed logging, and the flights'
+ * activity record (#517: an audit trail, not the Assistant's to turn off).
+ */
+export const PROTECTED_SETTINGS = ['assistant', 'hotkeys', 'logging', 'activityRecord'] as const;
+const PROTECTED_LOWER = PROTECTED_SETTINGS.map((k) => k.toLowerCase());
 
 /** The tools that act as the user, and so only work in Full. */
 export const FULL_TOOLS: ReadonlySet<string> = new Set([
@@ -616,7 +625,7 @@ export const ACT_TOOLS = [
   },
   {
     name: 'set_settings',
-    description: `${FULL_ONLY} Change FlightDirector's settings: pass only the settings to change, as get_settings names them; null unsets one. The Assistant's own settings (assistant), the hotkeys, detailed logging (logging), and the flights' activity record (activityRecord) are the user's alone and are refused.`,
+    description: `${FULL_ONLY} Change FlightDirector's settings: pass only the settings to change, as get_settings names them; null unsets one. The Assistant's own settings, the hotkeys, detailed logging, and the flights' activity record (${PROTECTED_SETTINGS.join(', ')}) are the user's alone and are refused.`,
     inputSchema: {
       type: 'object',
       properties: { settings: { type: 'object' } },
@@ -735,18 +744,6 @@ export interface AssistantActServices {
   reportBack?: (flightIds: string[], what: string) => string | null;
 }
 
-/**
- * The settings no tool changes: the Assistant's own section, the hotkeys, detailed logging, and
- * the activity record.
- */
-export const PROTECTED_SETTINGS: readonly string[] = [
-  'assistant',
-  'hotkeys',
-  'logging',
-  // The flights' activity record (#517): an audit trail, not the Assistant's to turn off.
-  'activityrecord',
-];
-
 const error = (text: string): ToolResult => ({ text, isError: true });
 const ok = (value: unknown): ToolResult => ({
   text: typeof value === 'string' ? value : JSON.stringify(value),
@@ -799,23 +796,8 @@ function rowFacts(row: LaunchRow): string {
     .join(', ');
 }
 
-/** Claude's flags for a mode, a model, and extra folders, as the Launch dialog writes them. */
-function claudeArgs(row: {
-  mode?: string;
-  model?: string;
-  addDirs?: readonly string[];
-  chrome?: boolean;
-}): string[] {
-  return [
-    ...(row.mode ? ['--permission-mode', row.mode] : []),
-    ...(row.model ? ['--model', row.model] : []),
-    ...(row.addDirs ?? []).flatMap((dir) => ['--add-dir', dir]),
-    ...(row.chrome ? [CHROME_FLAG] : []),
-  ];
-}
-
 /** The phases of a mission that is over: its flights are the user's to close then. */
-const ENDED_PHASES: readonly MissionInfo['phase'][] = ['landed', 'stopped', 'abandoned'];
+const ENDED_PHASES = MISSION_OVER_PHASES;
 /**
  * Why the Assistant may not prompt or stop this flight, or null: a member of a running mission is
  * steered by its Flight Director alone (#532). The Director may be prompted: it is how the user
@@ -1272,7 +1254,7 @@ const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
         cwd: row.folder,
         ...(row.name ? { name: row.name } : {}),
         ...(row.prompt ? { prompt: row.prompt } : {}),
-        args: claudeArgs({ ...row, mode: row.mode ?? own.mode }),
+        args: claudeFlags({ ...row, mode: row.mode ?? own.mode }),
         ...(worktree ? { worktree } : {}),
         ...(row.issue ? { issue: row.issue } : {}),
       });
@@ -1337,7 +1319,7 @@ const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
       goal: input.goal,
       ...(input.name ? { name: input.name } : {}),
       ...(base ? { base } : {}),
-      args: claudeArgs(used),
+      args: claudeFlags(used),
       ...(used.cap ? { cap: used.cap } : {}),
       ...(own.testCommand ? { testCommand: own.testCommand } : {}),
     });
@@ -1776,7 +1758,7 @@ const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
     const { s, tool, refused, needsUser } = c;
     const keys = Object.keys(input.settings);
     // Its own switch and level, and the keys that reach or stop it, are the user's alone.
-    const own = keys.filter((k) => PROTECTED_SETTINGS.includes(k.trim().toLowerCase()));
+    const own = keys.filter((k) => PROTECTED_LOWER.includes(k.trim().toLowerCase()));
     if (own.length > 0) {
       return refused(
         `Change the settings ${keys.join(', ')}`,
@@ -1806,10 +1788,9 @@ const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
     }
     const next = SettingsSchema.strict().safeParse(merged);
     if (!next.success) return error(badArguments(tool, next.error));
-    // Whatever was sent, these three are written back exactly as they were (activityRecord, the
-    // fourth of PROTECTED_SETTINGS, was refused above).
+    // Whatever was sent, the protected settings are written back exactly as they were.
     const saved = { ...next.data };
-    for (const key of ['assistant', 'hotkeys', 'logging'] as const) {
+    for (const key of PROTECTED_SETTINGS) {
       if (current[key] === undefined) delete saved[key];
       else Object.assign(saved, { [key]: current[key] });
     }

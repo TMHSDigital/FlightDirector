@@ -10,8 +10,8 @@ import {
   type GitSummary,
   type IssueList,
   type LaunchesState,
+  MISSION_OVER_PHASES,
   type MissionInfo,
-  type MissionPhase,
   type MissionPlan,
   type PermissionCard,
   type Settings,
@@ -221,8 +221,7 @@ export interface AssistantToolServices {
   update: () => Promise<unknown>;
 }
 
-/** The phases of a mission that is over. */
-const ENDED: readonly MissionPhase[] = ['landed', 'stopped', 'abandoned'];
+const ENDED = MISSION_OVER_PHASES;
 
 const error = (text: string): ToolResult => ({ text, isError: true });
 const ok = (value: unknown): ToolResult => ({ text: JSON.stringify(value) });

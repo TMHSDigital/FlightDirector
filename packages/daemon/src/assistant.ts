@@ -9,7 +9,7 @@ import {
   type AssistantLevelState,
   assistantEnabled,
   assistantLevel,
-  CHROME_FLAG,
+  claudeFlags,
   type FlightInfo,
   SessionId,
   type Settings,
@@ -203,11 +203,7 @@ export class AssistantService {
     // Its own permission mode and model, as chosen in Settings; they apply from this start on.
     // Claude in Chrome too: only the user turns it on, in Settings, which no tool of its own can.
     const { permissionMode, model, chrome } = settings.assistant ?? {};
-    const args = [
-      ...(permissionMode ? ['--permission-mode', permissionMode] : []),
-      ...(model ? ['--model', model] : []),
-      ...(chrome ? [CHROME_FLAG] : []),
-    ];
+    const args = claudeFlags({ mode: permissionMode, model, chrome });
     await (this.#deps.mkdir ?? ((f: string) => mkdir(f, { recursive: true })))(folder);
     // An assistant.json that cannot be read is no reason not to start: a new conversation then.
     const { sessionId } = fresh

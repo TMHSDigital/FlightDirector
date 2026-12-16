@@ -17,6 +17,7 @@ import {
   type AssistantActServices,
   callAssistantAct,
   FULL_TOOLS,
+  PROTECTED_SETTINGS,
 } from './assistant-acts.js';
 import type { AskOutcome } from './assistant-asks.js';
 import { MAX_UNASKED_FLIGHTS, TURN_LIMITS } from './assistant-limits.js';
@@ -1877,6 +1878,26 @@ describe('flights and folders the user keeps hands off (#538)', () => {
       [],
       [],
     ]);
+  });
+
+  it('refuses every protected setting, in any case, and keeps each on a save (#632)', async () => {
+    const current: Settings = {
+      assistant: { mode: 'full', enabled: true },
+      hotkeys: { quit: 'Ctrl+Shift+Q' },
+      logging: { level: 'debug' },
+      activityRecord: true,
+    };
+    for (const key of PROTECTED_SETTINGS) {
+      for (const name of [key, key.toUpperCase()]) {
+        const t = setup({ level: 'full', settings: current });
+        const out = await t.run('set_settings', { settings: { [name]: null } });
+        expect([name, out.isError]).toEqual([name, true]);
+        expect(t.done.saved).toEqual([]);
+      }
+    }
+    const t = setup({ level: 'full', settings: current });
+    await t.run('set_settings', { settings: { terminalFontSize: 16 } });
+    expect(t.done.saved).toEqual([{ ...current, terminalFontSize: 16 }]);
   });
 
   it("cannot turn off the flights' activity record, in Full too (#517)", async () => {

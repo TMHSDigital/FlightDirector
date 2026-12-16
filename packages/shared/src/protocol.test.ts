@@ -12,6 +12,8 @@ import {
   HoustonState,
   LayoutsState,
   MAX_BACKGROUND_TASKS,
+  MISSION_OVER_PHASES,
+  MissionPhase,
   OwnedPath,
   parseMessage,
   RemoveWorktreeRequest,
@@ -417,5 +419,22 @@ describe('ids and paths checked at the boundary', () => {
     expect(OwnedPath.safeParse('./').success).toBe(false);
     expect(OwnedPath.safeParse('./src').success).toBe(true);
     expect(OwnedPath.safeParse('src/**').success).toBe(true);
+  });
+});
+
+describe('MISSION_OVER_PHASES', () => {
+  it('names every phase as over or not, and a new phase must be placed (#632)', () => {
+    const over = Object.fromEntries(
+      MissionPhase.options.map((p) => [p, MISSION_OVER_PHASES.includes(p)]),
+    );
+    expect(over).toEqual({
+      planning: false,
+      approval: false,
+      working: false,
+      integrating: false,
+      landed: true,
+      stopped: true,
+      abandoned: true,
+    });
   });
 });

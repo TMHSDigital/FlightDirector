@@ -3,10 +3,12 @@
 // back from a saved launch or from flights already on the board (Save as launch..., #443).
 import {
   branchSlug,
-  CHROME_FLAG,
+  claudeFlags,
   FLIGHT_COLORS,
   type FlightInfo,
   FlightTemplate,
+  flagValue,
+  flagValues,
   PERMISSION_MODES,
   type SavedLaunch,
   usesChrome,
@@ -164,30 +166,10 @@ export function argsFor(
   addDirs: readonly string[] = [],
   chrome = false,
 ): string[] {
-  return [
-    ...(mode ? ['--permission-mode', mode] : []),
-    ...(model.trim() ? ['--model', model.trim()] : []),
-    ...addDirs.flatMap((dir) => ['--add-dir', dir]),
-    // Last: it is the one flag with no value.
-    ...(chrome ? [CHROME_FLAG] : []),
-  ];
+  return claudeFlags({ mode, model: model.trim(), addDirs, chrome });
 }
 
-/** Every value given for `flag` in `args`, in order. */
-export function flagValues(args: readonly string[] | undefined, flag: string): string[] {
-  const out: string[] = [];
-  for (let i = 0; i < (args?.length ?? 0); i++) {
-    const value = args?.[i + 1];
-    if (args?.[i] === flag && value !== undefined) out.push(value);
-  }
-  return out;
-}
-
-/** The value after `flag` in `args`, or ''. */
-export function flagValue(args: readonly string[] | undefined, flag: string): string {
-  const i = args?.indexOf(flag) ?? -1;
-  return i >= 0 ? (args?.[i + 1] ?? '') : '';
-}
+export { flagValue, flagValues };
 
 /**
  * A saved launch as dialog rows and shared options. When every flight has the same first prompt

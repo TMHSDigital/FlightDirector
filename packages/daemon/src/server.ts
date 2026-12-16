@@ -215,8 +215,7 @@ function reportsFor(
     hasDraft: (flightId) => services.registry.hasDraft(flightId),
     asksWaiting: () => services.asks.cards().length,
     repeatBusy: () => repeat.busyForNote(),
-    type: (flightId, text) =>
-      services.registry.promptFlights([flightId], text, false, true).sent.length > 0,
+    type: (flightId, text) => services.registry.typeFor(flightId, text).sent.length > 0,
     appTyped: () => repeat.appTyped(),
     log: (entry) => {
       trace.info('repeat', entry.text);
@@ -233,8 +232,7 @@ function repeatFor(
     flights: () => services.registry.list(),
     missions: () => missionList(services),
     hasDraft: (flightId) => services.registry.hasDraft(flightId),
-    type: (flightId, text) =>
-      services.registry.promptFlights([flightId], text, false, true).sent.length > 0,
+    type: (flightId, text) => services.registry.typeFor(flightId, text).sent.length > 0,
     asksWaiting: () => services.asks.cards().length,
     settings: services.settings,
     journal: services.changes,

@@ -95,6 +95,40 @@ export function claudeArgsError(args: readonly string[]): string | null {
   return null;
 }
 
+/**
+ * A flight's options as claude flags, the one way every form and tool writes them (#632): a
+ * permission mode, a model, extra folders, and Claude in Chrome last, the one flag with no value.
+ */
+export function claudeFlags(o: {
+  mode?: string | undefined;
+  model?: string | undefined;
+  addDirs?: readonly string[] | undefined;
+  chrome?: boolean | undefined;
+}): string[] {
+  return [
+    ...(o.mode ? ['--permission-mode', o.mode] : []),
+    ...(o.model ? ['--model', o.model] : []),
+    ...(o.addDirs ?? []).flatMap((dir) => ['--add-dir', dir]),
+    ...(o.chrome ? [CHROME_FLAG] : []),
+  ];
+}
+
+/** Every value given after `flag` in `args`, in order. */
+export function flagValues(args: readonly string[] | undefined, flag: string): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < (args?.length ?? 0); i++) {
+    const value = args?.[i + 1];
+    if (args?.[i] === flag && value !== undefined) out.push(value);
+  }
+  return out;
+}
+
+/** The value after `flag` in `args`, or ''. */
+export function flagValue(args: readonly string[] | undefined, flag: string): string {
+  const i = args?.indexOf(flag) ?? -1;
+  return i >= 0 ? (args?.[i + 1] ?? '') : '';
+}
+
 /** Tile accent colors: a launch's flights take them in order unless a template sets one. */
 export const FLIGHT_COLORS = [
   '#4e94ce',
@@ -458,6 +492,13 @@ export const MissionPhase = z.enum([
   'abandoned',
 ]);
 export type MissionPhase = z.infer<typeof MissionPhase>;
+
+/**
+ * The phases of a mission that is over for its tools and lists: landed, stopped, or abandoned (a
+ * stopped one can still be resumed). One list for every place that asks (#632); the daemon's
+ * `missionEnded` reads the record instead, and counts a stopped one as not ended.
+ */
+export const MISSION_OVER_PHASES: readonly MissionPhase[] = ['landed', 'stopped', 'abandoned'];
 
 /** How many characters of each side of an edit a card carries (PermissionCard.change). */
 export const MAX_CARD_CHANGE = 2000;

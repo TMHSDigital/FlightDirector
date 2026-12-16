@@ -79,6 +79,9 @@ function fakeRegistry() {
       }
       return { sent, skipped };
     },
+    typeFor(id: string, text: string) {
+      return this.promptFlights([id], text, false, true);
+    },
     stop: (id: string) => {
       const f = flights.find((x) => x.id === id);
       if (f) Object.assign(f, { exit: { exitCode: 0 }, status: 'exited', stopped: true });

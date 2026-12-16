@@ -119,6 +119,7 @@ export const UNCOUNTED_ACTS: ReadonlySet<string> = new Set([
   'window_look',
   'ask_user',
   'set_followup',
+  'waiting_questions',
 ]);
 
 /**

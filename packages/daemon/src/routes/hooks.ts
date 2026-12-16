@@ -530,6 +530,11 @@ function assistantActs(services: Services, gone?: AbortSignal): AssistantActServ
     level: () => (services.repeat.inRepeatTurn() ? 'limited' : services.assistant.level()),
     missions: () => missionList(services),
     flightCards: () => services.permissions.flightCards(),
+    questions: () => services.questions.cards(),
+    answerQuestion: (cardId, answer) => {
+      const done = services.questions.answer(cardId, answer, 'assistant');
+      return done.ok ? done : { ok: false, error: done.error };
+    },
     answerCard: async (cardId, missionId, answer) =>
       missionId
         ? answerMissionCard(services, missionId, cardId, answer, 'assistant')

@@ -35,6 +35,9 @@ import {
   PERMISSION_MODES,
   type PermissionAnswer,
   type PermissionCard,
+  promptable,
+  QuestionAnswer,
+  type QuestionCard,
   type RepoDefaults,
   repoNameFromUrl,
   SEARCH_QUERY,
@@ -130,6 +133,17 @@ export const ACT_INPUTS = {
     // An issue goes to one flight.
     .refine((i) => i.issue === undefined || i.flights.length === 1, {
       message: 'issue is for one flight; prompt each flight on its own issue',
+    }),
+  waiting_questions: z.object({}),
+  relay_answer: z
+    .object({
+      flight: FlightId,
+      text: z.string().trim().min(1).max(20_000).optional(),
+      answers: QuestionAnswer.shape.answers.optional(),
+    })
+    .refine((i) => (i.text === undefined) !== (i.answers === undefined), {
+      message:
+        'give text (for a turn that ended on a question) or answers (for a question menu), not both',
     }),
   set_followup: z.object({
     flights: z.array(FlightId).min(1).max(MAX_FOLLOWUP_FLIGHTS),
@@ -313,6 +327,37 @@ export const ACT_TOOLS = [
         preview: { type: 'boolean' },
       },
       required: ['flights', 'text', 'why'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'waiting_questions',
+    description:
+      'The questions flights are waiting on the user for (#637): each open question menu (its questions and options, by flight), and each flight whose turn ended on a question in its last message (askedUser; read the whole message with flight_detail). Call it in the turn you tell the user about them: relay_answer works only for a flight whose question this read in the same turn. Tell the user what each flight asks, in its own words, and wait for their answer. Never answer a question yourself, and never guess what the user wants.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: 'relay_answer',
+    description:
+      "Pass on the user's own answer to a flight that waits on a question (#637), when they give it to you, for example from Claude Duet or the Claude app. Only what the user said, never an answer of your own. For an open question menu give answers: for each question, by its exact text, {labels: [the options the user picked]} or {other: their own words}. For a turn that ended on a question give text, typed to the flight as the user's reply. Refused unless waiting_questions showed that flight's question in this turn, and for a flight kept hands off or a member of a running mission (tell its Director instead). It never answers a permission card: that is answer_card, in Full.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        flight: { type: 'string' },
+        text: text(20_000),
+        answers: {
+          type: 'object',
+          additionalProperties: {
+            type: 'object',
+            properties: {
+              labels: { type: 'array', items: { type: 'string' } },
+              other: { type: 'string' },
+            },
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ['flight'],
       additionalProperties: false,
     },
   },
@@ -747,6 +792,13 @@ export interface AssistantActServices {
   assistantTurn?: () => number | null;
   /** Report back on these flights once they have done the turn just given (#534): why not, or null. */
   reportBack?: (flightIds: string[], what: string) => string | null;
+  /** Every flight's question cards (#637); none when not given. */
+  questions?: () => QuestionCard[];
+  /** Answer a question card as the app's route does, marked as the Assistant's relay (#637). */
+  answerQuestion?: (
+    cardId: string,
+    answer: QuestionAnswer,
+  ) => { ok: true; answers: Record<string, string> } | { ok: false; error: string };
 }
 
 const error = (text: string): ToolResult => ({ text, isError: true });
@@ -862,6 +914,12 @@ export interface ActState {
    * the rest of the turn.
    */
   turnActs: { turn: number | null | undefined; calls: number; flights: number; allowed: boolean };
+  /**
+   * The flights whose question waiting_questions showed in the Assistant's current turn (#637),
+   * told apart by when the turn began, as turnActs is: relay_answer passes on an answer only to
+   * one of them.
+   */
+  questionsRead: { turn: number | null | undefined; flights: Set<string> };
 }
 /** A daemon's ActState, made once and passed in AssistantActServices.state on every call. */
 export function newActState(): ActState {
@@ -870,7 +928,18 @@ export function newActState(): ActState {
     startsUnderway: new Map(),
     lastStart: 0,
     turnActs: { turn: undefined, calls: 0, flights: 0, allowed: false },
+    questionsRead: { turn: undefined, flights: new Set() },
   };
+}
+
+/** The Assistant's current turn as the daemon saw it start: what turnActs and questionsRead key on. */
+function turnNow(s: AssistantActServices, me: FlightInfo): number | null | undefined {
+  return s.assistantTurn ? s.assistantTurn() : me.turnSince;
+}
+
+/** A flight whose turn ended on a question and that takes a prompt: the user's reply goes there. */
+function endedOnQuestion(f: FlightInfo): boolean {
+  return f.asked === true && promptable(f);
 }
 const actStates = new WeakMap<AssistantActServices, ActState>();
 function actState(s: AssistantActServices): ActState {
@@ -1497,6 +1566,89 @@ const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
     };
     return sent.length > 0 ? ok(out) : error(JSON.stringify(out));
   },
+  waiting_questions: async (c) => {
+    const { s, me, label, handsOff } = c;
+    const others = s.flights().filter((f) => f.id !== me.id && !f.signIn && !f.exit);
+    const menus = (s.questions?.() ?? []).filter((q) => others.some((f) => f.id === q.flightId));
+    const ended = others.filter(endedOnQuestion);
+    // What relay_answer may answer in this turn: these, and no other.
+    const state = actState(s);
+    const turn = turnNow(s, me);
+    if (state.questionsRead.turn !== turn) state.questionsRead = { turn, flights: new Set() };
+    const flightOf = (id: string) => others.find((f) => f.id === id) as FlightInfo;
+    const listed = [...menus.map((q) => flightOf(q.flightId)), ...ended];
+    for (const f of listed) if (!handsOff(f)) state.questionsRead.flights.add(f.id);
+    return ok({
+      menus: menus.map((q) => {
+        const f = flightOf(q.flightId);
+        return {
+          flight: f.id,
+          name: label(f),
+          questions: q.questions,
+          ...(handsOff(f) ? { handsOff: true } : {}),
+        };
+      }),
+      endedOnQuestion: ended.map((f) => ({
+        flight: f.id,
+        name: label(f),
+        status: f.status,
+        lastMessage: f.summary ?? null,
+        ...(handsOff(f) ? { handsOff: true } : {}),
+      })),
+    });
+  },
+  relay_answer: async (c, input) => {
+    const { s, me, tool, target, unknown, label, refused, moved } = c;
+    const flight = target(input.flight);
+    if (!flight) return unknown(input.flight);
+    const said = input.text ?? JSON.stringify(input.answers);
+    const what = `Pass on the user's answer to ${label(flight)}: ${said}`;
+    const member = missionMemberRefusal(s.missions(), flight, 'prompt');
+    if (member) return refused(what, member);
+    const read = actState(s).questionsRead;
+    if (read.turn !== turnNow(s, me) || !read.flights.has(flight.id)) {
+      return refused(
+        what,
+        "waiting_questions has not shown that flight's question in this turn: read it, tell the user, and pass on only what they answer",
+      );
+    }
+    const menu = s.questions?.().find((q) => q.flightId === flight.id);
+    if (menu) {
+      if (!input.answers || !s.answerQuestion) {
+        return refused(
+          what,
+          'it waits on a question menu: give answers, for each question by its text, with the labels the user picked or their own words as other',
+        );
+      }
+      const done = s.answerQuestion(menu.id, { answers: input.answers });
+      if (!done.ok) return refused(what, done.error);
+      await s.log({
+        tool,
+        text: `Passed on the user's answer to ${label(flight)}: ${Object.entries(done.answers)
+          .map(([q, a]) => `${q} ${a}`)
+          .join(' | ')}`,
+      });
+      moved(flight.id, undefined);
+      return ok(`Answered ${label(flight)}'s question. flight_detail shows what it does next.`);
+    }
+    if (!endedOnQuestion(flight)) {
+      return refused(what, 'it is not waiting on a question now');
+    }
+    if (input.text === undefined) {
+      return refused(
+        what,
+        "its turn ended on a question in its message: give the user's reply as text",
+      );
+    }
+    if (s.hasDraft(flight.id)) return refused(what, TYPING);
+    const no = promptRefusal(input.text, flight.status, flight.exit !== null, flight);
+    if (no) return refused(what, no);
+    const { sent, status } = s.prompt(flight.id, input.text);
+    if (!sent) return refused(what, `that flight is ${status ?? 'gone'} now`);
+    moved(flight.id, undefined);
+    await s.log({ tool, text: `Passed on the user's answer to ${label(flight)}: ${input.text}` });
+    return ok(`Typed the user's answer to ${label(flight)}. flight_detail shows what it answers.`);
+  },
   set_followup: async (c, input) => {
     const { s, tool, target } = c;
     const known = [...new Set(input.flights)].filter((id) => target(id));
@@ -2092,10 +2244,10 @@ export async function callAssistantAct(
   // A runaway turn (#539): past the turn's limit the next acting call asks, in Full too. Counted
   // before any await, so calls made at once all count.
   if (!UNCOUNTED_ACTS.has(tool) && !preview) {
-    const turnNow = s.assistantTurn ? s.assistantTurn() : me.turnSince;
+    const current = turnNow(s, me);
     const state = actState(s);
-    if (state.turnActs.turn !== turnNow) {
-      state.turnActs = { turn: turnNow, calls: 0, flights: 0, allowed: false };
+    if (state.turnActs.turn !== current) {
+      state.turnActs = { turn: current, calls: 0, flights: 0, allowed: false };
     }
     const acts = state.turnActs;
     const repeat = s.repeatTurn?.() ?? false;

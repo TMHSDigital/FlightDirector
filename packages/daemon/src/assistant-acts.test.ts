@@ -2046,3 +2046,92 @@ describe('previewing a batch before it acts (#543)', () => {
     expect(JSON.parse(out.text).wouldType).toHaveLength(1);
   });
 });
+
+describe("passing on the user's answers to flights (#637)", () => {
+  const MENU = {
+    id: 'q1',
+    flightId: 'api',
+    member: 'api',
+    askedAt: 1,
+    questions: [{ question: 'Which DB?', options: [{ label: 'Postgres' }, { label: 'SQLite' }] }],
+  };
+  const withQuestions = (at: Parameters<typeof setup>[0] = {}) => {
+    const t = setup({ turn: { at: 7 }, ...at });
+    const answered: [string, unknown][] = [];
+    t.services.questions = () => [MENU];
+    t.services.answerQuestion = (id, answer) => {
+      answered.push([id, answer]);
+      return { ok: true, answers: { 'Which DB?': 'SQLite' } };
+    };
+    return { ...t, answered };
+  };
+
+  it('answers a question menu only after waiting_questions showed it in this turn', async () => {
+    const { run, answered, done } = withQuestions();
+    const answers = { 'Which DB?': { labels: ['SQLite'] } };
+    const before = await run('relay_answer', { flight: 'api', answers });
+    expect(before.text).toMatch(/waiting_questions has not shown/);
+    const read = JSON.parse((await run('waiting_questions', {})).text);
+    expect(read.menus).toEqual([{ flight: 'api', name: 'api', questions: MENU.questions }]);
+    const out = await run('relay_answer', { flight: 'api', answers });
+    expect(out.isError).toBeUndefined();
+    expect(answered).toEqual([['q1', { answers }]]);
+    expect(done.log.at(-1)?.text).toBe("Passed on the user's answer to api: Which DB? SQLite");
+    // A menu takes answers, not text.
+    expect((await run('relay_answer', { flight: 'api', text: 'SQLite' })).text).toMatch(
+      /give answers/,
+    );
+  });
+
+  it('forgets what it read when a new turn starts', async () => {
+    const t = withQuestions();
+    const turn = { at: 7 };
+    t.services.assistantTurn = () => turn.at;
+    await t.run('waiting_questions', {});
+    turn.at = 8;
+    const out = await t.run('relay_answer', {
+      flight: 'api',
+      answers: { 'Which DB?': { labels: ['SQLite'] } },
+    });
+    expect(out.text).toMatch(/has not shown/);
+    expect(t.answered).toEqual([]);
+  });
+
+  it('types the reply to a flight whose turn ended on a question, and nowhere else', async () => {
+    const asked = flight('web', { status: 'done', asked: true, summary: 'Should I push?' });
+    const plain = flight('docs', { status: 'done' });
+    const t = setup({ turn: { at: 3 }, flights: [ME, asked, plain] });
+    const read = JSON.parse((await t.run('waiting_questions', {})).text);
+    expect(read.endedOnQuestion).toEqual([
+      { flight: 'web', name: 'web', status: 'done', lastMessage: 'Should I push?' },
+    ]);
+    expect((await t.run('relay_answer', { flight: 'docs', text: 'yes' })).text).toMatch(
+      /has not shown/,
+    );
+    expect((await t.run('relay_answer', { flight: 'web', text: '/clear' })).isError).toBe(true);
+    const out = await t.run('relay_answer', { flight: 'web', text: 'Yes, push it.' });
+    expect(out.isError).toBeUndefined();
+    expect(t.done.typed).toEqual([['web', 'Yes, push it.']]);
+  });
+
+  it('never relays to a flight kept hands off, or a member of a running mission', async () => {
+    const kept = flight('api', { status: 'needs-you', handsOff: true });
+    const t = withQuestions({ flights: [ME, kept] });
+    const read = JSON.parse((await t.run('waiting_questions', {})).text);
+    expect(read.menus[0].handsOff).toBe(true);
+    const out = await t.run('relay_answer', {
+      flight: 'api',
+      answers: { 'Which DB?': { labels: ['SQLite'] } },
+    });
+    expect(out.text).toMatch(/hands off/);
+    expect(t.answered).toEqual([]);
+  });
+
+  it('takes text or answers, never both or neither', async () => {
+    const { run } = withQuestions();
+    expect((await run('relay_answer', { flight: 'api' })).isError).toBe(true);
+    expect((await run('relay_answer', { flight: 'api', text: 'x', answers: {} })).isError).toBe(
+      true,
+    );
+  });
+});

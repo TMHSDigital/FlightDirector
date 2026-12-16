@@ -109,6 +109,20 @@ describe('AssistantLog', () => {
     ]);
   });
 
+  it('takes secrets out of what it keeps, as the activity record does (#622)', async () => {
+    const log = new AssistantLog(null, () => 1);
+    const key = `ghp_${'A1b2'.repeat(9)}`;
+    await log.add({
+      tool: 'prompt_flight',
+      text: `Typed to api: use GITHUB_TOKEN=${key} for the release`,
+      outcome: `failed: https://jane:hunter2secret@example.com refused`,
+    });
+    const [line] = log.memory();
+    expect(line?.text).not.toContain(key);
+    expect(line?.text).toMatch(/^Typed to api: use GITHUB_TOKEN=/);
+    expect(line?.outcome).not.toContain('hunter2secret');
+  });
+
   it('marks each line with the turn it was in and who started it (#542)', async () => {
     const log = new AssistantLog(null, () => 1);
     await log.add({ tool: 't', text: 'between turns' });

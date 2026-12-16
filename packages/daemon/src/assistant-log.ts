@@ -4,6 +4,7 @@
 import { appendFile, mkdir, readFile, rename, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { AssistantLogEntry, type AssistantLogQuery, MAX_ASSISTANT_LOG_TEXT } from '@fd/shared';
+import { scrubSecrets } from './diagnostics.js';
 import { readTail } from './missions.js';
 
 /** The longest line (see MAX_ASSISTANT_LOG_TEXT). */
@@ -39,14 +40,18 @@ export class AssistantLog {
     this.#turn = source;
   }
 
-  /** Add a line. A log that cannot be written is reported, never thrown. */
+  /**
+   * Add a line, with secrets taken out as the activity record takes them (#622): a token the user
+   * had the Assistant type into a flight is not kept in plain text. A log that cannot be written
+   * is reported, never thrown.
+   */
   add(entry: { tool: string; text: string; outcome?: string | undefined }): Promise<void> {
     const line = AssistantLogEntry.parse({
       at: this.#now(),
       by: 'Assistant',
       tool: entry.tool.slice(0, 64),
-      text: entry.text.slice(0, MAX_LOG_TEXT),
-      ...(entry.outcome ? { outcome: entry.outcome.slice(0, 200) } : {}),
+      text: scrubSecrets(entry.text).slice(0, MAX_LOG_TEXT),
+      ...(entry.outcome ? { outcome: scrubSecrets(entry.outcome).slice(0, 200) } : {}),
       ...(this.#turnNow() ?? {}),
     });
     const file = this.#file;

@@ -41,6 +41,8 @@ export const TRACE_FILE_BYTES = 20 * 1024 * 1024;
 export const TRACE_RUN_PARTS = 5;
 /** How many runs' traces are kept: this one and the ones before it. */
 export const TRACE_RUNS = 5;
+/** An earlier run's trace older than this is deleted at the next start, as the activity record. */
+export const TRACE_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
 /** How many events are kept in memory for the diagnostics report. */
 const RECENT = 3000;
 const FLUSH_MS = 250;
@@ -109,6 +111,12 @@ export class Tracer {
   configure(dir: string | null): void {
     this.#dir = dir;
     this.#pruned = false;
+    // At start, whatever the level: with logging off nothing is written, so a flush would never
+    // prune the traces of earlier runs (#622).
+    if (dir) {
+      this.#pruned = true;
+      this.#writing = this.#writing.then(() => this.#prune()).catch(() => {});
+    }
   }
 
   /** The user's setting: the level, and whether content may be written whole. */
@@ -268,7 +276,14 @@ export class Tracer {
       .filter((r) => r !== this.#run)
       .sort()
       .reverse();
-    const gone = new Set(runs.slice(Math.max(0, this.#keepRuns - 1)));
+    // Past the last runs kept, and any run older than TRACE_MAX_AGE_MS: a trace written with
+    // content goes in time even if logging is never turned on again (#622).
+    const age = (run: string) =>
+      this.#now() - Date.parse(`${run.slice(0, 10)}T${run.slice(11).replace(/-/g, ':')}Z`);
+    const gone = new Set([
+      ...runs.slice(Math.max(0, this.#keepRuns - 1)),
+      ...runs.filter((r) => age(r) > TRACE_MAX_AGE_MS),
+    ]);
     for (const f of files) {
       const run = TRACE_FILE.exec(f)?.[1];
       if (run && gone.has(run)) {

@@ -156,6 +156,17 @@ describe('the trace', () => {
     expect(mine.length).toBeGreaterThan(1);
   });
 
+  it('deletes traces older than 14 days at start, with logging off (#622)', async () => {
+    // now is 2026-12-10: the 11-25 run is past 14 days, the 12-01 run is not.
+    for (const run of ['2026-11-25T00-00-00', '2026-12-01T00-00-00']) {
+      await writeFile(path.join(dir, `trace-${run}.jsonl`), '{}\n');
+    }
+    const t = new Tracer({ dir: null, now: () => now });
+    t.configure(dir);
+    await t.flush();
+    expect((await readdir(dir)).sort()).toEqual(['trace-2026-12-01T00-00-00.jsonl']);
+  });
+
   it('keeps only its last parts in a long run, dropping the oldest (#453)', async () => {
     const t = new Tracer({ dir, now: () => now, maxBytes: 100, keepParts: 3 });
     t.setLevel({ level: 'info' });

@@ -406,6 +406,13 @@ export async function connect(port) {
 }
 
 // Page expressions shared by the tour and the smoke test.
+/**
+ * The element a selector finds, for `button(text, within(...))`. Until it is there, an element
+ * that holds nothing, so a click waits for it: the dialogs load on first open (#635), and falling
+ * back to the whole page clicked a sidebar button of the same name instead.
+ */
+export const within = (selector) =>
+  `(document.querySelector(${JSON.stringify(selector)}) ?? document.createElement('i'))`;
 export const button = (text, within = 'document') =>
   `[...${within}.querySelectorAll('button')].find((b) => b.textContent.trim() === ${JSON.stringify(text)} && b.getBoundingClientRect().width)`;
 export const row = (name) =>

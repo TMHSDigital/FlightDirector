@@ -58,7 +58,7 @@ Or double-click **`FlightDirector.cmd`** in the repo folder. It installs depende
 | `pnpm demo:shots` | Retake the README screenshots in `docs/images` (the mission's, the flights', the Assistant's, and the phone's) from a fresh demo instance. Look at each before committing. |
 | `pnpm demo:media` | Retake the GIFs and the trailer in `docs/images` from one recorded tour (needs ffmpeg). Look at each before committing. |
 | `pnpm demo:load` | After `pnpm build`: how many flights at once (`pnpm demo:load 10 50 100`): time to working and done, memory, and the page's long tasks. With the stand-in, so not real sessions' memory. |
-| `pnpm e2e` | After `pnpm build`: a smoke test of the real app with the stand-in. Three flights must reach done; two stop for a permission on the way, one allowed and one denied on its card, and each tile must show the answer it got. Not part of `pnpm verify`; CI runs it on every push to `main` and nightly (`e2e.yml`), and the Release workflow runs it before it packages. |
+| `pnpm e2e` | After `pnpm build`: a smoke test of the real app with the stand-in. Three flights must reach done; two stop for a permission on the way, one allowed and one denied on its card, and each tile must show the answer it got. Then a mission on orders-api must be planned, approved, and landed with `main` moved fast-forward, and the Assistant at Limited must answer from the board. A failure prints the end of the instance's daemon.log. Not part of `pnpm verify`; CI runs it on every push to `main`, every pull request, and nightly (`e2e.yml`, which keeps a failed run's logs as an artifact), and the Release workflow runs it before it packages. |
 
 ## How it works
 

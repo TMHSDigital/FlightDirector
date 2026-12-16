@@ -56,7 +56,7 @@ pnpm demo:shots      # retake the README screenshots in docs/images from a fresh
 pnpm demo:media      # retake the GIFs and trailer in docs/images (one recorded tour cut with ffmpeg); look at each before committing
 pnpm demo:load       # after pnpm build: how many flights at once (pnpm demo:load 10 50 100): time to working and done, memory, page long tasks; stand-in claude, so not real sessions' memory
 gitleaks git --log-opts=--all  # secret scan of all history (the pre-push hook scans only the commits it pushes) (and gitleaks dir . for the tree), from the repo root; .gitleaks.toml allowlists only the test fixtures; expect no findings
-pnpm e2e             # smoke test of the built app with the stand-in claude: three flights reach done, one card allowed and one denied, each tile showing its answer; Windows only, not part of verify; CI runs it through e2e.yml, and release.yml before it packages
+pnpm e2e             # smoke test of the built app with the stand-in claude: three flights reach done, one card allowed and one denied, each tile showing its answer, then a mission lands (main moved fast-forward) and the Assistant answers at Limited; Windows only, not part of verify; CI runs it through e2e.yml, and release.yml before it packages
 pnpm logs            # read the detailed trace (logs\trace-*.jsonl) as a timeline: --flight <id>, --c <part>, --since 10m, --level, --run all; only reads
 ```
 

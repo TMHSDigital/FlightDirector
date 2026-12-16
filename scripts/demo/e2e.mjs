@@ -5,8 +5,22 @@
 // It starts its own isolated instance, starts a saved launch of three flights, and checks in the
 // page that all reach done, and that two reach needs-you on the way: one is allowed on its card
 // and one denied, and each tile says which it got, so an answer taken the wrong way fails (#402).
-// It exits non-zero on failure, and always stops its instance and deletes its temp folder.
-import { button, DEMO_PORT, withDemo } from './lib.mjs';
+// Then a mission on orders-api: its plan approved, its members' cards allowed, landed, and main
+// moved forward fast-forward; and the Assistant at Limited answers a question from the board
+// (#599). It exits non-zero on failure, and always stops its instance and deletes its temp folder.
+import { execFileSync } from 'node:child_process';
+import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { button, DEMO_PORT, withDemo, within } from './lib.mjs';
+
+const GOAL = 'Add refunds: an API endpoint, a form on the order page, and docs for both.';
+// A landed mission folds to one line in the list, so look for the phase on either form.
+const LANDED = "!!document.querySelector('.phase-landed')";
+const BLOCKED = "(document.querySelector('.mission-blocked')?.textContent ?? '')";
+const ASSISTANT_IDLE =
+  "!!document.querySelector('.assistant-list[data-running] .assistant-reply:not(.working)')";
+const git = (cwd, ...args) =>
+  execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', windowsHide: true }).trim();
 
 const FLIGHTS = ['storefront-web', 'billing-service', 'billing-denied'];
 // Both run the billing-service scenario, which asks once.
@@ -68,7 +82,7 @@ try {
       })),
     },
   ];
-  await withDemo(DEMO_PORT + 1, { launches: smoke }, async (cdp) => {
+  await withDemo(DEMO_PORT + 1, { launches: smoke, assistant: true }, async (cdp, demo) => {
     const step = async (label, expression) => {
       try {
         await cdp.waitFor(expression, label, 60000);
@@ -109,6 +123,55 @@ try {
       `${tileSays(DENIED, 'Denied')} && !${tileSays(DENIED, 'Allowed')}`,
     );
     for (const name of FLIGHTS) await step(`${name} is done`, saw(name, 'done'));
+
+    // A mission (#599): started from the Launch dialog, its plan approved on the board, its
+    // members' cards allowed, and landed, with the base moved forward fast-forward.
+    const ordersApi = path.join(demo.repos, 'orders-api');
+    const baseBefore = git(ordersApi, 'rev-parse', 'main');
+    await cdp.click(button('Launch'), 'Launch');
+    await cdp.click(button('Mission', within('.launch-mode')), 'Mission');
+    await cdp.click(
+      button('orders-api', within('.mission-form')),
+      'orders-api in the mission form',
+    );
+    await cdp.click("document.querySelector('.mission-form textarea')", 'the goal box');
+    await cdp.send('Input.insertText', { text: GOAL });
+    await cdp.click(button('Start mission', within('.mission-form')), 'Start mission');
+    await step('the Director proposes a plan', "!!document.querySelector('.plan-card')");
+    await cdp.click(button('Approve', within('.plan-card')), 'Approve');
+    const end = Date.now() + 180000;
+    while (!(await cdp.js(LANDED))) {
+      const why = await cdp.js(BLOCKED);
+      if (why || Date.now() > end) throw new Error(`The mission did not land. ${why}`);
+      // Clicked in the page, so a card answered or gone since the check is not waited on.
+      await cdp.js(`${button('Allow', within('.permission-card'))}?.click()`);
+      await sleep(300);
+    }
+    console.log('ok  the mission landed');
+    const baseAfter = git(ordersApi, 'rev-parse', 'main');
+    if (baseAfter === baseBefore) throw new Error('The mission landed but main did not move.');
+    // Fast-forward only: the old base is an ancestor of the new one (exit 0).
+    git(ordersApi, 'merge-base', '--is-ancestor', baseBefore, baseAfter);
+    console.log('ok  main moved forward, fast-forward');
+
+    // The Assistant at Limited (#599): its place in the list view opens, and it answers from the
+    // board (the stand-in reads it with app_status).
+    if (!(await cdp.js("!!document.querySelector('.list-view')"))) {
+      await cdp.click(button('List'), 'the list view');
+    }
+    await step('the Assistant is ready', ASSISTANT_IDLE);
+    await cdp.click(
+      "document.querySelector('.assistant-ask input')",
+      'the box to ask the Assistant',
+    );
+    await cdp.send('Input.insertText', { text: 'What needs me?' });
+    const ask = button('Ask', within('.assistant-ask'));
+    await step('Ask is ready', `!(${ask})?.disabled`);
+    await cdp.click(ask, 'Ask');
+    await step(
+      'the Assistant answers from the board',
+      "(document.querySelector('.assistant-list .assistant-reply')?.textContent ?? '').includes('are on the board')",
+    );
   });
   console.log('e2e passed');
 } catch (err) {

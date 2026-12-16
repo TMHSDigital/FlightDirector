@@ -1,6 +1,8 @@
 # pnpm e2e: the built app with the stand-in claude, on Windows. Three flights from a saved launch
 # reach done; two stop for a permission, one allowed and one denied on its card, and each tile shows
-# its answer. Then pnpm package, as a release builds it. Every push to main, nightly, or by hand.
+# its answer; a mission is planned, approved, and landed fast-forward; and the Assistant answers at
+# Limited. Then pnpm package, as a release builds it. Every push to main, pull request, nightly, or
+# by hand.
 name: E2E
 
 on:

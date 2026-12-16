@@ -14,7 +14,17 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { button, connect, DEMO_PORT, demoRunning, row, rowIs, sleep, withDemo } from './lib.mjs';
+import {
+  button,
+  connect,
+  DEMO_PORT,
+  demoRunning,
+  row,
+  rowIs,
+  sleep,
+  withDemo,
+  within,
+} from './lib.mjs';
 
 const args = process.argv.slice(2);
 const shots = args.includes('--shots');
@@ -53,7 +63,6 @@ const CURSOR = `(() => {
   document.body.appendChild(c);
 })()`;
 
-const within = (selector) => `(document.querySelector(${JSON.stringify(selector)}) ?? document)`;
 const terminal = (name) =>
   `[...document.querySelectorAll('.dv-groupview')].find((g) => [...g.querySelectorAll('.dv-tab')].some((t) => t.textContent.includes(${JSON.stringify(name)})))?.querySelector('.xterm-screen')`;
 const finished = (name) => rowIs(name, 'done', 'idle');

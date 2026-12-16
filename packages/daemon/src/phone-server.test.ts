@@ -16,6 +16,12 @@ import { ResumeLog } from './resume.js';
 import { createDaemonServer } from './server.js';
 import { WorktreeRepoStore, WorktreeService } from './worktrees.js';
 
+/**
+ * How long a real listener may take to start or close: on a busy machine (a full verify, or a
+ * mission's members running theirs) longer than poll's 1 second (#472).
+ */
+const LISTENER = { timeout: 15_000 };
+
 describe('what a phone may ask', () => {
   it('covers the board, flights, cards, missions, files, git, and the Assistant', () => {
     for (const [method, route] of [
@@ -218,7 +224,7 @@ describe('the phone listener', () => {
     app = `http://127.0.0.1:${await listenLocal(server)}`;
     close = () => new Promise((r) => server.close(() => r()));
     expect((await appCall('POST', '/phone/enabled', { enabled: true })).status).toBe(200);
-    await expect.poll(() => phone.state().port).not.toBeNull();
+    await expect.poll(() => phone.state().port, LISTENER).not.toBeNull();
     listener = `http://127.0.0.1:${phone.state().port}`;
   });
   afterEach(async () => {
@@ -229,7 +235,7 @@ describe('the phone listener', () => {
 
   it('closes a listener whose port could not be kept, and does not try again by itself (#582)', async () => {
     expect((await appCall('POST', '/phone/enabled', { enabled: false })).status).toBe(200);
-    await expect.poll(() => phone.state().port).toBeNull();
+    await expect.poll(() => phone.state().port, LISTENER).toBeNull();
     const real = phone.setListening.bind(phone);
     let tries = 0;
     vi.spyOn(phone, 'setListening').mockImplementation(async (port, error) => {
@@ -249,7 +255,7 @@ describe('the phone listener', () => {
     vi.mocked(phone.setListening).mockRestore();
     await appCall('POST', '/phone/enabled', { enabled: false });
     await appCall('POST', '/phone/enabled', { enabled: true });
-    await expect.poll(() => phone.state().port).not.toBeNull();
+    await expect.poll(() => phone.state().port, LISTENER).not.toBeNull();
   });
 
   it('answers nothing without the tailnet header Serve adds, not even its page', async () => {
@@ -401,8 +407,7 @@ describe('the phone listener', () => {
 
   it('goes down when phone access is turned off', async () => {
     expect((await appCall('POST', '/phone/enabled', { enabled: false })).status).toBe(200);
-    // A real listener closing: on a busy machine that takes longer than poll's 1 second (#472).
-    await expect.poll(() => phone.state().port, { timeout: 15_000 }).toBeNull();
+    await expect.poll(() => phone.state().port, LISTENER).toBeNull();
     await expect(phoneCall('GET', '/')).rejects.toThrow();
   });
 });

@@ -45,14 +45,7 @@ export function keepShown(
 }
 
 export type BulkId =
-  | 'stop'
-  | 'stopClose'
-  | 'close'
-  | 'mute'
-  | 'unmute'
-  | 'show'
-  | 'saveAsLaunch'
-  | 'prompt';
+  'stop' | 'stopClose' | 'close' | 'mute' | 'unmute' | 'show' | 'saveAsLaunch' | 'prompt';
 
 export interface BulkAction {
   id: BulkId;

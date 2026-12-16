@@ -16,8 +16,7 @@ export function presetShape(preset: Preset): { cols: number; rows: number } {
 
 /** A node of dockview's serialized grid (`api.toJSON().grid.root`): a tile, or a split of nodes. */
 export type GridNode =
-  | { type: 'leaf'; data?: { views?: string[] } }
-  | { type: 'branch'; data: GridNode[] };
+  { type: 'leaf'; data?: { views?: string[] } } | { type: 'branch'; data: GridNode[] };
 
 /** The grid without the tiles `side` says are not part of the layout (a mission or editor tile). */
 function prune(node: GridNode, side: (views: string[]) => boolean): GridNode | null {
@@ -174,8 +173,7 @@ export function hiddenFlights(
 }
 
 export type Placement =
-  | { slot: 0 }
-  | { slot: number; reference: number; direction: 'right' | 'below' };
+  { slot: 0 } | { slot: number; reference: number; direction: 'right' | 'below' };
 
 /**
  * The order to add a preset's tiles in, each placed next to an earlier one: the first row left to

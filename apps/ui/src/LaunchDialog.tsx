@@ -250,6 +250,7 @@ export function LaunchDialog({
       setMode('');
       setModel('');
       setAddDirs([]);
+      setChrome(false);
       setSaveName('');
       // On Mission, "New launch" is a new mission.
       if (kind === 'mission') openMission(newMission(null));

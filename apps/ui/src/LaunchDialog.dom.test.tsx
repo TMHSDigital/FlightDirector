@@ -32,9 +32,9 @@ const flight = (over: Partial<FlightInfo> = {}): FlightInfo => ({
   ...over,
 });
 
-async function open(initialFlights?: FlightInfo[]) {
+async function open(initialFlights?: FlightInfo[], saved: LaunchesState = daily) {
   const launches = {
-    get: vi.fn(async () => daily),
+    get: vi.fn(async () => saved),
     put: vi.fn(async () => {}),
     recent: vi.fn(async () => []),
     missionRepoDefaults: vi.fn(async () => ({})),
@@ -77,6 +77,21 @@ describe('LaunchDialog', () => {
     // Nothing on this side offers to delete the launch of flights.
     expect(button('Delete')).toBeUndefined();
     expect((host.querySelector('.launch-pick select') as HTMLSelectElement).value).toBe('');
+  });
+
+  it('clears Claude in Chrome on New launch after a launch that used it (#613)', async () => {
+    const browser = {
+      name: 'Browser',
+      flights: [{ name: 'web', repoPath: 'C:\\Work Repos\\web', claudeArgs: ['--chrome'] }],
+    };
+    const { host } = await open(undefined, { launches: [...daily.launches, browser] });
+    const chrome = () =>
+      (host.querySelector('.launch-chrome input') as HTMLInputElement | null)?.checked;
+    const pick = host.querySelector('.launch-pick select') as HTMLSelectElement;
+    choose(pick, 'Browser');
+    expect(chrome()).toBe(true);
+    choose(pick, '');
+    expect(chrome()).toBe(false);
   });
 
   it('opens filled in with flights passed to it, and saves them as a launch (#443)', async () => {

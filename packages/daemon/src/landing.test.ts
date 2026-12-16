@@ -9,7 +9,7 @@ import { UnknownFlightError } from './flights.js';
 import { execGit, type GitExec, GitService } from './git.js';
 import { LandingService } from './landing.js';
 import { abandonMission, cleanupMission, wireMissionCleanup } from './mission-cleanup.js';
-import { type MissionRecord, MissionService } from './missions.js';
+import { type MissionRecord, MissionService, whyKeepMission } from './missions.js';
 import { samePath } from './path-list.js';
 import { WorktreeService, worktreePath } from './worktrees.js';
 
@@ -506,6 +506,17 @@ describe('cleanupMission', () => {
     expect(await cleanupMission(s, ID)).toBe(true);
     expect(existsSync(director)).toBe(true);
     expect(git(repo, 'branch', '--list', 'constellation/*')).not.toBe('');
+    // Done as far as this record goes, so it can be removed from history.
+    expect(missions.get(ID)?.cleanedAt).toEqual(expect.any(Number));
+  });
+
+  it('finishes the cleanup of a mission whose repo folder is gone', async () => {
+    const missions = await landed();
+    await missions.update(ID, (r) => ({ ...r, repo: path.join(base, 'moved away') }));
+    const { s } = services(missions);
+    expect(await cleanupMission(s, ID)).toBe(true);
+    expect(missions.get(ID)?.cleanedAt).toEqual(expect.any(Number));
+    expect(whyKeepMission(missions.get(ID) as MissionRecord, [])).toBeNull();
   });
 
   it("removes a replaced plan's member it knows only from git (#370)", async () => {

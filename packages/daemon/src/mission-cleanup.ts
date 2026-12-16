@@ -2,6 +2,7 @@
 // removing its worktrees and merged branches, the passes that retry, and abandoning a mission.
 // Split out of director.ts (#398).
 
+import { stat } from 'node:fs/promises';
 import path from 'node:path';
 import {
   branchSlug,
@@ -63,12 +64,28 @@ export async function cleanupMission(
         samePath(r.repo, mission.repo) &&
         branchSlug(r.name, 'group') === slug,
     );
-  if (later) return true;
+  // Nothing of it is left for its cleanup to remove: recorded as done, so the user can remove it
+  // from history (#561), and the ended missions past the limit are forgotten in turn.
+  const done = async () => {
+    await s.missions
+      .update(missionId, (r) => ({ ...r, cleanedAt: Date.now() }))
+      .catch((err: unknown) => console.error(`daemon: could not save mission ${missionId}:`, err));
+    return true;
+  };
+  if (later) return done();
   const mine = () => s.registry.list().filter((f) => f.constellation?.id === missionId);
   const keepsDirector = mission.landedAt !== null;
   const going = () => mine().filter((f) => live(f) && !(keepsDirector && f.role === 'director'));
   for (const f of going()) s.registry.stop(f.id);
   for (let i = 0; i < 50 && going().length > 0; i++) await sleep(200);
+  // Its repo folder is gone (deleted or moved): git can list nothing there, and nothing of the
+  // mission is left in it to clean up. A folder only out of reach (a share that is down) is
+  // tried again as before. Its flights are stopped first all the same.
+  const gone = await stat(mission.repo).then(
+    () => false,
+    (err: NodeJS.ErrnoException) => err.code === 'ENOENT',
+  );
+  if (gone && !directorStays(s, mission)) return done();
   const directorRuns = directorStays(s, mission);
   // Every member the plan names or that ever started. Git says which worktrees are theirs: a
   // member's row may have been closed, and after a restart no flight is on the board at all.

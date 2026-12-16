@@ -1,6 +1,29 @@
-import type { DaemonConnection, FlightInfo } from '@fd/shared';
+import {
+  AssistantAnswer,
+  AssistantLevelRequest,
+  AssistantRepeat,
+  ContinueRequest,
+  type DaemonConnection,
+  type FlightInfo,
+  MissionApproveRequest,
+  MissionChangeRequest,
+  PermissionAnswer,
+  PhoneConfirmRequest,
+  PhoneEnabledRequest,
+  PromptFlightsRequest,
+  RepeatConfirmRequest,
+} from '@fd/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { dismissOneResumable, getSettings, gitApi, launchApi } from './daemon';
+import {
+  dismissOneResumable,
+  type FlightActions,
+  flightActions,
+  getSettings,
+  gitApi,
+  launchApi,
+} from './daemon';
+
+vi.mock('./phone', () => ({ forgetPhone: vi.fn() }));
 
 const conn: DaemonConnection = { port: 51234, token: 't'.repeat(64), devCwds: [] };
 
@@ -164,5 +187,239 @@ describe('request', () => {
     const calls = stubFetch(() => json(200, {}));
     await getSettings(conn);
     expect(calls[0]?.init.headers).toMatchObject({ Authorization: `Bearer ${conn.token}` });
+  });
+
+  it('sends a phone whose token is refused back to its pairing screen, once', async () => {
+    const { forgetPhone } = await import('./phone');
+    const location = { pathname: '/m/', replace: vi.fn(), reload: vi.fn() };
+    vi.stubGlobal('window', { location });
+    stubFetch(() => json(401, { error: 'unauthorized' }));
+    const phone = { ...conn, origin: 'https://pc.tailnet.ts.net:8443' };
+    await expect(getSettings(phone)).rejects.toThrow('unauthorized');
+    await expect(getSettings(phone)).rejects.toThrow('unauthorized');
+    expect(forgetPhone).toHaveBeenCalledTimes(1);
+    expect(location.replace).toHaveBeenCalledWith('/m/#removed');
+    expect(location.reload).toHaveBeenCalledTimes(1);
+  });
+});
+
+/** A uuid, as mission ids are. */
+const MISSION = '0f8fad5b-d9cb-469f-a165-70867728950e';
+const plan = { summary: 'two', members: [{ name: 'api', task: 'build the api', owns: [] }] };
+
+/**
+ * Each action, the request it sends, and the schema the daemon route reads its body with (#603).
+ * An action whose answer this stub does not satisfy still sends its request first, which is what
+ * this checks.
+ */
+const ROUTES: {
+  name: string;
+  act: (a: FlightActions) => Promise<unknown>;
+  method: string;
+  path: string;
+  body?: { safeParse(value: unknown): { success: boolean } };
+}[] = [
+  { name: 'stop', act: (a) => a.stop('f 1'), method: 'POST', path: '/flights/f%201/stop' },
+  { name: 'resume', act: (a) => a.resume('f1'), method: 'POST', path: '/flights/f1/resume' },
+  { name: 'restart', act: (a) => a.restart('f1'), method: 'POST', path: '/flights/f1/restart' },
+  { name: 'close', act: (a) => a.close('f1'), method: 'DELETE', path: '/flights/f1' },
+  {
+    name: 'prompt',
+    act: (a) => a.prompt(['f1', 'f2'], 'go on', true),
+    method: 'POST',
+    path: '/prompt',
+    body: PromptFlightsRequest,
+  },
+  {
+    name: 'cancelQueued',
+    act: (a) => a.cancelQueued('f1'),
+    method: 'DELETE',
+    path: '/flights/f1/queued',
+  },
+  {
+    name: 'continueAt',
+    act: (a) => a.continueAt('f1', 1_800_000_000_000),
+    method: 'POST',
+    path: '/flights/f1/continue',
+    body: ContinueRequest,
+  },
+  {
+    name: 'continueAt null',
+    act: (a) => a.continueAt('f1', null),
+    method: 'DELETE',
+    path: '/flights/f1/continue',
+  },
+  {
+    name: 'approvePlan',
+    act: (a) => a.approvePlan(MISSION, plan),
+    method: 'POST',
+    path: `/missions/${MISSION}/approve`,
+    body: MissionApproveRequest,
+  },
+  {
+    name: 'changePlan',
+    act: (a) => a.changePlan(MISSION, 'one member, not two'),
+    method: 'POST',
+    path: `/missions/${MISSION}/change`,
+    body: MissionChangeRequest,
+  },
+  {
+    name: 'abandonMission',
+    act: (a) => a.abandonMission(MISSION),
+    method: 'POST',
+    path: `/missions/${MISSION}/abandon`,
+  },
+  {
+    name: 'forgetMission',
+    act: (a) => a.forgetMission(MISSION),
+    method: 'POST',
+    path: `/missions/${MISSION}/forget`,
+  },
+  {
+    name: 'pauseMission',
+    act: (a) => a.pauseMission(MISSION, true),
+    method: 'POST',
+    path: `/missions/${MISSION}/pause`,
+  },
+  {
+    name: 'pauseMission resume',
+    act: (a) => a.pauseMission(MISSION, false),
+    method: 'POST',
+    path: `/missions/${MISSION}/resume`,
+  },
+  {
+    name: 'answerPermission',
+    act: (a) => a.answerPermission(MISSION, 'c 1', { decision: 'allow-mission' }),
+    method: 'POST',
+    path: `/missions/${MISSION}/permissions/c%201`,
+    body: PermissionAnswer,
+  },
+  {
+    name: 'answerFlightPermission',
+    act: (a) => a.answerFlightPermission('c1', { decision: 'deny', reason: 'not that' }),
+    method: 'POST',
+    path: '/permissions/c1',
+    body: PermissionAnswer,
+  },
+  { name: 'search', act: (a) => a.search('a b'), method: 'GET', path: '/search?q=a%20b' },
+  { name: 'signIn', act: (a) => a.signIn(), method: 'POST', path: '/sign-in' },
+  {
+    name: 'startAssistant',
+    act: (a) => a.startAssistant(),
+    method: 'POST',
+    path: '/assistant/start',
+  },
+  {
+    name: 'answerAssistantAsk',
+    act: (a) => a.answerAssistantAsk('k1', true),
+    method: 'POST',
+    path: '/assistant/asks/k1',
+    body: AssistantAnswer,
+  },
+  {
+    name: 'setAssistantLevel',
+    act: (a) => a.setAssistantLevel('full'),
+    method: 'POST',
+    path: '/assistant/level',
+    body: AssistantLevelRequest,
+  },
+  { name: 'phone.get', act: (a) => a.phone.get(), method: 'GET', path: '/phone' },
+  {
+    name: 'phone.setEnabled',
+    act: (a) => a.phone.setEnabled(true),
+    method: 'POST',
+    path: '/phone/enabled',
+    body: PhoneEnabledRequest,
+  },
+  {
+    name: 'phone.startPairing',
+    act: (a) => a.phone.startPairing(),
+    method: 'POST',
+    path: '/phone/pairing',
+  },
+  {
+    name: 'phone.cancelPairing',
+    act: (a) => a.phone.cancelPairing(),
+    method: 'DELETE',
+    path: '/phone/pairing',
+  },
+  {
+    name: 'phone.confirm',
+    act: (a) => a.phone.confirm(false),
+    method: 'POST',
+    path: '/phone/pairing/confirm',
+    body: PhoneConfirmRequest,
+  },
+  {
+    name: 'phone.remove',
+    act: (a) => a.phone.remove('d 1'),
+    method: 'DELETE',
+    path: '/phone/devices/d%201',
+  },
+  {
+    name: 'phone.removeAll',
+    act: (a) => a.phone.removeAll(),
+    method: 'DELETE',
+    path: '/phone/devices',
+  },
+  {
+    name: 'repeat.set',
+    act: (a) => a.repeat.set({ action: 'check the board', minutes: 30 }),
+    method: 'POST',
+    path: '/assistant/repeat',
+    body: AssistantRepeat,
+  },
+  { name: 'repeat.stop', act: (a) => a.repeat.stop(), method: 'DELETE', path: '/assistant/repeat' },
+  {
+    name: 'repeat.confirm',
+    act: (a) => a.repeat.confirm(true),
+    method: 'POST',
+    path: '/assistant/repeat/confirm',
+    body: RepeatConfirmRequest,
+  },
+  {
+    name: 'repeat.resume',
+    act: (a) => a.repeat.resume(),
+    method: 'POST',
+    path: '/assistant/repeat/resume',
+  },
+];
+
+describe('flightActions', () => {
+  it.each(ROUTES)('$name sends $method $path', async ({ act, method, path, body }) => {
+    const calls = stubFetch(() => json(200, {}));
+    await act(flightActions(conn)).catch(() => undefined);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.url).toBe(`http://127.0.0.1:51234${path}`);
+    expect(calls[0]?.init.method).toBe(method);
+    if (body) expect(body.safeParse(JSON.parse(String(calls[0]?.init.body))).success).toBe(true);
+    else expect(calls[0]?.init.body).toBeUndefined();
+  });
+
+  it('sends close with keepalive, so it finishes as the page goes', async () => {
+    const calls = stubFetch(() => json(200, {}));
+    await flightActions(conn).close('f1');
+    expect(calls[0]?.init.keepalive).toBe(true);
+    await flightActions(conn).stop('f1');
+    expect(calls[1]?.init.keepalive).toBe(false);
+  });
+
+  it('leaves hold out of a prompt that is not held', async () => {
+    const calls = stubFetch(() => json(200, {}));
+    await flightActions(conn)
+      .prompt(['f1'], 'go on')
+      .catch(() => undefined);
+    expect(JSON.parse(String(calls[0]?.init.body))).toEqual({ flightIds: ['f1'], prompt: 'go on' });
+  });
+
+  it('builds the Assistant log query from what is set', async () => {
+    const calls = stubFetch(() => json(200, []));
+    const actions = flightActions(conn);
+    await actions.assistantLog({ tools: ['a', 'b'], outcome: 'refused', before: 5 });
+    await actions.assistantLog();
+    expect(calls.map((c) => c.url.slice('http://127.0.0.1:51234'.length))).toEqual([
+      '/assistant/log?before=5&tools=a%2Cb&outcome=refused',
+      '/assistant/log',
+    ]);
   });
 });

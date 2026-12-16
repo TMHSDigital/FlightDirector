@@ -6,6 +6,13 @@ import type { ResumeLog } from './resume.js';
 export const SHUTDOWN_WRITE_WAIT_MS = 1000;
 
 /**
+ * Quit's wait while a clone runs (#617): git's helpers hold the clone's new folder open a moment
+ * after git ends (#493), and the clone's jobs are kept in memory only, so a folder left now is
+ * never removed. Inside the 5 seconds Electron main gives the daemon to stop (DAEMON_STOP_WAIT_MS).
+ */
+export const SHUTDOWN_CLONE_WAIT_MS = 4000;
+
+/**
  * Quit: stop every flight and the server, then wait for the stores' pending writes (up to
  * `waitMs`), so the last change before Quit is not cut off. Flights stopped by Quit must stay
  * resumable, so flights.json stops recording before the PTYs are killed (their exits would

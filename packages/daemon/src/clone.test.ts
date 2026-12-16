@@ -242,12 +242,15 @@ describe('CloneService (#102)', () => {
     while (done.status(finished.id)?.state === 'cloning') {
       await new Promise((r) => setTimeout(r, 5));
     }
+    expect(done.running()).toBe(false);
     await done.dispose();
     expect(existsSync(path.join(parent, 'kept'))).toBe(true);
 
     const svc = new CloneService(async () => {}, fakeGit(0, '', [], true));
     const a = await svc.start({ url, parent, folder: 'a' });
     const b = await svc.start({ url, parent, folder: 'b' });
+    // Quit waits longer while one runs (#617).
+    expect(svc.running()).toBe(true);
     for (const f of ['a', 'b']) {
       while (!existsSync(path.join(parent, f, 'README.md'))) {
         await new Promise((r) => setTimeout(r, 5));
@@ -255,6 +258,7 @@ describe('CloneService (#102)', () => {
     }
     await svc.dispose();
     expect([svc.status(a.id)?.state, svc.status(b.id)?.state]).toEqual(['cancelled', 'cancelled']);
+    expect(svc.running()).toBe(false);
     expect(existsSync(path.join(parent, 'a'))).toBe(false);
     expect(existsSync(path.join(parent, 'b'))).toBe(false);
   });

@@ -209,6 +209,11 @@ export class CloneService {
     return job.status;
   }
 
+  /** Whether a clone is running now: Quit then waits longer, to remove its folder (#617). */
+  running(): boolean {
+    return [...this.#jobs.values()].some((j) => j.status.state === 'cloning');
+  }
+
   /** For Quit: every clone still running is stopped and its folder removed, as Cancel does. */
   async dispose(waitMs = 1000): Promise<void> {
     const running = [...this.#jobs.values()].filter((j) => j.status.state === 'cloning');

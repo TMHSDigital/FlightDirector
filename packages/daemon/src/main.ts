@@ -34,7 +34,13 @@ import { RecentStore } from './recent.js';
 import { RepoDefaultsStore } from './repo-defaults.js';
 import { ResumeLog, resumableRecords } from './resume.js';
 import { createDaemonServer } from './server.js';
-import { shutdownDaemon, stoppedLine, wireStop } from './shutdown.js';
+import {
+  SHUTDOWN_CLONE_WAIT_MS,
+  SHUTDOWN_WRITE_WAIT_MS,
+  shutdownDaemon,
+  stoppedLine,
+  wireStop,
+} from './shutdown.js';
 import { readAuthStatus, SignInWatch, unknownSignInLogger } from './sign-in.js';
 import { watchStalls } from './stall-watch.js';
 import { surviveStrayErrors } from './stray-errors.js';
@@ -266,23 +272,31 @@ wireStop(
       name,
       settled: () => s.settled(),
     });
-    const pending = await shutdownDaemon(resume, registry, server, [
-      // A phone's last change is on disk. A clone cut off by Quit is stopped, and its folder removed
-      // if git's helpers let go of it within Quit's wait; otherwise the folder stays (#617).
-      { name: 'devices.json', settled: () => phone.dispose() },
-      { name: 'clones', settled: () => clones.dispose() },
-      // A stopped flight's taskkill still running: Quit does not leave its tree behind (#552).
-      treeKills,
-      named('layouts.json', layouts),
-      named('settings.json', settings),
-      named('launches.json', launches),
-      named('worktree-repos.json', worktreeRepos),
-      named('recent.json', recent),
-      named('missions.json', missions),
-      named('repo-defaults.json', repoDefaults),
-      named('assistant.json', assistantStore),
-      named('assistant-log.jsonl', assistantLog),
-    ]);
+    // A clone cut off by Quit is stopped and its folder removed; Quit waits longer for that, since
+    // git's helpers let go of the folder a moment after git ends (#617).
+    const cloning = clones.running();
+    const pending = await shutdownDaemon(
+      resume,
+      registry,
+      server,
+      [
+        // A phone's last change is on disk.
+        { name: 'devices.json', settled: () => phone.dispose() },
+        { name: 'clones', settled: () => clones.dispose() },
+        // A stopped flight's taskkill still running: Quit does not leave its tree behind (#552).
+        treeKills,
+        named('layouts.json', layouts),
+        named('settings.json', settings),
+        named('launches.json', launches),
+        named('worktree-repos.json', worktreeRepos),
+        named('recent.json', recent),
+        named('missions.json', missions),
+        named('repo-defaults.json', repoDefaults),
+        named('assistant.json', assistantStore),
+        named('assistant-log.jsonl', assistantLog),
+      ],
+      cloning ? SHUTDOWN_CLONE_WAIT_MS : SHUTDOWN_WRITE_WAIT_MS,
+    );
     // The run's last line, so a clean stop can be told from one that never got here (#468).
     const line = stoppedLine(why, Date.now() - stopping, pending);
     // The trace's last quarter second, the stop included, is written before the exit.

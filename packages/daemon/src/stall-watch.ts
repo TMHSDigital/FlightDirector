@@ -44,6 +44,8 @@ export const busy = new BusyWork();
 /** Kinds of work named in a stall line, at most; and the least time one must take to be named. */
 const MAX_SPENT_KINDS = 4;
 const MIN_SPENT_MS = 50;
+/** Terminal output named in a stall line once at least this much came in since the tick before. */
+const MIN_TERMINAL_BYTES = 256 * 1024;
 
 /**
  * Where the loop's time went between two ticks (#568): synchronous work that runs outside a
@@ -54,6 +56,13 @@ const MIN_SPENT_MS = 50;
 export class LoopTime {
   readonly #spent = new Map<string, { ms: number; count: number }>();
   readonly #clock: () => number;
+  /**
+   * Terminal output given to the flights' headless mirrors since the last take, by flight: bytes,
+   * and the longest wait from a write to its parse callback. xterm parses later, in its own
+   * timer, so `time` around a write cannot see the parse (#568); this says how much there was.
+   */
+  readonly #terminal = new Map<string, number>();
+  #parseLag = 0;
 
   constructor(clock: () => number = () => performance.now()) {
     this.#clock = clock;
@@ -73,8 +82,22 @@ export class LoopTime {
   }
 
   /**
-   * "terminal output 9100 ms x4000, snapshots 800 ms x11": the kinds that took the most since the
-   * last take, or "" when none took MIN_SPENT_MS; then it starts counting again.
+   * A flight's output goes to its terminal mirror: counts its length, and returns what to call
+   * when the mirror has parsed it, which notes how long that took.
+   */
+  terminalWrite(flightId: string, length: number): () => void {
+    this.#terminal.set(flightId, (this.#terminal.get(flightId) ?? 0) + length);
+    const start = this.#clock();
+    return () => {
+      this.#parseLag = Math.max(this.#parseLag, this.#clock() - start);
+    };
+  }
+
+  /**
+   * "terminal output 9100 ms x4000, snapshots 800 ms x11; output to parse 6.2 MB from 11 flights,
+   * parsed up to 900 ms after it came": the kinds that took the most since the last take, and
+   * the terminal output when there was much of it or it waited long to be parsed, or "" when
+   * neither; then it starts counting again.
    */
   take(): string {
     const kinds = [...this.#spent]
@@ -82,7 +105,16 @@ export class LoopTime {
       .sort((a, b) => b[1].ms - a[1].ms)
       .slice(0, MAX_SPENT_KINDS);
     this.#spent.clear();
-    return kinds.map(([l, s]) => `${l} ${Math.round(s.ms)} ms x${s.count}`).join(', ');
+    const timed = kinds.map(([l, s]) => `${l} ${Math.round(s.ms)} ms x${s.count}`).join(', ');
+    const bytes = [...this.#terminal.values()].reduce((a, b) => a + b, 0);
+    const flights = this.#terminal.size;
+    const lag = Math.round(this.#parseLag);
+    this.#terminal.clear();
+    this.#parseLag = 0;
+    if (bytes < MIN_TERMINAL_BYTES && lag < MIN_SPENT_MS) return timed;
+    const mb = (bytes / 1024 / 1024).toFixed(1);
+    const terminal = `output to parse ${mb} MB from ${flights} flight${flights === 1 ? '' : 's'}, parsed up to ${lag} ms after it came`;
+    return timed ? `${timed}; ${terminal}` : terminal;
   }
 }
 

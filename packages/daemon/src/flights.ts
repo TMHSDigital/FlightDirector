@@ -566,12 +566,14 @@ export class FlightRegistry {
     // synchronous point, the serialized snapshot holds exactly the chunks already broadcast,
     // so a newly attached subscriber neither misses nor repeats output.
     pty.onData((data) => {
+      const parsed = loopTime.terminalWrite(id, data.length);
       loopTime.time('terminal output', () =>
-        term.write(data, () =>
+        term.write(data, () => {
+          parsed();
           loopTime.time('terminal output', () =>
             broadcast(flight, { type: 'output', flightId: id, data }),
-          ),
-        ),
+          );
+        }),
       );
     });
     pty.onExit(({ exitCode: code, signal }) => {

@@ -133,6 +133,33 @@ describe('LoopTime (#568)', () => {
     ).toThrow('no');
     expect(loop.take()).toBe('hook listeners 70 ms x1');
   });
+
+  it('names terminal output when there was much of it, or it waited long to be parsed', () => {
+    let now = 0;
+    const loop = new LoopTime(() => now);
+    loop.terminalWrite('a', 1000)();
+    expect(loop.take()).toBe('');
+    const parsedA = loop.terminalWrite('a', 2 * 1024 * 1024);
+    const parsedB = loop.terminalWrite('b', 1024 * 1024 + 300 * 1024);
+    now += 30;
+    parsedA();
+    now += 870;
+    parsedB();
+    loop.time('snapshots', () => {
+      now += 60;
+    });
+    expect(loop.take()).toBe(
+      'snapshots 60 ms x1; output to parse 3.3 MB from 2 flights, parsed up to 900 ms after it came',
+    );
+    // A short burst that sat long in the queue is named too.
+    const parsed = loop.terminalWrite('c', 10);
+    now += 200;
+    parsed();
+    expect(loop.take()).toBe(
+      'output to parse 0.0 MB from 1 flight, parsed up to 200 ms after it came',
+    );
+    expect(loop.take()).toBe('');
+  });
 });
 
 describe('stallsLine', () => {

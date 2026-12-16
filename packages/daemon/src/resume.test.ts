@@ -232,6 +232,9 @@ describe('resumableRecords', () => {
     ]);
     expect(resumeOptions(records[0] as FlightRecord, sid('w')).interrupted).toBe(true);
     expect(resumeOptions(records[1] as FlightRecord, sid('d'))).not.toHaveProperty('interrupted');
+    // Resumed as cut off and not sent on yet: idle, but a second Quit keeps it cut off.
+    const again = resumableRecords([{ ...info('idle', 'idle', sid('i')), interrupted: true }], 7);
+    expect(again.map((r) => r.busy)).toEqual([true]);
   });
 
   it('leaves out a stopped flight whose worktree was removed', () => {

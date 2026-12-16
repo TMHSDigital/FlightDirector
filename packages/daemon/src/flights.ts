@@ -329,9 +329,10 @@ export const PROMPT_IN_FLIGHT_MS = 5000;
 
 /**
  * How long after a prompt is typed the same text sent again with "Send when it finishes" counts
- * as a resend after a lost answer, not as a second prompt to hold (#620).
+ * as a resend after a lost answer, not as a second prompt to hold (#620). Short: a resend comes
+ * within seconds, and the same prompt sent again on purpose later must still be held.
  */
-export const RESEND_WINDOW_MS = 2 * 60_000;
+export const RESEND_WINDOW_MS = 30_000;
 
 /** Where a flight works: its worktree, or its folder when it has none. */
 export const flightRoot = (flight: FlightInfo): string =>

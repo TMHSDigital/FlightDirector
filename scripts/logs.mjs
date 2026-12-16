@@ -38,13 +38,17 @@ export function parseArgs(argv) {
   return out;
 }
 
-function logsDir(f) {
+/**
+ * The logs folder to read: --dir, else the app's data folder, the dev profile's when FD_PROFILE
+ * holds a name the dev app would take (devProfileFolder in apps/desktop/src/checks.ts); any other
+ * value is ignored, as the app ignores it.
+ */
+export function logsDir(f, env = process.env) {
   if (f.dir) return f.dir;
-  const appData = process.env.APPDATA ?? '';
-  const name = process.env.FD_PROFILE
-    ? `FlightDirector-${process.env.FD_PROFILE}`
-    : 'FlightDirector';
-  return path.join(appData, name, 'logs');
+  const profile = env.FD_PROFILE;
+  const name =
+    profile && /^[a-z0-9-]{1,32}$/i.test(profile) ? `FlightDirector-${profile}` : 'FlightDirector';
+  return path.join(env.APPDATA ?? '', name, 'logs');
 }
 
 function main() {
@@ -67,6 +71,8 @@ function main() {
     process.exit(1);
   }
   const chosen = traceFiles(files, f.run);
+  // Which app's trace this is: a dev profile left set in the shell reads the dev app's.
+  console.error(`Reading ${dir}`);
   let shown = 0;
   for (const name of chosen) {
     if (f.run === 'all') console.log(`--- ${name}`);

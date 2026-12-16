@@ -4,6 +4,10 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+### Fixed
+
+- **The installed app ignores FD_DEV_CWD.** Started from a shell where `pnpm dev` had set it, the installed app started a flight in each of its folders, and again on every reload. `FlightDirector.cmd` clears it too, `pnpm logs` reads a dev profile's logs only for a name the app would take and says which folder it read, and the variables the daemon and `pnpm dev` use are documented (#634).
+
 ## 1.19.0 (2026-12-15)
 
 ### Changed

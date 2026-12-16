@@ -25,8 +25,10 @@ if errorlevel 1 (
   goto :failed
 )
 
-rem Run the built UI, not the Vite dev server, and never as plain Node.
+rem Run the built UI, not the Vite dev server, never as plain Node, and with no dev flights.
+rem FD_PROFILE is kept: it is how this build runs beside the installed app (docs/DEVELOPING.md).
 set "FD_UI_URL="
+set "FD_DEV_CWD="
 set "ELECTRON_RUN_AS_NODE="
 start "" "%~dp0apps\desktop\node_modules\electron\dist\electron.exe" "%~dp0apps\desktop"
 exit /b 0

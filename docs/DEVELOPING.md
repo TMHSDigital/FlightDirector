@@ -21,6 +21,8 @@ $env:FD_PROFILE = 'dev'
 pnpm dev
 ```
 
+`pnpm dev` sets two variables of its own: `FD_UI_URL` (the Vite server Electron loads instead of the built UI, an http URL on this machine) and `FD_DEV_NONCE` (a random value Vite serves back, checked before Electron loads that server, so another program on the port is never given the daemon's token). The installed app ignores `FD_UI_URL`, `FD_PROFILE`, and `FD_DEV_CWD`; `FlightDirector.cmd` clears `FD_UI_URL` and `FD_DEV_CWD` and keeps `FD_PROFILE`. `pnpm logs` reads the dev profile's logs when `FD_PROFILE` is set, and says which folder it read.
+
 The dev app and the installed app share `%APPDATA%\FlightDirector` unless `FD_PROFILE` is set, so without it a dev build exits while the installed app is running (it says so in the console) and the installed window comes forward.
 
 ## Run from source, and a desktop shortcut

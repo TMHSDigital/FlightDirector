@@ -1,5 +1,6 @@
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { checkFilters, formatLine, matches, parseArgs, sinceMs } from './logs.mjs';
+import { checkFilters, formatLine, logsDir, matches, parseArgs, sinceMs } from './logs.mjs';
 
 // Local time: the timeline prints the PC's own (#454).
 const line = (over = {}) => ({
@@ -79,5 +80,14 @@ describe('pnpm logs', () => {
     expect(formatLine(line({ proc: 'renderer', at: 5, id: undefined, d: undefined }))).toBe(
       '09:30:15.120 info  renderer flights status',
     );
+  });
+
+  it('reads the dev profile only for a name the app would take', () => {
+    const appData = 'C:\\Users\\Jane Doe\\AppData\\Roaming';
+    const at = (profile) => logsDir({}, { APPDATA: appData, FD_PROFILE: profile });
+    expect(at(undefined)).toBe(path.join(appData, 'FlightDirector', 'logs'));
+    expect(at('dev')).toBe(path.join(appData, 'FlightDirector-dev', 'logs'));
+    expect(at('..\\other')).toBe(path.join(appData, 'FlightDirector', 'logs'));
+    expect(logsDir({ dir: 'D:\\logs' }, { FD_PROFILE: 'dev' })).toBe('D:\\logs');
   });
 });

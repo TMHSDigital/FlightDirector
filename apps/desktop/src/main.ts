@@ -102,7 +102,7 @@ app
     const connection: DaemonConnection = {
       port: daemon.ready.port,
       token: daemon.ready.token,
-      devCwds: parseDevCwds(process.env.FD_DEV_CWD, process.cwd()),
+      devCwds: parseDevCwds(process.env.FD_DEV_CWD, process.cwd(), app.isPackaged),
     };
     mainTrace = new MainTrace(traceSender(connection));
     mainTrace.event('daemon', 'ready', {}, { port: connection.port, version: app.getVersion() });

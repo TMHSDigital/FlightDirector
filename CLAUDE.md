@@ -24,7 +24,7 @@ Windows-first desktop app for running many Claude Code sessions ("flights") at o
 - Windows is the primary target. Use `node:path` for paths, never hardcode `/`. Test path handling with drive letters and spaces.
 - Shell examples and scripts in docs use PowerShell.
 - Biome for lint and format. Vitest for tests.
-- Code with restraint: no speculative abstractions, no unrequested refactors, no new dependencies without a reason stated in the commit message. A shipped dependency must be under a licence `scripts/notices.mjs` allows (MIT, ISC, BSD-2-Clause, BSD-3-Clause, 0BSD, Apache-2.0, an "A OR B" with one of these, or an "A AND B" with both); FlightDirector itself is source-available under PolyForm Strict 1.0.0 (`LICENSE.md`).
+- Code with restraint: no speculative abstractions, no unrequested refactors, no new dependencies without a reason stated in the commit message. A shipped dependency must be under a licence `scripts/notices.mjs` allows (MIT, ISC, BSD-2-Clause, BSD-3-Clause, 0BSD, Apache-2.0, an "A OR B" with one of these, or an "A AND B" with both); a font, icon set, or binary that ships inside a package under terms of its own (Monaco's codicons, node-pty's conpty) gets its notice in `BUNDLED` in `scripts/notices.mjs`; FlightDirector itself is source-available under PolyForm Strict 1.0.0 (`LICENSE.md`).
 - Prefer small, pure functions in the daemon (status transitions, layout math, git output parsing) and unit test them.
 - Status transitions live in one reducer in `packages/daemon`. Do not set flight status anywhere else.
 - Git panel is read-only. Do not add stage/commit/push actions. A mission's landing is the one daemon git write beyond worktrees, with the limits above; the Director's own merges are Claude running git in its own worktree.

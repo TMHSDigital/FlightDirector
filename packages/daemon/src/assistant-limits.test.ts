@@ -110,7 +110,7 @@ describe('the Assistant limits', () => {
       promptRefusal('Answer: yes.', 'background', false, {
         background: [shell, { type: 'subagent', description: 'Review' }],
       }),
-    ).toMatch(/subagent still working/);
+    ).toMatch(/background work other than a shell \(a subagent, for example\) still running/);
     expect(promptRefusal('Run the tests.', 'idle', true)).toMatch(/ended/);
     // Stopped at the usage limit (#531): not until it resets, nor while a continue waits.
     const at = Date.UTC(2026, 11, 13, 15);

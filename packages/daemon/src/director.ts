@@ -89,7 +89,7 @@ export const DIRECTOR_TOOLS = [
   {
     name: 'send_member',
     description:
-      'Send a running member a follow-up prompt. Typed at once into a member that is idle or done. For one that is working it is held and typed when its turn ends, and the answer says so; a second note for the same member joins the first. A note may not start with /, !, or #, which Claude Code reads as a command.',
+      'Send a running member a follow-up prompt. Typed at once into a member waiting for its next prompt (idle, done, scheduled, paused, or in background with only shells running). For one that is working, or in background with other work (a subagent, for example), it is held and typed when its turn ends, and the answer says so; a second note for the same member joins the first. A note may not start with /, !, or #, which Claude Code reads as a command.',
     inputSchema: {
       type: 'object',
       properties: { name: { type: 'string' }, text: { type: 'string' } },

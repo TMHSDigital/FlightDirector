@@ -196,8 +196,8 @@ export function promptRefusal(
     return status === 'needs-you'
       ? 'that flight is waiting on the user (a permission or a question), and only they answer it'
       : status === 'background'
-        ? 'that flight has a subagent still working in the background; a prompt can be typed once it is done'
-        : `that flight is ${status}; a prompt can be typed once it is idle or done`;
+        ? 'that flight has background work other than a shell (a subagent, for example) still running; a prompt can be typed once it is done'
+        : `that flight is ${status}; a prompt can be typed once it waits for its next prompt`;
   }
   if (wait.continueAt !== undefined) {
     return `that flight stopped at the usage limit and continues by itself at ${new Date(wait.continueAt).toISOString()}, when the limit resets`;

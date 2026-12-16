@@ -272,7 +272,7 @@ export const ACT_TOOLS = [
   {
     name: 'prompt_flight',
     description:
-      'Type a prompt into a flight that is idle or done, as the user would. Text only. Refused while the flight is working, starting, or waiting on the user (only they answer its permission prompts and questions), and for text that starts with /, !, or #, which Claude Code reads as a command. Refused for a member of a running mission, which its Flight Director steers: prompt the Director instead. flight is an id from app_status. Set report to true to get one note from FlightDirector when the flights have finished the turn this starts, need the user, or ended (at most 30 minutes): end your turn then instead of checking on them; the turn the note starts runs at Limited.',
+      'Type a prompt into a flight waiting for its next prompt (idle, done, scheduled, paused, or in background with only shells running), as the user would. Text only. Refused while the flight is working, starting, in background with other work (a subagent, for example), or waiting on the user (only they answer its permission prompts and questions), and for text that starts with /, !, or #, which Claude Code reads as a command. Refused for a member of a running mission, which its Flight Director steers: prompt the Director instead. flight is an id from app_status. Set report to true to get one note from FlightDirector when the flights have finished the turn this starts, need the user, or ended (at most 30 minutes): end your turn then instead of checking on them; the turn the note starts runs at Limited.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -287,7 +287,7 @@ export const ACT_TOOLS = [
   },
   {
     name: 'prompt_flights',
-    description: `Type one prompt into each of 1 to ${MAX_PROMPT_FLIGHTS} flights, as prompt_flight does, for the same next step in many at once. Each must be idle or done: a flight that is working, starting, ended, or waiting on the user is skipped (in Full too), and the answer says which got it and why each other did not. Give issue only with one flight (an issue goes to one flight): that flight then works on it. Set report to true to get one note from FlightDirector when the flights have finished the turn this starts, need the user, or ended (at most 30 minutes): end your turn then instead of checking on them; the turn the note starts runs at Limited. Set preview to true to run every check and get exactly what it would do (which flights, which are skipped and why, whether a card would ask the user) with nothing done; show that to the user before you ask them, and call again without preview to do it (it checks everything again).`,
+    description: `Type one prompt into each of 1 to ${MAX_PROMPT_FLIGHTS} flights, as prompt_flight does, for the same next step in many at once. Each must be waiting for its next prompt, as for prompt_flight: a flight that is working, starting, in background with work other than shells, ended, or waiting on the user is skipped (in Full too), and the answer says which got it and why each other did not. Give issue only with one flight (an issue goes to one flight): that flight then works on it. Set report to true to get one note from FlightDirector when the flights have finished the turn this starts, need the user, or ended (at most 30 minutes): end your turn then instead of checking on them; the turn the note starts runs at Limited. Set preview to true to run every check and get exactly what it would do (which flights, which are skipped and why, whether a card would ask the user) with nothing done; show that to the user before you ask them, and call again without preview to do it (it checks everything again).`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -586,7 +586,7 @@ export const ACT_TOOLS = [
   },
   {
     name: 'approve_plan',
-    description: `${FULL_ONLY} Approve a mission's plan for the user, so its Director can start the members. Pass planDigest as mission_detail gave it with the plan you read: a plan the Director has changed since, in any part, is not approved.`,
+    description: `${FULL_ONLY} Approve a mission's plan for the user, so its Director can start the members. Pass plan: the planDigest mission_detail gave with the plan you read. A plan the Director has changed since, in any part, is not approved.`,
     inputSchema: {
       type: 'object',
       properties: { mission: { type: 'string' }, plan: text(128) },
@@ -616,7 +616,7 @@ export const ACT_TOOLS = [
   },
   {
     name: 'set_settings',
-    description: `${FULL_ONLY} Change FlightDirector's settings: pass only the settings to change, as get_settings names them; null unsets one. The Assistant's own settings (assistant), the hotkeys, and detailed logging (logging) are the user's alone and are refused.`,
+    description: `${FULL_ONLY} Change FlightDirector's settings: pass only the settings to change, as get_settings names them; null unsets one. The Assistant's own settings (assistant), the hotkeys, detailed logging (logging), and the flights' activity record (activityRecord) are the user's alone and are refused.`,
     inputSchema: {
       type: 'object',
       properties: { settings: { type: 'object' } },
@@ -732,7 +732,10 @@ export interface AssistantActServices {
   reportBack?: (flightIds: string[], what: string) => string | null;
 }
 
-/** The settings no tool changes: the Assistant's own section, the hotkeys, and detailed logging. */
+/**
+ * The settings no tool changes: the Assistant's own section, the hotkeys, detailed logging, and
+ * the activity record.
+ */
 export const PROTECTED_SETTINGS: readonly string[] = [
   'assistant',
   'hotkeys',

@@ -652,6 +652,78 @@ describe('Assistant asks (#393)', () => {
     expect((await tool('set_settings', fontSize)).isError).toBeUndefined();
   });
 
+  /**
+   * The Assistant at Full, in a turn the repeat started (so at Limited), and an open board socket
+   * whose `send` returns once the daemon has handled what it sent.
+   */
+  async function repeatTurn() {
+    const assistant = await (await call('POST', '/assistant/start')).json();
+    const own = hookTokens.get(assistant.id) as string;
+    const tool = (name: string, args: object) =>
+      call(
+        'POST',
+        `/mcp/${assistant.id}`,
+        { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } },
+        own,
+      ).then(async (res) => (await res.json()).result as { isError?: boolean; content: unknown });
+    const fontSize = { settings: { terminalFontSize: 16 } };
+    await call('POST', `/hooks/${assistant.id}`, { hook_event_name: 'SessionStart' }, own);
+    expect((await call('POST', '/assistant/level', { level: 'full' })).status).toBe(200);
+    expect((await call('POST', '/assistant/repeat', { action: 'today', minutes: 15 })).status).toBe(
+      200,
+    );
+    await vi.waitFor(
+      async () => {
+        const log = (await (await call('GET', '/assistant/log')).json()) as { text: string }[];
+        expect(log.some((l) => l.text.startsWith('Typed'))).toBe(true);
+      },
+      { timeout: 5000 },
+    );
+    const atFull = async () => (await tool('set_settings', fontSize)).isError === undefined;
+    expect(await atFull()).toBe(false);
+    const socket = await openSocket();
+    sockets.push(socket.ws);
+    // Frames are handled in order: once the answer to a subscribe arrives, those before it are done.
+    const send = async (...msgs: unknown[]) => {
+      for (const msg of msgs) socket.send(msg);
+      socket.send({ type: 'subscribe-flights' });
+      await socket.next();
+    };
+    return { assistant, tool, atFull, send };
+  }
+  const sockets: WebSocket[] = [];
+  afterEach(() => {
+    for (const ws of sockets.splice(0)) ws.close();
+  });
+
+  it("ends the repeat's Limited turn on the user's Enter over the socket, nothing less (#605)", async () => {
+    const { assistant, atFull, send } = await repeatTurn();
+    const other = registry.create(previous.cwd);
+    // Typing without Enter, or Enter in another flight, is not the user turning to it.
+    await send(
+      { type: 'input', flightId: assistant.id, data: 'abc' },
+      { type: 'input', flightId: other.id, data: 'ls\r' },
+    );
+    expect(await atFull()).toBe(false);
+    await send({ type: 'input', flightId: assistant.id, data: '\r' });
+    expect(await atFull()).toBe(true);
+  });
+
+  it("ends the repeat's Limited turn on a launch's prompt sent by hand (#605)", async () => {
+    const { assistant, atFull, send } = await repeatTurn();
+    await send({ type: 'send-prompt', flightId: assistant.id });
+    expect(await atFull()).toBe(true);
+  });
+
+  it('keeps a flight set hands off over the socket from the Assistant (#605)', async () => {
+    const { tool, send } = await repeatTurn();
+    const other = registry.create(previous.cwd);
+    await send({ type: 'set-hands-off', flightId: other.id, handsOff: true });
+    expect(registry.info(other.id).handsOff).toBe(true);
+    const out = await tool('prompt_flights', { flights: [other.id], text: 'go on', why: 'test' });
+    expect(JSON.stringify(out)).toMatch(/the user keeps that flight hands off/);
+  });
+
   it("acts on a mission at Full through the app's own functions, the plan it read only (#601)", async () => {
     const assistant = await (await call('POST', '/assistant/start')).json();
     const own = hookTokens.get(assistant.id) as string;

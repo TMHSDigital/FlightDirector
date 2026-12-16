@@ -44,6 +44,7 @@ import {
 } from './shutdown.js';
 import { readAuthStatus, SignInWatch, unknownSignInLogger } from './sign-in.js';
 import { watchStalls } from './stall-watch.js';
+import { flushStderr, unblockStderr } from './stderr.js';
 import { surviveStrayErrors } from './stray-errors.js';
 import { trace } from './trace.js';
 import { treeKills } from './tree-kill.js';
@@ -244,6 +245,9 @@ listenLocal(server).then(
     daemonUrl = `http://127.0.0.1:${port}`;
     const ready: DaemonReady = { type: 'ready', port, token };
     process.stdout.write(`${JSON.stringify(ready)}\n`);
+    // From here no log line waits for Electron main to read it (#568); while starting they are
+    // written at once, so a failure to start loses none.
+    unblockStderr();
     // Stalls of the event loop go to daemon.log with what was in progress (#549); from here, so
     // the work of starting up is not taken for one.
     watchStalls(() => registry.list().length);
@@ -255,7 +259,7 @@ listenLocal(server).then(
   },
   (err: unknown) => {
     console.error('daemon: could not listen:', err);
-    process.exit(1);
+    void flushStderr().then(() => process.exit(1));
   },
 );
 

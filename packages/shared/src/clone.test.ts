@@ -66,6 +66,11 @@ describe('validFolderName', () => {
       'C:',
       'con',
       'NUL.txt',
+      // Superscript digits and the console devices (#615).
+      'COM¹',
+      'lpt³.log',
+      'CONIN$',
+      'conout$',
       'repo.',
       'x'.repeat(101),
     ]) {

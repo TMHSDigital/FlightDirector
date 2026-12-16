@@ -5,7 +5,12 @@
 import { createHash } from 'node:crypto';
 import { realpath, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
-import { BranchName, type FlightWorktree, type WorktreeSpec } from '@fd/shared';
+import {
+  BranchName,
+  type FlightWorktree,
+  RESERVED_DEVICE_NAME,
+  type WorktreeSpec,
+} from '@fd/shared';
 import { z } from 'zod';
 import { RequestError } from './errors.js';
 import { GitError, type GitService, makeGitRunner, type RunGit } from './git.js';
@@ -44,9 +49,7 @@ export function folderName(name: string): string {
   if (clean === '') return '-flight';
   // A reserved device name stays one with any extension after it, so aux.js and nul.x are too: the
   // part before the first dot is what Windows looks at (#401).
-  return /^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$/i.test(clean)
-    ? clean.replace(/^[^.]*/, '$&-flight')
-    : clean;
+  return RESERVED_DEVICE_NAME.test(clean) ? clean.replace(/^[^.]*/, '$&-flight') : clean;
 }
 
 /**
@@ -54,9 +57,19 @@ export function folderName(name: string): string {
  * folder beside the repo.
  */
 export function worktreePath(repoRoot: string, flight: string, root?: string): string {
-  const repo = path.basename(repoRoot);
+  // A repo at a drive root (P:\) has no name of its own: its drive letter stands in.
+  const repo = path.basename(repoRoot) || folderName(repoRoot.replace(/[:\\/]+/g, ''));
   const base = root ?? path.join(path.dirname(repoRoot), '.flights');
   return path.join(base, repo, folderName(flight));
+}
+
+/**
+ * Whether a repo is at a drive or share root (a `subst` drive, say): the default folder beside it
+ * would be inside it, and every worktree a repository nested in its main checkout (#615).
+ */
+export function atDriveRoot(repoRoot: string): boolean {
+  const resolved = path.resolve(repoRoot);
+  return samePath(path.dirname(resolved), resolved);
 }
 
 export interface ListedWorktree {
@@ -171,6 +184,11 @@ export class WorktreeService {
     const repo = await this.#git.root(repoPath);
     if (!repo) throw new GitError(`not in a git repo: ${repoPath}`);
     const root = await rootOf(chosen, repo);
+    if (root === undefined && atDriveRoot(repo)) {
+      throw new RequestError(
+        `${repo} is at the root of its drive, so there is no folder beside it for worktrees: choose a worktree folder in Settings, Worktrees, or for this repo in Settings, Repos`,
+      );
+    }
     const sub = await subfolder(repo, repoPath);
     let target = worktreePath(repo, flight, root);
     await this.#run(repo, ['check-ref-format', '--branch', spec.branch]).catch(() => {

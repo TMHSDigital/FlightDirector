@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { GitError, GitService } from './git.js';
 import { isInside } from './path-list.js';
 import {
+  atDriveRoot,
   folderName,
   inWorktreeFolder,
   MAX_FOLDER_NAME,
@@ -70,6 +71,21 @@ describe('worktree helpers', () => {
     expect(folderName('com1.tar.gz')).toBe('com1-flight.tar.gz');
     expect(folderName('auxiliary')).toBe('auxiliary');
     expect(folderName('console.log')).toBe('console.log');
+    // Superscript digits and the console devices are reserved too (#615).
+    expect(folderName('COM\u00b9')).toBe('COM\u00b9-flight');
+    expect(folderName('lpt\u00b2.txt')).toBe('lpt\u00b2-flight.txt');
+    expect(folderName('CONIN$')).toBe('CONIN$-flight');
+    expect(folderName('conout$.x')).toBe('conout$-flight.x');
+    expect(folderName('com10')).toBe('com10');
+  });
+
+  it('knows a repo at a drive or share root, and names its worktrees by the drive (#615)', () => {
+    expect(atDriveRoot('P:\\')).toBe(true);
+    expect(atDriveRoot('\\\\server\\share\\')).toBe(true);
+    expect(atDriveRoot(path.join('D:', 'work', 'My Repo'))).toBe(false);
+    expect(worktreePath('P:\\', 'api', path.join('E:', 'trees'))).toBe(
+      path.join('E:', 'trees', 'P', 'api'),
+    );
   });
 
   it('cuts a long name, keeping two that start alike apart (#581)', () => {

@@ -58,8 +58,13 @@ export function parentFolder(folder: string): string {
   return `${root}${sep}${parts.join(sep)}`;
 }
 
-/** Windows' reserved device names, refused as a folder name. */
-const RESERVED = /^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$/i;
+/**
+ * Windows' reserved device names, with any extension (the part before the first dot is what
+ * Windows looks at): COM and LPT with a superscript digit too, and the console's CONIN$ and
+ * CONOUT$ (#615). `\d` would match ASCII digits only.
+ */
+export const RESERVED_DEVICE_NAME =
+  /^(con|prn|aux|nul|conin\$|conout\$|com[0-9¹²³]|lpt[0-9¹²³])(\..*)?$/i;
 
 /** Whether a new folder may have this name: one plain folder name Windows accepts. */
 export function validFolderName(name: string): boolean {
@@ -71,7 +76,7 @@ export function validFolderName(name: string): boolean {
     // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are refused
     !/[<>:"/\\|?*\u0000-\u001f]/.test(name) &&
     !/[. ]$/.test(name) &&
-    !RESERVED.test(name)
+    !RESERVED_DEVICE_NAME.test(name)
   );
 }
 

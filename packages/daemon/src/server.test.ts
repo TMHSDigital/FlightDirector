@@ -28,7 +28,7 @@ import { ACT_TOOLS } from './assistant-acts.js';
 import { AssistantAsks } from './assistant-asks.js';
 import { TURN_LIMITS } from './assistant-limits.js';
 import { AssistantLog } from './assistant-log.js';
-import { ASSISTANT_TOOLS } from './assistant-tools.js';
+import { ASSISTANT_TOOLS, planDigest } from './assistant-tools.js';
 import { BOARD_TOOLS } from './board.js';
 import type { CloneService } from './clone.js';
 import { ErrorLog } from './diagnostics.js';
@@ -650,6 +650,99 @@ describe('Assistant asks (#393)', () => {
       (await call('POST', '/prompt', { flightIds: [assistant.id], prompt: 'hi' })).status,
     ).toBe(200);
     expect((await tool('set_settings', fontSize)).isError).toBeUndefined();
+  });
+
+  it("acts on a mission at Full through the app's own functions, the plan it read only (#601)", async () => {
+    const assistant = await (await call('POST', '/assistant/start')).json();
+    const own = hookTokens.get(assistant.id) as string;
+    const tool = (name: string, args: object) =>
+      call(
+        'POST',
+        `/mcp/${assistant.id}`,
+        { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } },
+        own,
+      ).then(
+        async (res) =>
+          (await res.json()).result as { isError?: boolean; content: { text: string }[] },
+      );
+    const id = '7a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d';
+    const plan = {
+      summary: 'Two members.',
+      members: [
+        { name: 'api', task: 'Endpoint.', owns: ['src/api/**'] },
+        { name: 'web', task: 'Form.', owns: ['web'] },
+      ],
+    };
+    await missions.add({
+      id,
+      name: 'Refunds',
+      goal: 'Add refunds.',
+      repo: previous.cwd,
+      base: 'main',
+      args: [],
+      cap: 4,
+      plan,
+      approved: false,
+      owners: [],
+      createdAt: 1,
+      landedAt: null,
+    });
+    const digest = async () =>
+      JSON.parse((await tool('mission_detail', { mission: id })).content[0]?.text ?? '{}')
+        .planDigest as string;
+    // At Limited none of Full's own is done.
+    for (const [name, args] of [
+      ['approve_plan', { mission: id, plan: await digest() }],
+      ['land_mission', { mission: id }],
+      ['abandon_mission', { mission: id, why: 'w' }],
+    ] as const) {
+      expect([name, (await tool(name, args)).isError]).toEqual([name, true]);
+    }
+    expect(missions.get(id)?.approved).toBe(false);
+    expect((await call('POST', '/assistant/level', { level: 'full' })).status).toBe(200);
+    // The plan it read, by its digest: a plan changed since is not approved.
+    const read = await digest();
+    await missions.update(id, (r) => ({
+      ...r,
+      plan: { ...plan, members: [...plan.members, { name: 'docs', task: 'Docs.', owns: [] }] },
+    }));
+    expect((await tool('approve_plan', { mission: id, plan: read })).isError).toBe(true);
+    expect(missions.get(id)?.approved).toBe(false);
+    // Changes asked for: no approval until the Director proposes again (#556).
+    expect(
+      (await tool('change_plan', { mission: id, changes: 'More tests.' })).isError,
+    ).toBeFalsy();
+    expect(missions.get(id)?.changesAskedAt).toBeTypeOf('number');
+    expect((await tool('approve_plan', { mission: id, plan: await digest() })).isError).toBe(true);
+    await missions.update(id, ({ changesAskedAt: _a, changes: _c, ...r }) => r);
+    expect((await tool('approve_plan', { mission: id, plan: await digest() })).isError).toBeFalsy();
+    expect(missions.get(id)?.approved).toBe(true);
+    const log = await missions.readLog(id);
+    expect(log.some((l) => /^The Assistant .*approved the plan/.test(l.text))).toBe(true);
+    expect(log.some((l) => /^The Assistant .*asked for changes/.test(l.text))).toBe(true);
+    // Land asks the Director, and the log says who asked.
+    expect((await tool('land_mission', { mission: id })).isError).toBeFalsy();
+    expect((await missions.readLog(id)).at(-1)?.text).toMatch(
+      /Assistant .*asked the Director to land/,
+    );
+    expect((await tool('abandon_mission', { mission: id, why: 'w' })).isError).toBeFalsy();
+    expect(missions.get(id)?.abandonedAt).toBeTypeOf('number');
+  });
+
+  it('gives a plan the same digest until a member, task, or file changes (#601)', () => {
+    const plan = {
+      summary: 'Two.',
+      members: [{ name: 'api', task: 'Endpoint.', owns: ['src/api/**'] }],
+    };
+    const same = planDigest(JSON.parse(JSON.stringify(plan)));
+    expect(planDigest(plan)).toBe(same);
+    for (const changed of [
+      { ...plan, members: [{ ...plan.members[0], name: 'apis' }] },
+      { ...plan, members: [{ ...plan.members[0], task: 'Endpoints.' }] },
+      { ...plan, members: [{ ...plan.members[0], owns: ['src/**'] }] },
+    ]) {
+      expect(planDigest(changed as typeof plan)).not.toBe(same);
+    }
   });
 
   it('takes down a card when the call that asked hangs up, so a late Allow does nothing (#554)', async () => {

@@ -88,20 +88,32 @@ export async function longPath(
  */
 export function isGitPath(p: string): boolean {
   return p.split(/[\\/]/).some((part) => {
-    const name = part.replace(/[. ]+$/, '').toLowerCase();
+    const name = partName(part);
     return name === '.git' || /^git~\d/.test(name);
   });
+}
+
+/**
+ * One path part as Windows opens it, lower case: an NTFS stream suffix (`.git::$INDEX_ALLOCATION`,
+ * `.mcp.json::$DATA`) names the part itself, and trailing dots and spaces are dropped.
+ */
+function partName(part: string): string {
+  return part
+    .replace(/:.*$/, '')
+    .replace(/[. ]+$/, '')
+    .toLowerCase();
 }
 
 /**
  * Whether a path is one of Claude Code's own project files, at any depth: a `.claude` folder (its
  * settings, with permission rules and hooks; commands; agents), `.mcp.json`, `CLAUDE.md`, or
  * `CLAUDE.local.md`. Writing one changes what Claude may run, so like `.git` no standing rule
- * covers it. Trailing dots and spaces, and short names (`CLAUDE~1`, `MCP~1.JSO`), count too.
+ * covers it. Trailing dots and spaces, stream suffixes, and short names (`CLAUDE~1`, `MCP~1.JSO`),
+ * count too.
  */
 export function isClaudeConfigPath(p: string): boolean {
   return p.split(/[\\/]/).some((part) => {
-    const name = part.replace(/[. ]+$/, '').toLowerCase();
+    const name = partName(part);
     return (
       name === '.claude' ||
       name === '.mcp.json' ||

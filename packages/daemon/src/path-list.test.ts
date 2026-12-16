@@ -5,7 +5,15 @@ import os from 'node:os';
 import path from 'node:path';
 import { MAX_RECENT_FOLDERS } from '@fd/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { isGitPath, isInside, longPath, pathKey, relativeBelow, samePath } from './path-list.js';
+import {
+  isClaudeConfigPath,
+  isGitPath,
+  isInside,
+  longPath,
+  pathKey,
+  relativeBelow,
+  samePath,
+} from './path-list.js';
 import { RecentStore } from './recent.js';
 import { WorktreeRepoStore } from './worktrees.js';
 
@@ -53,11 +61,32 @@ describe('isGitPath (#360)', () => {
       'a/.git/x',
       'a\\.git\\hooks\\pre-commit',
       '.git',
+      // An NTFS stream suffix opens the folder itself.
+      '.git::$INDEX_ALLOCATION\\hooks\\pre-commit',
+      'C:\\w\\.git:x\\config',
     ]) {
       expect(isGitPath(p), p).toBe(true);
     }
     for (const p of ['a/.gitignore', '..git/x', 'x.git/y', 'src/git/x.ts', 'docs/.github/x.yml']) {
       expect(isGitPath(p), p).toBe(false);
+    }
+  });
+});
+
+describe('isClaudeConfigPath', () => {
+  it("finds Claude Code's own files however Windows spells them", () => {
+    for (const p of [
+      '.claude/settings.json',
+      '.claude::$INDEX_ALLOCATION\\settings.json',
+      '.mcp.json::$DATA',
+      'sub/CLAUDE.md.',
+      'CLAUDE~1/x',
+      'C:\\w\\.mcp.json',
+    ]) {
+      expect(isClaudeConfigPath(p), p).toBe(true);
+    }
+    for (const p of ['src/claude.ts', 'docs/CLAUDE.mdx', 'C:\\w\\src\\x.ts', '.claudeignore']) {
+      expect(isClaudeConfigPath(p), p).toBe(false);
     }
   });
 });

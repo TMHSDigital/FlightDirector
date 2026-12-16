@@ -1,6 +1,6 @@
 // What a flight's row in the flight list says (docs/SPEC.md, Layouts), kept pure so it can be
 // tested.
-import type { FlightInfo } from '@fd/shared';
+import { asksInBackground, type FlightInfo } from '@fd/shared';
 import { flightLabel } from './layout';
 import { STATUS_LABEL } from './StatusDot';
 import { elapsed, shortElapsed } from './time';
@@ -85,6 +85,7 @@ export function rowName(
     | 'notice'
     | 'summary'
     | 'worktree'
+    | 'asked'
   >,
   at: { now: number; placement: Placement; notes?: readonly string[] },
 ): string {
@@ -100,6 +101,7 @@ export function rowName(
     `${status} for ${time}`,
     flight.muted && !flight.exit ? 'muted' : null,
     rowDetail(flight),
+    asksInBackground(flight) ? 'asked you something' : null,
     ...(at.notes ?? []),
     flight.worktree ? `branch ${flight.worktree.branch}` : null,
     PLACEMENT_TEXT[at.placement].label,

@@ -699,6 +699,33 @@ describe('FlightRegistry', () => {
     expect(pastes()).toEqual(['\u001b[200~next\u001b[201~']);
   });
 
+  it('marks a turn that ended on a question, until the next prompt (#571)', () => {
+    const pty = new FakePty();
+    const registry = new FlightRegistry(() => pty, {
+      isDirectory: () => true,
+      later: () => {},
+      noSessionStart: false,
+      soon: (fn) => fn(),
+    });
+    const { id } = registry.create(CWD);
+    registry.hook(id, { hook_event_name: 'SessionStart' });
+    registry.hook(id, { hook_event_name: 'UserPromptSubmit' });
+    const running = [{ type: 'subagent', description: 'Run the suite' }];
+    registry.hook(id, {
+      hook_event_name: 'Stop',
+      background_tasks: running,
+      last_assistant_message: 'Started the suite.\nShould I also bump the version?',
+    });
+    expect(registry.info(id)).toMatchObject({ status: 'background', asked: true });
+    // A tool call of its subagent keeps it.
+    registry.hook(id, { hook_event_name: 'PreToolUse', tool_name: 'Bash' });
+    expect(registry.info(id).asked).toBe(true);
+    registry.hook(id, { hook_event_name: 'UserPromptSubmit' });
+    expect(registry.info(id).asked).toBeUndefined();
+    registry.hook(id, { hook_event_name: 'Stop', last_assistant_message: 'Bumped it.' });
+    expect(registry.info(id).asked).toBeUndefined();
+  });
+
   it('shows a resumed flight as cut off until its next prompt (#553)', () => {
     const pty = new FakePty();
     const registry = new FlightRegistry(() => pty, {

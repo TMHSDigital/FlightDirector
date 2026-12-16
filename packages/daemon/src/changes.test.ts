@@ -204,6 +204,15 @@ describe('idle flights and follow-ups', () => {
     expect(journal.read(journal.cursor(), board).idle).toEqual(['a', 'b']);
   });
 
+  it('lists a background flight whose turn ended on a question (#571)', () => {
+    const board = see([
+      flight('a', 'background', { asked: true }),
+      flight('b', 'background'),
+      flight('c', 'idle'),
+    ]);
+    expect(journal.idle(board.flights, []).map((f) => f.id)).toEqual(['a', 'c']);
+  });
+
   it('leaves a flight out once the user said leave it, until its status changes', () => {
     see([flight('a', 'idle')]);
     expect(journal.followUp(['a'], 'leave')).toEqual(['a']);

@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_MEMBER_CAP } from './limits.js';
 import {
+  asksInBackground,
   ClientMessage,
   CreateFlightRequest,
   CreateMissionRequest,
   claudeArgsError,
   DaemonReady,
+  endsOnQuestion,
   FlightId,
   FlightInfo,
   HookPayload,
@@ -341,6 +343,19 @@ describe('HookPayload display fields', () => {
       'loop 5',
     ]);
     expect(takesPrompt({ status: 'background', background: onlyShells })).toBe(true);
+  });
+
+  it('tells a last message that ends on a question, and a background flight that asked (#571)', () => {
+    expect(endsOnQuestion('Done.\n\nShould I also update the docs?')).toBe(true);
+    expect(endsOnQuestion('Want me to push it?**\n  \n')).toBe(true);
+    expect(endsOnQuestion('Which one ("a" or "b")?)')).toBe(true);
+    expect(endsOnQuestion('Is it fixed? Yes.\nAll tests pass.')).toBe(false);
+    expect(endsOnQuestion('')).toBe(false);
+    const f = { exit: null, status: 'background' as const, asked: true as const };
+    expect(asksInBackground(f)).toBe(true);
+    expect(asksInBackground({ ...f, asked: undefined })).toBe(false);
+    expect(asksInBackground({ ...f, status: 'done' })).toBe(false);
+    expect(asksInBackground({ ...f, exit: { exitCode: 0 } })).toBe(false);
   });
 
   it('cuts an overlong event name instead of refusing the hook', () => {

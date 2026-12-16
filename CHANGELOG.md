@@ -4,6 +4,10 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+### Changed
+
+- **A flight in the background that asked you something says so.** When its turn ends on a question while background work still runs, its row says "Asked you something", quietly, not in red, and the Assistant names it among the flights waiting on you (#571).
+
 ### Fixed
 
 - **Keys typed while the board is disconnected say they were not sent.** They were dropped without a word, so a flight could look hung. The tile now says they were not sent, until keys reach the flight again. Nothing typed meanwhile is sent later (#572).

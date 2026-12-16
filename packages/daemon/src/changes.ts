@@ -2,7 +2,13 @@
 // journal of status changes, starts, exits, mission phases, and new cards and asks, read from a
 // cursor so a check costs what changed, not how many flights there are. And which flights sit
 // idle without the user having decided what to do with them. In memory only: a run starts afresh.
-import type { FlightInfo, FlightStatus, MissionInfo, MissionPhase } from '@fd/shared';
+import {
+  asksInBackground,
+  type FlightInfo,
+  type FlightStatus,
+  type MissionInfo,
+  type MissionPhase,
+} from '@fd/shared';
 
 export type ChangeKind =
   | 'flight-status'
@@ -374,7 +380,8 @@ export class ChangeJournal {
   }
 
   /**
-   * Flights doing nothing that the user has not decided about: done or idle, running, not the
+   * Flights doing nothing that the user has not decided about: done or idle (or in the background
+   * with a question for the user, #571), running, not the
    * Assistant's or the sign-in, not in a mission that is still running (its Director decides),
    * not about to go on by itself (a first prompt pending, a prompt queued, a continue after the
    * usage limit), and not left or deferred.
@@ -386,7 +393,9 @@ export class ChangeJournal {
     const running = runningMissions(missions);
     const now = this.#now();
     return flights.filter((f) => {
-      if (!followed(f) || f.exit || !IDLE.includes(f.status)) return false;
+      if (!followed(f) || f.exit || !(IDLE.includes(f.status) || asksInBackground(f))) {
+        return false;
+      }
       // Not waiting on the user (#531): its first prompt is still to be typed, a prompt waits for
       // its turn to end, or it continues by itself once the usage limit resets.
       if (f.promptPending || f.queued || f.continueAt !== undefined) return false;

@@ -4,6 +4,7 @@
 import { createHash } from 'node:crypto';
 import {
   ABSOLUTE_PATH,
+  asksInBackground,
   FlightId,
   type FlightInfo,
   FlightStatus,
@@ -73,7 +74,7 @@ export const ASSISTANT_TOOLS = [
   {
     name: 'changes_since',
     description:
-      'What changed on the board since your last check, by what to do about it: finished (done or idle now), needsYou, failed (an error or a turn that ended on one), exited, started, missions whose phase changed or whose crew finished, needs the user, or failed (crew: the flights of a running mission are listed there and nowhere else, since its Director steers them; point the user at the mission, never prompt them), and idle: every flight doing nothing that the user has not decided about yet, however long ago it went idle (record their answer with set_followup). Give the cursor the last call returned; it returns the next one. Without a cursor it returns only the cursor and the idle flights. truncated means the cursor is too old: read app_status instead. Each list holds at most 200; more says how many it left out.',
+      'What changed on the board since your last check, by what to do about it: finished (done or idle now), needsYou, failed (an error or a turn that ended on one), exited, started, missions whose phase changed or whose crew finished, needs the user, or failed (crew: the flights of a running mission are listed there and nowhere else, since its Director steers them; point the user at the mission, never prompt them), and idle: every flight doing nothing that the user has not decided about yet, however long ago it went idle, and every flight in the background whose turn ended on a question for the user (askedUser: tell the user what it asks; it also goes on by itself when its background work ends) (record their answer with set_followup). Give the cursor the last call returned; it returns the next one. Without a cursor it returns only the cursor and the idle flights. truncated means the cursor is too old: read app_status instead. Each list holds at most 200; more says how many it left out.',
     inputSchema: {
       type: 'object',
       properties: { cursor: { type: 'integer', minimum: 0 } },
@@ -251,6 +252,8 @@ function brief(
     ...(f.queued ? { promptQueued: true } : {}),
     ...(f.promptPending ? { firstPromptPending: true } : {}),
     lastMessage: f.summary ?? null,
+    // Its turn ended on a question for the user while its background work runs (#571).
+    ...(asksInBackground(f) ? { askedUser: true } : {}),
     // The user keeps it to themselves (#538): read it, but never act on it or ask about it.
     ...(f.handsOff ||
     handsOffFolder(f.worktree?.repo ?? f.cwd, handsOffFolders) ||

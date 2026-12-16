@@ -4,6 +4,7 @@ import {
   type ConstellationRef,
   claudeArgsError,
   cutText,
+  endsOnQuestion,
   errorText,
   FLIGHT_COLORS,
   type FlightConflict,
@@ -152,7 +153,7 @@ export function summarize(message: string): string | undefined {
 /** The facts about a flight's last turn that hook events set; undefined for one it no longer has. */
 export type TurnFacts = Pick<
   FlightInfo,
-  'reply' | 'turnError' | 'limit' | 'signedOut' | 'summary' | 'background'
+  'reply' | 'turnError' | 'limit' | 'signedOut' | 'summary' | 'background' | 'asked'
 >;
 
 /**
@@ -163,7 +164,8 @@ export type TurnFacts = Pick<
  * - turnError: why it ended on an API error, until a turn finishes or the next prompt;
  * - limit: that the usage limit stopped it, with the reset time Claude Code gave (Continue at);
  * - signedOut: that it ended because Claude Code is not signed in, while that error stands;
- * - background: the background work still running when it ended (#544).
+ * - background: the background work still running when it ended (#544);
+ * - asked: that Claude's last message ended on a question (#571).
  */
 export function turnFacts(info: FlightInfo, payload: HookPayload, now: number): TurnFacts {
   const event = payload.hook_event_name;
@@ -206,6 +208,11 @@ export function turnFacts(info: FlightInfo, payload: HookPayload, now: number): 
       : prompted
         ? undefined
         : info.background,
+    asked: ended
+      ? (event === 'Stop' && endsOnQuestion(message)) || undefined
+      : prompted
+        ? undefined
+        : info.asked,
   };
 }
 

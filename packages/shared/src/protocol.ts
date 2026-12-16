@@ -820,6 +820,27 @@ export function takesPrompt(f: Pick<FlightInfo, 'status' | 'background'>): boole
   );
 }
 
+/**
+ * Whether Claude's last message ends on a question to the user (#571): its last line, without
+ * closing emphasis, quotes, or brackets, ends with a question mark.
+ */
+export function endsOnQuestion(message: string): boolean {
+  const last = message
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l !== '')
+    .at(-1);
+  return last !== undefined && /\?[*_`"')\]]*$/.test(last);
+}
+
+/**
+ * A flight in the background whose turn ended on a question (#571): it waits on the user as
+ * much as on its own work, though Claude Code will also start a turn by itself when that work ends.
+ */
+export function asksInBackground(f: Pick<FlightInfo, 'exit' | 'status' | 'asked'>): boolean {
+  return !f.exit && f.status === 'background' && f.asked === true;
+}
+
 /** Whether a follow-up prompt reaches this flight now: it runs, and waits for the next prompt. */
 export function promptable(f: Pick<FlightInfo, 'exit' | 'status' | 'background'>): boolean {
   return !f.exit && takesPrompt(f);
@@ -918,6 +939,8 @@ export const FlightInfo = z.object({
    * turn that ends with none running.
    */
   background: z.array(BackgroundTask).max(MAX_BACKGROUND_TASKS).optional(),
+  /** Claude's last message ended on a question (#571); gone with the next prompt. */
+  asked: z.literal(true).optional(),
   /**
    * For the Assistant only: its whole last reply (up to MAX_ASSISTANT_REPLY characters), so the
    * list view can show an answer without its tile. Gone once a new prompt is sent.

@@ -1,4 +1,4 @@
-import { CONTINUE_WITHIN_MS, type FlightInfo, usesChrome } from '@fd/shared';
+import { asksInBackground, CONTINUE_WITHIN_MS, type FlightInfo, usesChrome } from '@fd/shared';
 import type { DockviewApi } from 'dockview-react';
 import { type CSSProperties, memo, useContext, useEffect, useRef, useState } from 'react';
 import { driving } from './assistantDrive';
@@ -297,6 +297,14 @@ export function FlightRow({
             title={`"continue" is typed then, if it is still idle or done. Cancel it from the row's menu.`}
           >
             Continues at {clockTime(flight.continueAt)}
+          </span>
+        )}
+        {asksInBackground(flight) && (
+          <span
+            className="queued"
+            title="Its turn ended on a question for you while its background work runs. Answer in its tile, or it goes on by itself when that work ends."
+          >
+            Asked you something
           </span>
         )}
         {flight.queued && !flight.exit && (

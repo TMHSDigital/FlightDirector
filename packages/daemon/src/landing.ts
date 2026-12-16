@@ -114,7 +114,12 @@ export class LandingService {
    * Move the base to the Director's branch, fast-forward only, if everything is ready; otherwise
    * say what to do first. Nothing is changed unless it lands.
    */
-  async land(mission: MissionRecord, flights: readonly FlightInfo[]): Promise<LandResult> {
+  async land(
+    mission: MissionRecord,
+    flights: readonly FlightInfo[],
+    /** Called with the commit the base is to move to, before git is asked (#617). */
+    moving: (tip: string) => Promise<void> = async () => {},
+  ): Promise<LandResult> {
     const refuse = (reason: string): LandResult => ({ landed: false, reason });
     const { director, members } = missionFlights(mission.id, flights);
     const unfinished = members.filter(memberBusy);
@@ -206,7 +211,7 @@ export class LandingService {
     if (commits === 0) {
       // The base already has all of it, the crew's work included: a landing that moved the base
       // but stopped before the record said so (a Quit or crash in between, #374) is done.
-      if (merged && tip === baseTip) {
+      if ((merged || mission.landingTip === tip) && tip === baseTip) {
         return { landed: true, commits: 0, base: mission.base, how: 'already' };
       }
       return refuse(`Your branch has nothing that is not in ${mission.base} yet.`);
@@ -233,6 +238,7 @@ export class LandingService {
           `The user's checkout of ${mission.base} (${checkout}) has uncommitted changes (${someFiles(dirty)}). FlightDirector only moves it when it is clean: tell the user, and land again once they have committed or stashed them.`,
         );
       }
+      await moving(tip);
       let r: Awaited<ReturnType<GitExec>>;
       try {
         r = await this.#write(checkout, ['merge', '--ff-only', '--no-edit', tip]);
@@ -257,6 +263,7 @@ export class LandingService {
       );
     }
     // Checked out nowhere: move the ref, only if it is still where it was.
+    await moving(tip);
     const moved = await this.#write(repo, ['update-ref', baseRef, tip, baseTip]);
     // Refused, as a failed merge is, so the mission's log and record say why (#501).
     if (moved.code !== 0) {

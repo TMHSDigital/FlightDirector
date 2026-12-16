@@ -187,6 +187,8 @@ const mission = createMissionServices({
 });
 // Clones are the daemon's to stop at Quit, with their half-made folders.
 const clones = new CloneService((folder) => recent.add(folder));
+// What the Assistant did, kept here so Quit waits for its last line (#617).
+const assistantLog = new AssistantLog(dataDir ? path.join(dataDir, 'assistant-log.jsonl') : null);
 const server = createDaemonServer(token, {
   clones,
   changes,
@@ -212,7 +214,7 @@ const server = createDaemonServer(token, {
   phone,
   // Electron main says where the built UI is; the phone listener serves it as the phone page.
   phoneUiDir: process.env.FD_UI_DIR ?? null,
-  assistantLog: new AssistantLog(dataDir ? path.join(dataDir, 'assistant-log.jsonl') : null),
+  assistantLog,
   activityDir: dataDir ? path.join(dataDir, 'activity') : null,
   diagnostics: {
     // Electron main passes the app's version; the daemon has none of its own.
@@ -265,7 +267,8 @@ wireStop(
       settled: () => s.settled(),
     });
     const pending = await shutdownDaemon(resume, registry, server, [
-      // A phone's last change is on disk, and a clone cut off by Quit leaves no folder behind.
+      // A phone's last change is on disk. A clone cut off by Quit is stopped, and its folder removed
+      // if git's helpers let go of it within Quit's wait; otherwise the folder stays (#617).
       { name: 'devices.json', settled: () => phone.dispose() },
       { name: 'clones', settled: () => clones.dispose() },
       // A stopped flight's taskkill still running: Quit does not leave its tree behind (#552).
@@ -276,6 +279,9 @@ wireStop(
       named('worktree-repos.json', worktreeRepos),
       named('recent.json', recent),
       named('missions.json', missions),
+      named('repo-defaults.json', repoDefaults),
+      named('assistant.json', assistantStore),
+      named('assistant-log.jsonl', assistantLog),
     ]);
     // The run's last line, so a clean stop can be told from one that never got here (#468).
     const line = stoppedLine(why, Date.now() - stopping, pending);

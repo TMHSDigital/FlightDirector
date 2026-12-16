@@ -74,6 +74,14 @@ export const MissionRecord = z.object({
   abandonedAt: z.number().optional(),
   /** Why the last `land` was refused, until one succeeds. */
   landRefused: z.string().max(2000).optional(),
+  /**
+   * The commit a `land` was about to move the base to, written before git is asked: a landing
+   * cut short by Quit is known as done once the base is at it, crew commits or none (#617).
+   */
+  landingTip: z
+    .string()
+    .regex(/^[0-9a-f]{40,64}$/)
+    .optional(),
   /** The member flights (ids) the Director stopped with stop_member: landing may leave them out. */
   directorStopped: z.array(z.string().max(80)).max(200).optional(),
   /**

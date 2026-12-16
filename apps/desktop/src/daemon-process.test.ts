@@ -8,7 +8,51 @@ import type { ReadyChild } from './daemon-process.js';
 // daemon-process.ts starts the daemon with Electron's app; startDaemon itself is not tested here.
 vi.mock('electron', () => ({ app: {} }));
 
-const { daemonFlights, daemonPhonePort, daemonReady } = await import('./daemon-process.js');
+const { daemonFlights, daemonPhonePort, daemonReady, stopDaemon } = await import(
+  './daemon-process.js'
+);
+
+describe('stopDaemon (#617)', () => {
+  /** A daemon that exits `after` ms once its stdin is closed, or never (null). */
+  const daemon = (after: number | null) => {
+    const child = Object.assign(new EventEmitter(), {
+      exitCode: null as number | null,
+      signalCode: null as NodeJS.Signals | null,
+      stdin: {
+        end: vi.fn(() => {
+          if (after !== null) {
+            setTimeout(() => {
+              child.exitCode = 0;
+              child.emit('exit');
+            }, after);
+          }
+        }),
+      },
+      kill: vi.fn(() => true),
+    });
+    return child;
+  };
+
+  it('closes its stdin and waits for it to exit', async () => {
+    const child = daemon(10);
+    expect(await stopDaemon(child, 1000)).toBe(false);
+    expect(child.stdin.end).toHaveBeenCalledOnce();
+    expect(child.kill).not.toHaveBeenCalled();
+  });
+
+  it('ends a daemon that does not exit in time', async () => {
+    const child = daemon(null);
+    expect(await stopDaemon(child, 20)).toBe(true);
+    expect(child.kill).toHaveBeenCalledOnce();
+  });
+
+  it('does nothing to one that has already exited', async () => {
+    const child = daemon(null);
+    child.exitCode = 1;
+    expect(await stopDaemon(child, 20)).toBe(false);
+    expect([child.stdin.end, child.kill].map((f) => f.mock.calls.length)).toEqual([0, 0]);
+  });
+});
 
 let server: Server | undefined;
 afterEach(() => {

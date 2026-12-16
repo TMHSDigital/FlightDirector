@@ -612,7 +612,11 @@ export async function callDirectorTool(
       let landed: Awaited<ReturnType<LandingService['land']>>;
       s.crew.landing.add(mission.id);
       try {
-        landed = await s.landing.land(now, flights);
+        // The tip is recorded before git moves the base, so a landing Quit cuts short is known
+        // as done at the next land, even with no member commits (#617).
+        landed = await s.landing.land(now, flights, async (tip) => {
+          await s.missions.update(mission.id, (r) => ({ ...r, landingTip: tip }));
+        });
       } catch (err) {
         s.crew.landing.delete(mission.id);
         // The daemon's own git failed (a lock, a timeout, a checkout it cannot read): said on the

@@ -251,6 +251,27 @@ describe('LandingService', () => {
     });
   });
 
+  it("counts a cut-short landing of the Director's own work as landed, by the tip it recorded (#617)", async () => {
+    // No member's work: only the Director's own commit.
+    git(director, 'reset', '-q', '--hard', 'main');
+    git(repo, 'branch', '-D', 'constellation/refunds/api');
+    commit(director, 'own.txt', 'director work');
+    const svc = new LandingService();
+    let recorded: string | undefined;
+    expect(
+      await svc.land(m(), crew(), async (tip) => {
+        recorded = tip;
+      }),
+    ).toMatchObject({ landed: true, commits: 1 });
+    expect(recorded).toBe(git(repo, 'rev-parse', 'main'));
+    // Not saved as landed: without the recorded tip it would look like nothing to land.
+    expect(await svc.land(m(), crew())).toMatchObject({ landed: false });
+    expect(await svc.land({ ...m(), landingTip: recorded }, crew())).toMatchObject({
+      landed: true,
+      how: 'already',
+    });
+  });
+
   it('still refuses a mission whose branch has no member work on it yet', async () => {
     git(director, 'reset', '-q', '--hard', 'main');
     git(repo, 'branch', '-D', 'constellation/refunds/api');

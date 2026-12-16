@@ -12,6 +12,42 @@ export interface DaemonProcess {
   ready: DaemonReady;
 }
 
+/** How long Quit waits for the daemon to stop its flights and save before ending it (#617). */
+export const DAEMON_STOP_WAIT_MS = 5000;
+
+/** The parts of the daemon's process Quit uses. */
+export interface StoppableChild {
+  exitCode: number | null;
+  signalCode: NodeJS.Signals | null;
+  stdin: { end(): unknown };
+  kill(): boolean;
+  once(event: 'exit', listener: () => void): unknown;
+}
+
+/**
+ * Quit: close the daemon's stdin, which makes it stop every flight, save, and exit; wait for that
+ * up to `waitMs`, then end the daemon itself if it has not (a stuck event loop would otherwise
+ * keep it running with no window, and the next start would run a second one, #617). Resolves to
+ * whether it had to be ended.
+ */
+export async function stopDaemon(
+  child: StoppableChild,
+  waitMs = DAEMON_STOP_WAIT_MS,
+): Promise<boolean> {
+  if (child.exitCode !== null || child.signalCode !== null) return false;
+  const exited = new Promise<'exited'>((resolve) => child.once('exit', () => resolve('exited')));
+  child.stdin.end();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<'late'>((resolve) => {
+    timer = setTimeout(() => resolve('late'), waitMs);
+  });
+  const how = await Promise.race([exited, late]);
+  clearTimeout(timer);
+  if (how === 'exited') return false;
+  child.kill();
+  return true;
+}
+
 /**
  * Start the daemon with Electron's own Node runtime, so node-pty loads against the same binary
  * in development and in a packaged app. Resolves with the ready line it prints on stdout. Its

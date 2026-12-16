@@ -16,7 +16,7 @@ import {
   unsavedCount,
 } from './checks.js';
 import { DaemonLog } from './daemon-log.js';
-import { daemonFlights, daemonPhonePort, startDaemon } from './daemon-process.js';
+import { daemonFlights, daemonPhonePort, startDaemon, stopDaemon } from './daemon-process.js';
 import { parseDevCwds } from './dev-cwds.js';
 import { editorEnv, findVsCode } from './editor.js';
 import { registerHotkeys } from './global-hotkeys.js';
@@ -116,8 +116,22 @@ app
     );
 
     // Quit ends this process, and closing the daemon's stdin makes it stop every flight. That
-    // also happens if this process dies.
-    app.on('will-quit', () => daemon.child.stdin.end());
+    // also happens if this process dies. Quit waits for the daemon to exit, a few seconds at most,
+    // and ends it if it has not (#617).
+    let daemonStopped = false;
+    app.on('will-quit', (event) => {
+      if (daemonStopped) return;
+      event.preventDefault();
+      void stopDaemon(daemon.child)
+        .then((ended) => {
+          if (ended) log.write('main: the daemon did not stop in time at Quit, so it was ended\n');
+        })
+        .catch(() => {})
+        .finally(() => {
+          daemonStopped = true;
+          app.quit();
+        });
+    });
 
     installMenu();
     installPermissions();

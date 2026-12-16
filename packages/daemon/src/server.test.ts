@@ -50,6 +50,7 @@ import { answerFailure, createDaemonServer, FIXED_ROUTE_METHODS } from './server
 import { SignInWatch } from './sign-in.js';
 import { trace } from './trace.js';
 import { WorktreeRepoStore, WorktreeService } from './worktrees.js';
+import { WS_OPTIONS } from './ws-server.js';
 
 const TOKEN = 't'.repeat(64);
 let base: string;
@@ -3454,6 +3455,22 @@ describe('websocket', () => {
     expect(unknown.type === 'error' && unknown.message).toMatch(/^unknown flight/);
     socket.send({ type: 'subscribe-flights' });
     expect(await socket.next()).toMatchObject({ type: 'flights' });
+    socket.ws.close();
+  });
+
+  it('handles each board frame in a turn of its own, so attaching many tiles never stalls (#595)', async () => {
+    expect(WS_OPTIONS.allowSynchronousEvents).toBe(false);
+    const flights = [1, 2, 3, 4, 5].map(() => registry.create(previous.cwd).id);
+    const socket = await openSocket();
+    // Something else on the loop between two attaches' snapshots gets its turn.
+    let turns = 0;
+    const tick = setInterval(() => turns++, 0);
+    for (const flightId of flights) socket.send({ type: 'attach', flightId });
+    for (const flightId of flights) {
+      expect(await socket.next()).toMatchObject({ type: 'snapshot', flightId });
+    }
+    clearInterval(tick);
+    expect(turns).toBeGreaterThan(0);
     socket.ws.close();
   });
 

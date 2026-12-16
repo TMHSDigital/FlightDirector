@@ -78,13 +78,24 @@ const QUIET = new Set(['subscribe-flights', 'attach', 'detach', 'seen', 'input',
  * paired phone's at the phone listener): each subscribes to the flight list, its tiles'
  * terminals, and the pushes (missions, cards, notes, sign-in).
  */
+/**
+ * The board socket's server. Each frame is handled in a turn of its own (#595): a window that opens
+ * or reconnects attaches every tile at once, each attach serializes that flight's whole terminal
+ * (10 to 40 ms), and handled in one turn they stalled hooks and output for every flight.
+ */
+export const WS_OPTIONS = {
+  noServer: true,
+  maxPayload: 1024 * 1024,
+  allowSynchronousEvents: false,
+} as const;
+
 export function attachWebSocket(
   server: http.Server,
   allow: (req: http.IncomingMessage, pathname: string) => SocketGrant | null,
   services: Services,
 ): void {
   const { registry, resume, notes, missions } = services;
-  const wss = new WebSocketServer({ noServer: true, maxPayload: 1024 * 1024 });
+  const wss = new WebSocketServer(WS_OPTIONS);
 
   server.on('upgrade', (req, socket, head) => {
     // Node hands the socket over with no error listener, and nothing here is in a request

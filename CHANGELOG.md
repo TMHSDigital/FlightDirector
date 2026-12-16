@@ -10,6 +10,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ### Fixed
 
+- **Opening a window with many tiles no longer stalls the daemon.** When a window opened or the board reconnected, every tile's whole screen was rebuilt in one go, about 10 to 40 ms each, with no hook answered meanwhile. Each is now handled in a turn of its own, so hooks and output go on between them (#595).
 - **A broken release says so instead of "up to date".** If the newest release's tag or `update.json` was not one an app can update from, every installed app said it was up to date, with nothing in Settings or daemon.log. Settings, Updates now says what is wrong with that release, and daemon.log keeps the real reason a check could not reach GitHub (#594).
 - **Electron main's errors show in Settings, Logs.** A failed update check or install, a window that did not load or stopped responding, a crash, Tailscale Serve failing, or an exception in main was written to daemon.log, but Settings, Logs said there were none and Copy diagnostics left them out. They now count there too (#593).
 - **The board's own caught failures reach daemon.log.** A message from the daemon the board could not read (other than a flight list, which already raised a notice), a saved layout the board could not restore (and then replaced with a preset), and the error the start screen shows were kept only in a console the installed app does not open. Each now reaches daemon.log and Settings, Logs, by kind only, never what the message carried (#592).

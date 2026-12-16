@@ -145,7 +145,9 @@ function QuestionItem({
                   />
                   <span>
                     {o.label}
-                    {o.description && <span className="muted"> {o.description}</span>}
+                    {o.description && (
+                      <span className="muted question-option-about">{o.description}</span>
+                    )}
                   </span>
                 </label>
               ))}

@@ -46,6 +46,8 @@ Eight sessions today means eight windows, each costing memory and screen space, 
 - **Ask it about the board.** What needs you, what a flight did, how a mission is going, which issues of a repo are open. `Ctrl+Alt+F11` goes to it from any app.
 - **It acts within limits.** It starts launches and missions, prompts flights waiting for their next prompt, and stops flights. Anything past its limits (a looser permission mode than yours, more than 12 flights at once, stopping a flight that waits on you, a close, a worktree removal, a clone) waits on a card until you allow it. In Limited it never answers a permission card or approves a plan.
 - **Full is yours to turn on.** Off by default, behind a warning you must tick, it lets the Assistant act as you, except that stopping or closing a flight that waits on you still asks. It is dangerous, since anything it reads could steer it, and each run starts Limited again until you keep Full.
+- **Reach it from Claude Duet.** Turn on Remote Control in Settings, Assistant, and ask it what needs you from Claude Duet, claude.ai, or the Claude app while you are away. It tells you what each waiting flight asks and passes on your answers. Off by default; anyone signed in to your claude.ai account can reach it.
+- **Questions get cards too.** When Claude asks a question with options, you answer it on a card in the app or on your phone, as well as in its tile.
 - **Everything it does is logged**, with the prompts it typed, in Settings, Assistant.
 
 <details>

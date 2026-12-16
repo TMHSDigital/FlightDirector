@@ -160,6 +160,12 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                   says how many wait. Only you can answer (here or from a paired phone), or the
                   Assistant once you turn on Full; a mission's flights ask under their mission.
                 </p>
+                <p>
+                  When Claude asks a question with options, a <strong>question card</strong> shows
+                  there too: pick an option for each question, or <strong>Other</strong> to write
+                  your own, then <strong>Answer</strong>. The menu in the flight's tile still works,
+                  and the first answer wins.
+                </p>
               </Topic>
 
               <Topic id="starting" title="Starting flights">
@@ -303,6 +309,14 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                   Assistant needs you, it shows red like any flight. It is left out of Clear
                   finished, Clear exited, the selection bar, and the list view's ticks. If it exits,
                   its row offers <strong>Start Assistant</strong>.
+                </p>
+                <p>
+                  <strong>Remote Control</strong> in Settings, Assistant (off until you turn it on)
+                  starts the Assistant so you can reach it from Claude Duet, claude.ai, or the
+                  Claude app while you are away. Ask it what needs you: it tells you what each
+                  waiting flight asks, and passes on your answers. Anyone signed in to your
+                  claude.ai account can reach it then, and in Full act as you. Its row shows{' '}
+                  <strong>Remote</strong> while it runs that way.
                 </p>
               </Topic>
 
@@ -502,7 +516,8 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                   </li>
                   <li>
                     <strong>Assistant</strong>: whether it runs, its permission mode and model,
-                    Claude in Chrome, Limited or Full, your quick actions, and the Assistant log.
+                    Claude in Chrome, Remote Control, Limited or Full, your quick actions, and the
+                    Assistant log.
                   </li>
                   <li>
                     <strong>Phone (unstable)</strong>: phone access, Tailscale, and paired phones.

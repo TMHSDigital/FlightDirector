@@ -426,6 +426,11 @@ h3 {
   list-style: none;
 }
 
+/* Four points: two by two, so none is left alone on a row. */
+.points.four {
+  grid-template-columns: repeat(2, 1fr);
+}
+
 .points li {
   padding-top: 24px;
   border-top: 1px solid var(--live);
@@ -544,6 +549,7 @@ footer nav h2 {
 
   .grid,
   .points,
+  .points.four,
   .features,
   .section-head {
     grid-template-columns: 1fr;

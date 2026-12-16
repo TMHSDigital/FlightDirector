@@ -8,6 +8,19 @@ Status dots: red means a flight is blocked on you (a permission prompt, a questi
 
 When a flight asks for a permission, a card under **Waiting on you** at the top of the flight list shows the whole command, with tags for what a shell command may do beyond reading in its folder (deletes files, outside its folder, git writes, network), or for an edit the change it would make, with **Allow** and **Deny**, so you can answer every flight in one place. Each answer is for that one call. Claude's own prompt stays in the flight's tile, and answering there works too. With the flight list collapsed, a red count on the rail says how many wait. A mission's flights ask under their mission, where **Allow like this** is offered as well.
 
+When Claude asks a question with options, a **question card** shows there too: pick an option for each question, or **Other** to write your own, then **Answer**. The menu in the flight's tile still works, and the first answer wins. A paired phone shows question cards too.
+
+## Remote Control: the Assistant from Claude Duet
+
+Turn on **Reachable from Claude Duet** in Settings, Assistant, then **Restart the Assistant**. Its Claude Code session then runs with Remote Control, so you can reach it from Claude Duet, claude.ai, or the Claude app while you are away from the PC. Its row shows **Remote**.
+
+- **Ask it what needs you.** It tells you what each waiting flight asks, in the flight's own words, and passes on what you answer: your picks for a question menu, or your reply to a flight whose turn ended on a question. It passes on only your words, and only for a flight whose question it showed you.
+- **Its level is yours.** A message you send that way runs at the level you set in the app, Full included. A turn the repeating quick action started stays at Limited until you write to it in the app, a tile, or a paired phone.
+- **The name.** It shows as FlightDirector Assistant with this computer's name, unless you set your own in **Session name**.
+- **Also every flight** starts every other flight with Remote Control too, named with "(FlightDirector: answer only when the Assistant asks)". Duet can then type into any of them; the name asks it not to, but nothing in the app can stop it.
+- **Who can reach it.** Anyone signed in to your claude.ai account. Messages pass through Anthropic's servers. It needs Claude Code signed in with a claude.ai plan (Pro, Max, Team, or Enterprise); with an API key it does not connect.
+- **What is logged.** Each start with Remote Control, each message from outside the app (its length), and each answer it passed on (in full) are in Settings, Assistant, the Assistant log, and in daemon.log.
+
 ## Phone access
 
 Usable but unstable: it works, but it is awkward by touch and has rough edges. With it on, a phone can watch and type into flights, answer permission cards, approve plans, start and stop flights and missions (and change or abandon a mission's plan), save files in a flight's folder with the Files view editor, schedule **Continue at...** and cancel queued prompts, and talk to the Assistant at whatever level it runs, Full included, where it acts as you. Settings, the Assistant's level, and pairing stay at the PC. A paired phone is nearly as powerful as sitting at the PC, so remove a lost phone at once (Settings, Phone).

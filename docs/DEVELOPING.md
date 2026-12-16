@@ -87,7 +87,9 @@ Or double-click **`FlightDirector.cmd`** in the repo folder. It installs depende
 | `UserPromptSubmit` | `working` |
 | `PermissionRequest` (Claude is about to show a permission prompt for a call) | `needs-you` (raises Houston) |
 | `Notification` (permission prompt, or an MCP server asking for input) | `needs-you` (raises Houston) |
-| `Notification` (`idle_prompt`, Claude's prompt has waited about a minute) | `done`, if the flight was still working or needed you (a turn you interrupted with Esc sends no `Stop`), unless a question is still open, which stays `needs-you` (#573) |
+| `Notification` (`agent_needs_input`, the terminal waits on you for something of Claude Code's own, such as a notice to accept) | `needs-you`, if the flight was working (#547) |
+| `Notification` (`idle_prompt`, Claude's prompt has waited about a minute) | `done`, if the flight was still working or needed you (before Claude Code 2.1.335, a turn you interrupted with Esc sends neither `Stop` nor `Interrupt`), unless a question is still open, which stays `needs-you` (#573) |
+| `Interrupt` (a turn ended without a `Stop`: Esc, a permission declined, a rewind) | `idle` if you stopped it, otherwise `done`, if the flight was working or needed you (#547) |
 | `PreToolUse` for `AskUserQuestion` (Claude asks you a question) | `needs-you` (raises Houston) |
 | The call that waited runs or fails, or its batch of calls ends | `working`, once no call of the flight still waits on you |
 | `Stop` while a background subagent or shell it started still runs | `background`: not done yet, since Claude starts a turn by itself when that work finishes |
@@ -106,6 +108,7 @@ Everything FlightDirector keeps is in `%APPDATA%\FlightDirector`:
 | `layouts.json` | The last board, saved layouts, the side panel's width and view, the flight list's width, sort, dragged order, and whether it is collapsed, and whether diffs show inline and hide unchanged lines. |
 | `flights.json` | Flights you can resume: folder, flags, name, color, worktree, and Claude session ID. Rewritten as flights change, so a crash or reboot loses nothing. |
 | `settings.json` | Your hotkey changes, the terminal font size, whether a finished run raises a toast, what new missions start with, your goal templates (and the built-in ones you hid), your instructions for every Director, detailed logging, the Assistant's settings (whether it runs, its permission mode and model, Claude in Chrome, the level you last chose, your quick actions, and the last repeat), and, if you chose one, the folder for launch worktrees. |
+| `repo-defaults.json` | Each repo's defaults from Settings, Repos, keyed by the repo's root. |
 | `launches.json` | Your saved launches: each flight's name, folder, color, first prompt, options, and worktree branch. |
 | `recent.json` | The last 10 folders flights were started in, newest first, for **Recent** in the sidebar. |
 | `worktree-repos.json` | The repos FlightDirector made launch worktrees in, so Settings still lists those worktrees after their flights are closed. A repo is dropped once it has none left. |
@@ -118,7 +121,7 @@ Everything FlightDirector keeps is in `%APPDATA%\FlightDirector`:
 | `last-update.json` | Written just before an update's installer runs: the version it ran from, the one it installs, and when, so the next start can say in `daemon.log` whether the update took. Removed at that start. |
 | `devices.json` | Phone access: whether it is on, the phone listener's port, and each paired phone's name, tailnet login, and a hash of its token (never the token). |
 | `hooks\` | One settings file per running flight, holding only its hook URLs, and for a mission's flights and the Assistant one MCP config naming the daemon's MCP server. Neither holds a token. Removed when the flight exits. |
-| `logs\` | `daemon.log` (and `daemon.old.log`, about 2 MB in all): the daemon's and the app's own messages and errors, including what an update did. With detailed logging on (Settings, Logs), also `trace-<run>.jsonl` (and `trace-<run>.<n>.jsonl` for each 20 MB after the first): every event, one per line, the last five runs kept and at most 100 MB of each (about 500 MB in all); `pnpm logs` reads it. **Open logs folder** in Settings opens it. They hold folder paths and names, so for a bug report use **Copy diagnostics** beside it. |
+| `logs\` | `daemon.log` (and `daemon.old.log`, about 2 MB in all): the daemon's and the app's own messages and errors, including what an update did. With detailed logging on (Settings, Logs), or for the minutes of a **Record a bug** you started, also `trace-<run>.jsonl` (and `trace-<run>.<n>.jsonl` for each 20 MB after the first): every event, one per line, the last five runs kept and at most 100 MB of each (about 500 MB in all); `pnpm logs` reads it. **Open logs folder** in Settings opens it. They hold folder paths and names, so for a bug report use **Copy diagnostics** beside it. |
 
 A file that fails to load is kept beside it as `<name>.corrupt-<time>.json` instead of being overwritten, and what is still valid in it (settings, launches, layouts, resume offers) is kept. The daemon's token is never written to disk. Claude Code's own sessions and settings stay where Claude Code keeps them.
 
@@ -137,7 +140,7 @@ docs/
   GUIDE.md           Using the app: status, permission cards, phone access, every key
   DEVELOPING.md      This file
   SECURITY-MODEL.md  The full security model
-  SPEC.md            The spec: v1, Constellation, and the Flight Director
+  SPEC.md            The spec: v1, Constellation, the Flight Director, the Assistant, phone access, and logging
   BRAND.md           The brand: mark, wordmark, Ops Black palette, and how to regenerate them
   brand/             Brand artwork (generated by pnpm brand)
   images/            README screenshots, demo GIFs, and trailer (demo projects; account details removed)

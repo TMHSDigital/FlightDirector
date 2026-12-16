@@ -1,7 +1,7 @@
 # Fail while pnpm audit reports an advisory not accepted in scripts/audit-check.mjs: the same gate
 # pnpm update-app runs before each release. On a pull request; on main when the dependencies or the
 # accepted list change there (they are mostly changed on main, not in pull requests, #624); and
-# daily, for advisories published since. It reads only the lockfile and the registry's advisory
+# daily, for advisories published since. A second job checks the actions the workflows pin (#647). It reads only the lockfile and the registry's advisory
 # data, with no install and no dependency graph (which is off for this repository, so GitHub's
 # dependency review cannot run). Licences of shipped packages are checked by scripts/notices.mjs
 # when the installer is built.
@@ -16,6 +16,8 @@ on:
       - "**/package.json"
       - scripts/audit-check.mjs
       - scripts/audit-gate.mjs
+      - scripts/actions-check.mjs
+      - .github/workflows/**
   schedule:
     - cron: "17 6 * * *"
   workflow_dispatch:
@@ -38,3 +40,20 @@ jobs:
         run: corepack enable
       - name: Refuse an advisory not accepted in scripts/audit-check.mjs
         run: node scripts/audit-gate.mjs
+
+  # The actions the workflows pin by SHA (#647): each pin matches its version comment, no published
+  # advisory covers it, and newer releases are listed as warnings. Read-only GitHub API calls.
+  actions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Check the pinned actions for advisories and newer releases
+        run: node scripts/actions-check.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}

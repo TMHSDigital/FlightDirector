@@ -50,6 +50,8 @@ The full list is in [`CLAUDE.md`](CLAUDE.md) and the spec. The ones contributors
 
 Dependencies are updated by hand, on `main`. `pnpm update-app` checks before each release, and so do the Release workflow and the Dependency review workflow (on every pull request, on pushes to `main` that change the dependencies, and daily), all through `scripts/audit-gate.mjs`: it stops on a `pnpm audit` advisory that has not been checked. `pnpm update-app` also lists `pnpm outdated -r` for the next round of updates (Electron security releases come every week or two). These advisories are checked and accepted, in `scripts/audit-check.mjs`, because the code they need is never reached. Each one is accepted only on the dependency path it was checked on (`apps__ui>monaco-editor>` for DOMPurify, `.>electron-builder>` for glob and semver): the same advisory on any other path stops the release again.
 
+The actions the workflows use are pinned by commit SHA with the version in a comment (`uses: actions/checkout@<sha> # v7.0.1`). The Dependency review workflow also runs `scripts/actions-check.mjs` daily and when a workflow changes on `main`: it fails when a pin no longer matches its version comment or a published advisory covers it, and lists newer releases as warnings. Update an action by hand, with both the new SHA and its comment.
+
 | Advisory            | Package                        | Why it is accepted                                    |
 | ------------------- | ------------------------------ | ----------------------------------------------------- |
 | GHSA-hrxw-jjj6-2g2j | dompurify (in monaco-editor)   | Needs `SAFE_FOR_TEMPLATES`, which Monaco never sets   |

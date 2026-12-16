@@ -4,6 +4,8 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+## 1.20.0 (2026-12-16)
+
 ### Added
 
 - **Delete traces.** Settings, Logs has a button that deletes every detailed trace in the logs folder, the current one too, such as one written with Include content before you share your PC or a log. daemon.log stays (#622).

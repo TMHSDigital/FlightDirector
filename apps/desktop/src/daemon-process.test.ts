@@ -104,6 +104,15 @@ describe('daemonReady', () => {
     const badLine = daemonReady(invalid.child, () => '', 1000);
     (invalid.child.stdout as PassThrough).write('{"type":"ready"}\n');
     await expect(badLine).rejects.toThrow(/invalid ready line/);
+    // Never the line itself, which holds the run's token, and the daemon is stopped (#619).
+    const secret = fakeChild();
+    const leaked = daemonReady(secret.child, () => '', 1000);
+    const token = 'a'.repeat(64);
+    (secret.child.stdout as PassThrough).write(`{"type":"ready","port":"x","token":"${token}"}\n`);
+    const err = await leaked.catch((e: Error) => e);
+    expect(String(err)).toMatch(/fields at fault: port/);
+    expect(String(err)).not.toContain(token);
+    expect(secret.kill).toHaveBeenCalledOnce();
 
     const gone = fakeChild();
     const exited = daemonReady(gone.child, () => '', 1000);

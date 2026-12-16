@@ -156,11 +156,28 @@ export function daemonReady(
     lines.once('line', (line) => {
       clearTimeout(timer);
       if (onLine) lines.on('line', onLine);
+      // The line holds the run's token, so neither it nor the cause goes into the error, which
+      // reaches daemon.log and an error box: only its length and what was wrong with it (#619).
+      let json: unknown;
       try {
-        resolve(DaemonReady.parse(JSON.parse(line)));
-      } catch (err) {
-        reject(new Error(`daemon sent an invalid ready line: ${line}`, { cause: err }));
+        json = JSON.parse(line);
+      } catch {
+        child.kill();
+        reject(new Error(`daemon sent a ready line that is not JSON (${line.length} characters)`));
+        return;
       }
+      const ready = DaemonReady.safeParse(json);
+      if (ready.success) {
+        resolve(ready.data);
+        return;
+      }
+      child.kill();
+      const fields = [...new Set(ready.error.issues.map((i) => i.path.join('.') || '(top)'))];
+      reject(
+        new Error(
+          `daemon sent an invalid ready line (${line.length} characters; fields at fault: ${fields.join(', ')})`,
+        ),
+      );
     });
     child.once('exit', (code) => fail(new Error(`daemon exited before ready (code ${code})`)));
     // Without an 'error' listener a process that cannot be started would be an uncaught exception

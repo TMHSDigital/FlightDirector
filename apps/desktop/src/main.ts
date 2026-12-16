@@ -219,9 +219,33 @@ app
       const now = Date.now();
       const reload = shouldReloadAfterCrash(details.reason, crashReloads, now);
       log.write(
-        `board renderer gone (${details.reason}); ${reload ? 'reloading' : 'not reloading'}\n`,
+        `board renderer gone (${details.reason}, exit code ${details.exitCode}); ${reload ? 'reloading' : 'not reloading'}\n`,
       );
-      if (!reload) return;
+      if (!reload) {
+        // Crashed again and again: say so, rather than leave a blank window (#619).
+        if (details.reason === 'clean-exit') return;
+        void dialog
+          .showMessageBox(win, {
+            type: 'error',
+            title: 'FlightDirector',
+            message: 'The board crashed repeatedly.',
+            detail: `${details.reason}, exit code ${details.exitCode}. Your flights keep running. daemon.log in the logs folder (${path.join(app.getPath('userData'), 'logs')}) has more.`,
+            buttons: ['Reload', 'Quit'],
+            defaultId: 0,
+            cancelId: 0,
+          })
+          .then(({ response }) => {
+            if (win.isDestroyed() || quitting) return;
+            if (response === 1) {
+              app.quit();
+              return;
+            }
+            crashReloads.length = 0;
+            unsaved = 0;
+            win.reload();
+          });
+        return;
+      }
       crashReloads.push(now);
       unsaved = 0;
       win.reload();

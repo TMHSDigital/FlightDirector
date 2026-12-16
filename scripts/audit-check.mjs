@@ -18,6 +18,12 @@ export const ACCEPTED_ADVISORIES = {
     paths: ['.>electron-builder>'],
     reason: 'glob in electron-builder, build only',
   },
+  // semver's range parsing under electron-builder (app-builder-lib pins ~7.7): build time only,
+  // on the ranges in the repo's own manifests; nothing the app ships or reads at run time.
+  'GHSA-rfgr-cjwv-66j6': {
+    paths: ['.>electron-builder>'],
+    reason: 'semver in electron-builder, build only',
+  },
 };
 
 /** Every dependency path pnpm reports for one advisory. */

@@ -48,13 +48,14 @@ The full list is in [`CLAUDE.md`](CLAUDE.md) and the spec. The ones contributors
 
 ## Dependencies
 
-Dependencies are updated by hand, on `main`. `pnpm update-app` checks before each release, and so do the Release workflow and the Dependency review workflow (on every pull request, on pushes to `main` that change the dependencies, and daily), all through `scripts/audit-gate.mjs`: it stops on a `pnpm audit` advisory that has not been checked. `pnpm update-app` also lists `pnpm outdated -r` for the next round of updates (Electron security releases come every week or two). These advisories are checked and accepted, in `scripts/audit-check.mjs`, because the code they need is never reached. Each one is accepted only on the dependency path it was checked on (`apps__ui>monaco-editor>` for DOMPurify, `.>electron-builder>` for glob): the same advisory on any other path stops the release again.
+Dependencies are updated by hand, on `main`. `pnpm update-app` checks before each release, and so do the Release workflow and the Dependency review workflow (on every pull request, on pushes to `main` that change the dependencies, and daily), all through `scripts/audit-gate.mjs`: it stops on a `pnpm audit` advisory that has not been checked. `pnpm update-app` also lists `pnpm outdated -r` for the next round of updates (Electron security releases come every week or two). These advisories are checked and accepted, in `scripts/audit-check.mjs`, because the code they need is never reached. Each one is accepted only on the dependency path it was checked on (`apps__ui>monaco-editor>` for DOMPurify, `.>electron-builder>` for glob and semver): the same advisory on any other path stops the release again.
 
 | Advisory            | Package                        | Why it is accepted                                    |
 | ------------------- | ------------------------------ | ----------------------------------------------------- |
 | GHSA-hrxw-jjj6-2g2j | dompurify (in monaco-editor)   | Needs `SAFE_FOR_TEMPLATES`, which Monaco never sets   |
 | GHSA-qm7q-q8h9-jg8q | dompurify (in monaco-editor)   | Needs `SAFE_FOR_TEMPLATES`, which Monaco never sets   |
 | GHSA-c6wh-w8c3-cv3g | glob (in electron-builder)     | Build time only, on the repo's own paths              |
+| GHSA-rfgr-cjwv-66j6 | semver (in electron-builder)   | Build time only, on the repo's own manifests' ranges  |
 
 Take the fixed versions when Monaco and electron-builder ship them, and remove the entries then.
 

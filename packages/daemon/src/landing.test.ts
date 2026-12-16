@@ -517,6 +517,7 @@ describe('cleanupMission', () => {
     expect(await cleanupMission(s, ID)).toBe(true);
     expect(missions.get(ID)?.cleanedAt).toEqual(expect.any(Number));
     expect(whyKeepMission(missions.get(ID) as MissionRecord, [])).toBeNull();
+    expect(await lastLog(missions)).toMatch(/^Cleanup stopped: the repo folder .* is gone/);
   });
 
   it("removes a replaced plan's member it knows only from git (#370)", async () => {

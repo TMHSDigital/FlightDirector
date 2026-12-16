@@ -1414,7 +1414,7 @@ describe('launch options', () => {
     expect(registry.info(id).queued).toBeUndefined();
     // Other text is held, and so is the same text sent much later.
     expect(registry.promptFlights([id], 'then open a PR', true).queued).toEqual([id]);
-    now += 31_000;
+    now += 91_000;
     expect(registry.promptFlights([id], 'run the tests', true).queued).toEqual([id]);
   });
 

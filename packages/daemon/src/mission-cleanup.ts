@@ -78,14 +78,30 @@ export async function cleanupMission(
   const going = () => mine().filter((f) => live(f) && !(keepsDirector && f.role === 'director'));
   for (const f of going()) s.registry.stop(f.id);
   for (let i = 0; i < 50 && going().length > 0; i++) await sleep(200);
-  // Its repo folder is gone (deleted or moved): git can list nothing there, and nothing of the
-  // mission is left in it to clean up. A folder only out of reach (a share that is down) is
-  // tried again as before. Its flights are stopped first all the same.
-  const gone = await stat(mission.repo).then(
-    () => false,
-    (err: NodeJS.ErrnoException) => err.code === 'ENOENT',
-  );
-  if (gone && !directorStays(s, mission)) return done();
+  // Its repo folder is gone (deleted or moved) from a drive that is there: git can list nothing
+  // there, so nothing more can be cleaned up. A folder only out of reach (a share that is down, a
+  // drive not plugged in) is tried again as before. Its flights are stopped first all the same.
+  const missing = (p: string) =>
+    stat(p).then(
+      () => false,
+      (err: NodeJS.ErrnoException) => err.code === 'ENOENT',
+    );
+  const root = path.parse(mission.repo).root;
+  if (
+    !directorStays(s, mission) &&
+    (await missing(mission.repo)) &&
+    root !== '' &&
+    !(await missing(root))
+  ) {
+    // Said in its log: worktree folders made beside the repo may still be on disk.
+    await s.missions
+      .log(missionId, {
+        kind: 'mission',
+        text: `Cleanup stopped: the repo folder ${mission.repo} is gone, so git can clean up nothing more. Worktree folders this mission made elsewhere are left as they are.`,
+      })
+      .catch(() => {});
+    return done();
+  }
   const directorRuns = directorStays(s, mission);
   // Every member the plan names or that ever started. Git says which worktrees are theirs: a
   // member's row may have been closed, and after a restart no flight is on the board at all.

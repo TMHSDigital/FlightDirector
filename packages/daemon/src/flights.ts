@@ -3,6 +3,7 @@ import path from 'node:path';
 import {
   type ConstellationRef,
   claudeArgsError,
+  cutText,
   errorText,
   FLIGHT_COLORS,
   type FlightConflict,
@@ -144,7 +145,7 @@ export function summarize(message: string): string | undefined {
     .map((l) => l.replace(/\s+/g, ' ').trim())
     .find((l) => l !== '');
   if (!line) return undefined;
-  return line.length > SUMMARY_LENGTH ? `${line.slice(0, SUMMARY_LENGTH - 3)}...` : line;
+  return line.length > SUMMARY_LENGTH ? `${cutText(line, SUMMARY_LENGTH - 3)}...` : line;
 }
 
 /** The facts about a flight's last turn that hook events set; undefined for one it no longer has. */

@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { trimChars } from './trim.js';
+import { cutText, trimChars } from './trim.js';
+
+describe('cutText (#616)', () => {
+  it('cuts at max, one unit short where that would split a surrogate pair', () => {
+    expect(cutText('abc', 5)).toBe('abc');
+    expect(cutText('abcdef', 3)).toBe('abc');
+    expect(cutText('ab😀cd', 3)).toBe('ab');
+    expect(cutText('ab😀cd', 4)).toBe('ab😀');
+    expect(cutText('😀', 1)).toBe('');
+    expect(cutText('abc', 0)).toBe('');
+  });
+});
 
 describe('trimChars', () => {
   it('trims the given characters from both ends only', () => {

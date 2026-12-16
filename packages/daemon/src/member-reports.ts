@@ -1,7 +1,7 @@
 // What the Director hears when something happens to a member (docs/SPEC.md, Flight Director): a
 // member's turn ends, ends on an API error, or its flight ends. Split out of director.ts (#398).
 
-import { type FlightRecord, type HookPayload, memberLabel } from '@fd/shared';
+import { cutText, type FlightRecord, type HookPayload, memberLabel } from '@fd/shared';
 import type { DirectorInbox, MemberOutbox } from './director-mail.js';
 import { type FlightRegistry, turnErrorText } from './flights.js';
 import { type MissionService, missionEnded } from './missions.js';
@@ -23,7 +23,8 @@ export type MemberReports = Map<string, string>;
 export function turnReport(message: string, member: string, max = MAX_TURN_REPORT): string {
   const line = message.trim().replace(/\s+/g, ' ');
   if (line.length <= max) return line;
-  return `${line.slice(0, max)} [cut here: ${line.length - max} more characters; member_report("${member}") returns it all]`;
+  const shown = cutText(line, max);
+  return `${shown} [cut here: ${line.length - shown.length} more characters; member_report("${member}") returns it all]`;
 }
 
 /**

@@ -2,6 +2,7 @@
 // in, opened in the user's browser. The user reads it and presses Submit there; the app writes
 // nothing and runs no gh. Pure, so the page and its tests build the same link.
 import { NEW_ISSUE_URL } from './links.js';
+import { cutText } from './trim.js';
 
 export const FEEDBACK_KINDS = ['bug', 'idea', 'other'] as const;
 export type FeedbackKind = (typeof FEEDBACK_KINDS)[number];
@@ -39,7 +40,7 @@ const CUT = '\n\n(The rest did not fit in the link: add it on GitHub before you 
 export function feedbackUrl(f: Feedback): string {
   const build = (text: string) => {
     const q = new URLSearchParams({
-      title: f.title.trim().slice(0, FEEDBACK_TITLE_MAX),
+      title: cutText(f.title.trim(), FEEDBACK_TITLE_MAX),
       body: feedbackBody({ text, details: f.details }),
       labels: LABELS[f.kind],
     });
@@ -53,10 +54,10 @@ export function feedbackUrl(f: Feedback): string {
   let hi = text.length;
   while (lo < hi) {
     const mid = Math.ceil((lo + hi) / 2);
-    if (build(`${text.slice(0, mid)}${CUT}`).length <= FEEDBACK_URL_MAX) lo = mid;
+    if (build(`${cutText(text, mid)}${CUT}`).length <= FEEDBACK_URL_MAX) lo = mid;
     else hi = mid - 1;
   }
-  text = `${text.slice(0, lo)}${CUT}`;
+  text = `${cutText(text, lo)}${CUT}`;
   url = build(text);
   return url;
 }

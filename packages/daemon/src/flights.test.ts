@@ -829,6 +829,10 @@ describe('FlightRegistry', () => {
 
   it('summarize cuts a long first line and ignores empty messages', () => {
     expect(summarize('x'.repeat(500))).toBe(`${'x'.repeat(SUMMARY_LENGTH - 3)}...`);
+    // An emoji at the cut is left out whole, not half of it (#616).
+    expect(summarize(`${'x'.repeat(SUMMARY_LENGTH - 4)}😀 done`)).toBe(
+      `${'x'.repeat(SUMMARY_LENGTH - 4)}...`,
+    );
     expect(summarize(' \r\n ')).toBeUndefined();
   });
 

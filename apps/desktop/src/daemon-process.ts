@@ -55,7 +55,10 @@ export function startDaemon(
     windowsHide: true,
   });
   log.start(undefined, `FlightDirector ${app.getVersion()}, pid ${child.pid ?? 'none'}`);
-  child.stderr.on('data', (chunk: Buffer) => {
+  // Decoded as one stream, so a character split between two reads is not two replacement
+  // characters in daemon.log and the crash dialog (#616).
+  child.stderr.setEncoding('utf8');
+  child.stderr.on('data', (chunk: string) => {
     log.write(chunk);
     if (!app.isPackaged) process.stderr.write(chunk);
   });

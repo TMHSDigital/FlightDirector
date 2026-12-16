@@ -3,7 +3,7 @@
 // the UI agree and it can be tested.
 import { landingBranch, memberBranch } from './constellation.js';
 import type { FlightInfo, MissionPlan, PlanMember } from './protocol.js';
-import { trimChars } from './trim.js';
+import { cutText, trimChars } from './trim.js';
 
 /** A member's name as a key: names match with any case and surrounding spaces. */
 export function memberKey(name: string): string {
@@ -229,16 +229,18 @@ function nameWords(text: string): string[] {
 
 /**
  * A mission's default name: the goal's first clause (up to its first full stop, colon, bracket or
- * line break) when that is short enough, otherwise its first five words. It never ends on a
- * one-letter word or one like "this", "the", "a".
+ * line break, full-width ones too) when that is short enough, otherwise its first five words. Past
+ * NAME_MAX it ends at a whole word (in CJK text, a phrase between commas) where one fits (#616).
+ * It never ends on a one-letter word or one like "this", "the", "a".
  */
 export function missionName(goal: string): string {
-  const clause = nameWords(goal.trim().split(/[:;!?()\n]|\.(?=\s|$)/)[0] ?? '');
+  const clause = nameWords(goal.trim().split(/[:;!?()\n：；！？（）。]|\.(?=\s|$)/)[0] ?? '');
   const words =
     clause.length > 0 && clause.join(' ').length <= NAME_MAX ? clause : nameWords(goal).slice(0, 5);
+  while (words.length > 1 && words.join(' ').length > NAME_MAX) words.pop();
   const weak = (w: string) => /^\p{L}$/u.test(w) || WEAK_ENDINGS.has(w.toLowerCase());
   while (words.length > 1 && weak(words.at(-1) as string)) words.pop();
-  return words.join(' ').slice(0, NAME_MAX).trim() || 'Mission';
+  return cutText(words.join(' '), NAME_MAX).trim() || 'Mission';
 }
 
 /** A goal template: the chip's name and the goal it fills in. */

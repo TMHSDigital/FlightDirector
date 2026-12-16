@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { cutText } from './trim.js';
 
 // Detailed logging (docs/SPEC.md, Detailed logging, #406): a structured trace of what the app does,
 // for finding a bug from the log alone. Off unless the user turns it on in Settings, Logs. The
@@ -101,7 +102,7 @@ export function redactTraceData(
   const all = written || (key !== '' && CONTENT_TREE.test(key));
   if (typeof value === 'string') {
     if ((all || (key && CONTENT.test(key))) && !content) return `[${value.length} chars]`;
-    const cut = value.length > MAX_STRING ? `${value.slice(0, MAX_STRING)}...` : value;
+    const cut = value.length > MAX_STRING ? `${cutText(value, MAX_STRING)}...` : value;
     return cut.replace(TOKEN_LIKE, '[hex]');
   }
   if (value === null || typeof value !== 'object') return value;

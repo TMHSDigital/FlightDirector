@@ -6,6 +6,7 @@
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import {
+  cutText,
   type FlightInfo,
   type HookPayload,
   MAX_CARD_CHANGE,
@@ -194,7 +195,8 @@ export function cutSummary(summary: string): string {
   const note = (left: number) =>
     ` ... (${left} more characters, not shown here: read all of it in the flight's tile)`;
   const kept = MAX_SUMMARY - note(summary.length).length;
-  return `${summary.slice(0, kept)}${note(summary.length - kept)}`;
+  const shown = cutText(summary, kept);
+  return `${shown}${note(summary.length - shown.length)}`;
 }
 
 /** Programs whose first argument says what they do, so a rule names it too. */

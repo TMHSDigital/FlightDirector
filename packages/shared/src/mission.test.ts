@@ -181,6 +181,17 @@ describe('missions', () => {
     expect(missionName(`${'x'.repeat(60)} and more`).length).toBe(48);
   });
 
+  it('ends a CJK goal at its full-width stop, and a long one at a phrase (#616)', () => {
+    expect(missionName('認証を追加する。テストも書く')).toBe('認証を追加する');
+    expect(missionName('ログインの不具合を直す：セッションが切れる')).toBe(
+      'ログインの不具合を直す',
+    );
+    const phrase = 'あ'.repeat(30);
+    expect(missionName(`${phrase}、${phrase}、${phrase}`)).toBe(phrase);
+    // A character outside the BMP at the cut (U+20000, two UTF-16 units) is never split in half.
+    expect(missionName(`${'x'.repeat(47)}\u{20000}\u{20000}`)).toBe('x'.repeat(47));
+  });
+
   it('keeps a word with an apostrophe whole', () => {
     expect(missionName("Work through this repo's open GitHub issues")).toBe(
       'Work through this repos open GitHub issues',

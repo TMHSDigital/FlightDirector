@@ -5,22 +5,13 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { errorText, type FlightInfo, landingBranch, memberBranch, memberLabel } from '@fd/shared';
 import { execGit, execGitWrite, type GitExec } from './git.js';
-import { type MissionRecord, missionFlights } from './missions.js';
+import { type MissionRecord, memberBusy, missionFlights } from './missions.js';
 import { type ListedWorktree, parseWorktreeList } from './worktrees.js';
 
 /** What landing did, or why it did not. */
 export type LandResult =
   | { landed: true; commits: number; base: string; how: 'checkout' | 'ref' | 'already' }
   | { landed: false; reason: string };
-
-const live = (f: FlightInfo) => f.exit === null;
-const busy = (f: FlightInfo) =>
-  live(f) &&
-  (f.status === 'working' ||
-    f.status === 'starting' ||
-    f.status === 'needs-you' ||
-    f.status === 'background' ||
-    f.status === 'paused');
 
 /** Up to five files from `git status --porcelain`, for a refusal. */
 function someFiles(porcelain: string): string {
@@ -126,10 +117,20 @@ export class LandingService {
   async land(mission: MissionRecord, flights: readonly FlightInfo[]): Promise<LandResult> {
     const refuse = (reason: string): LandResult => ({ landed: false, reason });
     const { director, members } = missionFlights(mission.id, flights);
-    const working = members.filter(busy).map(memberLabel);
-    if (working.length) {
+    const unfinished = members.filter(memberBusy);
+    const cut = unfinished.filter((f) => f.interrupted === true).map(memberLabel);
+    const working = unfinished.filter((f) => f.interrupted !== true).map(memberLabel);
+    if (working.length || cut.length) {
+      const parts = [
+        working.length
+          ? `${working.join(', ')} ${working.length === 1 ? 'is' : 'are'} still working.`
+          : '',
+        cut.length
+          ? `${cut.join(', ')} ${cut.length === 1 ? 'was' : 'were'} cut off in the middle of a turn when FlightDirector stopped: send_member ${cut.length === 1 ? 'it' : 'them'} to finish it.`
+          : '',
+      ];
       return refuse(
-        `${working.join(', ')} ${working.length === 1 ? 'is' : 'are'} still working. Land once every member is done, or stop_member the ones you are leaving out.`,
+        `${parts.filter(Boolean).join(' ')} Land once every member is done, or stop_member the ones you are leaving out.`,
       );
     }
     const repo = mission.repo;

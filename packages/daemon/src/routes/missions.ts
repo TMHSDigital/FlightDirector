@@ -86,13 +86,18 @@ export async function approvePlan(
 /**
  * Ask the Director for changes to its plan, for the app's Request changes and the Assistant's
  * change_plan: the plan waits for its revision, and approving it is refused until then (#556).
+ * Null once asked, or why not: both callers are held to the same checks (#612).
  */
 export async function askPlanChanges(
   services: Pick<Services, 'missions' | 'inbox'>,
   id: string,
   changes: string,
   by: Actor,
-): Promise<void> {
+): Promise<{ status: number; error: string } | null> {
+  const mission = services.missions.get(id);
+  if (!mission) return { status: 404, error: `no mission with id ${id}` };
+  if (missionEnded(mission)) return { status: 409, error: 'this mission is over' };
+  if (!mission.plan) return { status: 409, error: 'the Director has not proposed a plan yet' };
   await services.missions.update(id, (r) => ({
     ...r,
     changesAskedAt: Date.now(),
@@ -106,6 +111,7 @@ export async function askPlanChanges(
     id,
     `The user wants changes to the plan${by === 'assistant' ? ' (asked through the Assistant)' : ''}: ${changes}\nPropose the changed plan with propose_plan.`,
   );
+  return null;
 }
 
 /**
@@ -183,7 +189,11 @@ export async function handlePlan(
   } else {
     const body = await readJson(req, res, MissionChangeRequest);
     if (!body) return;
-    await askPlanChanges(services, id, body.text, 'user');
+    const refused = await askPlanChanges(services, id, body.text, 'user');
+    if (refused) {
+      sendJson(res, refused.status, { error: refused.error });
+      return;
+    }
   }
   sendJson(
     res,

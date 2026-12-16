@@ -96,6 +96,20 @@ describe('ResumeLog', () => {
     expect(await onDisk()).toEqual([]);
   });
 
+  it('marks records whose cut-off turn was told, on disk too, and they still resume as cut off (#612)', async () => {
+    await writeFile(file, JSON.stringify([{ ...rec('a'), busy: true }, rec('b')]));
+    const log = await ResumeLog.open(file);
+    await log.markCutOffTold(['a']);
+    expect(log.pending().map((r) => [r.id, r.cutOffTold ?? false])).toEqual([
+      ['a', true],
+      ['b', false],
+    ]);
+    const again = await ResumeLog.open(file);
+    expect(again.pending()[0]).toMatchObject({ id: 'a', busy: true, cutOffTold: true });
+    const told = again.pending()[0] as FlightRecord;
+    expect(resumeOptions(told, told.sessionId)).toMatchObject({ interrupted: true });
+  });
+
   it('does not rewrite flights.json when only savedAt changed', async () => {
     const log = await ResumeLog.open(file);
     await log.saveLive([rec('a')]);

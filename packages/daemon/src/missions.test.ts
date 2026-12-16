@@ -164,13 +164,16 @@ describe('missionPhase', () => {
       busy: true,
       ...over,
     });
-    await tellCutOffCrews(missions, { tell: (id, text) => told.push([id, text]) }, [
+    const marked = await tellCutOffCrews(missions, { tell: (id, text) => told.push([id, text]) }, [
       offer('api'),
       offer('web'),
       offer('docs', { busy: undefined }),
       offer('Flight Director', { role: 'director' }),
       offer('other', { constellation: { id: 'gone', name: 'Gone' } }),
+      // Told at an earlier start (#612): not again.
+      offer('ui', { cutOffTold: true }),
     ]);
+    expect(marked).toEqual(['api', 'web']);
     expect(told).toEqual([
       [ID, expect.stringMatching(/in the middle of a turn: api, web\. .*send_member/)],
     ]);

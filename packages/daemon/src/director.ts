@@ -437,8 +437,10 @@ export async function callDirectorTool(
       if (memberFlight(mission, flights, member.name) || pending.has(key)) {
         return error(`${member.name} is already running.`);
       }
-      const running =
-        missionFlights(mission.id, flights).members.filter(live).length + pending.size;
+      // A member whose flight exists is counted with the live ones, not again as being started:
+      // its start has not returned yet, but its flight is already in the list (#612).
+      const starting = [...pending].filter((k) => !memberFlight(mission, flights, k)).length;
+      const running = missionFlights(mission.id, flights).members.filter(live).length + starting;
       if (running >= mission.cap) {
         return error(
           `${running} members are running, the most this mission allows. Stop one first.`,

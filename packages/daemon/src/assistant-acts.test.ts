@@ -201,7 +201,10 @@ function setup(
     },
     rename: (id, name) => void done.renamed.push([id, name]),
     mute: (id, muted) => void done.muted.push([id, muted]),
-    changePlan: async (id, changes) => void done.changes.push([id, changes]),
+    changePlan: async (id, changes) => {
+      done.changes.push([id, changes]);
+      return null;
+    },
     search: async () => [
       { flightId: 'api', line: 3, text: 'TypeError: x is not a function' },
       { flightId: 'me', line: 1, text: 'TypeError in my own output' },
@@ -913,6 +916,12 @@ describe('the Assistant act tools', () => {
       const early = world('full', { missions: [mission()] });
       expect((await early.run('land_mission', { mission: MISSION })).isError).toBe(true);
       expect([landed.done.told, landed.done.abandoned, early.done.told]).toEqual([[], [], []]);
+      // Nor ask an ended mission to land: no Director is left to hear it (#612).
+      for (const phase of ['abandoned', 'stopped'] as const) {
+        const ended = world('full', { missions: [mission({ approved: true, phase })] });
+        const out = await ended.run('land_mission', { mission: MISSION });
+        expect([phase, out.isError, ended.done.told]).toEqual([phase, true, []]);
+      }
     });
 
     it('can never change its own switch, its level, or the hotkeys through set_settings', async () => {
@@ -1137,6 +1146,14 @@ describe('the rest of what the app can do', () => {
     expect((await none.run('change_plan', { mission: MISSION, changes: 'x' })).isError).toBe(true);
     expect((await t.run('change_plan', { mission: 'nope', changes: 'x' })).isError).toBe(true);
     expect([approved.done.changes, none.done.changes]).toEqual([[], []]);
+    // The app's own function refuses too (an ended mission): the Assistant says so, logs nothing.
+    const ended = setup({ missions: [mission()] });
+    ended.services.changePlan = async () => ({ error: 'this mission is over' });
+    const out = await ended.run('change_plan', { mission: MISSION, changes: 'x' });
+    expect(out).toMatchObject({
+      isError: true,
+      text: expect.stringMatching(/this mission is over/),
+    });
   });
 
   it("finds which flight printed something, never in its own output or the sign-in's (#477), and reads a mission's log", async () => {

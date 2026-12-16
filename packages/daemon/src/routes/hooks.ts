@@ -177,6 +177,12 @@ export async function answerPermission(
     sendJson(res, 200, {});
     return;
   }
+  // Claude Code may give up on the request while the paths are read: then no card is raised (#612).
+  let closed = false;
+  const onClose = () => {
+    closed = true;
+  };
+  res.once('close', onClose);
   // Whether an edit stays in the flight's worktree, for the mission's rules: its real paths are
   // read off the event loop (#549), and the flight is looked at again after.
   const inside =
@@ -186,6 +192,8 @@ export async function answerPermission(
           payload.tool_input as Record<string, unknown> | undefined,
         )
       : undefined;
+  res.off('close', onClose);
+  if (closed || res.destroyed) return;
   const now = services.registry.find(flightId);
   if (!now || now.exit) {
     sendJson(res, 200, {});

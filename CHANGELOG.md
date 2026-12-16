@@ -10,6 +10,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ### Fixed
 
+- **Mission bookkeeping is tighter.** A mission's log says once, not at every start, that FlightDirector stopped while a member was mid-turn. A Director cannot land while a member resumed after such a stop has not finished its turn, and is told which. A permission card is no longer raised for a mission's edit that Claude Code stopped waiting on while it was checked. The Assistant can no longer ask an ended mission for changes or to land. Two members started at the same moment are no longer counted twice against the mission's member limit (#612).
 - **New launch clears Claude in Chrome.** Picking New launch after opening a saved launch that used Claude in Chrome reset every other option but kept that one ticked (#613).
 - **git runs with the same clean environment as gh.** The git the app runs (clone included) no longer inherits the variables of a flight or Claude Code terminal FlightDirector was started from, nor a `GIT_DIR` or `GIT_WORK_TREE` that would point it at another repo (#614).
 - **A repo at the root of a drive asks for a worktree folder.** For a repo at `P:\` (a `subst` drive, say), worktrees went into a `.flights` folder inside the repo itself. A worktree start there now asks you to choose a worktree folder in Settings. Folder names such as `COM¹`, `CONIN$`, and `CONOUT$`, which Windows also reserves, are refused for clones and changed for worktrees, as `CON` already was (#615).

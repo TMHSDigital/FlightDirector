@@ -148,6 +148,16 @@ export class ResumeLog {
     return record;
   }
 
+  /**
+   * Mark pending records whose cut-off turn their mission has been told of, so the next start
+   * does not tell it again; they still resume as cut off (#612).
+   */
+  markCutOffTold(ids: readonly string[]): Promise<void> {
+    if (ids.length === 0) return Promise.resolve();
+    this.#pending = this.#pending.map((r) => (ids.includes(r.id) ? { ...r, cutOffTold: true } : r));
+    return this.#save();
+  }
+
   /** Drop one pending record, or all of them. */
   dismiss(id?: string): Promise<void> {
     this.#pending = id === undefined ? [] : this.#pending.filter((r) => r.id !== id);

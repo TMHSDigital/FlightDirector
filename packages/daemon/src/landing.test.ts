@@ -184,6 +184,15 @@ describe('LandingService', () => {
     ).toMatchObject({
       reason: expect.stringMatching(/still working/),
     });
+    // Nor while a member resumed after a cut-off turn has not finished it, idle as it looks (#612).
+    expect(
+      await svc.land(left, [
+        ...stopped,
+        flight('x', { exit: null, status: 'idle', interrupted: true }),
+      ]),
+    ).toMatchObject({
+      reason: expect.stringMatching(/^x was cut off in the middle of a turn/),
+    });
     writeFileSync(path.join(director, 'wip.txt'), 'wip\n');
     expect(await svc.land(left, stopped)).toMatchObject({
       reason: expect.stringMatching(/^You have uncommitted changes \(wip\.txt\)/),

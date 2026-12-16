@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { EventEmitter } from 'node:events';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import http from 'node:http';
@@ -763,6 +764,12 @@ describe('Assistant asks (#393)', () => {
       owners: [],
       createdAt: 1,
       landedAt: null,
+    });
+    // Its Director runs: a mission whose Director has ended is not asked to land (#612).
+    registry.create(previous.cwd, {
+      constellation: { id, name: 'Refunds' },
+      role: 'director',
+      name: 'Flight Director',
     });
     const digest = async () =>
       JSON.parse((await tool('mission_detail', { mission: id })).content[0]?.text ?? '{}')
@@ -1613,7 +1620,12 @@ describe('hooks API', () => {
       permissions: { ask },
       inbox: { tell: vi.fn() },
     } as unknown as Parameters<typeof answerPermission>[0];
-    const res = { headersSent: false, writeHead: vi.fn(), end: vi.fn() };
+    const res = Object.assign(new EventEmitter(), {
+      headersSent: false,
+      destroyed: false,
+      writeHead: vi.fn(),
+      end: vi.fn(),
+    });
     const payload = {
       hook_event_name: 'PermissionRequest' as const,
       tool_name: 'Edit',
@@ -1624,6 +1636,40 @@ describe('hooks API', () => {
     expect(ask).not.toHaveBeenCalled();
     expect(res.writeHead).toHaveBeenCalledWith(200, expect.anything());
     expect(res.end).toHaveBeenCalledWith('{}');
+  });
+
+  it('raises no card for a request Claude Code closed while its edit was checked (#612)', async () => {
+    const flight = registry.create(previous.cwd);
+    const live = { ...registry.find(flight.id), constellation: { id: 'm', name: 'M' } };
+    const ask = vi.fn();
+    const services = {
+      registry: { find: () => live },
+      missions: { get: () => ({ id: 'm', owners: [] }) },
+      permissions: { ask },
+      inbox: { tell: vi.fn() },
+    } as unknown as Parameters<typeof answerPermission>[0];
+    const res = Object.assign(new EventEmitter(), {
+      headersSent: false,
+      destroyed: false,
+      writeHead: vi.fn(),
+      end: vi.fn(),
+    });
+    const payload = {
+      hook_event_name: 'PermissionRequest' as const,
+      tool_name: 'Edit',
+      tool_input: { file_path: path.join(previous.cwd, 'a.ts') },
+    };
+    const answered = answerPermission(
+      services,
+      flight.id,
+      payload,
+      res as unknown as http.ServerResponse,
+    );
+    // Closed while the paths are read off the event loop.
+    res.emit('close');
+    await answered;
+    expect(ask).not.toHaveBeenCalled();
+    expect(res.listenerCount('close')).toBe(0);
   });
 
   it('answers an Assistant tool that throws as a tool error, with HTTP 200 (#623)', async () => {

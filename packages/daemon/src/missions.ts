@@ -175,19 +175,25 @@ export function missionPhase(r: MissionRecord, flights: readonly FlightInfo[]): 
   if (!director || !live(director)) return 'stopped';
   if (!r.plan) return 'planning';
   if (!r.approved) return 'approval';
-  const busy = members.some(
-    (m) =>
-      live(m) &&
-      // Resumed after the last run cut its turn off: its work is not finished (#553).
-      (m.interrupted === true ||
-        m.status === 'working' ||
-        m.status === 'starting' ||
-        m.status === 'needs-you' ||
-        m.status === 'background' ||
-        m.status === 'paused'),
-  );
-  if (busy || members.length === 0) return 'working';
+  if (members.some(memberBusy) || members.length === 0) return 'working';
   return 'integrating';
+}
+
+/**
+ * Whether a mission member's work is not finished: its flight runs and is working, starting,
+ * waiting on the user, has background work, waits on the usage limit, or was resumed after the
+ * last run cut its turn off (#553). The phase and landing both ask this (#612).
+ */
+export function memberBusy(m: FlightInfo): boolean {
+  return (
+    live(m) &&
+    (m.interrupted === true ||
+      m.status === 'working' ||
+      m.status === 'starting' ||
+      m.status === 'needs-you' ||
+      m.status === 'background' ||
+      m.status === 'paused')
+  );
 }
 
 /**

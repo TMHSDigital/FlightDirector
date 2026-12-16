@@ -31,19 +31,23 @@ export function turnReport(message: string, member: string, max = MAX_TURN_REPOR
  * At start: the members of a running mission that were in the middle of a turn when the last run
  * ended (Quit, or a crash) had that turn cut off, and nothing in this run would say so (#553). The
  * mission's log says which, and its Director is told to send them on once they are resumed.
- * `offers` are the resume banner's records, each saying whether it was in a turn (`busy`).
+ * `offers` are the resume banner's records, each saying whether it was in a turn (`busy`) and
+ * whether an earlier start already said so (`cutOffTold`, #612). Resolves to the ids of the
+ * records it told of, for the caller to mark.
  */
 export async function tellCutOffCrews(
   missions: Pick<MissionService, 'get' | 'log'>,
   inbox: Pick<DirectorInbox, 'tell'>,
   offers: readonly FlightRecord[],
-): Promise<void> {
+): Promise<string[]> {
   const cut = new Map<string, string[]>();
+  const told: string[] = [];
   for (const r of offers) {
-    if (!r.busy || r.role === 'director' || !r.constellation) continue;
+    if (!r.busy || r.cutOffTold || r.role === 'director' || !r.constellation) continue;
     const mission = missions.get(r.constellation.id);
     if (!mission || missionEnded(mission)) continue;
     cut.set(mission.id, [...(cut.get(mission.id) ?? []), r.name ?? 'a member']);
+    told.push(r.id);
   }
   for (const [missionId, names] of cut) {
     const list = names.join(', ');
@@ -56,6 +60,7 @@ export async function tellCutOffCrews(
       `FlightDirector stopped while these members were in the middle of a turn: ${list}. Their turns were cut off and their work is not finished. Once they are resumed, send each one on with send_member.`,
     );
   }
+  return told;
 }
 
 /**

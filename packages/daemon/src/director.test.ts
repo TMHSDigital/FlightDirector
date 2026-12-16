@@ -325,6 +325,17 @@ describe('Director tools', () => {
     expect(t.created.length - before).toBe(2);
   });
 
+  it('counts a member whose flight exists once, while its start is still returning (#612)', async () => {
+    const t = await setup('Counted Once', 3);
+    await t.call('propose_plan', plan);
+    await t.missions.update(t.mission.id, (r) => ({ ...r, approved: true, cap: 2 }));
+    expect((await t.call('start_member', { name: 'api' })).isError).toBeFalsy();
+    // As in the moment after api's flight is made and before its start_member has returned.
+    t.s.crew.starting.set(t.mission.id, new Set(['api']));
+    expect((await t.call('start_member', { name: 'web' })).isError).toBeFalsy();
+    t.s.crew.starting.delete(t.mission.id);
+  });
+
   it('removes the worktree it made for a member that failed to start, and keeps one it reused (#305)', async () => {
     const t = await setup('Failed Start', 3);
     await t.call('propose_plan', plan);

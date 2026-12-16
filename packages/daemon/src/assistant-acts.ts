@@ -679,8 +679,11 @@ export interface AssistantActServices {
   resumePrevious: (id: string) => Promise<FlightInfo>;
   rename: (flightId: string, name: string) => void;
   mute: (flightId: string, muted: boolean) => void;
-  /** Tell a mission's Director what to change in its plan, with a line in the mission's log. */
-  changePlan: (missionId: string, changes: string) => Promise<void>;
+  /**
+   * Tell a mission's Director what to change in its plan, with a line in the mission's log: the
+   * app's own function, so its checks too. Null once asked, or why not (#612).
+   */
+  changePlan: (missionId: string, changes: string) => Promise<{ error: string } | null>;
   search: (query: string) => Promise<SearchHit[]>;
   missionLog: (missionId: string) => Promise<MissionLogEntry[]>;
   /**
@@ -1735,6 +1738,11 @@ const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
     const off = missionHandsOff(mission);
     if (off) return refused(`land_mission for ${mission.name}`, off);
     if (mission.landedAt !== null) return error(`${mission.name} has already landed.`);
+    // As the app's own routes: an ended mission has no Director to land it (#612).
+    if (mission.phase === 'abandoned') return error(`${mission.name} was abandoned.`);
+    if (mission.phase === 'stopped') {
+      return error(`The Director of ${mission.name} has ended, so there is no one to land it.`);
+    }
     if (!mission.approved)
       return error(`${mission.name} has no approved plan yet, so there is nothing to land.`);
     s.tellDirector(
@@ -1905,7 +1913,8 @@ const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
       );
     }
     if (!mission.plan) return error(`The Director of ${mission.name} has not proposed a plan yet.`);
-    await s.changePlan(mission.id, input.changes);
+    const notAsked = await s.changePlan(mission.id, input.changes);
+    if (notAsked) return error(`Did not ask the Director of ${mission.name}: ${notAsked.error}.`);
     await s.log({
       tool,
       text: `Asked the Director of ${mission.name} to change its plan: ${input.changes}`,

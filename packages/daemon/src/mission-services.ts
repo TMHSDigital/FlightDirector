@@ -77,9 +77,12 @@ export function createMissionServices(base: MissionBase): MissionServices {
   const reports: MemberReports = new Map();
   wireDirectorNotes(registry, missions, inbox, outbox, reports);
   // Members whose turn the last run's end cut off: their Director hears it once it is back (#553).
-  void tellCutOffCrews(missions, inbox, base.resume.pending()).catch((err: unknown) =>
-    console.error('daemon: could not tell a mission its crew was cut off:', err),
-  );
+  // Said once: the records are marked, so a later start that still offers them says nothing (#612).
+  void tellCutOffCrews(missions, inbox, base.resume.pending())
+    .then((told) => base.resume.markCutOffTold(told))
+    .catch((err: unknown) =>
+      console.error('daemon: could not tell a mission its crew was cut off:', err),
+    );
   // Changes asked for before the last run ended, not yet answered: the note to the Director was
   // held in memory, so it is told again (#575).
   tellAskedChanges(missions, inbox);

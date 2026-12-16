@@ -1079,6 +1079,8 @@ export const FlightRecord = z.object({
    * ended then (Quit, or a crash) cut that turn off (#553).
    */
   busy: z.boolean().optional(),
+  /** Its mission was told the turn was cut off, so a later start does not say it again (#612). */
+  cutOffTold: z.boolean().optional(),
 });
 export type FlightRecord = z.infer<typeof FlightRecord>;
 

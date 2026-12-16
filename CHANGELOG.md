@@ -4,6 +4,10 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+### Fixed
+
+- **Keys typed while the board is disconnected say they were not sent.** They were dropped without a word, so a flight could look hung. The tile now says they were not sent, until keys reach the flight again. Nothing typed meanwhile is sent later (#572).
+
 ## 1.20.0 (2026-12-16)
 
 ### Added

@@ -18,6 +18,7 @@ interface FakeTerminal {
   paste: ReturnType<typeof vi.fn>;
   clearSelection: ReturnType<typeof vi.fn>;
   focus: ReturnType<typeof vi.fn>;
+  data: ((data: string) => void) | null;
 }
 
 vi.mock('@xterm/xterm', () => ({
@@ -56,7 +57,9 @@ vi.mock('@xterm/xterm', () => ({
     attachCustomKeyEventHandler(handler: (e: KeyboardEvent) => boolean) {
       this.keys = handler;
     }
-    onData() {
+    data: ((data: string) => void) | null = null;
+    onData(handler: (data: string) => void) {
+      this.data = handler;
       return { dispose() {} };
     }
     onResize() {
@@ -83,7 +86,7 @@ vi.mock('./assistantDrive', () => ({ driving }));
 
 const client = {
   attach: vi.fn(() => () => {}),
-  input: vi.fn(),
+  input: vi.fn((_flightId: string, _data: string) => true),
   resize: vi.fn(),
 };
 const readText = vi.fn<() => Promise<string>>();
@@ -93,6 +96,7 @@ beforeEach(() => {
   terminals.length = 0;
   driving.mockReturnValue(false);
   client.input.mockClear();
+  client.input.mockReturnValue(true);
   readText.mockReset();
   writeText.mockClear();
   vi.stubGlobal(
@@ -197,6 +201,18 @@ describe('Tile keys and pastes', () => {
     expect(t.paste).toHaveBeenCalledExactlyOnceWith(pasteText('echo hi\u0007'));
     expect(e.defaultPrevented).toBe(true);
     expect(later).not.toHaveBeenCalled();
+  });
+
+  it('says when typed keys were not sent, until keys are sent again (#572)', () => {
+    const { el, t, flightId } = tile();
+    const wrap = el.parentElement as HTMLElement;
+    client.input.mockReturnValue(false);
+    act(() => t.data?.('a'));
+    expect(client.input).toHaveBeenLastCalledWith(flightId, 'a');
+    expect(wrap.querySelector('.tile-unsent')?.textContent).toMatch(/^Not sent/);
+    client.input.mockReturnValue(true);
+    act(() => t.data?.('b'));
+    expect(wrap.querySelector('.tile-unsent')).toBeNull();
   });
 
   it('types the quoted paths of dropped files', () => {

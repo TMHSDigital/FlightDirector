@@ -351,6 +351,22 @@
   pointer-events: none;
 }
 
+/* Keys typed while the board is not connected were not sent (#572): over the tile's bottom. */
+.tile-unsent {
+  position: absolute;
+  bottom: 6px;
+  left: 12px;
+  right: 18px;
+  z-index: 5;
+  margin: 0;
+  padding: 4px 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  font-size: 12px;
+  pointer-events: none;
+}
+
 /* Find in a tile's scrollback, over the tile's top right corner. */
 .find-bar {
   position: absolute;

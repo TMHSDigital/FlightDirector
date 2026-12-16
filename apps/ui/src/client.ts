@@ -202,9 +202,14 @@ export class DaemonClient {
     };
   }
 
-  /** Typed or pasted text. A paste over INPUT_MAX goes as several messages, in order. */
-  input(flightId: FlightId, data: string): void {
+  /**
+   * Typed or pasted text. A paste over INPUT_MAX goes as several messages, in order. False when
+   * the socket is not open, so it went nowhere: it is never kept to send later (#572).
+   */
+  input(flightId: FlightId, data: string): boolean {
+    if (this.#socket.readyState !== OPEN) return false;
     for (const chunk of inputChunks(data)) this.#send({ type: 'input', flightId, data: chunk });
+    return true;
   }
 
   /**

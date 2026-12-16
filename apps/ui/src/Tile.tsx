@@ -68,6 +68,8 @@ export function Tile({
   const isFollowing = useRef<() => boolean>(() => false);
   const fontSize = useBoard((s) => terminalFontSize(s.settings));
   const [finding, setFinding] = useState(false);
+  /** The last keys typed here were not sent: the board is not connected (#572). */
+  const [unsent, setUnsent] = useState(false);
 
   useEffect(() => {
     const el = host.current;
@@ -222,7 +224,9 @@ export function Tile({
       }
     });
 
-    const input = t.onData((data) => client.input(flightId, data));
+    // Keys typed while the board is not connected go nowhere: the tile says so (#572).
+    setUnsent(false);
+    const input = t.onData((data) => setUnsent(!client.input(flightId, data)));
     const resize = t.onResize(({ cols, rows }) => {
       if (!following) client.resize(flightId, cols, rows);
     });
@@ -348,6 +352,11 @@ export function Tile({
   return (
     <div className="tile-wrap" onKeyDownCapture={onKeyDownCapture}>
       <div ref={host} className="tile" />
+      {unsent && (
+        <p className="tile-unsent" role="alert">
+          Not sent: the board is not connected to FlightDirector. Reconnect, then type it again.
+        </p>
+      )}
       {finding && <FindBar search={search} onClose={closeFind} first={findFirst} />}
     </div>
   );

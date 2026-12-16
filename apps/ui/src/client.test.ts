@@ -51,6 +51,17 @@ describe('DaemonClient', () => {
     ]);
   });
 
+  it('says input was not sent while the socket is not open, and never sends it later (#572)', () => {
+    const { socket, client } = setup();
+    expect(client.input('a', 'x')).toBe(false);
+    socket.open();
+    expect(socket.sent).not.toContainEqual(expect.objectContaining({ type: 'input' }));
+    expect(client.input('a', 'y')).toBe(true);
+    expect(socket.sent).toContainEqual({ type: 'input', flightId: 'a', data: 'y' });
+    socket.close();
+    expect(client.input('a', 'z')).toBe(false);
+  });
+
   it('routes tile messages by flight and flight lists to the callback', () => {
     const { socket, client, lists } = setup();
     socket.open();

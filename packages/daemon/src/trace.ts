@@ -111,8 +111,16 @@ export class Tracer {
 
   /** The user's setting: the level, and whether content may be written whole. */
   setLevel(settings: LoggingSettings | undefined): void {
-    this.#level = settings?.level ?? 'off';
-    this.#content = settings?.content === true;
+    const level = settings?.level ?? 'off';
+    const content = settings?.content === true;
+    // Lines written with content hold what was typed whole: once content (or logging) is turned
+    // off they are dropped from the recent ones Copy diagnostics takes, as the user is told to
+    // expect (#596). Only when it is turned off: every settings save comes here, and a Record a bug
+    // running with logging off (setFloor) keeps its lines.
+    const turnedOff = this.#level !== 'off' && level === 'off';
+    if ((this.#content && !content) || turnedOff) this.#recent = [];
+    this.#level = level;
+    this.#content = content;
   }
 
   level(): TraceLevel {

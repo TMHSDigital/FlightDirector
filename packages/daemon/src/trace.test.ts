@@ -68,6 +68,26 @@ describe('the trace', () => {
     expect(text).toContain('visible now');
   });
 
+  it('drops what was written with content from the recent lines once content is off (#596)', () => {
+    const t = new Tracer({ dir, now: () => now });
+    t.setLevel({ level: 'debug', content: true });
+    t.debug('ws', 'input', { flightId: 'a' }, { data: 'my password is hunter2' });
+    expect(JSON.stringify(t.recent(60_000))).toContain('hunter2');
+    // A settings save that keeps content on keeps them.
+    t.setLevel({ level: 'debug', content: true });
+    expect(t.recent(60_000)).toHaveLength(1);
+    t.setLevel({ level: 'debug' });
+    expect(JSON.stringify(t.recent(60_000))).not.toContain('hunter2');
+    // Logging turned off drops the rest; a save while it stays off (a recording runs) keeps them.
+    t.debug('ws', 'input', { flightId: 'a' }, { data: 'x' });
+    t.setLevel({ level: 'off' });
+    expect(t.recent(60_000)).toEqual([]);
+    t.setFloor('debug');
+    t.debug('flights', 'status', { flightId: 'a' }, { to: 'done' });
+    t.setLevel({ level: 'off' });
+    expect(t.recent(60_000)).toHaveLength(1);
+  });
+
   it("writes the windows' and Electron main's events, at debug and above", async () => {
     const t = new Tracer({ dir, now: () => now });
     const event = { t: 5, proc: 'renderer' as const, c: 'board', e: 'preset', d: { n: 4 } };

@@ -26,7 +26,9 @@ const FLIGHTS = ['storefront-web', 'billing-service', 'billing-denied'];
 // Both run the billing-service scenario, which asks once.
 const ALLOWED = 'billing-service';
 const DENIED = 'billing-denied';
-const REPO_OF = { 'billing-denied': 'billing-service' };
+const REPO_OF = { 'billing-denied': 'billing-service', 'cache-question': 'storefront-web' };
+// Asks one question menu (#637), answered on its question card in the app.
+const ASKER = 'cache-question';
 
 // Runs in the page: keeps every status each flight row has shown, since done turns to idle as
 // soon as the flight is looked at.
@@ -81,6 +83,13 @@ try {
         prompt: 'Do the task',
       })),
     },
+    // Started once the three are done, so its tile does not crowd theirs.
+    {
+      name: 'Question',
+      flights: [
+        { name: ASKER, repoPath: repo(REPO_OF[ASKER]), prompt: 'Ask me which database to use' },
+      ],
+    },
   ];
   await withDemo(DEMO_PORT + 1, { launches: smoke, assistant: true }, async (cdp, demo) => {
     const step = async (label, expression) => {
@@ -123,6 +132,22 @@ try {
       `${tileSays(DENIED, 'Denied')} && !${tileSays(DENIED, 'Allowed')}`,
     );
     for (const name of FLIGHTS) await step(`${name} is done`, saw(name, 'done'));
+
+    // A question menu (#637): held as a question card, answered there with the option picked.
+    await cdp.click(button('Question'), 'the Question saved launch');
+    await step(`${ASKER} needs you`, saw(ASKER, 'needs-you'));
+    const questionCard = `([...document.querySelectorAll('.question-card')].find((c) => c.textContent.includes(${JSON.stringify(ASKER)})) ?? document.createElement('i'))`;
+    await step(`${ASKER}'s question card shows`, `!!${questionCard}.closest('.question-card')`);
+    await cdp.js(
+      `[...${questionCard}.querySelectorAll('label')].find((l) => l.textContent.startsWith('SQLite'))?.querySelector('input')?.click()`,
+    );
+    await cdp.click(button('Answer', questionCard), `Answer on ${ASKER}'s question card`);
+    await step(
+      `${ASKER}'s question card is answered`,
+      `!${questionCard}.closest('.question-card')`,
+    );
+    // Nothing typed in its tile, so only the card's answer let its turn go on to the end.
+    await step(`${ASKER} is done`, saw(ASKER, 'done'));
 
     // A mission (#599): started from the Launch dialog, its plan approved on the board, its
     // members' cards allowed, and landed, with the base moved forward fast-forward.

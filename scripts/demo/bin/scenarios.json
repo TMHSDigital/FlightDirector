@@ -166,6 +166,24 @@
     ],
     "summary": "Done."
   },
+  "question": {
+    "steps": [
+      { "think": "Choosing a database for the cache...", "ms": 800 },
+      {
+        "question": {
+          "question": "Which database should the cache use?",
+          "header": "Database",
+          "options": [
+            { "label": "Postgres", "description": "The one the app has" },
+            { "label": "SQLite", "description": "One file, no server" }
+          ],
+          "multiSelect": false
+        }
+      },
+      { "tool": "Bash", "target": "npm test", "detail": "All passed", "ms": 800 }
+    ],
+    "summary": "Set up the cache."
+  },
   "api": {
     "steps": [
       {

@@ -258,6 +258,31 @@ async function ask(step) {
   await sleep(500);
 }
 
+/**
+ * A question menu (AskUserQuestion): Claude Code's own in the tile, and the PermissionRequest
+ * hook the daemon holds as a question card (#637). The first answer wins.
+ */
+async function question(step) {
+  const call = { tool_name: 'AskUserQuestion', tool_input: { questions: [step.question] } };
+  await hook({ hook_event_name: 'PreToolUse', ...call });
+  out(`\r\n${c.blue(`╭─ ${step.question.header ?? 'Question'} ${'─'.repeat(30)}`)}\r\n`);
+  out(`${c.blue('│')} ${step.question.question}\r\n`);
+  step.question.options.forEach((o, i) => {
+    out(`${c.blue('│')}   ${c.bold(`${i + 1}.`)} ${o.label}\r\n`);
+  });
+  out(`${c.blue(`╰${'─'.repeat(43)}`)}\r\n`);
+  const first = step.question.options[0]?.label ?? '';
+  const key = waitKey().then(() => ({ via: 'tile', answer: first }));
+  const card = hook({ hook_event_name: 'PermissionRequest', ...call }).then((a) => {
+    const answers = a.hookSpecificOutput?.decision?.updatedInput?.answers;
+    return answers ? { via: 'card', answer: answers[step.question.question] } : key;
+  });
+  const got = await Promise.race([card, key]);
+  out(c.green(`  Answered${got.via === 'card' ? ' on its card' : ''}: ${got.answer}\r\n\r\n`));
+  await hook({ hook_event_name: 'PostToolUse', ...call });
+  await sleep(500);
+}
+
 /** One scripted task: its steps as tool calls, each with the hooks around it. */
 async function taskRun(prompt, task) {
   out('\r\n');
@@ -271,6 +296,10 @@ async function taskRun(prompt, task) {
     }
     if (step.ask) {
       await ask(step);
+      continue;
+    }
+    if (step.question) {
+      await question(step);
       continue;
     }
     // A mission member leaves a note on its board, through the daemon's MCP endpoint.
@@ -388,6 +417,8 @@ async function run(prompt) {
   if (runs === 0 && prompt.startsWith('You are the Flight Director')) role = 'director';
   const member = runs === 0 && /^You are (\S+), a member of a FlightDirector mission/.exec(prompt);
   if (member) scenario = scenarios[member[1]] ?? scenarios.default;
+  // A first prompt that asks for one gets the question menu's task (pnpm e2e, #637).
+  if (runs === 0 && prompt.startsWith('Ask me')) scenario = scenarios.question;
   runs++;
   const summary =
     role === 'director'

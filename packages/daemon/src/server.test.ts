@@ -689,11 +689,14 @@ describe('Assistant asks (#393)', () => {
     expect(await atFull()).toBe(false);
     const socket = await openSocket();
     sockets.push(socket.ws);
-    // Frames are handled in order: once the answer to a subscribe arrives, those before it are done.
+    // Frames are handled in order: once a subscribe's last answer (`recording`) arrives, those sent
+    // before it are done. What earlier ones left queued is read first, so an old answer is never
+    // taken for this one.
     const send = async (...msgs: unknown[]) => {
+      for (let left = socket.queued().length; left > 0; left--) await socket.next();
       for (const msg of msgs) socket.send(msg);
       socket.send({ type: 'subscribe-flights' });
-      await socket.next();
+      while ((await socket.next()).type !== 'recording') {}
     };
     return { assistant, tool, atFull, send };
   }

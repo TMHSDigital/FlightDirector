@@ -1,6 +1,6 @@
 # pnpm e2e: the built app with the stand-in claude, on Windows. Three flights from a saved launch
 # reach done; two stop for a permission, one allowed and one denied on its card, and each tile shows
-# its answer. Every push to main, nightly, or by hand.
+# its answer. Then pnpm package, as a release builds it. Every push to main, nightly, or by hand.
 name: E2E
 
 on:
@@ -41,3 +41,8 @@ jobs:
         run: pnpm build
       - name: Smoke test
         run: pnpm e2e
+      # The installer build a release makes (pnpm deploy, the staged files, electron-builder, the
+      # node-pty files the build keeps), here before any tag exists: two releases failed at this
+      # step after their tag was pushed (#598). Nothing it makes is kept.
+      - name: Package
+        run: pnpm package

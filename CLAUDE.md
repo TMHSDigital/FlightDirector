@@ -81,7 +81,7 @@ pnpm logs            # read the detailed trace (logs\trace-*.jsonl) as a timelin
 - A `pre-push` git hook runs `gitleaks` on the commits being pushed (those on no remote-tracking branch yet, with `.gitleaks.toml`), then `pnpm verify`, so neither a secret nor broken code reaches origin. It stops the push when gitleaks is not installed. Install it with `pnpm hooks:install` (sets `core.hooksPath` to `.githooks`).
 - GitHub Actions runs these workflows in `.github/workflows`, all read-only unless noted, with actions pinned to commit SHAs:
   - `ci.yml`: the same `pnpm verify` on `windows-latest` with Node 22, 24, and 26, for every push to `main` and every pull request.
-  - `e2e.yml`: `pnpm build` then `pnpm e2e` on `windows-latest`, for every push to `main`, nightly, and by hand.
+  - `e2e.yml`: `pnpm build`, `pnpm e2e`, then `pnpm package` (so a packaging break shows before a tag is pushed) on `windows-latest`, for every push to `main`, nightly, and by hand.
   - `dependency-review.yml`: `node scripts/audit-gate.mjs` (the `pnpm audit` gate `pnpm update-app` runs) on every pull request; it fails on an advisory not accepted in `scripts/audit-check.mjs`.
   - `pages.yml`: deploys the website (`site/`, with `docs/images` and `docs/brand`) when they change on `main`, or by hand; its deploy job can write Pages.
   - `release.yml`: on a pushed `vX.Y.Z` tag, builds, attests, and publishes the release (see Git above); by hand, it builds and attests only.

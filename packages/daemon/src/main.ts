@@ -15,6 +15,7 @@ import {
   revParseWith,
   wireConflictWatch,
 } from './conflicts.js';
+import { checkDataVersion } from './data-version.js';
 import { ErrorLog, toolVersion } from './diagnostics.js';
 import { lookUpProgramsOnPathOnly } from './exe-lookup.js';
 import { FileService } from './files.js';
@@ -61,6 +62,9 @@ const errors = new ErrorLog();
 errors.capture(console, (method, text) =>
   trace.info('error', method, {}, () => ({ error: text.split(/\r?\n/).slice(0, 6).join('\n') })),
 );
+
+// Before any store reads its file: data last used by a newer version is copied aside first (#621).
+if (dataDir) await checkDataVersion(dataDir, process.env.FD_APP_VERSION);
 
 const token = generateToken();
 let daemonUrl = '';

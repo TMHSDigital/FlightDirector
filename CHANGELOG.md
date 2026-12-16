@@ -14,6 +14,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ### Fixed
 
+- **Going back to an older version keeps a copy of your data.** An older version drops settings and mission details it does not know when it saves. From this version on, starting a version older than the one that last used your data first copies the data into a `newer-<version>` folder beside it, and Settings, Logs says so (#621).
 - **Quit during a clone removes its folder.** Quit stopped a running clone but often exited before git let go of the new folder, so the folder stayed and a second clone to that name failed until you deleted it. Quit now waits a few seconds longer while a clone runs (#617).
 - **The installed app ignores FD_DEV_CWD.** Started from a shell where `pnpm dev` had set it, the installed app started a flight in each of its folders, and again on every reload. `FlightDirector.cmd` clears it too, `pnpm logs` reads a dev profile's logs only for a name the app would take and says which folder it read, and the variables the daemon and `pnpm dev` use are documented (#634).
 

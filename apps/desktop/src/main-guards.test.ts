@@ -9,6 +9,10 @@ const main = readFileSync(
   path.join(path.dirname(fileURLToPath(import.meta.url)), 'main.ts'),
   'utf8',
 );
+const updater = readFileSync(
+  path.join(path.dirname(fileURLToPath(import.meta.url)), 'updater.ts'),
+  'utf8',
+);
 /** The source of one IPC handler, from its name to the next handler. */
 const handler = (name: string): string => {
   const at = main.indexOf(`'${name}'`);
@@ -20,14 +24,26 @@ describe('main refuses while the Assistant uses the window', () => {
   it.each(['fd:quit', 'fd:phone-serve'])('%s', (name) => {
     expect(handler(name)).toContain('!windowControl?.driving()');
   });
+
+  it('fd:install-update (#623)', () => {
+    const at = updater.indexOf(`ipcMain.handle('fd:install-update'`);
+    expect(at).toBeGreaterThan(-1);
+    expect(updater.slice(at, updater.indexOf('});', at))).toContain(
+      "if (!fromBoard(event) || driving()) return 'not allowed';",
+    );
+  });
+});
+
+describe('the user taking over from the Assistant (#623)', () => {
+  it('fd:assistant-interrupted is taken from any of the app windows, the board or a pop-out', () => {
+    expect(handler('fd:assistant-interrupted')).toContain(
+      'mayGetConnection(event, BrowserWindow.fromWebContents(event.sender) !== null)',
+    );
+  });
 });
 
 describe('the updater (#484)', () => {
   it('records the version its own check downloaded, not the latest status', () => {
-    const updater = readFileSync(
-      path.join(path.dirname(fileURLToPath(import.meta.url)), 'updater.ts'),
-      'utf8',
-    );
     expect(updater).toContain('const to = steps.version()');
     expect(updater).not.toContain('checker.status().available?.version');
   });

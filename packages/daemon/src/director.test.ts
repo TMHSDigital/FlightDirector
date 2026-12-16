@@ -864,8 +864,10 @@ describe('DirectorInbox', () => {
         : real(ids, text);
     inbox.tell(t.mission.id, 'api finished a turn.');
     expect(t.prompts).toEqual([]);
-    await new Promise((r) => setTimeout(r, 40));
-    expect(t.prompts).toEqual([{ id: dir.id, text: '[FlightDirector] api finished a turn.' }]);
+    // A busy machine may run the 10 ms timer late: wait for it rather than a fixed time (#623).
+    await vi.waitFor(() =>
+      expect(t.prompts).toEqual([{ id: dir.id, text: '[FlightDirector] api finished a turn.' }]),
+    );
     inbox.dispose();
   });
 

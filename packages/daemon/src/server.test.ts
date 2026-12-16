@@ -45,7 +45,12 @@ import { RecentStore } from './recent.js';
 import { RepoDefaultsStore } from './repo-defaults.js';
 import { ResumeLog, resumableRecords } from './resume.js';
 import { pageErrorLine } from './routes/app.js';
-import { mcpAnswerIsError, missionHookAnswer } from './routes/hooks.js';
+import {
+  answerPermission,
+  assistantHookAnswer,
+  mcpAnswerIsError,
+  missionHookAnswer,
+} from './routes/hooks.js';
 import { answerFailure, createDaemonServer, FIXED_ROUTE_METHODS } from './server.js';
 import { SignInWatch } from './sign-in.js';
 import { trace } from './trace.js';
@@ -1570,6 +1575,89 @@ describe('hooks API', () => {
       }),
     ]);
     expect(told).toEqual([expect.stringMatching(/could not be checked .* went ahead unchecked/)]);
+  });
+
+  it('lets an Assistant call go ahead when its guard throws, and logs that (#623)', async () => {
+    const logged: { tool: string; outcome?: string }[] = [];
+    const services = {
+      registry: { find: () => ({ role: 'assistant' }) },
+      assistant: {
+        get folder(): never {
+          throw new Error('no folder');
+        },
+      },
+      assistantLog: { add: async (entry: { tool: string }) => void logged.push(entry) },
+    } as unknown as Parameters<typeof assistantHookAnswer>[0];
+    const payload = {
+      hook_event_name: 'PreToolUse' as const,
+      tool_name: 'Bash',
+      tool_input: { command: 'dir' },
+    };
+    expect(await assistantHookAnswer(services, 'a1', payload)).toBeNull();
+    expect(logged).toEqual([
+      expect.objectContaining({ tool: 'Bash', outcome: 'not checked: no folder' }),
+    ]);
+  });
+
+  it('raises no card for a mission flight that exits while its edit is checked (#623)', async () => {
+    const flight = registry.create(previous.cwd);
+    const live = { ...registry.find(flight.id), constellation: { id: 'm', name: 'M' } };
+    let looks = 0;
+    const ask = vi.fn();
+    const services = {
+      // Live when the request arrives, exited once the path check is done.
+      registry: {
+        find: () => (looks++ === 0 ? live : { ...live, exit: { exitCode: 0, signal: null } }),
+      },
+      missions: { get: () => ({ id: 'm', owners: [] }) },
+      permissions: { ask },
+      inbox: { tell: vi.fn() },
+    } as unknown as Parameters<typeof answerPermission>[0];
+    const res = { headersSent: false, writeHead: vi.fn(), end: vi.fn() };
+    const payload = {
+      hook_event_name: 'PermissionRequest' as const,
+      tool_name: 'Edit',
+      tool_input: { file_path: path.join(previous.cwd, 'a.ts') },
+    };
+    await answerPermission(services, flight.id, payload, res as unknown as http.ServerResponse);
+    expect(looks).toBe(2);
+    expect(ask).not.toHaveBeenCalled();
+    expect(res.writeHead).toHaveBeenCalledWith(200, expect.anything());
+    expect(res.end).toHaveBeenCalledWith('{}');
+  });
+
+  it('answers an Assistant tool that throws as a tool error, with HTTP 200 (#623)', async () => {
+    const assistant = await (await call('POST', '/assistant/start')).json();
+    const own = hookTokens.get(assistant.id) as string;
+    const list = vi.spyOn(registry, 'list').mockImplementation(() => {
+      throw new Error('registry unreadable');
+    });
+    const res = await call(
+      'POST',
+      `/mcp/${assistant.id}`,
+      {
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: { name: 'board_digest', arguments: {} },
+      },
+      own,
+    ).finally(() => list.mockRestore());
+    expect(res.status).toBe(200);
+    expect((await res.json()).result).toMatchObject({
+      isError: true,
+      content: [{ text: expect.stringMatching(/^board_digest failed: registry unreadable/) }],
+    });
+  });
+
+  it('answers 400 invalid JSON to a body that is not JSON (#623)', async () => {
+    const res = await fetch(`${base}/prompt`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/json' },
+      body: '{not json',
+    });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'invalid JSON' });
   });
 
   it('notes the Director when a member turn leaves a shell write to a file another owns (#195)', async () => {
@@ -3965,6 +4053,34 @@ describe('detailed logging (#406)', () => {
     ]) {
       expect([secret.slice(0, 12), text.includes(secret)]).toEqual([secret.slice(0, 12), false]);
     }
+  });
+
+  it("traces an Assistant tool call's text as its length only, with content off (#623)", async () => {
+    const logs = path.join(dataDir, 'logs');
+    mkdirSync(logs, { recursive: true });
+    trace.configure(logs);
+    expect((await call('PUT', '/settings', { logging: { level: 'info' } })).status).toBe(200);
+    const assistant = await (await call('POST', '/assistant/start')).json();
+    const other = registry.create(previous.cwd);
+    const text = 'SECRET-TOOL-TEXT';
+    await call(
+      'POST',
+      `/mcp/${assistant.id}`,
+      {
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: { name: 'prompt_flights', arguments: { flights: [other.id], text, why: 'test' } },
+      },
+      hookTokens.get(assistant.id) as string,
+    );
+    await vi.waitFor(async () => {
+      await trace.flush();
+      expect(readFileSync(trace.file() as string, 'utf8')).toContain('prompt_flights answered');
+    });
+    const lines = readFileSync(trace.file() as string, 'utf8');
+    expect(lines).not.toContain(text);
+    expect(lines).toContain(`"text":"[${text.length} chars]"`);
   });
 
   it("is the user's to turn on: the Assistant cannot change the level", async () => {

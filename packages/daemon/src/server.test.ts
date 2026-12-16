@@ -2562,6 +2562,91 @@ describe('hooks API', () => {
       expect(await cards()).toEqual([]);
     });
 
+    it('holds a question menu on a question card, never a permission card (#637)', async () => {
+      const { flight, own, hook } = plain();
+      const questions = [
+        {
+          question: 'Which database?',
+          header: 'Database',
+          options: [{ label: 'Postgres' }, { label: 'SQLite', description: 'One file' }],
+          multiSelect: false,
+        },
+        {
+          question: 'Which checks?',
+          options: [{ label: 'lint' }, { label: 'test' }],
+          multiSelect: true,
+        },
+      ];
+      const held = hook({
+        hook_event_name: 'PermissionRequest',
+        tool_name: 'AskUserQuestion',
+        tool_input: { questions },
+      }).then((r) => r.json());
+      let listed: { id: string; flightId: string }[] = [];
+      for (let i = 0; i < 50 && listed.length === 0; i++) {
+        listed = await (await call('GET', '/questions')).json();
+        if (listed.length === 0) await new Promise((r) => setTimeout(r, 10));
+      }
+      expect(listed).toHaveLength(1);
+      const card = listed[0] as { id: string; flightId: string };
+      expect(card.flightId).toBe(flight.id);
+      expect(await cards()).toEqual([]);
+      const answer = (body: object, token = TOKEN) =>
+        call('POST', `/questions/${card.id}`, body, token);
+      // Its own token answers nothing; a label that is not an option, or a missing answer, is refused.
+      expect((await answer({ answers: {} }, own)).status).toBe(401);
+      expect(
+        (
+          await answer({
+            answers: {
+              'Which database?': { labels: ['MySQL'] },
+              'Which checks?': { labels: ['lint'] },
+            },
+          })
+        ).status,
+      ).toBe(400);
+      expect(
+        (await answer({ answers: { 'Which database?': { labels: ['SQLite'] } } })).status,
+      ).toBe(400);
+      const ok = await answer({
+        answers: {
+          'Which database?': { labels: ['SQLite'] },
+          'Which checks?': { labels: ['lint', 'test'] },
+        },
+      });
+      expect(ok.status).toBe(200);
+      expect(await held).toEqual({
+        hookSpecificOutput: {
+          hookEventName: 'PermissionRequest',
+          decision: {
+            behavior: 'allow',
+            updatedInput: {
+              questions,
+              answers: { 'Which database?': 'SQLite', 'Which checks?': 'lint, test' },
+            },
+          },
+        },
+      });
+      expect(await (await call('GET', '/questions')).json()).toEqual([]);
+      expect((await answer({ answers: {} })).status).toBe(404);
+    });
+
+    it('answers a held question with no decision when the turn ends (#637)', async () => {
+      const { hook } = plain();
+      const held = hook({
+        hook_event_name: 'PermissionRequest',
+        tool_name: 'AskUserQuestion',
+        tool_input: { questions: [{ question: 'Go?', options: [{ label: 'Yes' }] }] },
+      }).then((r) => r.json());
+      for (let i = 0; i < 50; i++) {
+        if ((await (await call('GET', '/questions')).json()).length) break;
+        await new Promise((r) => setTimeout(r, 10));
+      }
+      await hook({ hook_event_name: 'Stop' });
+      expect(await held).toEqual({});
+      expect(await (await call('GET', '/questions')).json()).toEqual([]);
+    });
+
     it('offers no tool that answers a permission to a constellation member', async () => {
       const constellation = { id: '5f0c2a8e-3b1d-4e6f-9a7b-1c2d3e4f5a6b', name: 'Refunds' };
       const member = registry.create(previous.cwd, { constellation, name: 'api' });
@@ -3694,6 +3779,8 @@ describe('websocket', () => {
     expect(await socket.next()).toEqual({ type: 'missions', missions: [] });
     // So do the permission cards of flights in no mission.
     expect(await socket.next()).toEqual({ type: 'permissions', permissions: [] });
+    // And every flight's question cards (#637).
+    expect(await socket.next()).toEqual({ type: 'questions', questions: [] });
     // And Claude Code's sign-in as last read (#335).
     expect(await socket.next()).toEqual({ type: 'sign-in', state: SIGN_IN_UNKNOWN });
     // And what the Assistant is asking (#393).
@@ -3740,6 +3827,7 @@ describe('websocket', () => {
         'flights',
         'missions',
         'permissions',
+        'questions',
         'sign-in',
         'assistant-asks',
         'assistant-level',

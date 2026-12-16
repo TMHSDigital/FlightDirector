@@ -14,6 +14,7 @@ import type { IssueDetail, IssueQuery } from '../issues.js';
 import type { LaunchStore, LayoutStore } from '../layouts.js';
 import type { MissionBase, MissionServices } from '../mission-services.js';
 import type { PhoneService } from '../phone.js';
+import type { QuestionDesk } from '../questions.js';
 import type { RecordingService } from '../recording.js';
 import type { RepeatService } from '../repeat.js';
 import type { RepoDefaultsStore } from '../repo-defaults.js';
@@ -59,6 +60,8 @@ export interface DaemonServices extends MissionBase {
   asks?: AssistantAsks;
   /** The Assistant log (assistant-log.ts); kept in memory when omitted. */
   assistantLog?: AssistantLog;
+  /** Question cards (questions.ts, #637); a fresh desk when omitted. */
+  questions?: QuestionDesk;
   /** Where each flight's activity record goes (flight-record.ts, #517); none kept when omitted. */
   activityDir?: string | null;
   /** Asks Electron main to look at or use the window (window-bridge.ts); none above when omitted. */
@@ -81,6 +84,7 @@ export type Services = DaemonServices &
     assistant: AssistantService;
     asks: AssistantAsks;
     assistantLog: AssistantLog;
+    questions: QuestionDesk;
     /** Each flight's activity record (#517). */
     flightRecords: FlightRecords;
     window: WindowBridge;
@@ -112,6 +116,8 @@ export interface Call {
   res: http.ServerResponse;
   services: Services;
   searchParams: URLSearchParams;
+  /** Asked by a paired phone (phone-server.ts), not the app: for logs that say where. */
+  viaPhone?: boolean;
 }
 
 /** A route with an id in its path, for requests that carry the app's token. */

@@ -28,6 +28,7 @@ import { missionList } from './mission-start.js';
 import { missionFlightsKey } from './missions.js';
 import { PhoneService } from './phone.js';
 import { servePhone } from './phone-server.js';
+import { QuestionDesk } from './questions.js';
 import { RecordingService } from './recording.js';
 import { RepeatService } from './repeat.js';
 import { RepoDefaultsStore } from './repo-defaults.js';
@@ -44,6 +45,18 @@ import { busy, routeLabel, stallSummary } from './stall-watch.js';
 import { trace } from './trace.js';
 import { WindowBridge } from './window-bridge.js';
 import { attachWebSocket } from './ws-server.js';
+
+/** Who answered a question card, and how one ended unanswered, in the Assistant log (#637). */
+const QUESTION_BY = {
+  app: 'in the app',
+  phone: 'from a phone',
+  assistant: 'by the Assistant',
+} as const;
+const QUESTION_END = {
+  tile: 'answered in the tile',
+  timeout: 'timed out',
+  ended: 'ended unanswered',
+} as const;
 
 export function createDaemonServer(token: string, withoutDefaults: DaemonServices): http.Server {
   // Kept in memory when omitted (tests, a bare daemon); the missions get the same one.
@@ -72,6 +85,7 @@ export function createDaemonServer(token: string, withoutDefaults: DaemonService
         folder: path.join(os.tmpdir(), 'FlightDirector', 'assistant'),
       }),
     asks: given.asks ?? new AssistantAsks(),
+    questions: given.questions ?? new QuestionDesk(),
     assistantLog: given.assistantLog ?? new AssistantLog(null),
     flightRecords: new FlightRecords({
       dir: given.activityDir ?? null,
@@ -300,9 +314,35 @@ function wirePushes(services: Services): void {
     lastCards = json;
     registry.announce({ type: 'permissions', permissions });
   });
-  // A flight that ends takes its permission cards with it.
+  // A flight that ends takes its permission cards with it, and its question cards.
   registry.onChange(() => {
-    for (const f of registry.list()) if (f.exit) services.permissions.clear(f.id);
+    for (const f of registry.list()) {
+      if (!f.exit) continue;
+      services.permissions.clear(f.id);
+      services.questions.clear(f.id);
+    }
+  });
+  // Question cards reach every window and phone (#637).
+  let lastQuestions = '[]';
+  services.questions.onChange(() => {
+    const questions = services.questions.cards();
+    const json = JSON.stringify(questions);
+    if (json === lastQuestions) return;
+    lastQuestions = json;
+    registry.announce({ type: 'questions', questions });
+  });
+  // And each one's end goes to the Assistant log: who answered it, or how it ended unanswered.
+  services.questions.onOutcome((card, outcome) => {
+    const asked = card.questions.map((q) => q.question).join(' | ');
+    const text =
+      outcome.kind === 'answered'
+        ? `${card.member} asked: ${asked} | Answered ${QUESTION_BY[outcome.by]}: ${Object.values(outcome.answers).join(' | ')}`
+        : `${card.member} asked: ${asked}`;
+    void services.assistantLog.add({
+      tool: 'question',
+      text,
+      outcome: outcome.kind === 'answered' ? 'answered' : QUESTION_END[outcome.kind],
+    });
   });
   // What the Assistant asks reaches every window, and goes when its flight has ended or left.
   let lastAsks = '[]';

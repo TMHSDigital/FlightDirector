@@ -7,6 +7,7 @@ import {
   type MissionInfo,
   type PermissionAnswer,
   type PermissionCard,
+  type QuestionAnswer,
   resolveHotkeys,
 } from '@fd/shared';
 import type { DockviewApi } from 'dockview-react';
@@ -19,6 +20,7 @@ import { flightLabel, PRESETS, type Preset } from './layout';
 import { NewFlightIcon } from './NewFlightIcon';
 import { PermissionCards } from './PermissionCards';
 import { clearExitedTitle } from './pendingClose';
+import { QuestionCards } from './QuestionCards';
 import { RecordingLeft } from './RecordingLeft';
 import type { SettingsPage } from './SettingsDialog';
 import { SignInStatus } from './SignInStatus';
@@ -34,20 +36,26 @@ export function SidebarPermissions({
   cards,
   inTile,
   onAnswer,
+  onAnswerQuestion,
   onShow,
 }: {
   cards: PermissionCard[];
   inTile: PermissionCard[];
   onAnswer: (cardId: string, answer: PermissionAnswer) => Promise<void>;
+  /** Answer a question card (#637). */
+  onAnswerQuestion: (cardId: string, answer: QuestionAnswer) => Promise<void>;
   onShow: (flightId: string) => void;
 }) {
   const flights = useBoard((s) => s.flights);
-  if (cards.length === 0 && inTile.length === 0) return null;
+  const questions = useBoard((s) => s.questions);
+  if (cards.length === 0 && inTile.length === 0 && questions.length === 0) return null;
   return (
     <section className="flight-permissions">
       <div className="section-label">
-        Waiting on you <span className="count">{cards.length + inTile.length}</span>
+        Waiting on you{' '}
+        <span className="count">{cards.length + inTile.length + questions.length}</span>
       </div>
+      <QuestionCards cards={questions} onAnswer={onAnswerQuestion} onShow={onShow} />
       <PermissionCards name="Flights" cards={cards} onAnswer={onAnswer} onShow={onShow} />
       {inTile.length > 0 && (
         <ul className="permission-expired">

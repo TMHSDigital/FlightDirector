@@ -11,6 +11,7 @@ import {
   type MissionPlan,
   PauseMissionRequest,
   PermissionAnswer,
+  QuestionAnswer,
 } from '@fd/shared';
 import { startFlight } from '../flight-start.js';
 import { readJson, sendJson } from '../http-body.js';
@@ -394,11 +395,34 @@ export async function handleMissionLog(
   sendJson(res, 200, await services.missions.readLog(id));
 }
 
+/**
+ * Answer a question card (#637), from the app or a paired phone: the picks are checked against
+ * its options. 404 when it is gone (answered, or ended), 400 when the answer does not fit.
+ */
+export async function handleQuestion(
+  { req, res, services, viaPhone }: Call,
+  match: RegExpExecArray,
+): Promise<void> {
+  const body = await readJson(req, res, QuestionAnswer);
+  if (!body) return;
+  const done = services.questions.answer(
+    decodeURIComponent(match[1] as string),
+    body,
+    viaPhone ? 'phone' : 'app',
+  );
+  if (!done.ok) {
+    sendJson(res, done.gone ? 404 : 400, { error: done.error });
+    return;
+  }
+  sendJson(res, 200, {});
+}
+
 /** Routes with a mission or card id in their path. */
 export const MISSION_ROUTES: Route[] = [
   { pattern: /^\/missions\/([^/]+)\/(approve|change)$/, takes: post, handle: handlePlan },
   { pattern: /^\/missions\/([^/]+)\/permissions\/([^/]+)$/, takes: post, handle: handlePermission },
   { pattern: /^\/permissions\/([^/]+)$/, takes: post, handle: handleFlightPermission },
+  { pattern: /^\/questions\/([^/]+)$/, takes: post, handle: handleQuestion },
   { pattern: /^\/missions\/([^/]+)\/abandon$/, takes: post, handle: handleAbandon },
   { pattern: /^\/missions\/([^/]+)\/forget$/, takes: post, handle: handleForget },
   { pattern: /^\/missions\/([^/]+)\/(pause|resume)$/, takes: post, handle: handlePause },
@@ -437,5 +461,9 @@ export const MISSION_PATHS: Record<string, FixedRoute> = {
   '/permissions': {
     // The cards of flights in no mission; a mission's come with it in /missions.
     GET: ({ res, services }) => sendJson(res, 200, services.permissions.flightCards()),
+  },
+  '/questions': {
+    // Every flight's question cards (#637).
+    GET: ({ res, services }) => sendJson(res, 200, services.questions.cards()),
   },
 };

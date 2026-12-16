@@ -54,6 +54,9 @@ export const PHONE_ALLOWED: readonly { method: string; path: RegExp }[] = [
   { method: 'DELETE', path: /^\/recent$/ },
   // Permission cards and missions.
   { method: 'POST', path: /^\/permissions\/[^/]+$/ },
+  // Question cards (#637): a flight's question menu, answered as at the PC.
+  { method: 'GET', path: /^\/questions$/ },
+  { method: 'POST', path: /^\/questions\/[^/]+$/ },
   { method: 'POST', path: /^\/missions$/ },
   { method: 'POST', path: /^\/missions\/[^/]+\/(?:approve|change|abandon)$/ },
   { method: 'POST', path: /^\/missions\/[^/]+\/permissions\/[^/]+$/ },
@@ -252,7 +255,7 @@ async function handle(
     return;
   }
   if (req.method !== 'GET') logAction(device, `${req.method} ${pathname}`);
-  const call: Call = { req, res, services, searchParams };
+  const call: Call = { req, res, services, searchParams, viaPhone: true };
   await routeApi(call, pathname);
 }
 

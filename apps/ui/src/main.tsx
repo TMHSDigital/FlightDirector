@@ -226,6 +226,7 @@ function App() {
                 ? { missionLogs: { ...s.missionLogs, [id]: appendLog(s.missionLogs[id], entry) } }
                 : {},
             ),
+          onQuestions: (questions) => useBoard.setState({ questions }),
           onSignIn: (signIn) => useBoard.setState({ signIn }),
           onAssistantAsks: (assistantAsks) => useBoard.setState({ assistantAsks }),
           onAssistantLevel: (assistantLevel) => useBoard.setState({ assistantLevel }),

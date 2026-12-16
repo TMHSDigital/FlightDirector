@@ -47,6 +47,7 @@ import {
 } from '../missions.js';
 import { denyAnswer, type RefusedEdits, refusedEdit } from '../ownership.js';
 import { editsInsideWithin, type PermissionDesk, permissionSummary } from '../permissions.js';
+import type { QuestionDesk } from '../questions.js';
 import { canonicalRepo, defaultsFor } from '../repo-defaults.js';
 import { busy } from '../stall-watch.js';
 import { ASK_TOOL } from '../status.js';
@@ -166,6 +167,7 @@ export async function answerPermission(
     missions: MissionService;
     permissions: PermissionDesk;
     inbox: DirectorInbox;
+    questions: QuestionDesk;
   },
   flightId: string,
   payload: HookPayload,
@@ -173,10 +175,15 @@ export async function answerPermission(
 ): Promise<void> {
   const me = services.registry.find(flightId);
   const mission = me?.constellation ? services.missions.get(me.constellation.id) : undefined;
-  // A question to the user is not a permission: it is answered in the tile, so no card. Nor does
-  // a flight that has exited get one: a hook that arrives late has no prompt left to answer.
-  if (!me || me.exit || payload.tool_name === ASK_TOOL) {
+  // A flight that has exited gets no card: a hook that arrives late has no prompt left to answer.
+  if (!me || me.exit) {
     sendJson(res, 200, {});
+    return;
+  }
+  // A question to the user is not a permission: it becomes a question card (#637), never a
+  // permission card or an "Allow like this" rule.
+  if (payload.tool_name === ASK_TOOL) {
+    await holdQuestion(services, me, payload, res);
     return;
   }
   // Claude Code may give up on the request while the paths are read: then no card is raised (#612).
@@ -261,6 +268,48 @@ export function settlePermissions(
   ) {
     desk.clear(flightId);
   }
+}
+
+/**
+ * A flight's later hooks show its held question was answered in the tile or left behind (#637):
+ * its question tool ran, or its turn ended or a new one began.
+ */
+export function settleQuestions(desk: QuestionDesk, flightId: string, payload: HookPayload): void {
+  const event = payload.hook_event_name;
+  if (
+    (event === 'PostToolUse' && payload.tool_name === ASK_TOOL) ||
+    event === 'Stop' ||
+    event === 'Interrupt' ||
+    event === 'UserPromptSubmit' ||
+    event === 'SessionEnd'
+  ) {
+    desk.clear(flightId);
+  }
+}
+
+/**
+ * A flight's question menu (#637), held open as a question card while the user answers it in the
+ * app, from a phone, or through the Assistant; then answered with their picks, or with no
+ * decision (Claude Code's own menu decides) if the request ends another way.
+ */
+async function holdQuestion(
+  services: { registry: FlightRegistry; questions: QuestionDesk },
+  flight: FlightInfo,
+  payload: HookPayload,
+  res: http.ServerResponse,
+): Promise<void> {
+  const asked = services.questions.ask(flight, payload);
+  if (!asked) {
+    sendJson(res, 200, {});
+    return;
+  }
+  // Claude Code gave up waiting: answered in the tile, or it timed out.
+  res.on('close', () => {
+    if (!res.writableEnded) services.questions.drop(asked.id);
+  });
+  const answer = await asked.answer;
+  if (Object.keys(answer).length > 0) services.registry.permissionAnswered(flight.id, payload);
+  if (!res.writableEnded && !res.destroyed) sendJson(res, 200, answer);
 }
 
 /** The hook events the daemon asks for: the http ones, and SessionStart, sent with curl. */
@@ -354,6 +403,7 @@ export async function handleHook(
     return;
   }
   settlePermissions(services.permissions, id, body);
+  settleQuestions(services.questions, id, body);
   sendJson(
     res,
     200,

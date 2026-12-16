@@ -892,3 +892,55 @@
   color: var(--text-2);
   text-decoration: underline;
 }
+
+/* Question cards (#637): a flight's question menu, answered here. Waits on the user, so red. */
+.question-cards {
+  margin: 4px 14px 6px;
+  padding: 0;
+  list-style: none;
+}
+
+.question-card {
+  padding: 8px 10px;
+  border: 1px solid var(--line-strong);
+  border-left: 3px solid var(--red);
+  border-radius: var(--radius);
+  background: var(--surface-1);
+  font-size: 12px;
+}
+
+.question-card + .question-card {
+  margin-top: 6px;
+}
+
+.question-card .question {
+  margin: 6px 0 0;
+  padding: 0;
+  border: none;
+}
+
+.question-card legend {
+  padding: 0;
+  margin-bottom: 4px;
+  color: var(--text-1);
+}
+
+.question-card .question-header {
+  margin-right: 6px;
+  color: var(--text-3);
+  text-transform: uppercase;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+}
+
+.question-card .row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.question-card .question-other {
+  width: 100%;
+  margin-top: 4px;
+}

@@ -31,6 +31,7 @@ import { PhoneService } from './phone.js';
 import { listenLocal } from './port.js';
 import { runPreflight } from './preflight.js';
 import { createClaudeSpawner } from './pty.js';
+import { QuestionDesk } from './questions.js';
 import { RecentStore } from './recent.js';
 import { RepoDefaultsStore } from './repo-defaults.js';
 import { ResumeLog, resumableRecords } from './resume.js';
@@ -187,6 +188,8 @@ const windowBridge = new WindowBridge((line) => process.stdout.write(`${line}\n`
 createInterface({ input: process.stdin }).on('line', (line) => windowBridge.receive(line));
 // What the Assistant asks the user to allow; released on shutdown so Quit never waits on one.
 const asks = new AssistantAsks();
+// Question cards (#637): released on shutdown too, so Quit never waits on one.
+const questions = new QuestionDesk();
 // Phone access over Tailscale (docs/SPEC.md, Phone access): off unless the user turned it on.
 const phone = new PhoneService({ file: dataDir ? path.join(dataDir, 'devices.json') : null });
 await phone.load();
@@ -227,6 +230,7 @@ const server = createDaemonServer(token, {
   signInFolder,
   assistant,
   asks,
+  questions,
   window: windowBridge,
   phone,
   // Electron main says where the built UI is; the phone listener serves it as the phone page.
@@ -280,6 +284,7 @@ wireStop(
     asks.dispose();
     windowBridge.dispose();
     permissions.dispose();
+    questions.releaseAll();
     mission.dispose();
     landingWatch.dispose();
     const named = (name: string, s: { settled(): Promise<void> }) => ({

@@ -159,6 +159,7 @@ export function attachWebSocket(
             // tab waits for it before saying its mission is gone).
             sub.send({ type: 'missions', missions: missionList(services) });
             sub.send({ type: 'permissions', permissions: services.permissions.flightCards() });
+            sub.send({ type: 'questions', questions: services.questions.cards() });
             sub.send({ type: 'sign-in', state: services.signIn.state() });
             sub.send({ type: 'assistant-asks', asks: services.asks.cards() });
             sub.send({ type: 'assistant-level', state: services.assistant.state() });

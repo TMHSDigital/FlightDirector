@@ -9,6 +9,7 @@ import type {
   MissionInfo,
   MissionLogEntry,
   PermissionCard,
+  QuestionCard,
   QuickAction,
   RecordingState,
   RepeatState,
@@ -62,6 +63,8 @@ interface BoardState extends CloseState {
   missionsKnown: boolean;
   /** Permissions that flights in no mission are waiting on, as last pushed by the daemon. */
   permissions: PermissionCard[];
+  /** Every flight's question cards (#637), as last pushed by the daemon. */
+  questions: QuestionCard[];
   /** Cards that timed out while their flight still waits, so the board says to answer in the tile (#249). */
   expiredPermissions: PermissionCard[];
   /** A flight action the command palette asked for, run by that flight's sidebar row (#251). */
@@ -143,6 +146,7 @@ export const useBoard = create<BoardState>()(() => ({
   missions: [],
   missionsKnown: false,
   permissions: [],
+  questions: [],
   expiredPermissions: [],
   rowRequest: null,
   findRequest: null,

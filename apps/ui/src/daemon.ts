@@ -45,6 +45,7 @@ import {
   type PromptFlightsRequest,
   PromptFlightsResponse,
   PrResponse,
+  type QuestionAnswer,
   type RecentFolder,
   RecentFolderList,
   RecordingState,
@@ -195,6 +196,8 @@ export interface FlightActions {
   answerPermission(missionId: string, cardId: string, answer: PermissionAnswer): Promise<void>;
   /** Answer a permission a flight in no mission is waiting on. Only the user does this. */
   answerFlightPermission(cardId: string, answer: PermissionAnswer): Promise<void>;
+  /** Answer a question card (#637) with the options picked, or text of the user's own. */
+  answerQuestion(cardId: string, answer: QuestionAnswer): Promise<void>;
   /** Lines with this text in any flight's terminal, newest first (#331). */
   search(query: string): Promise<SearchHit[]>;
   /** The sign-in flight (docs/SPEC.md, Signing in): the one running, or a new one. */
@@ -331,6 +334,9 @@ export function flightActions(conn: DaemonConnection): FlightActions {
         `/missions/${encodeURIComponent(id)}/permissions/${encodeURIComponent(cardId)}`,
         answer,
       );
+    },
+    answerQuestion: async (cardId, answer) => {
+      await request(conn, 'POST', `/questions/${encodeURIComponent(cardId)}`, answer);
     },
     answerFlightPermission: async (cardId, answer) => {
       await request(conn, 'POST', `/permissions/${encodeURIComponent(cardId)}`, answer);

@@ -31,6 +31,8 @@ describe('what a phone may ask', () => {
       ['POST', '/flights/abc/stop'],
       ['DELETE', '/flights/abc'],
       ['POST', '/permissions/card-1'],
+      ['GET', '/questions'],
+      ['POST', '/questions/q1'],
       ['POST', '/missions/m1/approve'],
       ['POST', '/missions/m1/permissions/c1'],
       ['POST', '/flights/abc/git/diff'],

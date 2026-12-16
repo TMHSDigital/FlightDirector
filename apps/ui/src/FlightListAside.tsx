@@ -221,6 +221,7 @@ export function FlightListAside({
         cards={assistant.flightCards}
         inTile={inTile}
         onAnswer={actions.answerFlightPermission}
+        onAnswerQuestion={actions.answerQuestion}
         onShow={missionActions.showFlight}
       />
       {/* Saved launches, Recent, and Mission history share what the flights leave. */}

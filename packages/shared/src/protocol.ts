@@ -550,6 +550,58 @@ export const PermissionCard = z.object({
 });
 export type PermissionCard = z.infer<typeof PermissionCard>;
 
+/** The most questions, and options in one, a question card carries (Claude Code asks at most 4). */
+export const MAX_CARD_QUESTIONS = 4;
+export const MAX_QUESTION_OPTIONS = 8;
+/** The longest answer typed for "Other" on a question card. */
+export const MAX_OTHER_ANSWER = 1000;
+
+/** One question of Claude Code's question menu (`AskUserQuestion`), as its tool call gives it. */
+export const CardQuestion = z.object({
+  question: z.string().min(1).max(2000),
+  header: z.string().max(200).optional(),
+  options: z
+    .array(
+      z.object({ label: z.string().min(1).max(500), description: z.string().max(2000).optional() }),
+    )
+    .max(MAX_QUESTION_OPTIONS),
+  multiSelect: z.boolean().optional(),
+});
+export type CardQuestion = z.infer<typeof CardQuestion>;
+
+/**
+ * A question card (#637): Claude Code's question menu held open, as a permission card is, so it
+ * can be answered in the app, from a paired phone, or by the Assistant passing on the user's
+ * answer (relay_answer). The tile's own menu still works; the first answer wins.
+ */
+export const QuestionCard = z.object({
+  id: z.string().min(1).max(64),
+  flightId: FlightId,
+  /** The flight's name, as its row shows it. */
+  member: z.string(),
+  questions: z.array(CardQuestion).min(1).max(MAX_CARD_QUESTIONS),
+  askedAt: z.number(),
+});
+export type QuestionCard = z.infer<typeof QuestionCard>;
+
+/**
+ * The answer to a question card: for each question, by its text, the labels picked (one, or
+ * several for a multi-select question), or, for "Other", text of the user's own.
+ */
+export const QuestionAnswer = z.object({
+  answers: z.record(
+    z.string().max(2000),
+    z.union([
+      z.object({ labels: z.array(z.string().max(500)).min(1).max(MAX_QUESTION_OPTIONS) }),
+      z.object({ other: z.string().trim().min(1).max(MAX_OTHER_ANSWER) }),
+    ]),
+  ),
+});
+export type QuestionAnswer = z.infer<typeof QuestionAnswer>;
+
+/** How many question cards one `questions` message carries. */
+export const MAX_QUESTION_CARDS = 100;
+
 /**
  * How long the daemon holds a permission request: just under Claude Code's 600 second hook
  * timeout. A card gone this long after it was asked timed out, and only the tile's prompt is left.
@@ -1689,6 +1741,11 @@ export const ServerMessage = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('permissions'),
     permissions: z.array(PermissionCard).max(MAX_FLIGHT_CARDS),
+  }),
+  // The question cards of every flight, whenever they change (#637).
+  z.object({
+    type: z.literal('questions'),
+    questions: z.array(QuestionCard).max(MAX_QUESTION_CARDS),
   }),
   // What the Assistant is asking the user to allow, whenever that changes (docs/SPEC.md, Assistant).
   z.object({

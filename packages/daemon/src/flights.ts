@@ -327,6 +327,12 @@ export const PROMPT_ENTER_DELAY_MS = 300;
  */
 export const PROMPT_IN_FLIGHT_MS = 5000;
 
+/**
+ * How long after a prompt is typed the same text sent again with "Send when it finishes" counts
+ * as a resend after a lost answer, not as a second prompt to hold (#620).
+ */
+export const RESEND_WINDOW_MS = 2 * 60_000;
+
 /** Where a flight works: its worktree, or its folder when it has none. */
 export const flightRoot = (flight: FlightInfo): string =>
   flight.worktree && !flight.worktreeRemoved ? flight.worktree.path : flight.cwd;
@@ -356,6 +362,8 @@ interface Flight {
   draftAt: number;
   /** A prompt the user queued for the end of its turn (#344), in memory only. */
   queued?: string;
+  /** The last prompt promptFlights typed, and when: a held resend of it is not queued (#620). */
+  lastSent?: { text: string; at: number };
   /** A try again of the queued prompt is waiting on a timer, so no second one is set. */
   queuedRetry?: boolean;
   /** Which scheduled continue is current, so one cancelled or replaced does not type (#363). */
@@ -811,6 +819,15 @@ export class FlightRegistry {
         if (this.#dropQueued(flight)) queued.push(id);
         trace.debug('flights', 'prompt typed', { flightId: id }, () => ({ prompt: text }));
         this.#paste(id, text);
+        flight.lastSent = { text: prompt, at: this.#now() };
+        sent.push(id);
+      } else if (
+        hold &&
+        flight?.lastSent?.text === prompt &&
+        this.#now() - flight.lastSent.at < RESEND_WINDOW_MS
+      ) {
+        // The same prompt again, moments after it was typed: a resend after a lost answer (a
+        // phone's dropped link), not a second prompt to hold for the turn's end (#620).
         sent.push(id);
       } else if (hold && flight && !flight.info.exit && this.#queue(flight, prompt)) {
         queued.push(id);

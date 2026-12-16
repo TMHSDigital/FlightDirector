@@ -1391,6 +1391,33 @@ describe('launch options', () => {
     expect(registry.info(id).queued).toBeUndefined();
   });
 
+  it('does not hold a resend of the prompt it has just typed (#620)', () => {
+    const pty = new FakePty();
+    let now = 1_000_000;
+    const registry = new FlightRegistry(() => pty, {
+      isDirectory: () => true,
+      now: () => now,
+      later: () => {},
+      noSessionStart: false,
+      soon: (fn) => fn(),
+    });
+    const id = registry.create(CWD).id;
+    registry.hook(id, { hook_event_name: 'SessionStart' });
+    expect(registry.promptFlights([id], 'run the tests', true).sent).toEqual([id]);
+    registry.hook(id, { hook_event_name: 'UserPromptSubmit' });
+    // The answer was lost and the same request comes again: it was typed, so nothing is held.
+    expect(registry.promptFlights([id], 'run the tests', true)).toEqual({
+      sent: [id],
+      skipped: [],
+      queued: [],
+    });
+    expect(registry.info(id).queued).toBeUndefined();
+    // Other text is held, and so is the same text sent much later.
+    expect(registry.promptFlights([id], 'then open a PR', true).queued).toEqual([id]);
+    now += 3 * 60_000;
+    expect(registry.promptFlights([id], 'run the tests', true).queued).toEqual([id]);
+  });
+
   it('has one rule for typing: what FlightDirector types also waits while the user types (#426)', () => {
     const pty = new FakePty();
     let now = 1_000_000;

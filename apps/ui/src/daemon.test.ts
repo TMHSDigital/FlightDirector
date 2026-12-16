@@ -21,6 +21,9 @@ import {
   getSettings,
   gitApi,
   launchApi,
+  REQUEST_TIMEOUT_MS,
+  requestTimeout,
+  SLOW_REQUEST_TIMEOUT_MS,
 } from './daemon';
 
 vi.mock('./phone', () => ({ forgetPhone: vi.fn() }));
@@ -178,6 +181,23 @@ describe('gitApi.saveFile', () => {
 });
 
 describe('request', () => {
+  it('waits longer only where git may write a checkout (#620)', () => {
+    expect(requestTimeout('GET', '/flights')).toBe(REQUEST_TIMEOUT_MS);
+    expect(requestTimeout('POST', '/flights')).toBe(SLOW_REQUEST_TIMEOUT_MS);
+    expect(requestTimeout('POST', '/missions')).toBe(SLOW_REQUEST_TIMEOUT_MS);
+    expect(requestTimeout('POST', '/worktrees/remove')).toBe(SLOW_REQUEST_TIMEOUT_MS);
+    expect(requestTimeout('DELETE', '/flights/f1/worktree?force=1')).toBe(SLOW_REQUEST_TIMEOUT_MS);
+    expect(requestTimeout('POST', '/prompt')).toBe(REQUEST_TIMEOUT_MS);
+  });
+
+  it('says the daemon did not answer when the wait runs out', async () => {
+    const calls = stubFetch(() => {
+      throw new DOMException('The operation timed out.', 'TimeoutError');
+    });
+    await expect(getSettings(conn)).rejects.toThrow('FlightDirector did not answer in time');
+    expect(calls[0]?.init.signal).toBeInstanceOf(AbortSignal);
+  });
+
   it('throws HTTP <status> when the error body is not an error response', async () => {
     stubFetch(() => json(500, { nope: true }));
     await expect(getSettings(conn)).rejects.toThrow('HTTP 500');

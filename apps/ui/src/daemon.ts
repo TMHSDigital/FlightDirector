@@ -80,6 +80,20 @@ export async function getConnection(): Promise<DaemonConnection> {
   return DaemonConnection.parse(await window.fd.getConnection());
 }
 
+/** How long the page waits for most answers: well past the daemon's own git and gh limits. */
+export const REQUEST_TIMEOUT_MS = 60_000;
+/** Starting a flight or a mission, or removing a worktree: git may write a whole checkout. */
+export const SLOW_REQUEST_TIMEOUT_MS = 330_000;
+
+/** How long to wait for an answer to this request (#620). */
+export function requestTimeout(method: string, path: string): number {
+  const route = path.split('?')[0] ?? path;
+  const slow =
+    (method === 'POST' && ['/flights', '/missions', '/worktrees/remove'].includes(route)) ||
+    route.endsWith('/worktree');
+  return slow ? SLOW_REQUEST_TIMEOUT_MS : REQUEST_TIMEOUT_MS;
+}
+
 /**
  * One daemon request: the response body, for the caller to validate. A failure status throws its
  * error message, except the statuses in `answers`, whose bodies are answers too (a save refused
@@ -93,12 +107,22 @@ async function request(
   answers: readonly number[] = [],
   keepalive = false,
 ): Promise<unknown> {
-  const res = await fetch(`${conn.origin ?? `http://127.0.0.1:${conn.port}`}${path}`, {
-    method,
-    keepalive,
-    headers: { Authorization: `Bearer ${conn.token}`, 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${conn.origin ?? `http://127.0.0.1:${conn.port}`}${path}`, {
+      method,
+      keepalive,
+      headers: { Authorization: `Bearer ${conn.token}`, 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(requestTimeout(method, path)),
+    });
+  } catch (err) {
+    // A connection that stalled: said, instead of a load or a button that waits for ever (#620).
+    if (err instanceof Error && err.name === 'TimeoutError') {
+      throw new Error('FlightDirector did not answer in time. Try again.');
+    }
+    throw err;
+  }
   const json: unknown = await res.json().catch(() => ({}));
   // A phone whose token opens nothing has been removed at the PC: back to its pairing screen.
   if (res.status === 401 && conn.origin) phoneRemoved();

@@ -230,6 +230,19 @@ describe('redact: names', () => {
     expect(clean(text)).toBe(expected);
   });
 
+  it('finds a name with the Turkish İ as it is written, in any case (#597)', () => {
+    const details: PrivateDetails = {
+      tokens: [],
+      names: { user: ['İlker'], host: ['İLKER-PC'], flight: ['İzmir API'], repo: ['İstanbul'] },
+    };
+    expect(
+      redact('flight İzmir API exited for İlker on İLKER-PC; repo İstanbul; ilker', details),
+    ).toBe('flight <flight> exited for <user> on <host>; repo <repo>; <user>');
+    // Others as before.
+    const jurgen: PrivateDetails = { tokens: [], names: { user: ['Jürgen'] } };
+    expect(redact('Jürgen JÜRGEN jürgen', jurgen)).toBe('<user> <user> <user>');
+  });
+
   it('leaves a name that is part of a longer word, and names of one character', () => {
     const details: PrivateDetails = { tokens: [], names: { repo: ['shop', 'a'], flight: ['x'] } };
     expect(redact('a workshop for x, not shop', details)).toBe('a workshop for x, not <repo>');

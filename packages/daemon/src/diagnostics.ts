@@ -205,19 +205,33 @@ export function redact(text: string, details: PrivateDetails): string {
     );
 
   const kinds = new Map<string, NameKind>();
+  // Every way a name may be written: lower case alone misses one whose letters change length when
+  // folded, as the Turkish İ does ("İlker" lowers to i plus a combining dot), so the name is never
+  // found as written (#597). Each spelling is looked up by its own lower case.
+  const spellings = new Set<string>();
   for (const kind of NAME_KINDS) {
     for (const name of details.names[kind] ?? []) {
-      const key = name.trim().toLowerCase();
+      const written = name.trim().normalize('NFC');
       // One character says nothing about anyone, and would be replaced all over the text.
-      if (key.length >= 2 && !kinds.has(key)) kinds.set(key, kind);
+      if (written.length < 2) continue;
+      for (const s of [
+        written,
+        written.toLowerCase(),
+        written.toUpperCase(),
+        written.toLocaleLowerCase('tr'),
+        written.toLocaleUpperCase('tr'),
+      ]) {
+        spellings.add(s);
+        if (!kinds.has(s.toLowerCase())) kinds.set(s.toLowerCase(), kind);
+      }
     }
   }
   if (kinds.size === 0) return out;
   // A name counts where it stands by itself, not inside a longer word ("shop" in "workshop"),
   // and the placeholders put in above are stepped over, so a flight called "path" leaves them be.
   const names = new RegExp(
-    `${PLACEHOLDER}|(?<![A-Za-z0-9])(?:${anyOf([...kinds.keys()])})(?![A-Za-z0-9])`,
-    'gi',
+    `${PLACEHOLDER}|(?<![A-Za-z0-9])(?:${anyOf([...spellings])})(?![A-Za-z0-9])`,
+    'giu',
   );
   return out.replace(names, (found) => {
     const kind = kinds.get(found.toLowerCase());

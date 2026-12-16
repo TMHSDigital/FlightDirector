@@ -70,19 +70,20 @@ export function guardedCall(
     // home folder or a drive is left to the rest of these checks.
     const toData = relativeBelow(where, at.dataDir);
     refused ||= toData !== null && toData !== '' && toData.split(path.sep).length <= 2;
-    // Grep's glob is a path pattern too: one naming the data folder reaches it from anywhere.
+    // Grep's glob is a path pattern too: one naming the data folder, by its name or its short
+    // name, reaches it from anywhere.
+    const short = shortName(at.dataDir);
     const glob = tool === 'Grep' ? input.glob : undefined;
     refused ||=
-      typeof glob === 'string' && flat(glob).includes(path.basename(at.dataDir).toLowerCase());
+      typeof glob === 'string' &&
+      (flat(glob).includes(path.basename(at.dataDir).toLowerCase()) || flat(glob).includes(short));
     // Glob's pattern is a path too, from `path` or its own folder: its words before the first
     // wildcard say where it starts, and a `..` after a wildcard could go anywhere.
     const given = tool === 'Glob' ? input.pattern : undefined;
     if (typeof given === 'string' && given) {
-      const pattern = plainPath(given);
-      const magic = pattern.search(GLOB_MAGIC);
-      const literal = magic < 0 ? pattern : pattern.slice(0, magic).replace(/[^\\/]*$/, '');
-      const rest = magic < 0 ? '' : pattern.slice(literal.length);
-      refused ||= reaches(path.resolve(where, literal)) || UP.test(rest);
+      const { literal, rest } = globStart(given);
+      refused ||=
+        reaches(path.resolve(where, literal)) || UP.test(rest) || flat(given).includes(short);
     }
     return refused
       ? "FlightDirector's logs are not the Assistant's to read. Ask the user if something in them matters."
@@ -90,12 +91,7 @@ export function guardedCall(
   }
   if (SHELL_TOOLS.has(tool)) {
     const raw = typeof input.command === 'string' ? flat(input.command) : '';
-    // The data folder's 8.3 short name starts with the first six letters of its name (FLIGHT~1).
-    const short = `${path
-      .basename(at.dataDir)
-      .replace(/[^A-Za-z0-9]/g, '')
-      .slice(0, 6)
-      .toLowerCase()}~`;
+    const short = shortName(at.dataDir);
     // Its own folder, by its full name, is its own: taken out before anything else is looked for.
     // Only the folder itself: assistant.json and assistant-log.jsonl beside it start the same way
     // and are the app's.
@@ -116,6 +112,23 @@ export function guardedCall(
       : null;
   }
   return null;
+}
+
+/** The data folder's 8.3 short name starts with the first six letters of its name (FLIGHT~1). */
+function shortName(dataDir: string): string {
+  return `${path
+    .basename(dataDir)
+    .replace(/[^A-Za-z0-9]/g, '')
+    .slice(0, 6)
+    .toLowerCase()}~`;
+}
+
+/** A Glob pattern's words before its first wildcard (where it starts), and the rest. */
+function globStart(given: string): { literal: string; rest: string } {
+  const pattern = plainPath(given);
+  const magic = pattern.search(GLOB_MAGIC);
+  const literal = magic < 0 ? pattern : pattern.slice(0, magic).replace(/[^\\/]*$/, '');
+  return { literal, rest: magic < 0 ? '' : pattern.slice(literal.length) };
 }
 
 /**
@@ -139,6 +152,30 @@ export async function guardedCallReal(
       ? READ_TOOLS[tool]
       : undefined;
   const named = field ? input[field] : undefined;
+  // A Glob pattern that starts with a path names a folder as `path` does: its real form too.
+  if (tool === 'Glob' && typeof input.pattern === 'string' && input.pattern) {
+    const { literal, rest } = globStart(input.pattern);
+    if (literal) {
+      const base = typeof named === 'string' && named ? fullPath(at.own, named) : at.own;
+      try {
+        const [start, dataDir, own] = await Promise.all([
+          real(path.resolve(base, literal)),
+          real(at.dataDir),
+          real(at.own),
+        ]);
+        if (start && dataDir && own) {
+          const said = guardedCall(
+            { tool_name: tool, tool_input: { ...input, pattern: path.join(start, rest) } },
+            { dataDir, own },
+          );
+          if (said) return said;
+        }
+      } catch (err) {
+        if (!(err instanceof RealPathTimeout)) throw err;
+        return `${input.pattern} could not be checked in time, so the Assistant may not use it. Try a local path.`;
+      }
+    }
+  }
   if (typeof named !== 'string' || !named) return null;
   try {
     const [target, dataDir, own] = await Promise.all([

@@ -179,6 +179,17 @@ describe.runIf(process.platform === 'win32')('the guard on real paths', () => {
     expect(await call('Write', { file_path: 'D:\\repos\\api\\x.ts' })).toBeNull();
   });
 
+  it('refuses a Glob or Grep pattern that reaches the logs by the short name or a link to them', async () => {
+    // The short name in the pattern itself, or in Grep's glob.
+    expect(await call('Glob', { pattern: `${short.replace(/\\/g, '/')}/logs/*` })).not.toBeNull();
+    expect(await call('Grep', { pattern: 'x', glob: '**/FLIGHT~1/logs/**' })).not.toBeNull();
+    // A pattern starting at a link (a junction) whose real path is the data folder.
+    const link = 'D:\\link';
+    const viaLink = async (p: string): Promise<string | null> => p.replace(link, dataDir);
+    expect(await call('Glob', { pattern: `${link}\\logs\\*.jsonl` }, viaLink)).not.toBeNull();
+    expect(await call('Glob', { pattern: 'D:\\repos\\api\\src\\**\\*.ts' }, viaLink)).toBeNull();
+  });
+
   it('refuses a path whose real form cannot be read in time', async () => {
     const slow = async (): Promise<string | null> => {
       throw new RealPathTimeout('slow');

@@ -1,0 +1,129 @@
+// Settings' pages and the search over every setting on them (#526). Pure, so it can be tested.
+
+/** Settings' sections, in order, for the list down its left. */
+export const SETTINGS_SECTIONS = [
+  { id: 'notifications', label: 'Notifications' },
+  { id: 'font', label: 'Font size' },
+  { id: 'hotkeys', label: 'Hotkeys' },
+  { id: 'worktrees', label: 'Worktrees' },
+  { id: 'prompts', label: 'Prompts' },
+  { id: 'missions', label: 'Missions' },
+  { id: 'repos', label: 'Repos' },
+  { id: 'assistant', label: 'Assistant' },
+  // Phone access and the logs are the user's alone: window control neither opens nor sees them.
+  { id: 'phone', label: 'Phone (unstable)', protect: true },
+  { id: 'claude', label: 'Claude Code' },
+  { id: 'updates', label: 'Updates' },
+  { id: 'logs', label: 'Logs', protect: true },
+  { id: 'about', label: 'About' },
+] as const;
+
+export type SettingsPage = (typeof SETTINGS_SECTIONS)[number]['id'];
+
+/**
+ * One setting the search finds: its page, the label it has there (what is highlighted), and other
+ * words someone may look for it by.
+ */
+export interface SettingEntry {
+  page: SettingsPage;
+  label: string;
+  words?: string;
+}
+
+/** Every labelled setting on every page. A test keeps it in step with the pages. */
+export const SETTINGS_INDEX: readonly SettingEntry[] = [
+  {
+    page: 'notifications',
+    label: 'Toast when a flight finishes while FlightDirector is not in front',
+    words: 'notification done finished alert',
+  },
+  { page: 'font', label: 'Font size', words: 'text terminal zoom bigger smaller larger' },
+  { page: 'hotkeys', label: 'Hotkeys', words: 'keys shortcuts keyboard bindings' },
+  { page: 'worktrees', label: 'Worktrees', words: 'worktree folder root remove clean disk' },
+  { page: 'prompts', label: 'Prompts', words: 'reusable saved follow-up chips' },
+  { page: 'missions', label: 'Members at most', words: 'mission cap crew' },
+  { page: 'missions', label: 'Permission mode', words: 'mission mode' },
+  { page: 'missions', label: 'Model', words: 'mission' },
+  { page: 'missions', label: 'Instructions for every Director', words: 'standing rules' },
+  { page: 'missions', label: 'Goal templates', words: 'template goal mission' },
+  {
+    page: 'repos',
+    label: 'Repos',
+    words: 'repo defaults base branch test command worktree folder instructions',
+  },
+  { page: 'assistant', label: 'Run the Assistant', words: 'on off enable start' },
+  { page: 'assistant', label: 'Its permission mode', words: 'assistant mode' },
+  { page: 'assistant', label: 'Its model', words: 'assistant' },
+  { page: 'assistant', label: 'Let it use Claude in Chrome', words: 'chrome browser' },
+  { page: 'assistant', label: 'Remote Control', words: 'duet claude.ai claude app away' },
+  { page: 'assistant', label: 'Reachable from Claude Duet', words: 'remote control' },
+  { page: 'assistant', label: 'Session name', words: 'remote control duet' },
+  { page: 'assistant', label: 'Also every flight', words: 'remote control duet' },
+  { page: 'assistant', label: 'Hands off', words: 'folders exclude ignore' },
+  { page: 'assistant', label: 'What it may do', words: 'level limited full' },
+  { page: 'assistant', label: 'Limited: it asks me first', words: 'level' },
+  { page: 'assistant', label: 'Full: let the Assistant act as me', words: 'level' },
+  { page: 'assistant', label: 'The Assistant log', words: 'history what it did' },
+  { page: 'assistant', label: 'Show', words: 'assistant log filter' },
+  { page: 'assistant', label: 'Quick actions', words: 'buttons repeat' },
+  { page: 'phone', label: 'Phone', words: 'phone tailscale pair mobile' },
+  { page: 'claude', label: 'Sign in to Claude Code', words: 'login account auth sign-in' },
+  { page: 'updates', label: 'Updates', words: 'update version check release' },
+  { page: 'logs', label: 'Detailed logging', words: 'trace debug' },
+  { page: 'logs', label: 'Level', words: 'detailed logging trace debug' },
+  { page: 'logs', label: 'Include content', words: 'trace typed text output' },
+  { page: 'logs', label: 'Delete traces', words: 'trace' },
+  { page: 'logs', label: 'Activity record', words: 'history commands edits' },
+  {
+    page: 'logs',
+    label: 'Keep a record of what each flight ran and edited',
+    words: 'activity record',
+  },
+  { page: 'logs', label: 'Record a bug', words: 'trace bug report' },
+  { page: 'logs', label: 'Daemon errors', words: 'errors warnings' },
+  { page: 'logs', label: 'Read the logs', words: 'trace daemon.log' },
+  { page: 'logs', label: 'Open logs folder', words: 'logs' },
+  { page: 'logs', label: 'Copy diagnostics', words: 'bug report' },
+  { page: 'logs', label: 'Send feedback', words: 'bug idea issue' },
+  { page: 'about', label: 'Licence', words: 'license polyform' },
+  { page: 'about', label: 'Third-party notices', words: 'licence license' },
+  { page: 'about', label: 'Changelog', words: 'release notes' },
+  { page: 'about', label: 'Support the project', words: 'donate sponsor coffee' },
+];
+
+/** One page's settings that match a search, in Settings' order. */
+export interface SettingsHits {
+  page: SettingsPage;
+  label: string;
+  protect: boolean;
+  settings: string[];
+}
+
+/**
+ * The settings that match `query`, by page: every word typed is found, in any case, in a setting's
+ * label, its other words, or its page's name. An empty query finds nothing.
+ */
+export function searchSettings(query: string): SettingsHits[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [];
+  const hits: SettingsHits[] = [];
+  for (const section of SETTINGS_SECTIONS) {
+    const settings = SETTINGS_INDEX.filter((e) => {
+      if (e.page !== section.id) return false;
+      const text = `${e.label} ${e.words ?? ''} ${section.label}`.toLowerCase();
+      return words.every((w) => text.includes(w));
+    }).map((e) => e.label);
+    if (settings.length > 0) {
+      hits.push({
+        page: section.id,
+        label: section.label,
+        protect: 'protect' in section && section.protect,
+        settings,
+      });
+    }
+  }
+  return hits;
+}
+
+/** A control's label as the search compares it: its words, with runs of space as one. */
+export const labelText = (text: string | null): string => (text ?? '').replace(/\s+/g, ' ').trim();

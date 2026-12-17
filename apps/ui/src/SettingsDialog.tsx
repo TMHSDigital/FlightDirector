@@ -18,7 +18,7 @@ import {
   terminalFontSize,
   UpdateStatus,
 } from '@fd/shared';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import markUrl from '../../../docs/brand/mark.svg';
 import { AssistantLevelSettings } from './AssistantLevelSettings';
 import type { LogQuery } from './AssistantLogView';
@@ -36,6 +36,7 @@ import { QuickActionsSettings } from './QuickActionsSettings';
 import { RemoteControlSettings } from './RemoteControlSettings';
 import { RepoDefaultsSettings } from './RepoDefaultsSettings';
 import { signInTitle } from './SignInStatus';
+import { labelText, SETTINGS_SECTIONS, type SettingsPage, searchSettings } from './settingsSearch';
 import { useBoard } from './store';
 import { TraceViewer } from './TraceViewer';
 import { relativeTime } from './time';
@@ -44,25 +45,7 @@ import { cleanWorktrees, confirmRemoveWorktree, removeCleanWorktrees } from './w
 type MissionDefaults = NonNullable<Settings['missionDefaults']>;
 type AssistantSettings = NonNullable<Settings['assistant']>;
 
-/** Settings' sections, in order, for the contents row at its top. */
-const SETTINGS_SECTIONS = [
-  { id: 'notifications', label: 'Notifications' },
-  { id: 'font', label: 'Font size' },
-  { id: 'hotkeys', label: 'Hotkeys' },
-  { id: 'worktrees', label: 'Worktrees' },
-  { id: 'prompts', label: 'Prompts' },
-  { id: 'missions', label: 'Missions' },
-  { id: 'repos', label: 'Repos' },
-  { id: 'assistant', label: 'Assistant' },
-  // Phone access and the logs are the user's alone: window control neither opens nor sees them.
-  { id: 'phone', label: 'Phone (unstable)', protect: true },
-  { id: 'claude', label: 'Claude Code' },
-  { id: 'updates', label: 'Updates' },
-  { id: 'logs', label: 'Logs', protect: true },
-  { id: 'about', label: 'About' },
-] as const;
-
-export type SettingsPage = (typeof SETTINGS_SECTIONS)[number]['id'];
+export type { SettingsPage };
 
 /**
  * A small settings area: version, updates, notifications, terminal font size, worktrees, mission
@@ -111,6 +94,13 @@ export function SettingsDialog({
     );
   };
   const dialog = useDialogFocus<HTMLDivElement>();
+  // Opened with no page asked for (the sidebar's Settings, the palette's), the search takes focus
+  // after the dialog has (#526).
+  const searchBox = useRef<HTMLInputElement>(null);
+  const searchFirst = useRef(initialPage === 'notifications');
+  useEffect(() => {
+    if (searchFirst.current) searchBox.current?.focus();
+  }, []);
   const setWorktreeRoot = (worktreeRoot: string | undefined) => {
     const { worktreeRoot: _old, ...rest } = settings;
     // The daemon lists worktrees under the saved root, so reload once the save has landed.
@@ -139,6 +129,34 @@ export function SettingsDialog({
   const [busy, setBusy] = useState(false);
   // Each section is a page of its own, picked from the list on the left.
   const [page, setPage] = useState<SettingsPage>(initialPage);
+  // The search over every setting (#526), and the setting it last opened, to show it.
+  const [search, setSearch] = useState('');
+  const hits = useMemo(() => searchSettings(search), [search]);
+  const [found, setFound] = useState<{ page: SettingsPage; label: string } | null>(null);
+  const openFound = (where: SettingsPage, label: string) => {
+    setPage(where);
+    setSearch('');
+    setFound({ page: where, label });
+  };
+  useEffect(() => {
+    if (!found) return;
+    const el = [
+      ...document.querySelectorAll<HTMLElement>(
+        `#settings-${found.page} :is(label, h3, h4, button, legend)`,
+      ),
+    ].find((c) => {
+      const own = c.matches('label') ? c.querySelector(':scope > span') : null;
+      return labelText((own ?? c).textContent).startsWith(found.label);
+    });
+    if (!el) return;
+    el.scrollIntoView?.({ block: 'center' });
+    el.classList.add('settings-found');
+    const off = setTimeout(() => el.classList.remove('settings-found'), 2000);
+    return () => {
+      clearTimeout(off);
+      el.classList.remove('settings-found');
+    };
+  }, [found]);
   const [message, setMessage] = useState<string | null>(null);
   // Mission defaults (docs/SPEC.md, Flight Director): typed fields save when they lose focus.
   const defaults: MissionDefaults = settings.missionDefaults ?? {};
@@ -294,13 +312,57 @@ export function SettingsDialog({
           </p>
         )}
         <div className="paged-body">
-          <PageNav
-            label="Settings sections"
-            idPrefix="settings-"
-            pages={SETTINGS_SECTIONS}
-            current={page}
-            onPick={setPage}
-          />
+          <div className="settings-side">
+            <input
+              ref={searchBox}
+              type="search"
+              className="settings-search"
+              aria-label="Search settings"
+              placeholder="Search settings"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              onKeyDown={(e) => {
+                const first = hits[0];
+                if (e.key === 'Enter' && first?.settings[0]) {
+                  e.preventDefault();
+                  openFound(first.page, first.settings[0]);
+                } else if (e.key === 'Escape' && search) {
+                  // Clears the search; the next Esc closes Settings.
+                  e.stopPropagation();
+                  setSearch('');
+                }
+              }}
+            />
+            {search.trim() ? (
+              <ul className="settings-hits" aria-label="Settings found">
+                {hits.length === 0 && <li className="muted">No setting matches.</li>}
+                {hits.map((h) => (
+                  <li key={h.page} className="settings-hits-page">
+                    <span className="muted">{h.label}</span>
+                    {h.settings.map((label) => (
+                      <button
+                        key={label}
+                        type="button"
+                        className="page-tab"
+                        {...(h.protect ? { 'data-assistant-protected': '' } : {})}
+                        onClick={() => openFound(h.page, label)}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <PageNav
+                label="Settings sections"
+                idPrefix="settings-"
+                pages={SETTINGS_SECTIONS}
+                current={page}
+                onPick={setPage}
+              />
+            )}
+          </div>
           <div className="page">
             <section id="settings-notifications" role="tabpanel" hidden={page !== 'notifications'}>
               <h3>Notifications</h3>

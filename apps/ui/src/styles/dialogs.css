@@ -350,6 +350,54 @@
   border-right: 1px solid var(--line);
 }
 
+/* Settings' left column: the search over every setting, then the pages or what it found (#526). */
+.settings-side {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: 184px;
+  min-height: 0;
+  border-right: 1px solid var(--line);
+}
+
+.settings-side .page-nav {
+  flex: 1;
+  width: auto;
+  border-right: none;
+}
+
+.settings-search {
+  margin: 10px 8px 0;
+}
+
+.settings-hits {
+  margin: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 8px;
+  overflow-y: auto;
+}
+
+.settings-hits-page {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.settings-hits-page > .muted {
+  padding: 0 10px;
+  font-size: 11px;
+}
+
+/* The setting a search opened, shown for a moment. */
+.settings-found {
+  outline: 2px solid var(--fd-select);
+  outline-offset: 2px;
+  border-radius: var(--radius);
+}
+
 .page-tab {
   padding: 7px 10px;
   background: none;

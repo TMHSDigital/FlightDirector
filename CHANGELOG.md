@@ -10,6 +10,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - **Question cards.** When Claude asks a question with options, it shows as a card under **Waiting on you**, in the app and on a paired phone: pick an option for each question, or write your own, and **Answer**. The menu in the flight's tile still works, and the first answer wins (#637).
 - **Back to the flight you were on.** `Ctrl+Alt+F10` goes back to the flight you were on before, and pressed again it returns, like Alt+Tab. With nothing typed, the switcher lists the flights you were last on right after those that need you (#606).
 - **Reusable prompts for flights.** Keep the follow-ups you send again and again in Settings, Prompts. Each shows as a chip above the list view's prompt box, the box for selected flights, and a launch's first prompt: a click fills it in, after anything already typed, and nothing is sent until you send it (#607).
+- **Search settings.** A box above Settings' pages finds a setting by its name or a word for it, such as "chrome" or "trace", and opens its page with the setting outlined (#526).
 
 ### Changed
 

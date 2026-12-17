@@ -25,6 +25,7 @@ import type { LogQuery } from './AssistantLogView';
 import { DaemonErrorsList } from './DaemonErrorsList';
 import type { LaunchApi, PhoneApi } from './daemon';
 import { useDialogFocus } from './dialogFocus';
+import { FlightPromptsSettings } from './FlightPromptsSettings';
 import { HotkeysEditor } from './HotkeysEditor';
 import { LoggingSettings } from './LoggingSettings';
 import { MODES } from './launchForm';
@@ -49,6 +50,7 @@ const SETTINGS_SECTIONS = [
   { id: 'font', label: 'Font size' },
   { id: 'hotkeys', label: 'Hotkeys' },
   { id: 'worktrees', label: 'Worktrees' },
+  { id: 'prompts', label: 'Prompts' },
   { id: 'missions', label: 'Missions' },
   { id: 'repos', label: 'Repos' },
   { id: 'assistant', label: 'Assistant' },
@@ -427,6 +429,11 @@ export function SettingsDialog({
                 </ul>
               )}
               {treeError && <p className="error">{treeError}</p>}
+            </section>
+
+            <section id="settings-prompts" role="tabpanel" hidden={page !== 'prompts'}>
+              <h3>Prompts</h3>
+              <FlightPromptsSettings settings={settings} onSaveSettings={onSaveSettings} />
             </section>
 
             <section id="settings-missions" role="tabpanel" hidden={page !== 'missions'}>

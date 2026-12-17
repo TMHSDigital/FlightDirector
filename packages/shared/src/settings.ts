@@ -13,6 +13,17 @@ export const MAX_TEMPLATE_NAME = 40;
 /** The longest goal a template keeps: a mission's own goal cap. */
 export const MAX_TEMPLATE_GOAL = 8000;
 
+/** How many reusable prompts for flights a user keeps, and how long one is (#607). */
+export const MAX_FLIGHT_PROMPTS = 30;
+export const MAX_FLIGHT_PROMPT_TEXT = 8000;
+
+/** A reusable prompt for flights: a short name for its chip and the text it fills in (#607). */
+export const FlightPrompt = z.object({
+  name: z.string().trim().min(1).max(MAX_TEMPLATE_NAME),
+  text: z.string().trim().min(1).max(MAX_FLIGHT_PROMPT_TEXT),
+});
+export type FlightPrompt = z.infer<typeof FlightPrompt>;
+
 /** The Assistant's levels (docs/SPEC.md, Assistant): what it may do in the app. */
 export const ASSISTANT_LEVELS = ['limited', 'full'] as const;
 export type AssistantLevel = (typeof ASSISTANT_LEVELS)[number];
@@ -159,6 +170,11 @@ export const Settings = z.object({
     )
     .max(MAX_MISSION_TEMPLATES)
     .optional(),
+  /**
+   * The user's reusable prompts for flights (#607): chips above the prompt boxes fill one in,
+   * never sending it. They hold no power, so the Assistant's set_settings may change them.
+   */
+  flightPrompts: z.array(FlightPrompt).max(MAX_FLIGHT_PROMPTS).optional(),
   /** Built-in goal templates the user hid, by id. */
   hiddenMissionTemplates: z.array(z.string().max(40)).max(40).optional(),
   /** Standing instructions given to the Director of every mission. */

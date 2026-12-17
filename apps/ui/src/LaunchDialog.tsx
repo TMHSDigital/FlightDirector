@@ -12,6 +12,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { CloneForm } from './CloneForm';
 import type { LaunchApi } from './daemon';
 import { useDialogFocus } from './dialogFocus';
+import { filledWith } from './flightPrompts';
 import type { HelpTopic } from './HelpDialog';
 import {
   branchFor,
@@ -40,6 +41,7 @@ import {
   missionFromSavedConstellation,
   withDefaults,
 } from './missionRequest';
+import { PromptChips } from './PromptChips';
 import { useBoard } from './store';
 
 let nextKey = 1;
@@ -681,6 +683,11 @@ export function LaunchDialog({
                     </div>
                   )}
                   {r.prompt !== null && (
+                    <PromptChips
+                      onPick={(text) => update(r.key, { prompt: filledWith(r.prompt ?? '', text) })}
+                    />
+                  )}
+                  {r.prompt !== null && (
                     <label className="launch-own-prompt">
                       <span>{r.name}'s first prompt (instead of the shared one)</span>
                       <textarea
@@ -714,6 +721,7 @@ export function LaunchDialog({
         ) : (
           <>
             <section>
+              <PromptChips onPick={(text) => setPrompt((p) => filledWith(p, text))} />
               <label
                 className="launch-field"
                 title="Typed into each flight once Claude is ready, as if you had typed it. A flight with its own Prompt gets that instead. Leave it empty to start with a blank prompt."

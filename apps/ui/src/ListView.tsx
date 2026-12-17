@@ -13,8 +13,10 @@ import { withoutAssistant } from './assistant';
 import type { DaemonClient } from './client';
 import { conflictNote, overlapNote, overlapsBesideConflicts } from './constellation';
 import { FlightRowActions, MERGED_NOTE } from './FlightRow';
+import { filledWith } from './flightPrompts';
 import { rankFlights } from './fuzzy';
 import { flightLabel } from './layout';
+import { PromptChips } from './PromptChips';
 import {
   HOOKS_MISSING_HELP,
   HOOKS_MISSING_NOTE,
@@ -90,6 +92,7 @@ export function PromptBox({
         void send();
       }}
     >
+      <PromptChips onPick={(text) => setPrompt((p) => filledWith(p, text))} />
       <textarea
         aria-label={`Prompt for the ${which} flights`}
         title={`Typed into each ${which} flight that is idle or done. Flights that are working or need you are skipped, so this never answers a permission prompt.`}

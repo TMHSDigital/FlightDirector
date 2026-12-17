@@ -507,6 +507,10 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                     with one button to remove every clean one.
                   </li>
                   <li>
+                    <strong>Prompts</strong>: follow-ups you send often, each a chip above the
+                    prompt boxes that fills it in without sending it.
+                  </li>
+                  <li>
                     <strong>Missions</strong>: what new missions start with, your goal templates,
                     and instructions for every Director.
                   </li>

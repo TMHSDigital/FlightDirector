@@ -47,6 +47,7 @@ describe('HelpDialog', () => {
       'Font size',
       'Hotkeys',
       'Worktrees',
+      'Prompts',
       'Missions',
       'Repos',
       'Assistant',

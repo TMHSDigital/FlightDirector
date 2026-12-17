@@ -120,6 +120,8 @@ interface BoardState extends CloseState {
   openFileAt: (flightId: string, path: string, line?: number) => void;
   /** A line to show in a file's editor tab, once it has the file (Find in files, #347). */
   fileGoTo: { flightId: string; path: string; line: number; seq: number } | null;
+  /** Flight ids the user focused, most recent first (fuzzy.ts focusedNow, #606). */
+  recentFlights: string[];
 }
 
 /** The phone page's screens: the flight list, one terminal, and the Files and Git panel. */
@@ -172,6 +174,7 @@ export const useBoard = create<BoardState>()(() => ({
   fileGoTo: null,
   fileLink: async () => null,
   openFileAt: () => {},
+  recentFlights: [],
 }));
 
 /**

@@ -1,6 +1,13 @@
 import type { FlightInfo, FlightStatus } from '@fd/shared';
 import { describe, expect, it } from 'vitest';
-import { fuzzyScore, rankFlights, rankPaths } from './fuzzy';
+import {
+  focusedNow,
+  fuzzyScore,
+  MAX_RECENT_FLIGHTS,
+  previousFlight,
+  rankFlights,
+  rankPaths,
+} from './fuzzy';
 
 const flight = (id: string, cwd: string, status: FlightStatus = 'idle'): FlightInfo => ({
   id,
@@ -56,6 +63,44 @@ describe('rankFlights', () => {
     expect(rankFlights(flights, 'api').map((f) => f.id)).toEqual(['b', 'd']);
     expect(rankFlights(flights, 'jane').map((f) => f.id)).toEqual(['c']);
     expect(rankFlights(flights, 'zzz')).toEqual([]);
+  });
+
+  it('lists the recent ones after the blocked ones, in their order, with no query (#606)', () => {
+    expect(rankFlights(flights, '', ['a', 'c', 'd']).map((f) => f.id)).toEqual([
+      'c',
+      'a',
+      'd',
+      'b',
+    ]);
+    // A query ranks by match alone.
+    expect(rankFlights(flights, 'api', ['d']).map((f) => f.id)).toEqual(['b', 'd']);
+  });
+});
+
+describe('focusedNow and previousFlight (#606)', () => {
+  const flights = [flight('a', 'D:\\a'), flight('b', 'D:\\b'), flight('c', 'D:\\c')];
+
+  it('keeps each flight once, most recent first, and at most MAX_RECENT_FLIGHTS', () => {
+    let recent: string[] = [];
+    for (const id of ['a', 'b', 'a', 'c']) recent = focusedNow(recent, id);
+    expect(recent).toEqual(['c', 'a', 'b']);
+    for (let i = 0; i < 20; i++) recent = focusedNow(recent, `x${i}`);
+    expect(recent).toHaveLength(MAX_RECENT_FLIGHTS);
+    expect(recent[0]).toBe('x19');
+  });
+
+  it('goes back to the flight before, and pressed again comes back', () => {
+    let recent = focusedNow(focusedNow([], 'a'), 'b');
+    const back = previousFlight(recent, flights, 'b');
+    expect(back?.id).toBe('a');
+    recent = focusedNow(recent, 'a');
+    expect(previousFlight(recent, flights, 'a')?.id).toBe('b');
+  });
+
+  it('skips flights that are gone, and goes to the last one when no flight tile is focused', () => {
+    expect(previousFlight(['c', 'gone', 'a'], flights, 'c')?.id).toBe('a');
+    expect(previousFlight(['c', 'a'], flights, null)?.id).toBe('c');
+    expect(previousFlight(['c'], flights, 'c')).toBeNull();
   });
 });
 

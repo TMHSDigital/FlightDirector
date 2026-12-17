@@ -3,7 +3,7 @@ import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { driving } from './assistantDrive';
 import { type Command, commandQuery, rankCommands, searchQuery } from './commands';
 import { useDialogFocus } from './dialogFocus';
-import { rankFlights } from './fuzzy';
+import { RECENT_IN_SWITCHER, rankFlights } from './fuzzy';
 import { flightLabel, pathTail } from './layout';
 import { STATUS_LABEL, StatusDot } from './StatusDot';
 import { useBoard } from './store';
@@ -36,7 +36,12 @@ export function Switcher({
   const input = useRef<HTMLInputElement>(null);
   const inCommands = commandQuery(query);
   const inSearch = searchQuery(query);
-  const results = useMemo(() => rankFlights(flights, query), [flights, query]);
+  const recentFlights = useBoard((s) => s.recentFlights);
+  // The flights focused before this one come first, after those that need you (#606).
+  const results = useMemo(
+    () => rankFlights(flights, query, recentFlights.slice(1, 1 + RECENT_IN_SWITCHER)),
+    [flights, query, recentFlights],
+  );
   const found = useMemo(
     () => (inCommands === null ? [] : rankCommands(commands, inCommands)),
     [commands, inCommands],

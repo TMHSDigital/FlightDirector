@@ -57,6 +57,7 @@ import {
 import type { FlightActions, LaunchApi } from './daemon';
 import {
   applyPreset,
+  FLIGHT,
   FLIGHT_MIME,
   type FlightParams,
   fillEmptyTiles,
@@ -86,6 +87,7 @@ import {
   missionOfRow,
 } from './flightList';
 import { listOrder, movedOrder, replacedInOrder } from './flightOrder';
+import { focusedNow, previousFlight } from './fuzzy';
 import type { GitApi } from './GitPanel';
 import type { HelpTopic } from './HelpDialog';
 import { ListView } from './ListView';
@@ -355,7 +357,10 @@ export function Board({
         const flightId = panel
           ? (panel.params as Partial<FlightParams> | undefined)?.flightId
           : null;
-        if (flightId) follow(flightId);
+        if (flightId) {
+          follow(flightId);
+          useBoard.setState((s) => ({ recentFlights: focusedNow(s.recentFlights, flightId) }));
+        }
         setActiveFlight(flightId ?? null);
         // The flight the user was last in, for a quick action's {flight} and {repo}.
         if (flightId && assistantOf(useBoard.getState().flights)?.id !== flightId) {
@@ -477,6 +482,16 @@ export function Board({
   // Every in-app hotkey's action, for its key and for the command palette (#251).
   const appActions: Partial<Record<HotkeyAction, () => void>> = {
     switcher: () => setSwitcherOpen(true),
+    previousFlight: () => {
+      if (!api) return;
+      const active = api.activePanel;
+      const focused = active?.api.component === FLIGHT ? active.id : null;
+      const { recentFlights, flights: all } = useBoard.getState();
+      const back = previousFlight(recentFlights, all, focused);
+      if (!back) return;
+      showTiles();
+      revealFlight(api, back);
+    },
     listView: () => setListView((v) => !v),
     launch: () => openLaunch('flights'),
     mission: () => openLaunch('mission'),

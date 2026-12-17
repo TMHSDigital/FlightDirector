@@ -273,7 +273,8 @@ Flights use Claude Code's own sign-in, and FlightDirector never reads, keeps, or
 | `Ctrl+Alt+F12` (global) | Focus the next flight that needs you |
 | `Ctrl+Alt+Space` (global) | Show or hide FlightDirector |
 | `Ctrl+Alt+F11` (global) | Go to the Assistant (see Assistant); not registered while the Assistant is off |
-| `Ctrl+Alt+K` | Flight switcher (fuzzy search); typed after `>`, a command palette. Not plain `Ctrl+K`, which is delete-to-end-of-line in Claude Code's prompt. |
+| `Ctrl+Alt+F10` | Back to the flight focused before this one (#606); pressed again, it comes back, like Alt+Tab. The page keeps the last 10 flights focused (not across a reload). |
+| `Ctrl+Alt+K` | Flight switcher (fuzzy search); with nothing typed it lists flights that need you, then the last three focused before the current one, then the rest by status and name (#606). Typed after `>`, a command palette. Not plain `Ctrl+K`, which is delete-to-end-of-line in Claude Code's prompt. |
 | `Ctrl+Alt+1/2/4/8` | Layout presets |
 | `Ctrl+Alt+B` | Toggle the side panel (Files and Git) |
 | `Ctrl+Alt+E` | Show the Files view |

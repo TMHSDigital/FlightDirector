@@ -7,6 +7,7 @@ import type { Settings } from './settings.js';
 
 export const HotkeyAction = z.enum([
   'nextFlight',
+  'previousFlight',
   'showHide',
   'switcher',
   'preset1',
@@ -31,6 +32,7 @@ export type HotkeyAction = z.infer<typeof HotkeyAction>;
 /** What each action does, for the hotkeys dialog. */
 export const HOTKEY_LABELS: Record<HotkeyAction, string> = {
   nextFlight: 'Next flight that needs you (works from any app)',
+  previousFlight: 'Back to the flight you were on before (again to go back and forth)',
   showHide: 'Show or hide FlightDirector (works from any app)',
   switcher: 'Go to a flight',
   preset1: 'Layout: 1 tile',
@@ -56,6 +58,7 @@ export const GLOBAL_ACTIONS: readonly HotkeyAction[] = ['nextFlight', 'showHide'
 
 export const DEFAULT_HOTKEYS: Record<HotkeyAction, string> = {
   nextFlight: 'Ctrl+Alt+F12',
+  previousFlight: 'Ctrl+Alt+F10',
   showHide: 'Ctrl+Alt+Space',
   switcher: 'Ctrl+Alt+K',
   preset1: 'Ctrl+Alt+1',

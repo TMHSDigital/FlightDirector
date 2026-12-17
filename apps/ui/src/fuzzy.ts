@@ -35,16 +35,54 @@ const URGENCY: Partial<Record<FlightStatus, number>> = {
 /** Where a status comes in that order: needs you, done, working, background and paused, then the rest. Lower is first. */
 export const urgency = (status: FlightStatus): number => URGENCY[status] ?? 4;
 
+/** How many flights the board remembers having been focused (#606). */
+export const MAX_RECENT_FLIGHTS = 10;
+
+/** How many recently focused flights the switcher lists first with no query (#606). */
+export const RECENT_IN_SWITCHER = 3;
+
+/** The focused-flight list with `id` focused now: most recent first, each flight once. */
+export function focusedNow(recent: readonly string[], id: string): string[] {
+  if (recent[0] === id) return [...recent];
+  return [id, ...recent.filter((r) => r !== id)].slice(0, MAX_RECENT_FLIGHTS);
+}
+
+/**
+ * The flight to go back to (#606): the most recently focused one other than `focused` that is
+ * still on the board. Pressed again from there, it comes back, like Alt+Tab.
+ */
+export function previousFlight(
+  recent: readonly string[],
+  flights: readonly FlightInfo[],
+  focused: string | null,
+): FlightInfo | null {
+  for (const id of recent) {
+    if (id === focused) continue;
+    const flight = flights.find((f) => f.id === id);
+    if (flight) return flight;
+  }
+  return null;
+}
+
 /**
  * Flights for the switcher. With a query, those whose folder name (preferred) or path matches,
- * best first; without one, blocked, then finished, then the rest by name.
+ * best first; without one, blocked, then the `recent` ones in that order (#606), then finished,
+ * then the rest by name.
  */
-export function rankFlights(flights: readonly FlightInfo[], query: string): FlightInfo[] {
+export function rankFlights(
+  flights: readonly FlightInfo[],
+  query: string,
+  recent: readonly string[] = [],
+): FlightInfo[] {
   const q = query.trim();
   if (q === '') {
+    const place = (f: FlightInfo) => {
+      if (f.status === 'needs-you') return 0;
+      const at = recent.indexOf(f.id);
+      return at >= 0 ? 1 + at / recent.length : 2 + urgency(f.status);
+    };
     return [...flights].sort(
-      (a, b) =>
-        urgency(a.status) - urgency(b.status) || flightLabel(a).localeCompare(flightLabel(b)),
+      (a, b) => place(a) - place(b) || flightLabel(a).localeCompare(flightLabel(b)),
     );
   }
   const scored: { flight: FlightInfo; score: number }[] = [];

@@ -58,6 +58,7 @@ Every hotkey can be changed under **Settings**, at the bottom of the sidebar. Ke
 | `Ctrl+Alt+1/2/4/8` | Switch to a 1, 2, 4, or 8 tile layout. |
 | `Ctrl+Alt+K` | Go to a flight by typing part of its name or folder. Type `>` first for a command: an app action (with its hotkey) or a flight's own, such as "Stop: api". Type `?` first to search every flight's terminal text: pick a line to open that flight with Find on it. |
 | `Ctrl+Alt+F12` (from any app) | Jump to the next flight that needs you, then to finished runs you have not seen. |
+| `Ctrl+Alt+F10` | Back to the flight you were on before. Press it again to go back and forth between the two. The switcher also lists the flights you were last on first, after those that need you. |
 | `Ctrl+Alt+F11` (from any app) | Go to the Assistant: show its tile, starting it first if it has stopped. |
 | `Ctrl+Alt+B` | Show or hide the side panel (Files and Git). |
 | `Ctrl+Alt+S` | Collapse the flight list to a narrow rail of status dots (flights that need you first; click a dot to go to that flight), or show it again. Drag the list's right edge to resize it. |

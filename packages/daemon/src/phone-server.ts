@@ -64,7 +64,8 @@ export const PHONE_ALLOWED: readonly { method: string; path: RegExp }[] = [
   { method: 'GET', path: /^\/flights\/[^/]+\/git(?:\/pr|\/commits\/[^/]+\/files)?$/ },
   // A diff is asked for with its spec in the body: a read, though it is a POST.
   { method: 'POST', path: /^\/flights\/[^/]+\/git\/diff$/ },
-  { method: 'GET', path: /^\/flights\/[^/]+\/(?:files|file|filenames|find)$/ },
+  // A picture in the Files view (#644) is read like a file.
+  { method: 'GET', path: /^\/flights\/[^/]+\/(?:files|file|filenames|find|image)$/ },
   { method: 'PUT', path: /^\/flights\/[^/]+\/file$/ },
   // The Assistant: its level (read only), what it asks, its log, and starting it again.
   { method: 'GET', path: /^\/assistant\/(?:level|asks|log)$/ },

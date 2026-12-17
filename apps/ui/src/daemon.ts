@@ -139,6 +139,28 @@ async function request(
   return json;
 }
 
+/** A picture of a flight's files (#644), as its bytes; a failure throws the daemon's message. */
+async function requestImage(conn: DaemonConnection, path: string): Promise<Blob> {
+  let res: Response;
+  try {
+    res = await fetch(`${conn.origin ?? `http://127.0.0.1:${conn.port}`}${path}`, {
+      headers: { Authorization: `Bearer ${conn.token}` },
+      signal: AbortSignal.timeout(requestTimeout('GET', path)),
+    });
+  } catch (err) {
+    if (err instanceof Error && err.name === 'TimeoutError') {
+      throw new Error('FlightDirector did not answer in time. Try again.');
+    }
+    throw err;
+  }
+  if (res.status === 401 && conn.origin) phoneRemoved();
+  if (!res.ok) {
+    const json: unknown = await res.json().catch(() => ({}));
+    throw new Error(ErrorResponse.safeParse(json).data?.error ?? `HTTP ${res.status}`);
+  }
+  return res.blob();
+}
+
 /**
  * One live flight per dev folder: reuse the ones the daemon already has (so a reload
  * reattaches), create the rest. Returns them in dev folder order.
@@ -646,6 +668,11 @@ export function gitApi(conn: DaemonConnection): GitApi {
             known ? `&known=${encodeURIComponent(known)}` : ''
           }`,
         ),
+      ),
+    readImage: (flightId, path) =>
+      requestImage(
+        conn,
+        `/flights/${encodeURIComponent(flightId)}/image?path=${encodeURIComponent(path)}`,
       ),
     saveFile: async (flightId, path, text, baseHash) =>
       SaveFileResponse.parse(

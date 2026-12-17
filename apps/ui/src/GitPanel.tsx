@@ -32,6 +32,8 @@ export interface GitApi {
     matchCase: boolean,
   ): Promise<import('@fd/shared').FileHits>;
   readFile(flightId: string, path: string, known?: string): Promise<import('@fd/shared').FileRead>;
+  /** A picture under the flight's root, as its bytes (#644). */
+  readImage(flightId: string, path: string): Promise<Blob>;
   /** Save an edited file; refused with { conflict: true } if it changed since `baseHash`. */
   saveFile(
     flightId: string,

@@ -17,7 +17,7 @@ import type {
   FileNames,
   FileRead,
 } from '@fd/shared';
-import { errorText, FIND_LINE, MAX_FIND_HITS } from '@fd/shared';
+import { errorText, FIND_LINE, imageType, MAX_FIND_HITS, MAX_IMAGE_BYTES } from '@fd/shared';
 import { RequestError } from './errors.js';
 import {
   checkRelative,
@@ -500,6 +500,27 @@ export class FileService {
       if (this.#hashes.size > MAX_HASHES && oldest !== undefined) this.#hashes.delete(oldest);
     }
     return isUtf8(bytes) ? { ...text, hash } : { ...text, hash, notUtf8: true };
+  }
+
+  /**
+   * One picture under the root, as its bytes and the type to send them as (#644): only a file
+   * whose extension is in IMAGE_TYPES, refused past MAX_IMAGE_BYTES. Read like any file of the
+   * Files view: under the root, never through a link out of it.
+   */
+  async image(cwd: string, rel: string): Promise<{ type: string; bytes: Buffer }> {
+    checkRelative(rel);
+    const type = imageType(rel);
+    if (!type) throw new RequestError(`not a picture the Files view shows: ${rel}`);
+    const { root } = await this.#root(cwd);
+    const real = await this.#resolve(root, rel);
+    const info = await refused(stat(real));
+    if (!info.isFile()) throw new RequestError(`not a file: ${rel}`);
+    if (info.size > MAX_IMAGE_BYTES) {
+      throw new RequestError(
+        `picture too large to show (over ${MAX_IMAGE_BYTES / 1024 / 1024} MB): ${rel}`,
+      );
+    }
+    return { type, bytes: await refused(readFile(real)) };
   }
 
   /**

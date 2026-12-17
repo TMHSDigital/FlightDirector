@@ -11,7 +11,7 @@ import {
 } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { FIND_LINE } from '@fd/shared';
+import { FIND_LINE, MAX_IMAGE_BYTES } from '@fd/shared';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { RequestError } from './errors.js';
 import {
@@ -215,6 +215,17 @@ describe('FileService', () => {
     await expect(files.list(repo, 'escape')).rejects.toThrow(RequestError);
     await expect(files.read(repo, '../outside/secret.txt')).rejects.toThrow(RequestError);
     await expect(files.read(repo, 'src')).rejects.toThrow(RequestError);
+  });
+
+  it('serves a picture by its extension, and refuses other files and anything outside (#644)', async () => {
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]);
+    writeFileSync(path.join(repo, 'shot.PNG'), png);
+    expect(await files.image(repo, 'shot.PNG')).toEqual({ type: 'image/png', bytes: png });
+    await expect(files.image(repo, 'logo.bin')).rejects.toThrow(/not a picture/);
+    await expect(files.image(repo, 'src/app.ts')).rejects.toThrow(RequestError);
+    await expect(files.image(repo, '../outside/x.png')).rejects.toThrow(RequestError);
+    writeFileSync(path.join(repo, 'huge.png'), Buffer.alloc(MAX_IMAGE_BYTES + 1));
+    await expect(files.image(repo, 'huge.png')).rejects.toThrow(/too large/);
   });
 
   it('answers unchanged for a known hash until the file changes, never for a fresh write', async () => {

@@ -17,7 +17,7 @@ import {
 } from '@fd/shared';
 import { RequestError } from '../errors.js';
 import type { FileService } from '../files.js';
-import { MAX_SAVE_BODY, readJson, sendJson } from '../http-body.js';
+import { CORS, MAX_SAVE_BODY, readJson, sendJson } from '../http-body.js';
 import { isInside, samePath } from '../path-list.js';
 import { GIT_CONCURRENCY, mapLimit } from '../worktrees.js';
 import { flightOr404 } from './flights.js';
@@ -71,7 +71,7 @@ async function findIn(
 }
 
 /**
- * Files view: one folder, one file's text, or every file's name, under a flight's root
+ * Files view: one folder, one file's text or a picture's bytes, or every file's name, under a flight's root
  * (docs/SPEC.md, Files view).
  */
 export async function handleFiles(
@@ -95,6 +95,20 @@ export async function handleFiles(
     if (!body) return;
     const saved = await files.write(cwd, rel, body.text, body.baseHash);
     sendJson(res, 'conflict' in saved ? 409 : 200, saved);
+    return;
+  }
+  if (match[2] === 'image') {
+    // A picture's own bytes (#644): never sniffed as another type, never kept by a cache.
+    const { type, bytes } = await files.image(cwd, rel);
+    if (res.headersSent) return;
+    res.writeHead(200, {
+      ...CORS,
+      'Content-Type': type,
+      'Content-Length': bytes.length,
+      'X-Content-Type-Options': 'nosniff',
+      'Cache-Control': 'no-store',
+    });
+    res.end(bytes);
     return;
   }
   sendJson(
@@ -299,7 +313,7 @@ export const GIT_ROUTES: Route[] = [
     handle: handleGit,
   },
   {
-    pattern: /^\/flights\/([^/]+)\/(files|file|filenames|find)$/,
+    pattern: /^\/flights\/([^/]+)\/(files|file|filenames|find|image)$/,
     takes: (method, match) => method === 'GET' || (method === 'PUT' && match[2] === 'file'),
     handle: handleFiles,
   },

@@ -11,6 +11,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - **Back to the flight you were on.** `Ctrl+Alt+F10` goes back to the flight you were on before, and pressed again it returns, like Alt+Tab. With nothing typed, the switcher lists the flights you were last on right after those that need you (#606).
 - **Reusable prompts for flights.** Keep the follow-ups you send again and again in Settings, Prompts. Each shows as a chip above the list view's prompt box, the box for selected flights, and a launch's first prompt: a click fills it in, after anything already typed, and nothing is sent until you send it (#607).
 - **Search settings.** A box above Settings' pages finds a setting by its name or a word for it, such as "chrome" or "trace", and opens its page with the setting outlined (#526).
+- **Markdown preview and pictures in the Files view.** A Markdown file's tab can show it rendered, beside the text or alone, with unsaved edits included. Links open other files of the flight, or GitHub pages, and pictures in the flight's folder show; nothing in the file runs, and nothing is loaded from the web. Picture files open in a viewer, fit to the tab or at their own size (#644).
 
 ### Changed
 

@@ -1303,6 +1303,31 @@ export const FileText = z.union([
 export type FileText = z.infer<typeof FileText>;
 
 /**
+ * The pictures the Files view shows (#644), by extension, with the type GET /flights/<id>/image
+ * sends them as. An SVG is only ever shown as an image, never put in the page.
+ */
+export const IMAGE_TYPES: Readonly<Record<string, string>> = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  gif: 'image/gif',
+  webp: 'image/webp',
+  bmp: 'image/bmp',
+  ico: 'image/x-icon',
+  svg: 'image/svg+xml',
+};
+
+/** The largest picture the Files view shows: screenshots run past the 2 MB of text. */
+export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+
+/** The type a path is shown as, when it is a picture the Files view shows; otherwise null. */
+export function imageType(path: string): string | null {
+  const dot = path.lastIndexOf('.');
+  if (dot < 0 || dot < path.lastIndexOf('/') || dot < path.lastIndexOf('\\')) return null;
+  return IMAGE_TYPES[path.slice(dot + 1).toLowerCase()] ?? null;
+}
+
+/**
  * GET /flights/<id>/file?path=&known=<hash>: the file, or that it still has the hash the editor
  * already holds, so an unchanged file is not sent again.
  */

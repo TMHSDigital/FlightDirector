@@ -491,3 +491,168 @@
 .flight-item {
   position: relative;
 }
+
+/* A file tab's body: the editor, and for Markdown the preview beside it or alone (#644). */
+.file-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.file-body[hidden] {
+  display: none;
+}
+
+.file-body > .diff-editor {
+  flex: 1;
+  min-width: 0;
+}
+
+.markdown-preview > .diff-editor {
+  display: none;
+}
+
+.markdown-pane {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  background: var(--surface-0);
+}
+
+.markdown-split > .markdown-pane {
+  border-left: 1px solid var(--line);
+}
+
+.markdown-modes button[aria-pressed="true"] {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+.markdown-view {
+  max-width: 820px;
+  padding: 14px 22px 40px;
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.markdown-view h1,
+.markdown-view h2 {
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--line);
+}
+
+.markdown-view h1 {
+  font-size: 22px;
+}
+
+.markdown-view h2 {
+  font-size: 18px;
+}
+
+.markdown-view h3 {
+  font-size: 15px;
+}
+
+.markdown-view code {
+  padding: 1px 4px;
+  background: var(--surface-2);
+  border-radius: 3px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.markdown-view pre {
+  padding: 10px 12px;
+  overflow-x: auto;
+  background: var(--surface-1);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.markdown-view pre code {
+  padding: 0;
+  background: none;
+}
+
+.markdown-view .markdown-html {
+  color: var(--text-3);
+  white-space: pre-wrap;
+}
+
+.markdown-view blockquote {
+  margin: 8px 0;
+  padding: 0 12px;
+  color: var(--text-2);
+  border-left: 3px solid var(--line-strong);
+}
+
+.markdown-view table {
+  border-collapse: collapse;
+}
+
+.markdown-view th,
+.markdown-view td {
+  padding: 4px 10px;
+  border: 1px solid var(--line-strong);
+}
+
+.markdown-view li.task {
+  list-style: none;
+}
+
+.markdown-view li.task input {
+  margin: 0 6px 0 -18px;
+}
+
+.markdown-view hr {
+  border: none;
+  border-top: 1px solid var(--line-strong);
+}
+
+.markdown-link {
+  padding: 0;
+  min-height: 0;
+  background: none;
+  border: none;
+  color: var(--blue);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.markdown-link.off {
+  color: var(--text-2);
+  text-decoration: underline dotted;
+  cursor: default;
+}
+
+.markdown-image {
+  max-width: 100%;
+}
+
+.markdown-image-off {
+  color: var(--text-3);
+  font-style: italic;
+}
+
+/* A picture's tab (#644): fit to the tab, or at its own size with scroll bars. */
+.image-frame {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px;
+  background: var(--surface-0);
+}
+
+.image-frame.fit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.image-frame.fit img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}

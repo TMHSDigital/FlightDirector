@@ -1,10 +1,12 @@
-import { errorText, type FileText } from '@fd/shared';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { errorText, type FileText, imageType } from '@fd/shared';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { currentFontSize, EDITOR_FONT, useEditorFontSize } from './editorFont';
 import { type Base, onDiskRead, readFailurePlace, saveHash } from './editorSync';
 import type { GitApi } from './GitPanel';
+import { ImageView } from './ImageView';
 import { lockReason } from './lineEndings';
 import { useLiveTick } from './liveTick';
+import { type MarkdownHost, MarkdownView } from './MarkdownView';
 import { languageFor, monaco } from './monaco';
 import { useBoard } from './store';
 
@@ -41,13 +43,38 @@ function setUnsaved(panelId: string, unsaved: boolean): void {
   });
 }
 
+/** A Markdown file, which the Files view can also show rendered (#644). */
+export const isMarkdown = (path: string): boolean => /\.(?:md|markdown)$/i.test(path);
+
+/** How a Markdown file's tab shows it: the editor, the preview beside it, or the preview alone. */
+type MarkdownMode = 'edit' | 'split' | 'preview';
+
+/** A file's tab: a picture in the viewer (#644), anything else in the editor. */
+export default function FilePanel(props: {
+  git: GitApi;
+  params: FileParams;
+  panelId: string;
+  visible: boolean;
+}) {
+  return imageType(props.params.path) ? (
+    <ImageView
+      git={props.git}
+      flightId={props.params.flightId}
+      path={props.params.path}
+      visible={props.visible}
+    />
+  ) : (
+    <TextFilePanel {...props} />
+  );
+}
+
 /**
  * One file in a simple editor (docs/SPEC.md, Files view): Monaco with syntax coloring and Find,
  * saved with Ctrl+S. With no unsaved changes it follows the file as it changes on disk. A save
  * is refused if the file changed since it was opened (usually because Claude edited it), and the
  * user chooses: reload the file from disk, or overwrite it with their version.
  */
-export default function FilePanel({
+function TextFilePanel({
   git,
   params,
   panelId,
@@ -77,6 +104,20 @@ export default function FilePanel({
   const saveAgain = useRef(false);
   /** Why the file is read-only (a save would change bytes the user did not edit), or null. */
   const [locked, setLocked] = useState<string | null>(null);
+  // A Markdown file can also be read rendered (#644): the text the preview shows is the editor's,
+  // unsaved edits included, a moment after typing stops.
+  const markdown = isMarkdown(params.path);
+  const [mode, setMode] = useState<MarkdownMode>('edit');
+  const [shown, setShown] = useState('');
+  const mdHost = useMemo<MarkdownHost>(
+    () => ({
+      path: params.path,
+      openFile: (path) => useBoard.getState().openFileAt(params.flightId, path),
+      readImage: (path) => git.readImage(params.flightId, path),
+      colorize: (code, lang) => monaco.editor.colorize(code, languageFor(`x.${lang}`), {}),
+    }),
+    [git, params.flightId, params.path],
+  );
 
   /** Make the editor read-only while the file on disk is not UTF-8 or mixes line endings. */
   const checkEndings = useCallback((text: string, notUtf8?: boolean) => {
@@ -257,11 +298,20 @@ export default function FilePanel({
     editor.current = ed;
     // Ctrl+S saves. It is bound inside the editor only, so terminals never see it taken.
     ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => void saveRef.current());
+    let previewWait: ReturnType<typeof setTimeout> | undefined;
+    const toPreview = () => {
+      clearTimeout(previewWait);
+      previewWait = setTimeout(() => setShown(textOf(ed) ?? ''), 150);
+    };
+    const models = ed.onDidChangeModel(toPreview);
     const changes = ed.onDidChangeModelContent(() => {
       const value = textOf(ed);
       markDirty(value !== undefined && value !== base.current?.text);
+      toPreview();
     });
     return () => {
+      clearTimeout(previewWait);
+      models.dispose();
       changes.dispose();
       ed.getModel()?.dispose();
       ed.dispose();
@@ -320,7 +370,36 @@ export default function FilePanel({
           )}
         </div>
       )}
-      <div ref={host} className="diff-editor" hidden={note !== null} />
+      {markdown && !note && (
+        // biome-ignore lint/a11y/useSemanticElements: a labelled row of toggle buttons, not a form fieldset
+        <div className="editor-bar markdown-modes" role="group" aria-label="Show the file as">
+          {(
+            [
+              ['edit', 'Edit', 'Only the text, to edit'],
+              ['split', 'Split', 'The text on the left, rendered on the right'],
+              ['preview', 'Preview', 'Only the rendered file'],
+            ] as const
+          ).map(([m, label, tip]) => (
+            <button
+              key={m}
+              type="button"
+              title={tip}
+              aria-pressed={mode === m}
+              onClick={() => setMode(m)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className={`file-body markdown-${markdown ? mode : 'edit'}`} hidden={note !== null}>
+        <div ref={host} className="diff-editor" />
+        {markdown && mode !== 'edit' && (
+          <div className="markdown-pane">
+            <MarkdownView text={shown} host={mdHost} />
+          </div>
+        )}
+      </div>
     </div>
   );
 }

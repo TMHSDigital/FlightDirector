@@ -1043,6 +1043,13 @@ export const FlightInfo = z.object({
   tool: z.string().max(MAX_TOOL_NAME).optional(),
   /** Turns so far: the prompts Claude has taken since this flight started. */
   turns: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional(),
+  /**
+   * Time spent in its finished turns, from each prompt to the end of that turn, a wait for the
+   * user included (ms; #507). Memory only, like turns.
+   */
+  workedMs: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional(),
+  /** How long its last finished turn took (ms; #507). */
+  lastTurnMs: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional(),
 });
 export type FlightInfo = z.infer<typeof FlightInfo>;
 

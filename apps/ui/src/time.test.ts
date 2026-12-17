@@ -46,6 +46,17 @@ describe('flightActivity', () => {
     expect(flightActivity({ exit: { exitCode: 0 }, turns: 7 }, now).turn).toBe('7 turns');
     expect(flightActivity({ exit: null }, now)).toEqual({ tool: null, turn: null });
   });
+
+  it('says how long its turns took in all, and the last one (#507)', () => {
+    expect(
+      flightActivity({ exit: null, turns: 3, workedMs: 25 * 60_000, lastTurnMs: 4 * 60_000 }, now)
+        .turn,
+    ).toBe('3 turns, 25 min in all, last 4 min');
+    expect(
+      flightActivity({ exit: null, turns: 1, workedMs: 2 * 60_000, lastTurnMs: 2 * 60_000 }, now)
+        .turn,
+    ).toBe('1 turn, 2 min in all');
+  });
 });
 
 describe('relativeTime', () => {

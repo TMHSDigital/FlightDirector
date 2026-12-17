@@ -35,12 +35,13 @@ export function shortElapsed(ms: number): string {
 }
 
 /**
- * A flight's activity for the list view (FlightInfo.turnSince, tool, turns): while a turn runs,
- * the tool Claude last started and which turn it is and for how long; otherwise how many turns it
- * has had. Null where there is nothing to say.
+ * A flight's activity for the list view (FlightInfo.turnSince, tool, turns, workedMs, lastTurnMs):
+ * while a turn runs, the tool Claude last started and which turn it is and for how long;
+ * otherwise how many turns it has had, how long they took in all, and the last one (#507). Null
+ * where there is nothing to say.
  */
 export function flightActivity(
-  flight: Pick<FlightInfo, 'exit' | 'turnSince' | 'tool' | 'turns'>,
+  flight: Pick<FlightInfo, 'exit' | 'turnSince' | 'tool' | 'turns' | 'workedMs' | 'lastTurnMs'>,
   now: number,
 ): { tool: string | null; turn: string | null } {
   const turns = flight.turns ?? 0;
@@ -50,7 +51,12 @@ export function flightActivity(
       turn: `Turn ${Math.max(1, turns)}, ${elapsed(now - flight.turnSince)}`,
     };
   }
-  return { tool: null, turn: turns === 0 ? null : turns === 1 ? '1 turn' : `${turns} turns` };
+  if (turns === 0) return { tool: null, turn: null };
+  const count = turns === 1 ? '1 turn' : `${turns} turns`;
+  if (flight.workedMs === undefined) return { tool: null, turn: count };
+  const last =
+    turns > 1 && flight.lastTurnMs !== undefined ? `, last ${elapsed(flight.lastTurnMs)}` : '';
+  return { tool: null, turn: `${count}, ${elapsed(flight.workedMs)} in all${last}` };
 }
 
 /** The current time, updated every `intervalMs` while the component is mounted. */

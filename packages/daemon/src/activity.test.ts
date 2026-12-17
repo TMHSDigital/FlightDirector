@@ -15,7 +15,7 @@ describe('nextActivity', () => {
         'working',
         9000,
       ),
-    ).toEqual({ turnSince: 9000, turns: 5 });
+    ).toEqual({ turnSince: 9000, turns: 5, workedMs: 8000, lastTurnMs: 8000 });
   });
 
   it('names the tool Claude last started, and keeps it until the next one', () => {
@@ -46,7 +46,8 @@ describe('nextActivity', () => {
 
   it('ends the turn with whatever ends it, keeping the count', () => {
     const turn = { turnSince: 1000, tool: 'Bash', turns: 2 };
-    expect(nextActivity(turn, { hook_event_name: 'Stop' }, 'done', 5000)).toEqual({ turns: 2 });
+    const ended = { turns: 2, workedMs: 4000, lastTurnMs: 4000 };
+    expect(nextActivity(turn, { hook_event_name: 'Stop' }, 'done', 5000)).toEqual(ended);
     expect(
       nextActivity(
         turn,
@@ -54,7 +55,7 @@ describe('nextActivity', () => {
         'done',
         5000,
       ),
-    ).toEqual({ turns: 2 });
+    ).toEqual(ended);
     // A tool call that arrives after the turn (a subagent still running) names nothing.
     expect(
       nextActivity(
@@ -68,8 +69,15 @@ describe('nextActivity', () => {
 });
 
 describe('turnEnded', () => {
-  it('keeps only the count of turns, when there is one', () => {
-    expect(turnEnded({ turnSince: 1, tool: 'Bash', turns: 3 })).toEqual({ turns: 3 });
-    expect(turnEnded({ turnSince: 1 })).toEqual({});
+  it('keeps the count of turns and adds the running one to the time they took (#507)', () => {
+    expect(
+      turnEnded({ turnSince: 1000, tool: 'Bash', turns: 3, workedMs: 500, lastTurnMs: 500 }, 4000),
+    ).toEqual({ turns: 3, workedMs: 3500, lastTurnMs: 3000 });
+    expect(turnEnded({ turns: 3, workedMs: 500, lastTurnMs: 500 }, 9000)).toEqual({
+      turns: 3,
+      workedMs: 500,
+      lastTurnMs: 500,
+    });
+    expect(turnEnded({}, 9000)).toEqual({});
   });
 });

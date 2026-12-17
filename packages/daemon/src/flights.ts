@@ -85,7 +85,7 @@ export const SUMMARY_LENGTH = 200;
 /** Put a flight's activity (activity.ts) on its info; returns whether anything changed. */
 function setActivity(info: FlightInfo, next: Activity): boolean {
   let changed = false;
-  for (const key of ['turnSince', 'tool', 'turns'] as const) {
+  for (const key of ['turnSince', 'tool', 'turns', 'workedMs', 'lastTurnMs'] as const) {
     if (info[key] === next[key]) continue;
     changed = true;
     // Set to undefined, never deleted: a delete turns the object slow to copy, and list() copies
@@ -629,7 +629,7 @@ export class FlightRegistry {
         this.#dropQueued(flight);
         this.#dropContinue(flight);
         this.#transition(flight, { type: 'exit', exitCode, stopped: flight.info.stopped });
-        setActivity(flight.info, turnEnded(flight.info));
+        setActivity(flight.info, turnEnded(flight.info, this.#now()));
         this.#pushList(flight);
       });
     });

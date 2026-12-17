@@ -252,6 +252,14 @@ function brief(
     ...(f.queued ? { promptQueued: true } : {}),
     ...(f.promptPending ? { firstPromptPending: true } : {}),
     lastMessage: f.summary ?? null,
+    // How much it has worked (#507): its turns, and the minutes they took in all and the last one.
+    ...(f.turns ? { turns: f.turns } : {}),
+    ...(f.workedMs !== undefined
+      ? {
+          minutesInTurns: Math.round(f.workedMs / 60_000),
+          lastTurnMinutes: Math.round((f.lastTurnMs ?? 0) / 60_000),
+        }
+      : {}),
     // Its turn ended on a question for the user while its background work runs (#571).
     ...(asksInBackground(f) ? { askedUser: true } : {}),
     // Started with Remote Control (#637): the user can reach it from outside the app too.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { elapsed, flightActivity, relativeTime, shortElapsed } from './time';
+import { elapsed, flightActivity, relativeTime, shortElapsed, tokensText } from './time';
 
 describe('elapsed', () => {
   it('says how long to the minute', () => {
@@ -82,5 +82,16 @@ describe('relativeTime', () => {
 
   it('treats the future as just now (clock skew)', () => {
     expect(relativeTime(now + 60_000, now)).toBe('just now');
+  });
+});
+
+describe('tokensText (#611)', () => {
+  it('says a count of tokens briefly', () => {
+    expect([
+      tokensText(950),
+      tokensText(12_400),
+      tokensText(1_300_000),
+      tokensText(2_000_000),
+    ]).toEqual(['950', '12k', '1.3M', '2M']);
   });
 });

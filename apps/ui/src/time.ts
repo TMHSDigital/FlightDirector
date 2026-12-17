@@ -1,4 +1,4 @@
-import type { FlightInfo } from '@fd/shared';
+import { type FlightInfo, type FlightTokens, tokenTotal } from '@fd/shared';
 import { useEffect, useState } from 'react';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -67,4 +67,22 @@ export function useNow(intervalMs: number): number {
     return () => clearInterval(timer);
   }, [intervalMs]);
   return now;
+}
+
+/** A count of tokens as the board says it: 950, 12k, 1.3M (#611). */
+export function tokensText(n: number): string {
+  if (n < 1000) return String(n);
+  if (n < 1_000_000) return `${Math.round(n / 1000)}k`;
+  return `${(n / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
+}
+
+/** What a flight's tokens are made of, for a tooltip (#611). */
+export function tokensTitle(t: FlightTokens): string {
+  return [
+    `Tokens its replies used since FlightDirector started it: ${tokensText(tokenTotal(t))}`,
+    `Input: ${tokensText(t.input)}`,
+    `Output: ${tokensText(t.output)}`,
+    `Read from the prompt cache: ${tokensText(t.cacheRead)}`,
+    `Written to the prompt cache: ${tokensText(t.cacheWrite)}`,
+  ].join('\n');
 }

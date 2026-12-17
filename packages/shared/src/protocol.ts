@@ -909,6 +909,23 @@ export function promptable(f: Pick<FlightInfo, 'exit' | 'status' | 'background'>
 /** The most characters of a tool's name a hook payload and a flight carry. */
 export const MAX_TOOL_NAME = 128;
 
+const tokenCount = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
+
+/** Tokens a flight's replies used (#611), as Claude Code's transcript counts them. */
+export const FlightTokens = z.object({
+  input: tokenCount,
+  output: tokenCount,
+  /** Read from the prompt cache. */
+  cacheRead: tokenCount,
+  /** Written to the prompt cache. */
+  cacheWrite: tokenCount,
+});
+export type FlightTokens = z.infer<typeof FlightTokens>;
+
+/** All of a flight's tokens, the cache's included. */
+export const tokenTotal = (t: FlightTokens): number =>
+  t.input + t.output + t.cacheRead + t.cacheWrite;
+
 export const FlightInfo = z.object({
   id: FlightId,
   cwd: z.string(),
@@ -1051,6 +1068,11 @@ export const FlightInfo = z.object({
   workedMs: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional(),
   /** How long its last finished turn took (ms; #507). */
   lastTurnMs: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).optional(),
+  /**
+   * The tokens its replies used since FlightDirector started it, from its transcript (#611):
+   * memory only, like turns. Unset before its first counted reply.
+   */
+  tokens: FlightTokens.optional(),
 });
 export type FlightInfo = z.infer<typeof FlightInfo>;
 
@@ -1100,6 +1122,11 @@ export const HookPayload = z.looseObject({
     .optional()
     .catch(undefined),
   notification_type: clipped(64),
+  /**
+   * The session's transcript, from which the daemon reads only the token counts of Claude's
+   * replies (#611). Anything but a path-sized string is dropped, never the hook.
+   */
+  transcript_path: z.string().max(MAX_PATH_LENGTH).optional().catch(undefined),
   /**
    * Interrupt: who ended the turn (`user`, `session`, `system`), and why (`stop`,
    * `permission_denied`, `rewind`, `other`) (#547). SessionStart's `source` (startup, resume,

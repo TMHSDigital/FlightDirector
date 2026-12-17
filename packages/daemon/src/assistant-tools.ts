@@ -18,6 +18,7 @@ import {
   type PlanUsage,
   type Settings,
   type SignInState,
+  tokenTotal,
   USAGE_WINDOW_LABELS,
   usageWindows,
 } from '@fd/shared';
@@ -51,7 +52,7 @@ export const APP_STATUS_LIMIT = { default: 100, max: 200 } as const;
 export const ASSISTANT_TOOLS = [
   {
     name: 'app_status',
-    description: `Everything running in FlightDirector at a glance: the flights (id, name, folder, branch, status, since when, its mission, the issue it works on, the start of Claude's last message from its last finished turn, and when set: waitsOn, turnError, continuesAt (it continues by itself then, after the usage limit), promptQueued, firstPromptPending, and handsOff: the user keeps that flight to themselves, so never act on it or ask them about it), the missions not over yet (id, name, repo, phase) and how many have ended (missions "all" lists those too; mission_detail reads one), how many permission cards wait on the user, whether Claude Code is signed in, and planUsage: how much of the Claude plan's usage windows (5-hour, weekly) is used and when each resets, as a flight last reported it (null before any has; flights stop when one runs out, so weigh it before starting more). With many flights, page with offset and limit (${APP_STATUS_LIMIT.default} by default, at most ${APP_STATUS_LIMIT.max}; total says how many match), and narrow with status (a list) or repo (a folder). For a check, changes_since is cheaper.`,
+    description: `Everything running in FlightDirector at a glance: the flights (id, name, folder, branch, status, since when, its mission, the issue it works on, the start of Claude's last message from its last finished turn, and when set: turns, minutesInTurns and lastTurnMinutes (how long its turns took), tokens (what its replies used since it started, prompt cache included), waitsOn, turnError, continuesAt (it continues by itself then, after the usage limit), promptQueued, firstPromptPending, and handsOff: the user keeps that flight to themselves, so never act on it or ask them about it), the missions not over yet (id, name, repo, phase) and how many have ended (missions "all" lists those too; mission_detail reads one), how many permission cards wait on the user, whether Claude Code is signed in, and planUsage: how much of the Claude plan's usage windows (5-hour, weekly) is used and when each resets, as a flight last reported it (null before any has; flights stop when one runs out, so weigh it before starting more). With many flights, page with offset and limit (${APP_STATUS_LIMIT.default} by default, at most ${APP_STATUS_LIMIT.max}; total says how many match), and narrow with status (a list) or repo (a folder). For a check, changes_since is cheaper.`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -265,6 +266,8 @@ function brief(
           lastTurnMinutes: Math.round((f.lastTurnMs ?? 0) / 60_000),
         }
       : {}),
+    // The tokens its replies used this run (#611), all kinds added up.
+    ...(f.tokens ? { tokens: tokenTotal(f.tokens) } : {}),
     // Its turn ended on a question for the user while its background work runs (#571).
     ...(asksInBackground(f) ? { askedUser: true } : {}),
     // Started with Remote Control (#637): the user can reach it from outside the app too.

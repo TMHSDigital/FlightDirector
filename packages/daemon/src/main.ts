@@ -48,6 +48,7 @@ import { watchStalls } from './stall-watch.js';
 import { flushStderr, unblockStderr } from './stderr.js';
 import { surviveStrayErrors } from './stray-errors.js';
 import { trace } from './trace.js';
+import { TranscriptTokens } from './transcript-tokens.js';
 import { treeKills } from './tree-kill.js';
 import { WindowBridge } from './window-bridge.js';
 import { WorktreeRepoStore, WorktreeService } from './worktrees.js';
@@ -81,6 +82,8 @@ const registry = new FlightRegistry(
   }),
   {
     noSessionStart: preflight.missing.includes('curl'),
+    // Each flight's tokens from its transcript (#611): numbers only.
+    tokens: new TranscriptTokens(),
     // Remote Control (#637) from the settings as the daemon holds them, read before any start.
     remoteFor: ({ role, label }) =>
       remoteSessionName(settings.held() ?? {}, { role, label, computer: os.hostname() }),

@@ -5,6 +5,7 @@ import {
   overlapsMemo,
   type PromptFlightsResponse,
   promptable,
+  tokenTotal,
 } from '@fd/shared';
 import type { DockviewApi } from 'dockview-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -27,7 +28,7 @@ import {
   showsSessionStartMissing,
 } from './StatusDot';
 import { useBoard } from './store';
-import { flightActivity, relativeTime, useNow } from './time';
+import { flightActivity, relativeTime, tokensText, tokensTitle, useNow } from './time';
 
 /** What the prompt box says after a send: who got it, and who was skipped and why. */
 export function promptReport(
@@ -170,6 +171,11 @@ function ActivityCell({ flight, now }: { flight: FlightInfo; now: number }) {
         </div>
       )}
       {turn && <div className="turn">{turn}</div>}
+      {flight.tokens && (
+        <div className="turn" title={tokensTitle(flight.tokens)}>
+          {tokensText(tokenTotal(flight.tokens))} tokens
+        </div>
+      )}
     </td>
   );
 }

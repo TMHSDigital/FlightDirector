@@ -1,9 +1,11 @@
 import {
   errorText,
   type FlightInfo,
+  type FlightTokens,
   type MissionLogEntry,
   type MissionPlan,
   type PermissionAnswer,
+  tokenTotal,
 } from '@fd/shared';
 import { memo, useEffect, useState } from 'react';
 import {
@@ -22,6 +24,7 @@ import { PermissionCards } from './PermissionCards';
 import { PlanCard } from './PlanCard';
 import { StatusDot } from './StatusDot';
 import { useBoard } from './store';
+import { tokensText, tokensTitle } from './time';
 
 /** What the mission view does, from the board. */
 export interface MissionActions {
@@ -55,6 +58,27 @@ const FULL = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle
 const DAY = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' });
 
 /** When a log line was written: the time, and the day too unless it is `today`. */
+/** A mission's tokens: its Director's and every member's added up, or null before any (#611). */
+export function missionTokens(
+  missionId: string,
+  flights: readonly FlightInfo[],
+): FlightTokens | null {
+  let sum: FlightTokens | null = null;
+  for (const f of flights) {
+    if (f.constellation?.id !== missionId || !f.tokens) continue;
+    const t = f.tokens;
+    sum = sum
+      ? {
+          input: sum.input + t.input,
+          output: sum.output + t.output,
+          cacheRead: sum.cacheRead + t.cacheRead,
+          cacheWrite: sum.cacheWrite + t.cacheWrite,
+        }
+      : { ...t };
+  }
+  return sum;
+}
+
 function time(at: number, today: string): string {
   const when = new Date(at);
   const clock = CLOCK.format(when);
@@ -135,6 +159,8 @@ export function MissionPanel({
   const director = flights.find((f) => f.id === mission.directorId);
   const crew = crewRows(mission, flights);
   const closed = !missionOnBoard(mission.id, flights);
+  // The tokens of the Director and its crew, as far as this run has counted them (#611).
+  const tokens = missionTokens(mission.id, flights);
   const kinds = logKinds(log);
   // A kind whose lines are no longer in the log shows all of it again.
   const shownKind = kinds.some((k) => k.kind === kind) ? kind : null;
@@ -147,6 +173,12 @@ export function MissionPanel({
           {missionPhaseText(mission)}
           {mission.phase !== 'landed' && mission.phase !== 'abandoned' && (
             <span className="muted"> · lands on {mission.base}</span>
+          )}
+          {tokens && (
+            <span className="muted" title={tokensTitle(tokens)}>
+              {' '}
+              · {tokensText(tokenTotal(tokens))} tokens
+            </span>
           )}
         </p>
         {director && !director.exit && (

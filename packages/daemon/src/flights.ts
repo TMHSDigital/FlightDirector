@@ -49,6 +49,7 @@ import {
 } from './status.js';
 import { addTouched, touchedFileWithin } from './touched.js';
 import { trace } from './trace.js';
+import type { TranscriptTokens } from './transcript-tokens.js';
 
 const { Terminal } = headless;
 const { SerializeAddon } = serializeAddon;
@@ -413,6 +414,8 @@ export class FlightRegistry {
   readonly #remoteFor:
     | ((flight: { role?: FlightRole | undefined; label: string }) => string | null)
     | undefined;
+  /** Each flight's tokens, from its transcript (#611); none counted when omitted. */
+  readonly #tokens: TranscriptTokens | undefined;
   #colorIndex = 0;
 
   constructor(
@@ -424,7 +427,10 @@ export class FlightRegistry {
       noSessionStart = false,
       soon = (fn) => void setImmediate(fn),
       remoteFor,
+      tokens,
     }: {
+      /** Reads each flight's tokens from its transcript (#611). */
+      tokens?: TranscriptTokens;
       /**
        * The Remote Control name a flight starts with, from the settings as the daemon holds them
        * (#637), or null for none. Never asked for the sign-in flight.
@@ -441,6 +447,7 @@ export class FlightRegistry {
   ) {
     this.#noSessionStart = noSessionStart;
     this.#remoteFor = remoteFor;
+    this.#tokens = tokens;
     this.#soon = soon;
     this.#spawn = spawn;
     this.#isDirectory = isDirectory;
@@ -714,6 +721,16 @@ export class FlightRegistry {
         .catch((err: unknown) =>
           console.error(`daemon: could not read the file flight ${flightId} edited:`, err),
         );
+    }
+    // The tokens its replies used (#611): the numbers only, read off the event loop's way.
+    if (payload.transcript_path && this.#tokens) {
+      void this.#tokens
+        .see(flightId, payload.transcript_path, payload.hook_event_name)
+        .then((tokens) => {
+          if (!tokens || this.#flights.get(flightId) !== flight) return;
+          flight.info.tokens = tokens;
+          this.#pushList(flight);
+        });
     }
     flight.waiting = nextWaiting(flight.waiting, payload);
     const before = flight.info.status;
@@ -1305,6 +1322,7 @@ export class FlightRegistry {
     if (!flight.info.exit) throw new FlightError('stop the flight before closing it');
     trace.info('flights', 'closed', { flightId });
     this.#flights.delete(flightId);
+    this.#tokens?.forget(flightId);
     flight.subscribers.clear();
     flight.wanted.clear();
     flight.term.dispose();

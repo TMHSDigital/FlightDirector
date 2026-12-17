@@ -322,7 +322,11 @@ describe('Director tools', () => {
       t.call('start_member', { name: 'web' }),
       t.call('start_member', { name: 'docs' }),
     ]);
-    expect(answers.map((a) => Boolean(a.isError))).toEqual([false, true, false, true]);
+    // A failure shows each answer, so an unexpected one names its reason.
+    expect(
+      answers.map((a) => Boolean(a.isError)),
+      answers.map((a) => a.text).join('\n'),
+    ).toEqual([false, true, false, true]);
     expect(answers[1]?.text).toMatch(/already running/);
     expect(answers[3]?.text).toMatch(/the most this mission allows/);
     expect(t.created.length - before).toBe(2);

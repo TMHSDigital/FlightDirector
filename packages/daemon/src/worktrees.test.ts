@@ -13,6 +13,7 @@ import {
   MAX_FOLDER_NAME,
   mapLimit,
   parseWorktreeList,
+  runGitWrite,
   startInWorktree,
   WorktreeRepoStore,
   WorktreeService,
@@ -220,6 +221,27 @@ describe('WorktreeService', () => {
     expect(existsSync(path.join(sub.cwd, 'index.ts'))).toBe(true);
     const top = await trees.ensure(link, 'linked top', { branch: 'flight/linked-top' });
     expect(top.cwd).toBe(top.worktree.path);
+  });
+
+  it('adds one worktree at a time in a repo, and goes on after one fails', async () => {
+    let now = 0;
+    let most = 0;
+    const counted = new WorktreeService(new GitService(), async (cwd, args) => {
+      const adding = args[0] === 'worktree' && args[1] === 'add';
+      if (adding) most = Math.max(most, ++now);
+      try {
+        return await runGitWrite(cwd, args);
+      } finally {
+        if (adding) now--;
+      }
+    });
+    const all = await Promise.allSettled([
+      counted.ensure(repo, 'queued one', { branch: 'flight/queued-one' }),
+      counted.ensure(repo, 'queued bad', { branch: 'flight/queued-bad', base: 'no-such-commit' }),
+      counted.ensure(path.join(repo, 'packages'), 'queued two', { branch: 'flight/queued-two' }),
+    ]);
+    expect(all.map((r) => r.status)).toEqual(['fulfilled', 'rejected', 'fulfilled']);
+    expect(most).toBe(1);
   });
 
   it('reuses the worktree on the same branch and refuses a different one', async () => {

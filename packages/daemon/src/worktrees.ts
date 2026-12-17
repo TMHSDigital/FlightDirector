@@ -119,7 +119,7 @@ async function rootOf(root: WorktreeRoot, repo: string): Promise<string | undefi
 }
 
 /** A worktree as `WorktreeService.ensure` gives it: where to start, and whether this call made it. */
-export type EnsuredWorktree = Awaited<ReturnType<WorktreeService['ensure']>>;
+export type EnsuredWorktree = { cwd: string; worktree: FlightWorktree; created: boolean };
 
 /**
  * Start something in a worktree (#305): make it, or reuse the one there, then run `start` in it.
@@ -162,6 +162,8 @@ export function inWorktreeFolder(worktree: string, repo: string, root?: string):
 export class WorktreeService {
   readonly #git: GitService;
   readonly #run: RunGit;
+  /** Each repo's last worktree add, by pathKey: the next one in that repo waits for it. */
+  readonly #adding = new Map<string, Promise<void>>();
 
   constructor(git: GitService, run: RunGit = runGitWrite) {
     this.#git = git;
@@ -180,9 +182,32 @@ export class WorktreeService {
     flight: string,
     spec: WorktreeSpec,
     chosen?: WorktreeRoot,
-  ): Promise<{ cwd: string; worktree: FlightWorktree; created: boolean }> {
+  ): Promise<EnsuredWorktree> {
     const repo = await this.#git.root(repoPath);
     if (!repo) throw new GitError(`not in a git repo: ${repoPath}`);
+    // One at a time in each repo: two git worktree adds at once (two missions started together,
+    // or a Director starting two members) write the same .git and can fail on Windows.
+    const key = pathKey(repo);
+    const before = this.#adding.get(key) ?? Promise.resolve();
+    const mine = before.then(() => this.#ensureIn(repo, repoPath, flight, spec, chosen));
+    const settled = mine.then(
+      () => undefined,
+      () => undefined,
+    );
+    this.#adding.set(key, settled);
+    void settled.then(() => {
+      if (this.#adding.get(key) === settled) this.#adding.delete(key);
+    });
+    return mine;
+  }
+
+  async #ensureIn(
+    repo: string,
+    repoPath: string,
+    flight: string,
+    spec: WorktreeSpec,
+    chosen?: WorktreeRoot,
+  ): Promise<EnsuredWorktree> {
     const root = await rootOf(chosen, repo);
     if (root === undefined && atDriveRoot(repo)) {
       throw new RequestError(

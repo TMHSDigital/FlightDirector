@@ -17,6 +17,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 - **The daemon no longer waits on its own log.** Every log line the daemon wrote waited until the app had read it, so while the app was busy no hook was answered for seconds at a time. Log lines now go out without holding the daemon up, and a stall line in daemon.log also says how much terminal output came in and how long it waited to be read (#568).
 - **Keys typed while the board is disconnected say they were not sent.** They were dropped without a word, so a flight could look hung. The tile now says they were not sent, until keys reach the flight again. Nothing typed meanwhile is sent later (#572).
+- **Worktrees in one repo are made one at a time.** Two missions started together, or a Flight Director starting two members at once, ran git's worktree add side by side, and one could fail. The second now waits for the first (#649).
 
 ## 1.20.0 (2026-12-16)
 

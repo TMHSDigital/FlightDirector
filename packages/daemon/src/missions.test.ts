@@ -946,6 +946,8 @@ describe('startMission', () => {
       startMission(s, { repo, goal: 'Two.', name: 'Held together' }, create),
     ]);
     const started = both.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
+    // Neither fails: a failure names its reason here.
+    expect(both.flatMap((r) => (r.status === 'rejected' ? [String(r.reason)] : []))).toEqual([]);
     expect(held).toBe(2);
     expect(started.map((o) => o.mission.name).sort()).toEqual(['Held together', 'Held together 2']);
     expect(new Set(started.map((o) => o.director.cwd)).size).toBe(2);

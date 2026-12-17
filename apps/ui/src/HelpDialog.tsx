@@ -371,9 +371,9 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                   </li>
                   <li>
                     A flight a usage limit stopped has <strong>Continue at...</strong>: at the time
-                    the limit resets, the app types continue into it. When two flights in one folder
-                    edit the same file, their rows say <strong>Also edited by</strong> the other, in
-                    amber.
+                    the limit resets, the app types continue into it. When two flights in one
+                    folder, or in worktrees of one repo, edit the same file, their rows say{' '}
+                    <strong>Also edited by</strong> the other, in amber.
                   </li>
                   <li>
                     By keyboard: <code>{hotkeys.flightList}</code> moves focus to the flight list.

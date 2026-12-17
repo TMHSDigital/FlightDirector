@@ -151,6 +151,39 @@ describe('constellationOverlaps', () => {
     expect([...out.keys()].sort()).toEqual(['a', 'b']);
   });
 
+  it("warns worktree flights of one repo, and a flight at that repo's root, that edit one file (#440)", () => {
+    const shop = 'D:\\Work Repos\\shop';
+    const tree = (name: string) => ({ path: `D:\\.flights\\shop\\${name}`, repo: shop });
+    const out = constellationOverlaps([
+      {
+        id: 'issue-1',
+        cwd: tree('issue-1').path,
+        worktree: tree('issue-1'),
+        touched: ['src/a.ts'],
+      },
+      {
+        id: 'issue-2',
+        cwd: tree('issue-2').path,
+        worktree: tree('issue-2'),
+        touched: ['SRC\\A.ts'],
+      },
+      // In the main checkout, written another way.
+      { id: 'main', cwd: 'd:\\work repos\\SHOP\\', touched: ['src/a.ts', 'b.ts'] },
+      // A subfolder of the repo: its paths are relative to that folder, so it is not compared.
+      { id: 'sub', cwd: `${shop}\\src`, touched: ['src/a.ts'] },
+      // Another repo's worktree.
+      {
+        id: 'other',
+        cwd: 'D:\\.flights\\blog\\x',
+        worktree: { path: 'D:\\.flights\\blog\\x', repo: 'D:\\blog' },
+        touched: ['src/a.ts'],
+      },
+    ]);
+    expect(out.get('issue-1')).toEqual([{ file: 'src/a.ts', with: ['issue-2', 'main'] }]);
+    expect(out.get('main')).toEqual([{ file: 'src/a.ts', with: ['issue-1', 'issue-2'] }]);
+    expect([...out.keys()].sort()).toEqual(['issue-1', 'issue-2', 'main']);
+  });
+
   it('finds files two members of one constellation both edited, ignoring case and slashes', () => {
     const map = constellationOverlaps([
       { id: 'api', constellation: c1, touched: ['src/Refund.ts', 'README.md', 'src/api.ts'] },

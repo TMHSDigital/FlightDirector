@@ -16,6 +16,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ### Changed
 
+- **Worktree flights of one repo warn about shared files.** "Also edited by" now also compares flights in different worktrees of one repo, and a flight in the repo's main folder, so two issue flights that rewrite the same file find out before they merge (#440).
 - **A flight in the background that asked you something says so.** When its turn ends on a question while background work still runs, its row says "Asked you something", quietly, not in red, and the Assistant names it among the flights waiting on you (#571).
 
 ### Fixed

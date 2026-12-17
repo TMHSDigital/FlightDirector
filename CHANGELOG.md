@@ -4,6 +4,8 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+## 1.21.0 (2026-12-17)
+
 ### Added
 
 - **Reach the Assistant from Claude Duet.** Turn on Remote Control in Settings, Assistant, and the Assistant's session starts with Claude Code's Remote Control, so you can ask it what needs you from Claude Duet, claude.ai, or the Claude app while you are away. It tells you what each waiting flight asks and passes on your answers, only your words and only for a flight whose question it showed you. Off by default. Anyone signed in to your claude.ai account can reach it, and a message sent that way runs at the level you set. You can name the session, restart the Assistant from Settings so a change applies now, and, if you want, start every flight with Remote Control too, named so Duet answers it only when the Assistant asks. A **Remote** mark shows on each such row and tab, and every start, message from outside, and answer passed on is logged (#637).

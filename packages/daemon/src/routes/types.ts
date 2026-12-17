@@ -20,6 +20,7 @@ import type { RepeatService } from '../repeat.js';
 import type { RepoDefaultsStore } from '../repo-defaults.js';
 import type { ReportBack } from '../report-back.js';
 import type { SignInWatch } from '../sign-in.js';
+import type { UsageStore } from '../usage.js';
 import type { WindowBridge } from '../window-bridge.js';
 import type { WorktreeRepoStore } from '../worktrees.js';
 
@@ -85,6 +86,8 @@ export type Services = DaemonServices &
     asks: AssistantAsks;
     assistantLog: AssistantLog;
     questions: QuestionDesk;
+    /** The plan's usage windows, as flights last reported them (usage.ts, #640). */
+    usage: UsageStore;
     /** Each flight's activity record (#517). */
     flightRecords: FlightRecords;
     window: WindowBridge;

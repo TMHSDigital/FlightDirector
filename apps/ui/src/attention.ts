@@ -6,11 +6,16 @@ import {
   type MissionInfo,
   PERMISSION_HOLD_MS,
   type PermissionCard,
+  type PlanUsage,
+  pctText,
   REMIND_BEFORE_MS,
   SIGN_IN_UNKNOWN,
   type SignInState,
   signInLevel,
   timeLeft,
+  USAGE_TOAST_PCT,
+  USAGE_WINDOW_LABELS,
+  usageWindows,
 } from '@fd/shared';
 import { isAssistant } from './assistant';
 import { flightLabel } from './layout';
@@ -98,6 +103,8 @@ export function houstonState(
   asks: readonly AssistantAsk[] = [],
   /** The permission cards waiting, so a flight whose card is about to close is reminded of. */
   cards: readonly PermissionCard[] = [],
+  /** The plan's usage windows, as flights last reported them (#640). */
+  usage: PlanUsage | null = null,
 ): HoustonState {
   // A card closes PERMISSION_HOLD_MS after it was asked; in its last minutes, one reminder (#349).
   const closing = new Set(
@@ -134,6 +141,7 @@ export function houstonState(
     active,
     missions: missionNews(missions, now),
     signIn: signInNews(signIn, active, now),
+    usage: usageNews(usage, now),
   };
 }
 
@@ -162,6 +170,21 @@ export function signInNews(
     };
   }
   return null;
+}
+
+/**
+ * The plan's most used window, once past USAGE_TOAST_PCT (#640): one toast for each window until
+ * it resets.
+ */
+export function usageNews(usage: PlanUsage | null, now: number): HoustonState['usage'] {
+  const top = usageWindows(usage, now)[0];
+  if (!top || top.window.usedPct < USAGE_TOAST_PCT) return null;
+  const label = USAGE_WINDOW_LABELS[top.name];
+  return {
+    key: `${top.name}:${top.window.resetsAt}`,
+    title: `${label} plan usage at ${pctText(top.window.usedPct)}`,
+    body: `It resets in ${timeLeft(top.window.resetsAt - now)}. Flights stop when it runs out: hold new launches, or stop flights you can wait on.`,
+  };
 }
 
 /** How long after landing a mission still gets its "landed" toast (so a restart does not repeat old ones). */

@@ -76,6 +76,8 @@ const registry = new FlightRegistry(
   createClaudeSpawner({
     daemonUrl: () => daemonUrl,
     hooksDir: path.join(dataDir ?? path.join(os.tmpdir(), 'FlightDirector'), 'hooks'),
+    // The plan's usage (#640): on unless the user turned it off, as the daemon holds the settings.
+    statusLine: () => settings.held()?.usageStatusLine !== false,
   }),
   {
     noSessionStart: preflight.missing.includes('curl'),

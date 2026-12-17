@@ -306,6 +306,30 @@ function call(method: string, path: string, body?: unknown, token = TOKEN) {
   });
 }
 
+describe('POST /status-line/<flight> (#640)', () => {
+  it("keeps the plan's usage windows from a flight's status line, and answers its line", async () => {
+    const flight = registry.create(previous.cwd);
+    const own = hookTokens.get(flight.id) ?? '';
+    const soon = Math.floor(Date.now() / 1000) + 3600;
+    const input = {
+      session_id: 'kept nowhere',
+      workspace: { current_dir: previous.cwd },
+      rate_limits: {
+        five_hour: { used_percentage: 23.5, resets_at: soon },
+        seven_day: { used_percentage: 81, resets_at: soon + 86_400 },
+      },
+    };
+    const res = await call('POST', `/status-line/${flight.id}`, input, own);
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe('Plan usage: Weekly 81%, 5-hour 24%');
+    // Never with another flight's token or the app's.
+    expect((await call('POST', `/status-line/${flight.id}`, input)).status).toBe(401);
+    // Input with no windows (an API key, the first reply not in yet) keeps the last reading.
+    const plain = await call('POST', `/status-line/${flight.id}`, { model: {} }, own);
+    expect(await plain.text()).toBe('Plan usage: Weekly 81%, 5-hour 24%');
+  });
+});
+
 describe('layouts API', () => {
   it('stores and returns the layouts state', async () => {
     expect(await (await call('GET', '/layouts')).json()).toEqual({ last: null, saved: [] });
@@ -3781,6 +3805,8 @@ describe('websocket', () => {
     expect(await socket.next()).toEqual({ type: 'permissions', permissions: [] });
     // And every flight's question cards (#637).
     expect(await socket.next()).toEqual({ type: 'questions', questions: [] });
+    // And the plan's usage as flights last reported it, none yet (#640).
+    expect(await socket.next()).toEqual({ type: 'usage', usage: null });
     // And Claude Code's sign-in as last read (#335).
     expect(await socket.next()).toEqual({ type: 'sign-in', state: SIGN_IN_UNKNOWN });
     // And what the Assistant is asking (#393).
@@ -3828,6 +3854,7 @@ describe('websocket', () => {
         'missions',
         'permissions',
         'questions',
+        'usage',
         'sign-in',
         'assistant-asks',
         'assistant-level',

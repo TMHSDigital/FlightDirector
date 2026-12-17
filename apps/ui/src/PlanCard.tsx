@@ -1,5 +1,6 @@
 import { errorText, type MissionInfo, type MissionPlan } from '@fd/shared';
 import { useState } from 'react';
+import { UsageNote } from './UsageMeter';
 
 /**
  * A Director's proposed plan, waiting for the user (docs/SPEC.md, Flight Director, step 2): the
@@ -103,29 +104,32 @@ export function PlanCard({
           </div>
         </form>
       ) : (
-        <div className="row">
-          <button
-            type="button"
-            className="primary"
-            disabled={busy || waiting}
-            title={
-              waiting
-                ? "Changes were asked for: approve the Director's changed plan once it comes"
-                : 'Let the Director start these members. Nothing starts before you approve.'
-            }
-            onClick={() => void run(() => onApprove(plan))}
-          >
-            Approve
-          </button>
-          <button
-            type="button"
-            disabled={busy}
-            title="Tell the Director what to do differently; it proposes again"
-            onClick={() => setChanging(true)}
-          >
-            Change...
-          </button>
-        </div>
+        <>
+          <UsageNote />
+          <div className="row">
+            <button
+              type="button"
+              className="primary"
+              disabled={busy || waiting}
+              title={
+                waiting
+                  ? "Changes were asked for: approve the Director's changed plan once it comes"
+                  : 'Let the Director start these members. Nothing starts before you approve.'
+              }
+              onClick={() => void run(() => onApprove(plan))}
+            >
+              Approve
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              title="Tell the Director what to do differently; it proposes again"
+              onClick={() => setChanging(true)}
+            >
+              Change...
+            </button>
+          </div>
+        </>
       )}
       {error && <p className="error">{error}</p>}
     </section>

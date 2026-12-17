@@ -68,6 +68,11 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { page: 'assistant', label: 'Quick actions', words: 'buttons repeat' },
   { page: 'phone', label: 'Phone', words: 'phone tailscale pair mobile' },
   { page: 'claude', label: 'Sign in to Claude Code', words: 'login account auth sign-in' },
+  {
+    page: 'claude',
+    label: "Show the plan's usage",
+    words: 'usage limit rate 5-hour weekly status line meter',
+  },
   { page: 'updates', label: 'Updates', words: 'update version check release' },
   { page: 'logs', label: 'Detailed logging', words: 'trace debug' },
   { page: 'logs', label: 'Level', words: 'detailed logging trace debug' },

@@ -26,6 +26,7 @@ import type { SettingsPage } from './SettingsDialog';
 import { SignInStatus } from './SignInStatus';
 import { clearFinishedConfirm } from './selection';
 import { useBoard } from './store';
+import { UsageMeter } from './UsageMeter';
 import type { SidePanelState } from './useSidePanel';
 
 /**
@@ -246,6 +247,7 @@ export function SidebarFoot({
         <LayoutPicker api={api} saveLayouts={saveLayouts} />
       </div>
       <SignInStatus />
+      <UsageMeter />
       <div className="sidebar-footer">
         <button
           type="button"

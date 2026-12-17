@@ -82,6 +82,8 @@ export function startHouston(win: BrowserWindow, tray: AppTray): void {
   // The last sign-in news toasted (docs/SPEC.md, Signing in), and its toast.
   let signInKey: string | null = null;
   let signInNote: Notification | null = null;
+  let usageKey: string | null = null;
+  let usageNote: Notification | null = null;
   // Held so click handlers stay alive, and closed once the flight no longer needs the user (or
   // the mission no longer has that news). Keyed by flightToast or missionToast.
   const toasts = new Map<string, Notification>();
@@ -160,12 +162,25 @@ export function startHouston(win: BrowserWindow, tray: AppTray): void {
         signInNote.on('click', () => showWindow(win));
         signInNote.show();
       }
+      // A window of the plan's usage nearly used up (#640): one plain toast per window and reset.
+      const usage = parsed.data.usage;
+      if (usage && usage.key !== usageKey) {
+        usageNote?.close();
+        usageNote = new Notification({ title: usage.title, body: usage.body });
+        usageNote.on('click', () => showWindow(win));
+        usageNote.show();
+      }
     }
     if (!parsed.data.signIn) {
       signInNote?.close();
       signInNote = null;
     }
     signInKey = parsed.data.signIn?.key ?? null;
+    if (!parsed.data.usage) {
+      usageNote?.close();
+      usageNote = null;
+    }
+    usageKey = parsed.data.usage?.key ?? usageKey;
     const flightIds = [...now, ...nowCrashed, ...nowDone].map((f) => f.id);
     const newsKeys = parsed.data.missions.map((m) => m.key);
     for (const key of staleToasts(toasts.keys(), flightIds, newsKeys)) {

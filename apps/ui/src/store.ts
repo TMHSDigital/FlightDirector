@@ -9,6 +9,7 @@ import type {
   MissionInfo,
   MissionLogEntry,
   PermissionCard,
+  PlanUsage,
   QuestionCard,
   QuickAction,
   RecordingState,
@@ -120,6 +121,8 @@ interface BoardState extends CloseState {
   openFileAt: (flightId: string, path: string, line?: number) => void;
   /** A line to show in a file's editor tab, once it has the file (Find in files, #347). */
   fileGoTo: { flightId: string; path: string; line: number; seq: number } | null;
+  /** The plan's usage windows, as flights last reported them (#640); null before any has. */
+  usage: PlanUsage | null;
   /** Flight ids the user focused, most recent first (fuzzy.ts focusedNow, #606). */
   recentFlights: string[];
 }
@@ -175,6 +178,7 @@ export const useBoard = create<BoardState>()(() => ({
   fileLink: async () => null,
   openFileAt: () => {},
   recentFlights: [],
+  usage: null,
 }));
 
 /**

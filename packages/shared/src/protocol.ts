@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { ABSOLUTE_PATH, MAX_MEMBER_CAP, PERMISSION_MODES } from './limits.js';
 import { ASSISTANT_LEVELS, AssistantRepeat, Settings } from './settings.js';
 import { SignInState } from './sign-in.js';
+import { PlanUsage } from './usage.js';
 
 // Daemon startup: the single JSON line the daemon prints on stdout once it is listening.
 
@@ -1547,6 +1548,15 @@ export const HoustonState = z.object({
     })
     .nullable()
     .default(null),
+  /** A window of the plan's usage past USAGE_TOAST_PCT (#640): one plain toast per key. */
+  usage: z
+    .object({
+      key: z.string().max(64),
+      title: z.string().max(256),
+      body: z.string().max(1024),
+    })
+    .nullable()
+    .default(null),
 });
 export type HoustonState = z.infer<typeof HoustonState>;
 
@@ -1779,6 +1789,9 @@ export const ServerMessage = z.discriminatedUnion('type', [
     type: z.literal('questions'),
     questions: z.array(QuestionCard).max(MAX_QUESTION_CARDS),
   }),
+  // The plan's usage windows as flights last reported them (#640), whenever that changes; null
+  // before any has.
+  z.object({ type: z.literal('usage'), usage: PlanUsage.nullable() }),
   // What the Assistant is asking the user to allow, whenever that changes (docs/SPEC.md, Assistant).
   z.object({
     type: z.literal('assistant-asks'),

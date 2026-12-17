@@ -1,4 +1,5 @@
-// The settings file passed to each flight with `claude --settings`. It only adds hooks; Claude Code
+// The settings file passed to each flight with `claude --settings`. It only adds hooks (and, for
+// the plan's usage, a status line); Claude Code
 // merges it with the user's own settings, which are never modified. See docs/SPEC.md, Hook wiring.
 
 /** Events delivered as Claude Code `http` hooks: posted in-process, no helper process. */
@@ -34,6 +35,7 @@ type HookHandler =
 export interface HookSettings {
   hooks: Record<string, { hooks: HookHandler[] }[]>;
   permissions?: { allow: string[] };
+  statusLine?: { type: 'command'; command: string };
 }
 
 /** The constellation board's MCP server name, so its tools are mcp__flightdirector__*. */
@@ -74,11 +76,20 @@ const SESSION_START_COMMAND =
   '-H "Content-Type: application/json" --data-binary @- ' +
   '"$FD_DAEMON_URL/hooks/$FD_FLIGHT_ID" >/dev/null 2>&1; exit 0';
 
+// The plan's usage windows (#640): Claude Code gives a status line command its session's
+// rate_limits on stdin, so this posts that to the daemon the same way, and prints the daemon's
+// answer (one line of usage) as the status line. It prints nothing when the daemon does not answer.
+const STATUS_LINE_COMMAND =
+  "curl -s -m 2 --noproxy '*' -X POST -H " +
+  '"Authorization: Bearer $FD_TOKEN" ' +
+  '-H "Content-Type: application/json" --data-binary @- ' +
+  '"$FD_DAEMON_URL/status-line/$FD_FLIGHT_ID" 2>/dev/null; exit 0';
+
 /**
  * Hook settings for one flight. `url` is the flight's hook endpoint. The token is not in it:
  * Claude Code reads $FD_TOKEN from the flight's environment when it sends each request.
  */
-export function hookSettings(url: string, board = false): HookSettings {
+export function hookSettings(url: string, board = false, statusLine = false): HookSettings {
   const http: HookHandler = {
     type: 'http',
     url,
@@ -93,7 +104,12 @@ export function hookSettings(url: string, board = false): HookSettings {
   // Every flight's permission prompt also comes to the user as a card in the app, so this one
   // hook may wait; the daemon answers every other hook at once.
   hooks.PermissionRequest = [{ hooks: [{ ...http, timeout: PERMISSION_TIMEOUT }] }];
-  if (!board) return { hooks };
-  // A member reads and posts to its own constellation's board without a prompt each time.
-  return { hooks, permissions: { allow: [`mcp__${BOARD_SERVER}`] } };
+  return {
+    hooks,
+    // A member reads and posts to its own constellation's board without a prompt each time.
+    ...(board ? { permissions: { allow: [`mcp__${BOARD_SERVER}`] } } : {}),
+    ...(statusLine
+      ? { statusLine: { type: 'command' as const, command: STATUS_LINE_COMMAND } }
+      : {}),
+  };
 }

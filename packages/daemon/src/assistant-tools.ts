@@ -15,8 +15,11 @@ import {
   type MissionInfo,
   type MissionPlan,
   type PermissionCard,
+  type PlanUsage,
   type Settings,
   type SignInState,
+  USAGE_WINDOW_LABELS,
+  usageWindows,
 } from '@fd/shared';
 import { z } from 'zod';
 import { handsOffFolder } from './assistant-limits.js';
@@ -48,7 +51,7 @@ export const APP_STATUS_LIMIT = { default: 100, max: 200 } as const;
 export const ASSISTANT_TOOLS = [
   {
     name: 'app_status',
-    description: `Everything running in FlightDirector at a glance: the flights (id, name, folder, branch, status, since when, its mission, the issue it works on, the start of Claude's last message from its last finished turn, and when set: waitsOn, turnError, continuesAt (it continues by itself then, after the usage limit), promptQueued, firstPromptPending, and handsOff: the user keeps that flight to themselves, so never act on it or ask them about it), the missions not over yet (id, name, repo, phase) and how many have ended (missions "all" lists those too; mission_detail reads one), how many permission cards wait on the user, and whether Claude Code is signed in. With many flights, page with offset and limit (${APP_STATUS_LIMIT.default} by default, at most ${APP_STATUS_LIMIT.max}; total says how many match), and narrow with status (a list) or repo (a folder). For a check, changes_since is cheaper.`,
+    description: `Everything running in FlightDirector at a glance: the flights (id, name, folder, branch, status, since when, its mission, the issue it works on, the start of Claude's last message from its last finished turn, and when set: waitsOn, turnError, continuesAt (it continues by itself then, after the usage limit), promptQueued, firstPromptPending, and handsOff: the user keeps that flight to themselves, so never act on it or ask them about it), the missions not over yet (id, name, repo, phase) and how many have ended (missions "all" lists those too; mission_detail reads one), how many permission cards wait on the user, whether Claude Code is signed in, and planUsage: how much of the Claude plan's usage windows (5-hour, weekly) is used and when each resets, as a flight last reported it (null before any has; flights stop when one runs out, so weigh it before starting more). With many flights, page with offset and limit (${APP_STATUS_LIMIT.default} by default, at most ${APP_STATUS_LIMIT.max}; total says how many match), and narrow with status (a list) or repo (a folder). For a check, changes_since is cheaper.`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -199,6 +202,8 @@ export const ASSISTANT_INSTRUCTIONS =
 /** What the tools read from; each is the daemon's own service or a view of it. */
 export interface AssistantToolServices {
   flights: () => FlightInfo[];
+  /** The plan's usage windows, as flights last reported them (#640); none when omitted. */
+  usage?: () => PlanUsage | null;
   /** The last lines of a flight's terminal; throws a FlightError for an unknown flight. */
   tail: (flightId: string, lines: number) => string[];
   missions: () => MissionInfo[];
@@ -273,6 +278,20 @@ function brief(
   };
 }
 
+/** The plan's usage windows for app_status (#640), the most used first, or null with no reading. */
+function planUsage(usage: PlanUsage | null, now: number) {
+  const all = usageWindows(usage, now);
+  if (!usage || all.length === 0) return null;
+  return {
+    windows: all.map(({ name, window }) => ({
+      window: USAGE_WINDOW_LABELS[name],
+      usedPercent: Math.round(window.usedPct),
+      resetsAt: new Date(window.resetsAt).toISOString(),
+    })),
+    readAt: new Date(usage.at).toISOString(),
+  };
+}
+
 /**
  * Run one of the Assistant's tools for `me`, the Assistant's own flight. Wrong arguments, an
  * unknown flight or mission, and a folder outside any repo are errors the model can read.
@@ -322,6 +341,8 @@ export async function callAssistantTool(
         endedMissions: missions.filter((m) => ENDED.includes(m.phase)).length,
         cardsWaiting: cards().length,
         claudeCodeSignedIn: signIn.known ? signIn.loggedIn : 'unknown',
+        // How much of the plan's usage windows is used (#640): whether to start more now.
+        planUsage: planUsage(s.usage?.() ?? null, Date.now()),
         update: await s.update(),
       });
     }

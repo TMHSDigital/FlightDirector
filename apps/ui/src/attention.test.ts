@@ -160,6 +160,7 @@ describe('houstonState', () => {
       active: 4,
       missions: [],
       signIn: null,
+      usage: null,
     });
   });
 

@@ -75,6 +75,7 @@ export function useHoustonSync(flights: FlightInfo[]): string {
   const signIn = useBoard((s) => s.signIn);
   const asks = useBoard((s) => s.assistantAsks);
   const cards = useBoard((s) => s.permissions);
+  const usage = useBoard((s) => s.usage);
   // A sign-in, and a permission card, come close to their end with time alone: looked at again
   // each minute.
   const [minute, setMinute] = useState(0);
@@ -84,7 +85,16 @@ export function useHoustonSync(flights: FlightInfo[]): string {
   }, []);
   // biome-ignore lint/correctness/useExhaustiveDependencies: minute only makes it look again
   useEffect(() => {
-    const state = houstonState(flights, toastDone, missions, Date.now(), signIn, asks, cards);
+    const state = houstonState(
+      flights,
+      toastDone,
+      missions,
+      Date.now(),
+      signIn,
+      asks,
+      cards,
+      usage,
+    );
     const key = JSON.stringify(state);
     if (key === sent.current) return;
     sent.current = key;
@@ -95,7 +105,7 @@ export function useHoustonSync(flights: FlightInfo[]): string {
       done: new Set(state.done.map((f) => f.id)),
     };
     if (text) setSaid(text);
-  }, [flights, toastDone, missions, signIn, asks, cards, minute]);
+  }, [flights, toastDone, missions, signIn, asks, cards, usage, minute]);
   return said;
 }
 

@@ -43,6 +43,7 @@ import type { Call, DaemonServices, FixedRoute, Route, Services } from './routes
 import { SignInWatch, wireSignIn } from './sign-in.js';
 import { busy, routeLabel, stallSummary } from './stall-watch.js';
 import { trace } from './trace.js';
+import { handleStatusLine, UsageStore } from './usage.js';
 import { WindowBridge } from './window-bridge.js';
 import { attachWebSocket } from './ws-server.js';
 
@@ -86,6 +87,7 @@ export function createDaemonServer(token: string, withoutDefaults: DaemonService
       }),
     asks: given.asks ?? new AssistantAsks(),
     questions: given.questions ?? new QuestionDesk(),
+    usage: new UsageStore(),
     assistantLog: given.assistantLog ?? new AssistantLog(null),
     flightRecords: new FlightRecords({
       dir: given.activityDir ?? null,
@@ -322,6 +324,8 @@ function wirePushes(services: Services): void {
       services.questions.clear(f.id);
     }
   });
+  // The plan's usage reaches every window and phone (#640).
+  services.usage.onChange((usage) => registry.announce({ type: 'usage', usage }));
   // Question cards reach every window and phone (#637).
   let lastQuestions = '[]';
   services.questions.onChange(() => {
@@ -432,10 +436,21 @@ async function handleHttp(
     pathname,
     presented === null ? 'none' : tokensMatch(token, presented) ? 'app' : 'other',
   );
-  // The two routes a flight's own hook token opens come first; the rest need the app's token.
+  // The routes a flight's own hook token opens come first; the rest need the app's token.
   const hookMatch = /^\/hooks\/([^/]+)$/.exec(pathname);
   if (hookMatch && req.method === 'POST') {
     await handleHook(call, hookMatch, token, presented);
+    return;
+  }
+  const statusLineMatch = /^\/status-line\/([^/]+)$/.exec(pathname);
+  if (statusLineMatch && req.method === 'POST') {
+    await handleStatusLine(
+      req,
+      res,
+      call.services,
+      decodeURIComponent(statusLineMatch[1] as string),
+      presented,
+    );
     return;
   }
   const mcpMatch = /^\/mcp\/([^/]+)$/.exec(pathname);

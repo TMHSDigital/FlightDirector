@@ -43,6 +43,7 @@ import {
 } from './missionRequest';
 import { PromptChips } from './PromptChips';
 import { useBoard } from './store';
+import { UsageNote } from './UsageMeter';
 
 let nextKey = 1;
 
@@ -805,6 +806,7 @@ export function LaunchDialog({
             </section>
 
             <section>
+              <UsageNote />
               <div className="row">
                 <input
                   className="launch-save-name"

@@ -13,6 +13,8 @@ export interface ClaudeSpawnerOptions {
   daemonUrl: () => string;
   /** Where per-flight hook settings files go. Cleared when the spawner is created. */
   hooksDir: string;
+  /** Whether a flight's settings add the status line that reports the plan's usage (#640). */
+  statusLine?: () => boolean;
   /** For tests: node-pty's spawn, and how `claude` is found on PATH. */
   spawn?: typeof pty.spawn;
   resolve?: typeof resolveClaudeSpawn;
@@ -26,6 +28,7 @@ export interface ClaudeSpawnerOptions {
 export function createClaudeSpawner({
   daemonUrl,
   hooksDir,
+  statusLine = () => false,
   spawn = pty.spawn,
   resolve = resolveClaudeSpawn,
 }: ClaudeSpawnerOptions): SpawnPty {
@@ -64,7 +67,7 @@ export function createClaudeSpawner({
     );
     writeFileSync(
       settingsFile,
-      JSON.stringify(hookSettings(`${base}/hooks/${flightId}`, board), null, 2),
+      JSON.stringify(hookSettings(`${base}/hooks/${flightId}`, board, statusLine()), null, 2),
     );
     if (board) {
       writeFileSync(mcpFile, JSON.stringify(boardMcpConfig(`${base}/mcp/${flightId}`), null, 2));

@@ -214,3 +214,42 @@
   box-shadow: 0 16px 48px rgba(0, 0, 0, 0.6);
   outline: none;
 }
+
+/* The plan's most used usage window (#640): quiet, amber past 80% (never red). */
+.usage-meter {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 14px 0;
+  color: var(--text-3);
+  font-size: 11px;
+}
+
+.usage-bar {
+  flex: none;
+  width: 28px;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--surface-3);
+}
+
+.usage-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--text-3);
+}
+
+.usage-meter.usage-warn {
+  color: var(--amber);
+}
+
+.usage-meter.usage-warn .usage-bar > span {
+  background: var(--amber);
+}
+
+.usage-note {
+  margin: 0 0 6px;
+  color: var(--amber);
+  font-size: 12px;
+}

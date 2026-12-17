@@ -9,6 +9,7 @@ import {
   type MissionInfo,
   type MissionLogEntry,
   type PermissionCard,
+  type PlanUsage,
   parseMessage,
   type QuestionCard,
   type RecordingState,
@@ -46,6 +47,7 @@ export interface ClientEvents {
   onPermissions?: (permissions: PermissionCard[]) => void;
   /** Every flight's question cards, whenever they change (#637). */
   onQuestions?: (questions: QuestionCard[]) => void;
+  onUsage?: (usage: PlanUsage | null) => void;
   /** A new line in a mission's log. */
   onMissionLog?: (missionId: string, entry: MissionLogEntry) => void;
   onSignIn?: (state: SignInState) => void;
@@ -173,6 +175,7 @@ export class DaemonClient {
       else if (msg.type === 'missions') events.onMissions?.(msg.missions);
       else if (msg.type === 'permissions') events.onPermissions?.(msg.permissions);
       else if (msg.type === 'questions') events.onQuestions?.(msg.questions);
+      else if (msg.type === 'usage') events.onUsage?.(msg.usage);
       else if (msg.type === 'mission-log') events.onMissionLog?.(msg.missionId, msg.entry);
       else if (msg.type === 'sign-in') events.onSignIn?.(msg.state);
       else if (msg.type === 'assistant-asks') events.onAssistantAsks?.(msg.asks);

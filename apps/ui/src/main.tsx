@@ -227,6 +227,7 @@ function App() {
                 : {},
             ),
           onQuestions: (questions) => useBoard.setState({ questions }),
+          onUsage: (usage) => useBoard.setState({ usage }),
           onSignIn: (signIn) => useBoard.setState({ signIn }),
           onAssistantAsks: (assistantAsks) => useBoard.setState({ assistantAsks }),
           onAssistantLevel: (assistantLevel) => useBoard.setState({ assistantLevel }),

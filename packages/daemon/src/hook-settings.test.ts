@@ -72,8 +72,18 @@ describe('hookSettings', () => {
     expect(mission.permissions).toEqual({ allow: ['mcp__flightdirector'] });
   });
 
+  it("adds the status line that reports the plan's usage only when asked (#640)", () => {
+    expect(settings.statusLine).toBeUndefined();
+    const line = hookSettings(url, false, true).statusLine;
+    expect(line?.type).toBe('command');
+    expect(line?.command).toContain('"$FD_DAEMON_URL/status-line/$FD_FLIGHT_ID"');
+    expect(line?.command).toContain('--data-binary @-');
+    expect(line?.command).toMatch(/; exit 0$/);
+  });
+
   it('never writes the token into the file', () => {
     expect(JSON.stringify(settings)).not.toMatch(/Bearer [^$]/);
     expect(JSON.stringify(hookSettings(url, true))).not.toMatch(/Bearer [^$]/);
+    expect(JSON.stringify(hookSettings(url, true, true))).not.toMatch(/Bearer [^$]/);
   });
 });

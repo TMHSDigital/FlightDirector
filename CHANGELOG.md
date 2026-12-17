@@ -13,6 +13,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - **Search settings.** A box above Settings' pages finds a setting by its name or a word for it, such as "chrome" or "trace", and opens its page with the setting outlined (#526).
 - **Markdown preview and pictures in the Files view.** A Markdown file's tab can show it rendered, beside the text or alone, with unsaved edits included. Links open other files of the flight, or GitHub pages, and pictures in the flight's folder show; nothing in the file runs, and nothing is loaded from the web. Picture files open in a viewer, fit to the tab or at their own size (#644).
 - **How long each flight has worked.** Between turns, the list view's Activity column says how long a flight's turns took in all and the last one, as in "3 turns, 25 min in all, last 4 min". The Assistant sees the same (#507).
+- **See your plan's usage before you hit the limit.** The foot of the flight list shows how much of your Claude plan's 5-hour and weekly usage is used and when it resets, amber from 80%, with a toast at 90%. The Launch dialog and a mission's plan say so too, and so does the Assistant. Each flight gets a status line that reports it (in place of your own status line inside flights); turn it off in Settings, Claude Code. Claude Code reports this for claude.ai plans only (#640).
 
 ### Changed
 

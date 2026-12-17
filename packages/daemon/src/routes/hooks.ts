@@ -454,6 +454,7 @@ export async function assistantHookAnswer(
 function assistantTools(services: Services): AssistantToolServices {
   return {
     flights: () => services.registry.list(),
+    usage: () => services.usage.usage(),
     tail: (flightId, lines) => services.registry.tail(flightId, lines),
     missions: () => missionList(services),
     flightCards: () => services.permissions.flightCards(),

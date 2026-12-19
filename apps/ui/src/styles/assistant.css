@@ -48,7 +48,7 @@
   border: none;
   border-radius: 2px;
   background: var(--amber);
-  color: #0a0b0d;
+  color: var(--fd-on-primary);
   font-family: var(--fd-wordmark);
   font-size: 10px;
   font-weight: 600;
@@ -106,7 +106,7 @@
 .assistant-full-strip {
   padding: 2px 10px 1px;
   background: var(--amber);
-  color: #0a0b0d;
+  color: var(--fd-on-primary);
   font-family: var(--fd-wordmark);
   font-size: 10px;
   font-weight: 600;
@@ -152,7 +152,7 @@
 }
 
 .assistant-open:hover .name {
-  color: #fff;
+  color: var(--fd-primary-hover);
 }
 
 .assistant-open .row-top,

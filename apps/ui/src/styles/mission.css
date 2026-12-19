@@ -423,7 +423,7 @@
 /* The Director's tile, while it is the tab in front: a Live line across the top of its header,
    flat, so it is found at a glance on a full board (#257). */
 .dock .dv-groupview:has(.dv-tab.dv-active-tab .fd-tab.director) .dv-tabs-and-actions-container {
-  box-shadow: inset 0 2px 0 #e9ecef;
+  box-shadow: inset 0 2px 0 var(--fd-primary);
 }
 
 /* Review all (#262): every diff of a flight's changes in one tab. */

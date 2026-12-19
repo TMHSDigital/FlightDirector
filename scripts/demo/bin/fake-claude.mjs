@@ -73,11 +73,39 @@ const post = (route, body) =>
     req.end(data);
   });
 
+// A transcript of the replies' token usage, as Claude Code keeps one, in the demo's own Claude
+// config folder (launch.ps1 sets CLAUDE_CONFIG_DIR; never the user's own), so the board counts
+// tokens (#611). Each turn adds one reply.
+const configDir = process.env.CLAUDE_CONFIG_DIR;
+const transcript = configDir ? path.join(configDir, 'projects', 'demo', `${session}.jsonl`) : null;
+if (transcript) {
+  mkdirSync(path.dirname(transcript), { recursive: true });
+  appendFileSync(transcript, '');
+}
+function reply() {
+  if (!transcript) return;
+  const n = (min, span) => min + Math.floor(Math.random() * span);
+  const usage = {
+    input_tokens: n(800, 2400),
+    output_tokens: n(600, 1800),
+    cache_read_input_tokens: n(18_000, 30_000),
+    cache_creation_input_tokens: n(2000, 4000),
+  };
+  appendFileSync(
+    transcript,
+    `${JSON.stringify({ type: 'assistant', message: { id: randomUUID(), usage } })}\n`,
+  );
+}
+
 /** Posts a hook event as this flight and resolves to the daemon's answer ({} when it has none). */
 async function hook(payload) {
   if (!url || !id || !token) return {};
   try {
-    const res = await post('hooks', { session_id: session, ...payload });
+    const res = await post('hooks', {
+      session_id: session,
+      ...(transcript ? { transcript_path: transcript } : {}),
+      ...payload,
+    });
     return await res.json().catch(() => ({}));
   } catch {
     return {};
@@ -431,7 +459,28 @@ async function run(prompt) {
   // this turn ran) the moment the turn ends, which is before the hook's answer comes back.
   promptLine();
   busy = false;
+  reply();
   await hook({ hook_event_name: 'Stop', last_assistant_message: summary });
+  await statusLine();
+}
+
+/**
+ * What Claude Code's status line gives its command after a reply on a claude.ai plan: the plan's
+ * usage windows, which the generated settings post to the daemon (#640). Fixed demo values.
+ */
+async function statusLine() {
+  if (!url || !id || !token) return;
+  const at = (hours) => Math.floor(Date.now() / 1000) + hours * 3600;
+  try {
+    await post('status-line', {
+      rate_limits: {
+        five_hour: { used_percentage: 34, resets_at: at(2) },
+        seven_day: { used_percentage: 61, resets_at: at(70) },
+      },
+    });
+  } catch {
+    // Not reported this turn, as when Claude Code's command fails.
+  }
 }
 
 // Typed input: a bracketed paste from the daemon, or keys from the tile. Enter submits. Like

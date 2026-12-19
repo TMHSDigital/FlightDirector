@@ -42,7 +42,7 @@ Eight sessions today means eight windows, each costing memory and screen space, 
 
 ## The Assistant: ask what's going on
 
-![The Assistant in the list view: asked what needs me, it answers with what is on the board, then asks on a card before starting a flight with a looser permission mode, and the flight starts once allowed.](docs/images/assistant.gif)
+![The Assistant in the list view: asked what needs me, it answers with what is on the board, then asks in a window over the board before starting a flight with a looser permission mode, and the flight starts once allowed.](docs/images/assistant.gif)
 
 - **Ask it about the board.** What needs you, what a flight did, how a mission is going, which issues of a repo are open. `Ctrl+Alt+F11` goes to it from any app.
 - **It acts within limits.** It starts launches and missions, prompts flights waiting for their next prompt, and stops flights. Anything past its limits (a looser permission mode than yours, more than 12 flights at once, stopping a flight that waits on you, a close, a worktree removal, a clone) waits on a card until you allow it. In Limited it never answers a permission card or approves a plan.
@@ -62,8 +62,8 @@ Eight sessions today means eight windows, each costing memory and screen space, 
 | **Files.** The flight's folder with git colors, and a simple editor. | **Git.** Branch, changes, and commits, with a read-only diff. |
 | ![The same diff shown inline with Hide unchanged on: 27 unchanged lines folded away, leaving the dark theme the flight added](docs/images/diff-inline.png) | ![List view beside the side panel: every flight with its status, the start of its last message, its turns, and its actions](docs/images/list.png) |
 | **Inline diff, unchanged lines hidden.** For a narrow tile. | **List view.** Every flight at a glance, most urgent first. |
-| ![An Assistant asks card: start 1 flight, why it asks, the flight's folder, name, and prompt, what the Assistant says, and Allow and Deny](docs/images/assistant-asks.png) | ![Settings, Assistant: its permission mode and model, Limited and Full, and the warning shown before Full](docs/images/settings-assistant.png) |
-| **An Assistant asks card.** What it wants, why the app stopped it, and its reason. | **Limited and Full.** Full waits behind a warning you must tick. |
+| ![The ask window over the blurred board: the Assistant asks to start 1 flight, why it asks, the flight's folder, name, and prompt, what the Assistant says, Allow and Deny, and Answer later](docs/images/assistant-asks.png) | ![Settings, Assistant: its permission mode and model, Limited and Full, and the warning shown before Full](docs/images/settings-assistant.png) |
+| **The ask window.** What the Assistant wants, why the app stopped it, and its reason, over the board. | **Limited and Full.** Full waits behind a warning you must tick. |
 | <img src="docs/images/phone.png" width="300" alt="The phone page: the Assistant's reply and box, and a permission card under Waiting on you with Allow and Deny"> | ![Launch opened from Save as launch: a flight's folder, color, worktree branch, and name ready to save](docs/images/save-launch.png) |
 | **Phone access.** Usable but unstable, off by default, over your own Tailscale network. | **Save as launch.** Flights already running become a saved launch. |
 | ![Settings, Assistant, the Assistant log: a launch it started, with the prompt it typed, and the card it asked first with your answer](docs/images/assistant-log.png) | |

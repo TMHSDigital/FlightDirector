@@ -25,6 +25,9 @@ foreach ($built in (Join-Path $app 'dist\main.js'), (Join-Path $repo 'apps\ui\di
 }
 
 $env:PATH = "$(Join-Path $PSScriptRoot 'bin');$env:PATH"
+# The stand-in keeps its transcripts here, in the demo's own data folder, so the board's token
+# counts have something to read and the user's own Claude Code folder is never touched.
+$env:CLAUDE_CONFIG_DIR = Join-Path $DataDir 'claude-config'
 # Settings of a dev shell that would point the app at a dev server or another data folder.
 foreach ($name in 'FD_UI_URL', 'FD_DEV_CWD', 'FD_PROFILE', 'ELECTRON_RUN_AS_NODE') {
   Remove-Item "Env:$name" -ErrorAction SilentlyContinue

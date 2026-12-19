@@ -202,7 +202,7 @@ async function tour(cdp, demo) {
         throw new Error('The phone part needs pnpm demo:shots (a stand-in tailscale).');
       mark('Phone access: Settings, Phone, a pairing code, and the phone page');
       await click(button('Settings'), 'Settings');
-      await click(button('Phone (unstable)', within('.settings')), 'Settings, Phone');
+      await click(button('Phone', within('.settings')), 'Settings, Phone');
       await click(
         "[...document.querySelectorAll('.phone-settings label')].find((l) => l.textContent.includes('Turn on phone access'))",
         'Turn on phone access',

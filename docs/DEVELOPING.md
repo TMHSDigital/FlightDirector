@@ -23,6 +23,8 @@ pnpm dev
 
 `pnpm dev` sets two variables of its own: `FD_UI_URL` (the Vite server Electron loads instead of the built UI, an http URL on this machine) and `FD_DEV_NONCE` (a random value Vite serves back, checked before Electron loads that server, so another program on the port is never given the daemon's token). The installed app ignores `FD_UI_URL`, `FD_PROFILE`, and `FD_DEV_CWD`; `FlightDirector.cmd` clears `FD_UI_URL` and `FD_DEV_CWD` and keeps `FD_PROFILE`. `pnpm logs` reads the dev profile's logs when `FD_PROFILE` is set, and says which folder it read.
 
+Electron main starts the daemon with a few variables of its own, which you never set: `FD_DATA_DIR` (the app's data folder, `%APPDATA%\FlightDirector` or the profile's), `FD_UI_DIR` (the built UI, which the phone listener serves), `FD_APP_VERSION` (for Copy diagnostics), and, after a crash, `FD_PREVIOUS_RUN` (how the last run ended). The daemon passes none of them on to a flight.
+
 The dev app and the installed app share `%APPDATA%\FlightDirector` unless `FD_PROFILE` is set, so without it a dev build exits while the installed app is running (it says so in the console) and the installed window comes forward.
 
 ## Run from source, and a desktop shortcut
@@ -50,6 +52,7 @@ Or double-click **`FlightDirector.cmd`** in the repo folder. It installs depende
 | `pnpm publish-release` | Create the version's GitHub release from its changelog section, with the installer and `update.json` attached. The Release workflow runs it; by hand only if the workflow cannot. |
 | `pnpm icons` | Redraw the app and tray icons into `apps/desktop/assets` (they are drawn in code; the results are committed). |
 | `pnpm brand` | Redraw the mark, lockup, README banner, and social card into `docs/brand` (rendered with Electron; needs Windows for the Bahnschrift wordmark). |
+| `pnpm privacy` | The privacy check alone (`scripts/privacy-check.mjs`): no real email address or home folder in a tracked file. Part of `pnpm verify`. |
 | `pnpm verify` | Lint, the privacy check (no real email address or home folder in a tracked file), typecheck, test, and build, stopping at the first failure. Run before every commit. |
 | `pnpm site` | Preview the website in `site/` at `http://127.0.0.1:4321`. Keep it in step with the README. |
 | `pnpm logs` | Read a detailed-logging trace (Settings, Logs) as a timeline, filtered by flight, area, level, or time. |

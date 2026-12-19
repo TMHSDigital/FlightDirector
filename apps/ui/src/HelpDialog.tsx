@@ -382,6 +382,12 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                     <strong>Also edited by</strong> the other, in amber.
                   </li>
                   <li>
+                    The list view's Activity column says how long a flight's turns took and how many
+                    tokens its replies used (hover for the breakdown); a mission's header adds up
+                    its Director and crew. The line at the foot of the flight list says how much of
+                    your Claude plan's usage is used and when it resets, amber from 80%.
+                  </li>
+                  <li>
                     By keyboard: <code>{hotkeys.flightList}</code> moves focus to the flight list.
                     Up and Down move between rows, Home and End go to the ends, and Enter shows the
                     flight. Left and Right collapse and expand a mission or the Ended group. On a

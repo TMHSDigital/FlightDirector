@@ -33,10 +33,11 @@ Eight sessions today means eight windows, each costing memory and screen space, 
 
 ![The board: four flights in tiles. billing-service needs you (red), with its permission card under Waiting on you at the top of the flight list, and the other three are working. The side panel shows the focused flight's Git view.](docs/images/board.png)
 
-- **You always know who needs you.** A flight that stops to ask turns red and raises a Windows toast. `Ctrl+Alt+F12` jumps to it from any app.
+- **You always know who needs you.** A flight that stops to ask turns red and raises a Windows toast. `Ctrl+Alt+F12` jumps to it from any app, and `Ctrl+Alt+F10` takes you back to the flight you were on.
 - **Tiles your way.** 1, 2, 4, or 8 tiles, or your own layout. Drag, split, and tab them, or pop one out to another monitor.
-- **A day's work in one click.** Saved launches start several flights at once, each with its own folder, prompt, and, if you like, its own worktree and branch.
-- **Review without an IDE.** Files with git colors and a simple editor, and a read-only Git view with diffs, commits, and pull request checks.
+- **A day's work in one click.** Saved launches start several flights at once, each with its own folder, prompt, and, if you like, its own worktree and branch. Prompts you send often are a click away as chips.
+- **See what each flight costs.** The list view shows each flight's turns, time worked, and tokens, a mission's header adds them up, and the foot of the flight list shows how much of your plan's usage is used, amber from 80% and a toast at 90%.
+- **Review without an IDE.** Files with git colors, a simple editor, a Markdown preview, and a picture viewer, and a read-only Git view with diffs, commits, and pull request checks. Flights that edit the same file, in worktrees of one repo too, are told so.
 - **Close the window, keep the work.** Flights run on in the tray. Quit stops them cleanly and offers to resume each one next time.
 
 ## The Assistant: ask what's going on
@@ -46,8 +47,8 @@ Eight sessions today means eight windows, each costing memory and screen space, 
 - **Ask it about the board.** What needs you, what a flight did, how a mission is going, which issues of a repo are open. `Ctrl+Alt+F11` goes to it from any app.
 - **It acts within limits.** It starts launches and missions, prompts flights waiting for their next prompt, and stops flights. Anything past its limits (a looser permission mode than yours, more than 12 flights at once, stopping a flight that waits on you, a close, a worktree removal, a clone) waits on a card until you allow it. In Limited it never answers a permission card or approves a plan.
 - **Full is yours to turn on.** Off by default, behind a warning you must tick, it lets the Assistant act as you, except that stopping or closing a flight that waits on you still asks. It is dangerous, since anything it reads could steer it, and each run starts Limited again until you keep Full.
-- **Reach it from Claude Duet.** Turn on Remote Control in Settings, Assistant, and ask it what needs you from Claude Duet, claude.ai, or the Claude app while you are away. It tells you what each waiting flight asks and passes on your answers. Off by default; anyone signed in to your claude.ai account can reach it.
-- **Questions get cards too.** When Claude asks a question with options, you answer it on a card in the app or on your phone, as well as in its tile.
+- **Reach it from Claude Duet.** Turn on **Reachable from Claude Duet** in Settings, Assistant, and ask it what needs you from Claude Duet, claude.ai, or the Claude app while you are away. It tells you what each waiting flight asks and passes on your answers. Off by default; anyone signed in to your claude.ai account can reach it.
+- **Questions get cards too.** When Claude asks a question with options, you answer it on a card in the app or on your phone, as well as in its tile. A question, or something the Assistant needs your OK for, also opens in a window over the board once you stop typing; put it away and answer later from the sidebar.
 - **Everything it does is logged**, with the prompts it typed, in Settings, Assistant.
 
 <details>
@@ -80,6 +81,7 @@ The screenshots use demo projects, with Claude Code's account line removed.
 - **Houston**: a toast, taskbar badge, and tray dot when a flight needs you, a plan is ready, or a mission lands or stalls.
 - **One prompt, many flights** from the list view, now or when each one's turn ends, and **Continue at...** for a flight stopped by the usage limit.
 - **Phone access** (usable but unstable): the board, cards, and the Assistant from a phone paired over your own Tailscale network. Off by default.
+- **Settings search**: type part of a setting's name, or a word like "chrome", and jump to it.
 - **Updates** from this repo's GitHub Releases, installed only once the installer's size and SHA-512 match the release.
 
 FlightDirector is not an IDE, and it does not stage, commit, or open pull requests: Claude does that inside each flight. Every key and action is in [the guide](docs/GUIDE.md).

@@ -151,12 +151,13 @@ async function tour(cdp, demo) {
       await beat(3500);
       await still('assistant');
       await askAssistant('Start a flight on billing-service for the credit note rounding');
-      const asks = '.assistant-asks .permission-card';
-      await waitFor(`!!document.querySelector('${asks}')`, 'the Assistant asks card', 30000);
+      // What it asks opens in the ask window over the board, as well as on its card.
+      const asks = '.ask-window .permission-card';
+      await waitFor(`!!document.querySelector('${asks}')`, 'the ask window', 30000);
       mark('Past its limits, it asks you first');
       await beat(3000);
       await still('assistant-asks');
-      await click(button('Allow', within('.assistant-asks')), 'Allow on its card');
+      await click(button('Allow', within('.ask-window')), 'Allow in the ask window');
       await waitFor(`!!(${row('credit-notes')})`, 'the credit-notes flight', 30000);
       mark('Allowed: the flight starts');
       await beat(1500);

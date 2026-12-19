@@ -212,9 +212,16 @@ const FULL_ONLY = 'Only in Full ("act as me"), which the user turns on in Settin
 /**
  * The settings no tool changes, one list for the refusal, the write-back, and the tool's
  * description (#632): the Assistant's own section, the hotkeys, detailed logging, and the flights'
- * activity record (#517: an audit trail, not the Assistant's to turn off).
+ * activity record (#517: an audit trail, not the Assistant's to turn off), and the ask window (it
+ * decides how plainly the Assistant's own requests are seen).
  */
-export const PROTECTED_SETTINGS = ['assistant', 'hotkeys', 'logging', 'activityRecord'] as const;
+export const PROTECTED_SETTINGS = [
+  'assistant',
+  'hotkeys',
+  'logging',
+  'activityRecord',
+  'askWindow',
+] as const;
 const PROTECTED_LOWER = PROTECTED_SETTINGS.map((k) => k.toLowerCase());
 
 /** The tools that act as the user, and so only work in Full. */

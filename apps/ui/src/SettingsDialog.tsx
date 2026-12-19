@@ -27,6 +27,7 @@ import type { LaunchApi, PhoneApi } from './daemon';
 import { useDialogFocus } from './dialogFocus';
 import { FlightPromptsSettings } from './FlightPromptsSettings';
 import { HotkeysEditor } from './HotkeysEditor';
+import { PROTECTED_MARK } from './handsOff';
 import { LoggingSettings } from './LoggingSettings';
 import { MODES } from './launchForm';
 import { MissionTemplatesSettings } from './MissionTemplatesSettings';
@@ -380,6 +381,22 @@ export function SettingsDialog({
               <p className="muted">
                 A flight that needs you raises a toast while FlightDirector is not in front, unless
                 it is muted. This adds one for each finished run.
+              </p>
+              <label className="row" {...PROTECTED_MARK}>
+                <input
+                  type="checkbox"
+                  checked={settings.askWindow !== false}
+                  onChange={(e) => {
+                    const { askWindow: _old, ...rest } = settings;
+                    void save(e.target.checked ? rest : { ...rest, askWindow: false });
+                  }}
+                />
+                Open a window when a flight or the Assistant asks you something
+              </label>
+              <p className="muted">
+                A flight's question, or something the Assistant needs your OK for, opens over the
+                board, one at a time. Answer later puts it away until something new asks; the
+                sidebar keeps every card either way.
               </p>
             </section>
 

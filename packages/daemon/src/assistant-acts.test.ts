@@ -1886,6 +1886,7 @@ describe('flights and folders the user keeps hands off (#538)', () => {
       hotkeys: { quit: 'Ctrl+Shift+Q' },
       logging: { level: 'debug' },
       activityRecord: true,
+      askWindow: true,
     };
     for (const key of PROTECTED_SETTINGS) {
       for (const name of [key, key.toUpperCase()]) {
@@ -1903,6 +1904,13 @@ describe('flights and folders the user keeps hands off (#538)', () => {
   it("cannot turn off the flights' activity record, in Full too (#517)", async () => {
     const t = setup({ level: 'full' });
     const out = await t.run('set_settings', { settings: { activityRecord: false } });
+    expect(out.isError).toBe(true);
+    expect(t.done.saved).toEqual([]);
+  });
+
+  it('cannot turn off the window that shows what it asks, in Full too', async () => {
+    const t = setup({ level: 'full' });
+    const out = await t.run('set_settings', { settings: { askWindow: false } });
     expect(out.isError).toBe(true);
     expect(t.done.saved).toEqual([]);
   });

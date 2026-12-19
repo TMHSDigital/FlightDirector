@@ -62,7 +62,8 @@ export function questionAnswer(
   return { answers };
 }
 
-function QuestionItem({
+/** One question card, also shown in the ask window. */
+export function QuestionItem({
   card,
   onAnswer,
   onShow,

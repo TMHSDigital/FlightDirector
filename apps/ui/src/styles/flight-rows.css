@@ -949,3 +949,51 @@
   display: block;
   font-size: 11px;
 }
+
+/* The ask window (docs/SPEC.md, The ask window): one card at a time, larger than in the sidebar. */
+.ask-window {
+  width: min(520px, 92vw);
+  max-height: 76vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-1);
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.6);
+  /* Focused on open so no key lands on a button; the box itself needs no ring. */
+  outline: none;
+}
+
+.ask-window-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  padding: 14px 16px 8px;
+}
+
+.ask-window-head h2 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.ask-window-card {
+  margin: 0;
+  padding: 0 16px;
+  list-style: none;
+  overflow: auto;
+}
+
+.ask-window-card .permission-card,
+.ask-window-card .question-card {
+  font-size: 13px;
+}
+
+.ask-window-foot {
+  gap: 8px;
+  padding: 12px 16px 14px;
+}
+
+.ask-window-later {
+  margin-left: auto;
+}

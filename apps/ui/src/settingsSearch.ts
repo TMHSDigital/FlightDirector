@@ -37,6 +37,11 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
     label: 'Toast when a flight finishes while FlightDirector is not in front',
     words: 'notification done finished alert',
   },
+  {
+    page: 'notifications',
+    label: 'Open a window when a flight or the Assistant asks you something',
+    words: 'popup pop-up dialog question ask asks modal blur',
+  },
   { page: 'font', label: 'Font size', words: 'text terminal zoom bigger smaller larger' },
   { page: 'hotkeys', label: 'Hotkeys', words: 'keys shortcuts keyboard bindings' },
   { page: 'worktrees', label: 'Worktrees', words: 'worktree folder root remove clean disk' },

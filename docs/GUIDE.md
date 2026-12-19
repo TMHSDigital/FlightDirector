@@ -10,6 +10,8 @@ When a flight asks for a permission, a card under **Waiting on you** at the top 
 
 When Claude asks a question with options, a **question card** shows there too: pick an option for each question, or **Other** to write your own, then **Answer**. The menu in the flight's tile still works, and the first answer wins. A paired phone shows question cards too.
 
+A flight's question, and anything the Assistant needs your OK for, also opens in a window over the board, one at a time. It waits until you stop typing in a terminal, so no key meant for Claude lands in it. **Answer later** (or Esc) puts it away until something new asks, and the cards stay in the sidebar; `Ctrl+Alt+P` opens it again. Turn it off with **Open a window when a flight or the Assistant asks you something** in Settings, Notifications.
+
 ## Remote Control: the Assistant from Claude Duet
 
 Turn on **Reachable from Claude Duet** in Settings, Assistant, then **Restart the Assistant**. Its Claude Code session then runs with Remote Control, so you can reach it from Claude Duet, claude.ai, or the Claude app while you are away from the PC. Its row shows **Remote**.

@@ -22,12 +22,16 @@ export function AssistantAsks({
   );
 }
 
-function AskItem({
+/** One card of what the Assistant asks, also shown in the ask window. */
+export function AskItem({
   ask,
   onAnswer,
+  heading = true,
 }: {
   ask: AssistantAsk;
   onAnswer: (allow: boolean) => Promise<void>;
+  /** False in the ask window, whose own title already says the Assistant asks. */
+  heading?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -43,9 +47,11 @@ function AskItem({
   };
   return (
     <li className="permission-card">
-      <div className="permission-who">
-        <strong>The Assistant asks</strong>
-      </div>
+      {heading && (
+        <div className="permission-who">
+          <strong>The Assistant asks</strong>
+        </div>
+      )}
       <p className="assistant-ask-what">{ask.what}</p>
       {/* The facts of the request, written by FlightDirector, before the Assistant's own words. */}
       {ask.details && ask.details.length > 0 && (

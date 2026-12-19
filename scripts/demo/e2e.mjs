@@ -133,18 +133,19 @@ try {
     );
     for (const name of FLIGHTS) await step(`${name} is done`, saw(name, 'done'));
 
-    // A question menu (#637): held as a question card, answered there with the option picked.
+    // A question menu (#637): held as a question card, which also opens the ask window over the
+    // board; answered there with the option picked, which closes it.
     await cdp.click(button('Question'), 'the Question saved launch');
     await step(`${ASKER} needs you`, saw(ASKER, 'needs-you'));
-    const questionCard = `([...document.querySelectorAll('.question-card')].find((c) => c.textContent.includes(${JSON.stringify(ASKER)})) ?? document.createElement('i'))`;
+    const questionCard = `([...document.querySelectorAll('.ask-window .question-card')].find((c) => c.textContent.includes(${JSON.stringify(ASKER)})) ?? document.createElement('i'))`;
     await step(`${ASKER}'s question card shows`, `!!${questionCard}.closest('.question-card')`);
     await cdp.js(
       `[...${questionCard}.querySelectorAll('label')].find((l) => l.textContent.startsWith('SQLite'))?.querySelector('input')?.click()`,
     );
     await cdp.click(button('Answer', questionCard), `Answer on ${ASKER}'s question card`);
     await step(
-      `${ASKER}'s question card is answered`,
-      `!${questionCard}.closest('.question-card')`,
+      `${ASKER}'s question card is answered, and the ask window closed`,
+      `!${questionCard}.closest('.question-card') && !document.querySelector('.ask-window')`,
     );
     // Nothing typed in its tile, so only the card's answer let its turn go on to the end.
     await step(`${ASKER} is done`, saw(ASKER, 'done'));

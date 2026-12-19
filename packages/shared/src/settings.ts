@@ -138,6 +138,12 @@ export const Settings = z.object({
   worktreeRoot: z.string().max(1024).regex(ABSOLUTE_PATH, 'must be an absolute path').optional(),
   /** Opt-in: a toast when a flight finishes while the board is not in front. */
   toastOnDone: z.boolean().optional(),
+  /**
+   * Open a window over the board when a flight asks a question or the Assistant asks the user's
+   * OK (docs/SPEC.md, The ask window): on unless false. It decides how plainly the Assistant's own
+   * requests are seen, so it is the user's alone: the Assistant's set_settings refuses it.
+   */
+  askWindow: z.boolean().optional(),
   /** Detailed logging (docs/SPEC.md, Detailed logging): off unless set. */
   logging: LoggingSettings.optional(),
   terminalFontSize: z

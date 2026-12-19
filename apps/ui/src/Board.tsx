@@ -21,6 +21,8 @@ import {
   themeDark,
 } from 'dockview-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AskWindow } from './AskWindow';
+import { useAskWindow, waitingItems } from './askQueue';
 import { assistantOf, withoutAssistant } from './assistant';
 import { BoardNotices } from './BoardNotices';
 import {
@@ -479,6 +481,15 @@ export function Board({
     focusFirstCard();
   });
 
+  // The ask window (docs/SPEC.md, The ask window): flights' questions and the Assistant's asks.
+  const questions = useBoard((s) => s.questions);
+  const assistantAsks = useBoard((s) => s.assistantAsks);
+  const askWindowOn = useBoard((s) => s.settings.askWindow !== false);
+  const waiting = useMemo(() => waitingItems(questions, assistantAsks), [questions, assistantAsks]);
+  const dialogOpen =
+    launchOpen || settingsOpen !== null || switcherOpen || help !== null || feedbackOpen;
+  const askWindow = useAskWindow(waiting, askWindowOn, dialogOpen);
+
   // Every in-app hotkey's action, for its key and for the command palette (#251).
   const appActions: Partial<Record<HotkeyAction, () => void>> = {
     switcher: () => setSwitcherOpen(true),
@@ -500,7 +511,10 @@ export function Board({
     filesPanel: () => showView('files'),
     sidebar: () => toggleSidebar(),
     flightList: focusFlightList,
-    firstCard: focusFirstWaiting,
+    // With the ask window on and a question or ask waiting, the window; else the first card.
+    firstCard: () => {
+      if (!askWindow.reopen()) focusFirstWaiting();
+    },
     // The closes waiting on Undo are sent only once the quit is confirmed (onFlushCloses).
     quit: () => window.fd.quit(),
     preset1: () => preset(1),
@@ -508,10 +522,7 @@ export function Board({
     preset4: () => preset(4),
     preset8: () => preset(8),
   };
-  useInAppHotkeys(
-    appActions,
-    launchOpen || settingsOpen !== null || switcherOpen || help !== null || feedbackOpen,
-  );
+  useInAppHotkeys(appActions, dialogOpen || askWindow.open);
 
   const onOpenDiff = useCallback(
     (flightId: string, spec: DiffSpec, title: string) => {
@@ -1269,6 +1280,15 @@ export function Board({
                         revealFlight(api, flight);
                         useBoard.setState({ findRequest: { flightId: flight.id, query } });
                       }}
+                    />
+                  )}
+                  {askWindow.open && (
+                    <AskWindow
+                      items={waiting}
+                      onAnswerQuestion={actions.answerQuestion}
+                      onAnswerAsk={assistant.onAnswerAsk}
+                      onShow={missionActions.showFlight}
+                      onCollapse={askWindow.collapse}
                     />
                   )}
                 </RowHandlersContext.Provider>

@@ -166,6 +166,12 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                   your own, then <strong>Answer</strong>. The menu in the flight's tile still works,
                   and the first answer wins.
                 </p>
+                <p>
+                  A question, or something the Assistant needs your OK for, also opens in a window
+                  over the board once you stop typing. <strong>Answer later</strong> puts it away
+                  until something new asks; the cards stay here, and the next card hotkey opens it
+                  again. Settings, Notifications turns the window off.
+                </p>
               </Topic>
 
               <Topic id="starting" title="Starting flights">

@@ -52,6 +52,11 @@ describe('protected controls', () => {
       /<button\s+type="button"\s+className="rail-flight rail-assistant"/,
       "the Assistant's dot on the rail",
     ],
+    [
+      'AskWindow.tsx',
+      /<div\s+className="switcher-backdrop ask-window-backdrop"/,
+      'the ask window, all of it',
+    ],
   ] as const)('%s marks %s', (file, start, _what) => {
     const tag = tagAt(source(file), start);
     expect(tag, `${file}: ${start} not found`).not.toBe('');
@@ -73,6 +78,12 @@ describe('protected controls', () => {
     );
     expect(source('handsOff.ts')).toMatch(
       /PROTECTED_MARK = \{ 'data-assistant-protected': '' \} as const/,
+    );
+  });
+
+  it("marks the switch for the ask window, which decides how plainly the Assistant's asks show", () => {
+    expect(source('SettingsDialog.tsx')).toMatch(
+      /<label className="row" \{\.\.\.PROTECTED_MARK\}>\s*<input\s+type="checkbox"\s+checked=\{settings\.askWindow/,
     );
   });
 

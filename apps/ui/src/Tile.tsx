@@ -5,6 +5,7 @@ import { SerializeAddon } from '@xterm/addon-serialize';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import { Terminal } from '@xterm/xterm';
 import { type KeyboardEvent, type RefObject, useEffect, useRef, useState } from 'react';
+import { noteTerminalKey } from './askQueue';
 import { driving } from './assistantDrive';
 import type { DaemonClient } from './client';
 import { FLIGHT_MIME } from './dock';
@@ -226,7 +227,11 @@ export function Tile({
 
     // Keys typed while the board is not connected go nowhere: the tile says so (#572).
     setUnsent(false);
-    const input = t.onData((data) => setUnsent(!client.input(flightId, data)));
+    const input = t.onData((data) => {
+      // The ask window waits for a pause, so a key meant for this flight never lands in it.
+      noteTerminalKey();
+      setUnsent(!client.input(flightId, data));
+    });
     const resize = t.onResize(({ cols, rows }) => {
       if (!following) client.resize(flightId, cols, rows);
     });

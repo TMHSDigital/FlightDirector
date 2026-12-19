@@ -164,13 +164,14 @@ export async function resumeOffer(
 ): Promise<FlightInfo> {
   const { resume } = services;
   const record = resume.pending().find((r) => r.id === id);
-  if (!record) throw new UnknownFlightError(`nothing to resume with id ${id}`);
+  if (!record)
+    throw new UnknownFlightError('That flight is no longer among those that can be resumed.');
   const refusal = await resumeRefusal(services, record);
   if (refusal) throw new FlightError(refusal);
   return startFlight(services, record.cwd, resumeOptions(record, record.sessionId), {
     still: () => {
       if (!resume.pending().some((r) => r.id === id)) {
-        throw new UnknownFlightError(`nothing to resume with id ${id}`);
+        throw new UnknownFlightError('That flight is no longer among those that can be resumed.');
       }
       // Another flight may have started in its worktree while its folder was checked (#485).
       const running = runningInWorktree(services.registry, record);

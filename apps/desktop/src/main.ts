@@ -19,6 +19,7 @@ import { DaemonLog } from './daemon-log.js';
 import { daemonFlights, daemonPhonePort, startDaemon, stopDaemon } from './daemon-process.js';
 import { parseDevCwds } from './dev-cwds.js';
 import { editorEnv, findVsCode } from './editor.js';
+import { restartFailure, startFailure, stopped } from './failure-text.js';
 import { registerHotkeys } from './global-hotkeys.js';
 import {
   errorsSender,
@@ -498,7 +499,6 @@ app
             log.write(`daemon exited unexpectedly (code ${code})\n`);
             mainTrace?.event('daemon', 'exited unexpectedly', {}, { code });
             previousRun = `at ${new Date().toISOString()} with code ${code}; its last lines:\n${log.tail(8)}`;
-            const why = `Last lines of ${log.file}:\n${log.tail(8)}`;
             showWindow(win);
             // Windows may keep the dialog from taking focus; flash the taskbar button instead.
             win.flashFrame(true);
@@ -508,12 +508,7 @@ app
               defaultId: 0,
               cancelId: 1,
               title: 'FlightDirector',
-              message: 'The FlightDirector daemon stopped unexpectedly.',
-              detail: `Your flights stopped with it. Restart to resume them.${
-                unsaved > 0
-                  ? ' Restarting reloads the board, so unsaved changes in the editor are lost.'
-                  : ''
-              }\n\n${why}`,
+              ...stopped(path.dirname(log.file), unsaved > 0),
             });
             win.flashFrame(false);
             return response === 0;
@@ -532,7 +527,10 @@ app
           },
           failed: (err) => {
             log.write(mainErrorLine('could not restart the daemon', err));
-            dialog.showErrorBox('FlightDirector could not restart', String(err));
+            dialog.showErrorBox(
+              'FlightDirector could not restart',
+              restartFailure(err, path.dirname(log.file)),
+            );
           },
           quit: () => {
             quitting = true;
@@ -548,7 +546,10 @@ app
   })
   .catch((err: unknown) => {
     log.write(mainErrorLine('could not start', err));
-    dialog.showErrorBox('FlightDirector could not start', String(err));
+    dialog.showErrorBox(
+      'FlightDirector could not start',
+      startFailure(err, path.dirname(log.file)),
+    );
     // Not app.quit(): if the board window already exists, its close handler would hide it
     // instead, and the app would stay running with no window and no tray. Exiting also closes
     // the daemon's stdin, which stops it.

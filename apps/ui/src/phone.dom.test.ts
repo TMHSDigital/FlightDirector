@@ -59,7 +59,9 @@ describe('the phone page in a browser', () => {
       'Not allowed at the PC',
     );
     answer(403, 'not json');
-    await expect(phone.pairPhone('0'.repeat(32), 'iPhone')).rejects.toThrow('HTTP 403');
+    await expect(phone.pairPhone('0'.repeat(32), 'iPhone')).rejects.toThrow(
+      'FlightDirector refused that (403).',
+    );
     expect(phone.phoneToken()).toBeNull();
   });
 

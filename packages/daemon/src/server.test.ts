@@ -3886,7 +3886,9 @@ describe('websocket', () => {
     expect(await socket.next()).toEqual({ type: 'error', message: 'invalid message' });
     socket.send({ type: 'attach', flightId: 'missing' });
     const unknown = await socket.next();
-    expect(unknown.type === 'error' && unknown.message).toMatch(/^unknown flight/);
+    expect(unknown.type === 'error' && unknown.message).toBe(
+      'That flight is no longer on the board.',
+    );
     socket.send({ type: 'subscribe-flights' });
     expect(await socket.next()).toMatchObject({ type: 'flights' });
     socket.ws.close();
@@ -4065,7 +4067,7 @@ describe('unknown flights', () => {
     for (const [method, route, body] of routes) {
       const res = await call(method, route, body);
       expect({ route, status: res.status }).toEqual({ route, status: 404 });
-      expect(await res.json()).toEqual({ error: 'unknown flight: nope' });
+      expect(await res.json()).toEqual({ error: 'That flight is no longer on the board.' });
     }
   });
 });

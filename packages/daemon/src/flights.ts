@@ -1497,7 +1497,8 @@ export class FlightRegistry {
 
   #get(flightId: string): Flight {
     const flight = this.#flights.get(flightId);
-    if (!flight) throw new UnknownFlightError(`unknown flight: ${flightId}`);
+    // No id in the message: it reaches the board and the Assistant as it is (#655).
+    if (!flight) throw new UnknownFlightError('That flight is no longer on the board.');
     return flight;
   }
 }

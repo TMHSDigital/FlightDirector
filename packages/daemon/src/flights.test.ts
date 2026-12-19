@@ -1112,7 +1112,7 @@ describe('FlightRegistry', () => {
     expect(registry.info(id).name).toBe('api tests');
     registry.setName(id, null);
     expect(registry.info(id).name).toBeNull();
-    expect(() => registry.setName('nope', 'x')).toThrow(/unknown flight/);
+    expect(() => registry.setName('nope', 'x')).toThrow(/no longer on the board/);
   });
 
   it('ignores a hook that arrives after the flight exited, listeners included', async () => {
@@ -1166,7 +1166,7 @@ describe('FlightRegistry', () => {
 
   it('throws on unknown flights and kills live ptys on shutdown', () => {
     const { registry, ptys } = setup();
-    expect(() => registry.input('nope', 'x')).toThrow(/unknown flight/);
+    expect(() => registry.input('nope', 'x')).toThrow(/no longer on the board/);
     registry.create(CWD);
     registry.shutdown();
     expect(ptys[0]?.killed).toBe(true);

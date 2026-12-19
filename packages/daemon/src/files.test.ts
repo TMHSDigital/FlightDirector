@@ -618,7 +618,7 @@ describe('FileService.write', () => {
     expect(writes).toEqual(['new\n', 'old\n']);
     expect(saved.after).toBe('old\n');
     expect(saved.error).toBeInstanceOf(RequestError);
-    expect(saved.error.message).toBe('ENOSPC: it failed, write');
+    expect(saved.error.message).toBe('The disk is full.');
   });
 
   it('does not write again when a save could not open the file', async () => {
@@ -630,7 +630,9 @@ describe('FileService.write', () => {
     expect(writes).toBe(1);
     expect(saved.after).toBe('old\n');
     expect(saved.error).toBeInstanceOf(RequestError);
-    expect(saved.error.message).toBe('EBUSY: it failed, open');
+    expect(saved.error.message).toBe(
+      'Another program has the file open. Close it there, then try again.',
+    );
   });
 
   it('says so when the previous bytes could not be put back', async () => {
@@ -643,7 +645,7 @@ describe('FileService.write', () => {
       expect(saved.after).toBe('');
       expect(saved.error).toBeInstanceOf(RequestError);
       expect(saved.error.message).toMatch(
-        /^ENOSPC: it failed, write\. .*could not be put back.*saved\.md$/,
+        /^The disk is full\. The file could not be put back.*saved\.md$/,
       );
       expect(errors).toHaveBeenCalledTimes(1);
     } finally {

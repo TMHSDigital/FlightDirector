@@ -200,9 +200,13 @@ describe('request', () => {
     expect(calls[0]?.init.signal).toBeInstanceOf(AbortSignal);
   });
 
-  it('throws HTTP <status> when the error body is not an error response', async () => {
+  it('says what a failure status means when the error body is not an error response (#655)', async () => {
     stubFetch(() => json(500, { nope: true }));
-    await expect(getSettings(conn)).rejects.toThrow('HTTP 500');
+    await expect(getSettings(conn)).rejects.toThrow(
+      /^FlightDirector could not do that because of a problem of its own/,
+    );
+    stubFetch(() => json(404, 'gone'));
+    await expect(getSettings(conn)).rejects.toThrow('That is no longer there.');
   });
 
   it('sends the token as a bearer header', async () => {

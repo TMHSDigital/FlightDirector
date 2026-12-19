@@ -66,6 +66,7 @@ import {
   WorktreeChanges,
 } from '@fd/shared';
 import type { GitApi } from './GitPanel';
+import { unexplained } from './httpError';
 import { forgetPhone } from './phone';
 
 /** A phone's token was refused: forget it and show the pairing screen, once. */
@@ -134,7 +135,7 @@ async function request(
   // A phone whose token opens nothing has been removed at the PC: back to its pairing screen.
   if (res.status === 401 && conn.origin) phoneRemoved();
   if (!res.ok && !answers.includes(res.status)) {
-    throw new Error(ErrorResponse.safeParse(json).data?.error ?? `HTTP ${res.status}`);
+    throw new Error(ErrorResponse.safeParse(json).data?.error ?? unexplained(res.status));
   }
   return json;
 }
@@ -156,7 +157,7 @@ async function requestImage(conn: DaemonConnection, path: string): Promise<Blob>
   if (res.status === 401 && conn.origin) phoneRemoved();
   if (!res.ok) {
     const json: unknown = await res.json().catch(() => ({}));
-    throw new Error(ErrorResponse.safeParse(json).data?.error ?? `HTTP ${res.status}`);
+    throw new Error(ErrorResponse.safeParse(json).data?.error ?? unexplained(res.status));
   }
   return res.blob();
 }
@@ -467,7 +468,9 @@ export function launchApi(conn: DaemonConnection): LaunchApi {
     pickFolders: async () => {
       const picked = await window.fd.pickFolders();
       if (!Array.isArray(picked) || !picked.every((p) => typeof p === 'string')) {
-        throw new Error('folder picker returned invalid paths');
+        throw new Error(
+          'The folder picker gave back folders FlightDirector cannot use. Pick them again.',
+        );
       }
       return picked;
     },
@@ -595,7 +598,10 @@ function removal(body: unknown): number {
 export async function addFlight(conn: DaemonConnection): Promise<FlightInfo | null> {
   const cwd = await window.fd.pickFolder();
   if (cwd === null) return null;
-  if (typeof cwd !== 'string') throw new Error('folder picker returned an invalid path');
+  if (typeof cwd !== 'string')
+    throw new Error(
+      'The folder picker gave back a folder FlightDirector cannot use. Pick it again.',
+    );
   return startFlight(conn, cwd);
 }
 

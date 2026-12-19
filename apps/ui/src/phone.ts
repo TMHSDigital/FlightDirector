@@ -5,6 +5,7 @@
 // `window.fd`.
 import { PhonePairResponse } from '@fd/shared';
 import type { FdApi } from '../../desktop/src/preload-api';
+import { unexplained } from './httpError';
 
 /** Whether this page was served by the phone listener, which marks its copy of the page. */
 export const onPhone =
@@ -56,7 +57,7 @@ export async function pairPhone(code: string, name: string): Promise<void> {
   const json: unknown = await res.json().catch(() => ({}));
   if (!res.ok) {
     const error = (json as { error?: unknown }).error;
-    throw new Error(typeof error === 'string' ? error : `HTTP ${res.status}`);
+    throw new Error(typeof error === 'string' ? error : unexplained(res.status));
   }
   window.localStorage.setItem(TOKEN_KEY, PhonePairResponse.parse(json).token);
 }

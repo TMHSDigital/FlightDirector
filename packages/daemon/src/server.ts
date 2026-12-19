@@ -3,7 +3,7 @@
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { assistantEnabled, errorText, SIGN_IN_UNKNOWN } from '@fd/shared';
+import { assistantEnabled, SIGN_IN_UNKNOWN } from '@fd/shared';
 import { AssistantService, AssistantStore } from './assistant.js';
 import { AssistantAsks } from './assistant-asks.js';
 import { AssistantLog } from './assistant-log.js';
@@ -529,7 +529,12 @@ export function answerFailure(
     const where = req ? `${req.method} ${(req.url ?? '').split('?')[0]}` : 'a request';
     console.error(`daemon: ${where} failed:`, err);
   }
-  sendJson(res, badPath ? 400 : 500, { error: errorText(err) });
+  // The detail is in daemon.log; the board gets a sentence, not the daemon's own message (#655).
+  sendJson(res, badPath ? 400 : 500, {
+    error: badPath
+      ? 'That request names something that cannot be read.'
+      : 'FlightDirector could not do that because of a problem of its own. daemon.log (Settings, Logs) has the details.',
+  });
 }
 
 /** The fixed paths, each with the methods it takes, for tests. */

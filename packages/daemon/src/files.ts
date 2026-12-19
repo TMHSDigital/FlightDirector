@@ -74,15 +74,39 @@ export function decorate(dir: string, changes: readonly FileChange[]): Map<strin
   return out;
 }
 
+/** What the common file system failures mean, in the user's words (#655). */
+const FILE_PROBLEMS: Readonly<Record<string, string>> = {
+  EBUSY: 'Another program has the file open. Close it there, then try again.',
+  EPERM: 'Windows did not allow it: the file is read-only, or another program has it locked.',
+  EACCES: 'Windows did not allow it: the file is read-only, or another program has it locked.',
+  ENOENT: 'The file is no longer there.',
+  ENOSPC: 'The disk is full.',
+  EISDIR: 'That is a folder, not a file.',
+  EMFILE: 'Too many files are open at once. Try again in a moment.',
+};
+
 /**
- * A file system step of a request, failing as a refused request with Node's message (a file
- * removed meanwhile, or locked by another program), not as a server error.
+ * A file system failure as the user is told it: a plain sentence, never Node's message with its
+ * full path (#655). Node's own message goes to daemon.log.
+ */
+export function fileProblem(err: unknown): string {
+  console.warn(`daemon: a file step failed: ${errorText(err)}`);
+  const code = (err as NodeJS.ErrnoException | undefined)?.code;
+  return (
+    (code !== undefined && Object.hasOwn(FILE_PROBLEMS, code) ? FILE_PROBLEMS[code] : undefined) ??
+    'The file could not be read or written. daemon.log (Settings, Logs) says why.'
+  );
+}
+
+/**
+ * A file system step of a request, failing as a refused request that says what went wrong (a
+ * file removed meanwhile, or locked by another program), not as a server error.
  */
 async function refused<T>(step: Promise<T>): Promise<T> {
   try {
     return await step;
   } catch (err) {
-    throw new RequestError(errorText(err));
+    throw new RequestError(fileProblem(err));
   }
 }
 
@@ -573,11 +597,11 @@ export class FileService {
         } catch (restoreErr) {
           console.error(`daemon: could not put ${real} back after a failed save:`, restoreErr);
           throw new RequestError(
-            `${errorText(err)}. The file could not be put back as it was, and may now be empty or cut short: ${rel}`,
+            `${fileProblem(err)} The file could not be put back as it was, and may now be empty or cut short: ${rel}`,
           );
         }
       }
-      throw new RequestError(errorText(err));
+      throw new RequestError(fileProblem(err));
     }
     return { hash: sha256(bytes) };
   }

@@ -194,7 +194,7 @@
 }
 
 .editor-bar.conflict {
-  background: rgba(210, 153, 34, 0.14);
+  background: color-mix(in srgb, var(--amber) 14%, transparent);
   color: var(--amber);
 }
 

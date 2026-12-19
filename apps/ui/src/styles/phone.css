@@ -137,8 +137,8 @@
   margin-left: 6px;
   padding: 0 4px;
   border-radius: 8px;
-  background: #ff3b30;
-  color: #fff;
+  background: var(--red);
+  color: var(--fd-primary-hover);
   font-size: 11px;
   line-height: 16px;
 }

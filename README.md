@@ -1,12 +1,20 @@
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/brand/banner-dark.png"><img src="docs/brand/banner-light.png" alt="FlightDirector" width="640"></picture></p>
 
+<p align="center">
+  <a href="https://github.com/TMHSDigital/FlightDirector/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/TMHSDigital/FlightDirector?style=flat-square&amp;labelColor=2C3138&amp;label=release&amp;color=E9ECEF"></a>
+  <a href="https://github.com/TMHSDigital/FlightDirector/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/TMHSDigital/FlightDirector/total?style=flat-square&amp;labelColor=2C3138&amp;label=downloads&amp;color=1B1E22"></a>
+  <a href="#install"><img alt="Windows 10 and 11, x64" src="docs/readme/badge-windows.svg"></a>
+  <a href="https://docs.anthropic.com/en/docs/claude-code"><img alt="For Claude Code" src="docs/readme/badge-claude-code.svg"></a>
+  <a href="LICENSE.md"><img alt="License: PolyForm Strict 1.0.0" src="docs/readme/badge-license.svg"></a>
+</p>
+
 <h3 align="center">Every coding session you run, on one board.</h3>
 
 <p align="center">See what each one is doing and jump to the one that needs you. Or write a goal, approve the plan, and a Flight Director runs a crew of sessions until it lands on your branch. A desktop app for Claude Code on Windows 10 and 11 (x64).</p>
 
-<p align="center"><a href="https://github.com/TMHSDigital/FlightDirector/releases/latest"><b>Download for Windows</b></a> · <a href="https://tmhsdigital.github.io/FlightDirector/">Website</a> · <a href="CHANGELOG.md">Changelog</a></p>
+<p align="center"><a href="https://github.com/TMHSDigital/FlightDirector/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/button-download-for-windows-dark.svg"><img alt="Download for Windows" src="docs/readme/button-download-for-windows-light.svg"></picture></a>&nbsp;<a href="https://tmhsdigital.github.io/FlightDirector/"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/button-website-dark.svg"><img alt="Website" src="docs/readme/button-website-light.svg"></picture></a>&nbsp;<a href="CHANGELOG.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/button-changelog-dark.svg"><img alt="Changelog" src="docs/readme/button-changelog-light.svg"></picture></a></p>
 
-<p align="center"><a href="#missions-hand-over-a-goal">Missions</a> · <a href="#flights-your-own-sessions-side-by-side">Flights</a> · <a href="#the-assistant-ask-whats-going-on">Assistant</a> · <a href="#install">Install</a> · <a href="#build-from-source">Build from source</a> · <a href="#security-model">Security</a> · <a href="docs/GUIDE.md">Guide</a></p>
+<p align="center"><a href="#missions-hand-over-a-goal"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/button-missions-dark.svg"><img alt="Missions" src="docs/readme/button-missions-light.svg"></picture></a>&nbsp;<a href="#flights-your-own-sessions-side-by-side"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/button-flights-dark.svg"><img alt="Flights" src="docs/readme/button-flights-light.svg"></picture></a>&nbsp;<a href="#the-assistant-ask-whats-going-on"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/button-assistant-dark.svg"><img alt="Assistant" src="docs/readme/button-assistant-light.svg"></picture></a>&nbsp;<a href="#install"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/button-install-dark.svg"><img alt="Install" src="docs/readme/button-install-light.svg"></picture></a>&nbsp;<a href="#build-from-source"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/button-build-from-source-dark.svg"><img alt="Build from source" src="docs/readme/button-build-from-source-light.svg"></picture></a>&nbsp;<a href="#security-model"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/button-security-dark.svg"><img alt="Security" src="docs/readme/button-security-light.svg"></picture></a>&nbsp;<a href="docs/GUIDE.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/button-guide-dark.svg"><img alt="Guide" src="docs/readme/button-guide-light.svg"></picture></a></p>
 
 <p align="center"><img src="docs/images/mission.gif" width="860" alt="A mission from start to finish: a goal is typed, the Flight Director proposes a crew of three, the plan is approved, the members work in their own tiles, one permission is allowed on its card, and the work lands on main."></p>
 
@@ -128,6 +136,8 @@ The [full security model](docs/SECURITY-MODEL.md) has the rest. Report a problem
 ## Support and licence
 
 Questions go to Discussions, and bugs and ideas to Issues; [`SUPPORT.md`](SUPPORT.md) says what to put in a bug report. Support is best effort. FlightDirector is free and funded by donations, through [GitHub Sponsors](https://github.com/sponsors/TMHSDigital) or [Buy Me a Coffee](https://buymeacoffee.com/tmhospitalj).
+
+<p><a href="https://github.com/sponsors/TMHSDigital"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/button-github-sponsors-dark.svg"><img alt="GitHub Sponsors" src="docs/readme/button-github-sponsors-light.svg"></picture></a>&nbsp;<a href="https://buymeacoffee.com/tmhospitalj"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/button-buy-me-a-coffee-dark.svg"><img alt="Buy Me a Coffee" src="docs/readme/button-buy-me-a-coffee-light.svg"></picture></a></p>
 
 FlightDirector is source-available, not open source: it is under the [PolyForm Strict License 1.0.0](LICENSE.md), with added permissions for use at work and for contributions.
 

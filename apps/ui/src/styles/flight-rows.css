@@ -617,6 +617,17 @@
   gap: 6px;
 }
 
+/* The reason box takes a line of its own, so Deny and Cancel never squeeze it (#650). */
+.permission-card form.row input {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+/* In the narrow flight list, the buttons share each line they wrap onto (#650). */
+.flight-list .permission-card .row > button {
+  flex: 1 1 auto;
+}
+
 /* The cards of flights in no mission, above the part of the sidebar that scrolls, so every
    flight's prompt is answered in one place. It scrolls by itself when there are many. */
 .flight-permissions {

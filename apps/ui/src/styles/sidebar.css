@@ -66,17 +66,21 @@
   color: var(--text);
 }
 
+/* One line that scrolls sideways: as counts change, the list below never moves (#650). */
 .status-chips {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 4px;
   min-width: 0;
   margin: 0;
   padding: 2px 14px 6px;
   border: none;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 
 .status-chip {
+  flex: none;
   padding: 1px 7px;
   background: none;
   color: var(--text-2);

@@ -84,7 +84,10 @@ export interface TreeKillOptions {
   platform?: NodeJS.Platform;
   run?: (pid: number) => Promise<TreeKillResult>;
   fallbackMs?: number;
+  /** A failure, as an error in daemon.log (and Settings, Logs). */
   log?: (line: string) => void;
+  /** A tree ended as it should: an ordinary line, never counted as an error. */
+  info?: (line: string) => void;
 }
 
 /**
@@ -101,6 +104,7 @@ export function withTreeKill<T extends PtyLike>(child: T, options: TreeKillOptio
     run = runTaskkill,
     fallbackMs = TREE_KILL_FALLBACK_MS,
     log = (line) => console.error(line),
+    info = (line) => console.log(line),
   } = options;
   if (platform !== 'win32') return child;
   const ptyKill = child.kill.bind(child);
@@ -128,7 +132,8 @@ export function withTreeKill<T extends PtyLike>(child: T, options: TreeKillOptio
           return;
         }
         const others = Math.max(0, result.ended - 1);
-        log(
+        // A stop that worked is routine: as an error it showed as one in Settings, Logs.
+        info(
           `daemon: ended ${label}'s process tree: ${result.ended} process${result.ended === 1 ? '' : 'es'} (${others} started by it)`,
         );
         if (exited) return;

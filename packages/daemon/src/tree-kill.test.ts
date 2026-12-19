@@ -71,14 +71,23 @@ describe('withTreeKill', () => {
       const { child, ptyKill, exit } = fakePty(4242);
       const run = vi.fn(() => ended(4));
       const log = vi.fn();
-      const wrapped = withTreeKill(child, { label: 'flight f-1', platform: 'win32', run, log });
+      const info = vi.fn();
+      const wrapped = withTreeKill(child, {
+        label: 'flight f-1',
+        platform: 'win32',
+        run,
+        log,
+        info,
+      });
       wrapped.kill();
       expect(run).toHaveBeenCalledWith(4242);
       await treeKills.settled();
       expect(ptyKill).not.toHaveBeenCalled();
-      expect(log).toHaveBeenCalledWith(
+      expect(info).toHaveBeenCalledWith(
         "daemon: ended flight f-1's process tree: 4 processes (3 started by it)",
       );
+      // Routine, so not an error (it showed as one in Settings, Logs).
+      expect(log).not.toHaveBeenCalled();
       // A second stop while the exit is on its way runs nothing more.
       wrapped.kill();
       expect(run).toHaveBeenCalledTimes(1);
@@ -210,7 +219,7 @@ next();
     });
     const exited = new Promise<void>((resolve) => child.onExit(() => resolve()));
     const log = vi.fn();
-    const flight = withTreeKill(child, { label: 'flight test', log });
+    const flight = withTreeKill(child, { label: 'flight test', info: log });
 
     const deadline = Date.now() + 15_000;
     while (!['root', 'loop', 'child'].every((k) => read().some((r) => r.kind === k))) {

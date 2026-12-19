@@ -467,7 +467,7 @@
   font-stretch: semi-condensed;
   font-weight: 600;
   letter-spacing: 0.16em;
-  color: #e9ecef;
+  color: var(--fd-primary);
 }
 
 .board-empty .wordmark {

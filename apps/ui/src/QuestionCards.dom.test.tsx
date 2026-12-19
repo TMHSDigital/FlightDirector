@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import type { QuestionCard } from '@fd/shared';
 import { describe, expect, it, vi } from 'vitest';
+import { focusFirstCard, PermissionCards } from './PermissionCards';
 import { QuestionCards, questionAnswer } from './QuestionCards';
-import { click, render } from './testDom';
+import { click, press, render } from './testDom';
 
 const card: QuestionCard = {
   id: 'q1',
@@ -64,5 +65,35 @@ describe('question cards (#637)', () => {
         'Which checks?': { labels: ['lint', 'test'] },
       },
     });
+  });
+  it('joins the cards the keyboard reaches: the next card hotkey, Up and Down, and a name (#651)', () => {
+    render(
+      <>
+        <QuestionCards cards={[card]} onAnswer={async () => {}} />
+        <PermissionCards
+          name="Flights"
+          cards={[
+            {
+              id: 'p1',
+              flightId: 'f2',
+              member: 'web',
+              tool: 'Bash',
+              summary: 'npm test',
+              askedAt: 2,
+            },
+          ]}
+          onAnswer={async () => {}}
+        />
+      </>,
+    );
+    const question = document.querySelector<HTMLElement>('.question-card');
+    const permission = document.querySelector<HTMLElement>('.permission-card');
+    expect(question?.getAttribute('aria-label')).toBe('api asks you: Which database? (and 1 more)');
+    expect(focusFirstCard()).toBe(true);
+    expect(document.activeElement).toBe(question);
+    press(question as HTMLElement, 'ArrowDown');
+    expect(document.activeElement).toBe(permission);
+    press(permission as HTMLElement, 'ArrowUp');
+    expect(document.activeElement).toBe(question);
   });
 });

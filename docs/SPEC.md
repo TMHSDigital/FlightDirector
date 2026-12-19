@@ -298,7 +298,7 @@ Flights use Claude Code's own sign-in, and FlightDirector never reads, keeps, or
 | `Ctrl+Alt+E` | Show the Files view |
 | `Ctrl+Alt+S` | Collapse the flight list to a rail of status dots, or show it again |
 | `Ctrl+Alt+J` | Move focus to the flight list, for its arrow keys |
-| `Ctrl+Alt+P` | Move focus to the first permission card waiting on you (#527), showing the flight list first if it is a rail |
+| `Ctrl+Alt+P` | Open the ask window while anything it shows waits; otherwise move focus to the first card waiting on you, a question's or a permission's (#527, #651), showing the flight list first if it is a rail |
 | `Ctrl+Alt+L` | Toggle list view |
 | `Ctrl+Alt+F` | Find in the focused tile's scrollback |
 | `Ctrl+Shift+L` | New launch |

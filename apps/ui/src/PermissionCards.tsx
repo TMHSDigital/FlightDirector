@@ -9,15 +9,18 @@ import { type KeyboardEvent, useRef, useState } from 'react';
 import { PROTECTED_MARK, useHandsOff } from './handsOff';
 import { shortcutKey } from './terminalKeys';
 
-/** Marks a card the keyboard can answer (#527); "The Assistant asks" cards look alike but are not. */
-const CARD_KEYS = 'data-card-keys';
+/**
+ * Marks a card the keyboard can reach (#527): permission cards and question cards (#651). "The
+ * Assistant asks" cards look alike but are not.
+ */
+export const CARD_KEYS = 'data-card-keys';
 
 /** Every card the keyboard can answer, in the order they show. */
 const keyCards = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(`[${CARD_KEYS}]`)];
 
 /**
- * Move focus to the first permission card waiting on the user (#527, its hotkey). False when none
- * shows.
+ * Move focus to the first card waiting on the user, a question's or a permission's (#527, #651,
+ * its hotkey). False when none shows.
  */
 export function focusFirstCard(): boolean {
   const first = keyCards()[0];
@@ -26,7 +29,7 @@ export function focusFirstCard(): boolean {
 }
 
 /** The card `by` places after (or before) this one, across every list of cards. */
-function neighbour(card: HTMLElement, by: 1 | -1): HTMLElement | undefined {
+export function neighbour(card: HTMLElement, by: 1 | -1): HTMLElement | undefined {
   const all = keyCards();
   return all[all.indexOf(card) + by];
 }

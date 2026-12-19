@@ -149,12 +149,12 @@ describe('FlightRail', () => {
     const count = find('.rail-permissions');
     expect(count.textContent).toBe('3');
     expect(count.getAttribute('aria-label')).toBe(
-      '3 permissions are waiting on you. Show the flight list to answer.',
+      '3 cards are waiting on you. Show the flight list to answer.',
     );
     click(count);
     expect(opened).toBe(1);
     expect(document.querySelectorAll('.rail-flight')).toHaveLength(1);
-    expect(permissionsWaiting(1)).toBe('1 permission is waiting on you');
+    expect(permissionsWaiting(1)).toBe('1 card is waiting on you');
   });
 });
 

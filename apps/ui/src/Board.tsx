@@ -465,7 +465,7 @@ export function Board({
     focusListPending.current = false;
     listKeys.focus();
   });
-  // The first card hotkey (#527): the same, for the first permission card waiting.
+  // The first card hotkey (#527): the same, for the first card waiting (a question's, #651).
   const focusCardPending = useRef(false);
   const focusFirstWaiting = () => {
     if (!(useBoard.getState().layouts.sidebar ?? SIDEBAR_DEFAULT).collapsed) {
@@ -1052,8 +1052,10 @@ export function Board({
                             setListView(false);
                             revealFlight(api, flight);
                           }}
-                          // What the Assistant asks waits on the user too.
-                          permissions={permissions.length + assistant.asks.length}
+                          // Questions (#651) and what the Assistant asks wait on the user too.
+                          permissions={
+                            permissions.length + questions.length + assistant.asks.length
+                          }
                           onShowList={() => toggleSidebar(true)}
                           assistant={assistant.rail}
                         />
@@ -1209,7 +1211,7 @@ export function Board({
                   </div>
                   {onPhone && (
                     <PhoneNav
-                      needsYou={permissions.length + assistant.asks.length}
+                      needsYou={permissions.length + questions.length + assistant.asks.length}
                       onTerminal={() => {
                         // With no terminal open yet, the flight that needs you most.
                         if (api?.activePanel) return;

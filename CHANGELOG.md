@@ -8,6 +8,11 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 - **A window for what flights and the Assistant ask you.** A flight's question, or something the Assistant needs your OK for, opens in a window over the blurred board, one at a time, so it is hard to miss. It waits until you stop typing in a terminal, and never puts the keyboard on a button, so no key meant for Claude answers it. **Answer later** puts it away until something new asks; the cards stay in the sidebar, and `Ctrl+Alt+P` opens it again. On by default; turn it off in Settings, Notifications.
 
+### Fixed
+
+- **A permission card no longer moves under the pointer.** The status chips above the flight list wrapped onto more lines as counts changed, moving the cards below them, so a click meant for Allow could land on Deny... They now stay on one line. In the narrow flight list, a card's buttons fill each line, and the reason box for Deny gets a line of its own (#650).
+- **Question cards count, and the keyboard reaches them.** The red count on the collapsed flight list now includes flights' questions, and `Ctrl+Alt+P` and Up and Down reach question cards as they do permission cards (#651).
+
 ## 1.21.0 (2026-12-17)
 
 ### Added

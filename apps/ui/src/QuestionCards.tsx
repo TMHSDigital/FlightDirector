@@ -8,8 +8,9 @@ import {
   type QuestionAnswer,
   type QuestionCard,
 } from '@fd/shared';
-import { useState } from 'react';
+import { type KeyboardEvent, useState } from 'react';
 import { PROTECTED_MARK, useHandsOff } from './handsOff';
+import { CARD_KEYS, neighbour } from './PermissionCards';
 import { useBoard } from './store';
 
 /** What is picked for one question: option labels, or the user's own text for "Other". */
@@ -95,8 +96,25 @@ export function QuestionItem({
     }
   };
 
+  // Up and Down on the card itself move between cards, as on permission cards (#651); the next
+  // card hotkey reaches it too.
+  const onKey = (e: KeyboardEvent<HTMLLIElement>) => {
+    if (e.target !== e.currentTarget || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    e.preventDefault();
+    neighbour(e.currentTarget, e.key === 'ArrowDown' ? 1 : -1)?.focus();
+  };
+  const first = card.questions[0]?.question ?? '';
   return (
-    <li className="question-card" {...(handsOff || own ? PROTECTED_MARK : {})}>
+    <li
+      className="question-card"
+      {...(handsOff || own ? PROTECTED_MARK : {})}
+      // biome-ignore lint/a11y/noNoninteractiveTabindex: the card takes keys of its own (#651)
+      tabIndex={0}
+      {...{ [CARD_KEYS]: '' }}
+      aria-label={`${card.member} asks you: ${first}${card.questions.length > 1 ? ` (and ${card.questions.length - 1} more)` : ''}`}
+      onKeyDown={onKey}
+    >
       <div className="permission-who">
         {onShow ? (
           <button

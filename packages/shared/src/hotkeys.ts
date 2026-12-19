@@ -43,7 +43,8 @@ export const HOTKEY_LABELS: Record<HotkeyAction, string> = {
   filesPanel: 'Show the Files view',
   sidebar: 'Collapse the flight list to a rail of status dots, or show it again',
   flightList: 'Move focus to the flight list, for its arrow keys',
-  firstCard: 'Move focus to the first permission card waiting on you (then A allows, D denies)',
+  firstCard:
+    'Open the ask window, or move focus to the first card waiting on you (A allows, D denies a permission)',
   listView: 'Switch between tiles and the list view',
   findInTile: "Find in the focused tile's scrollback",
   launch: 'New launch: start flights in several folders',

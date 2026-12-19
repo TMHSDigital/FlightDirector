@@ -85,9 +85,9 @@ export function SidebarResize({
   );
 }
 
-/** How many permissions wait on the user, as the rail's count says it. */
+/** How many cards wait on the user (permissions, questions, the Assistant's asks), as the rail says. */
 export function permissionsWaiting(n: number): string {
-  return n === 1 ? '1 permission is waiting on you' : `${n} permissions are waiting on you`;
+  return n === 1 ? '1 card is waiting on you' : `${n} cards are waiting on you`;
 }
 
 /**

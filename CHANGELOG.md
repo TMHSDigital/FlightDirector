@@ -4,6 +4,8 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+## 1.22.0 (2026-12-19)
+
 ### Added
 
 - **A window for what flights and the Assistant ask you.** A flight's question, or something the Assistant needs your OK for, opens in a window over the blurred board, one at a time, so it is hard to miss. It waits until you stop typing in a terminal, and never puts the keyboard on a button, so no key meant for Claude answers it. **Answer later** puts it away until something new asks; the cards stay in the sidebar, and `Ctrl+Alt+P` opens it again. On by default; turn it off in Settings, Notifications.

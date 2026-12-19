@@ -23,6 +23,14 @@ export interface MarkdownHost {
  */
 export function MarkdownView({ text, host }: { text: string; host: MarkdownHost }) {
   const tokens = useMemo(() => marked.lexer(text, { gfm: true }), [text]);
+  // A blank pane looked like a preview that failed (#653).
+  if (text.trim() === '') {
+    return (
+      <div className="markdown-view">
+        <p className="muted">This file is empty.</p>
+      </div>
+    );
+  }
   return <div className="markdown-view">{blocks(tokens, host)}</div>;
 }
 

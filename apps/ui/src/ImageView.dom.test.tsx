@@ -29,8 +29,33 @@ describe('ImageView (#644)', () => {
     expect(img.alt).toBe('shot.png');
     expect(find('.image-view .editor-bar').textContent).toContain('2 KB');
     expect(find('.image-frame').classList.contains('fit')).toBe(true);
-    click(find<HTMLButtonElement>('.image-view .editor-bar button'));
+    const toggle = find<HTMLButtonElement>('.image-view .editor-bar button');
+    click(toggle);
     expect(find('.image-frame').classList.contains('fit')).toBe(false);
+    // One name in both states, its state in aria-pressed (#653).
+    expect([toggle.textContent, toggle.getAttribute('aria-pressed')]).toEqual([
+      'Actual size',
+      'true',
+    ]);
+  });
+
+  it('says so when the file cannot be drawn, instead of loading forever (#653)', async () => {
+    render(
+      <ImageView
+        git={git(async () => ({ size: 10 }) as Blob)}
+        flightId="f1"
+        path="bad.png"
+        visible
+      />,
+    );
+    await act(async () => {});
+    expect(find('.image-view .editor-bar').textContent).toContain('Loading...');
+    act(() => {
+      find('.image-frame img').dispatchEvent(new Event('error'));
+    });
+    expect(find('.image-view .editor-bar').textContent).toContain(
+      'could not be shown as a picture',
+    );
   });
 
   it("says why when the picture can't be read", async () => {
@@ -45,7 +70,9 @@ describe('ImageView (#644)', () => {
       />,
     );
     await act(async () => {});
-    expect(find('.git-note').textContent).toMatch(/too large/);
+    const note = find('.git-note');
+    expect(note.textContent).toMatch(/^Could not read this picture: .*too large/);
+    expect(note.classList.contains('error')).toBe(true);
   });
 
   it('says sizes in bytes, KB, and MB', () => {

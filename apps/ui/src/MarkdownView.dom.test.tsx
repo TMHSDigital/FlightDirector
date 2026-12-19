@@ -24,6 +24,11 @@ const host = (over: Partial<MarkdownHost> = {}): MarkdownHost => ({
 });
 
 describe('MarkdownView (#644)', () => {
+  it('says an empty file is empty, instead of a blank pane (#653)', () => {
+    const { host: el } = render(<MarkdownView text={'  \n\n'} host={host()} />);
+    expect(el.textContent).toBe('This file is empty.');
+  });
+
   it('draws headings, task lists, tables, and code', () => {
     const { host: el } = render(
       <MarkdownView

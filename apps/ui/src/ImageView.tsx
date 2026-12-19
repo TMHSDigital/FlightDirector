@@ -31,6 +31,8 @@ export function ImageView({
   const [error, setError] = useState<string | null>(null);
   const [fit, setFit] = useState(true);
   const [pixels, setPixels] = useState<{ w: number; h: number } | null>(null);
+  // A file the page cannot draw (a broken PNG, an SVG it rejects) ends Loading... too (#653).
+  const [broken, setBroken] = useState(false);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: tick only asks for a fresh read
   useEffect(() => {
@@ -42,6 +44,7 @@ export function ImageView({
         if (!live) return;
         url = URL.createObjectURL(blob);
         setPicture({ url, bytes: blob.size });
+        setBroken(false);
         setError(null);
       },
       (err: unknown) => live && setError(errorText(err)),
@@ -52,21 +55,30 @@ export function ImageView({
     };
   }, [git, flightId, path, visible, tick]);
 
-  if (error) return <p className="git-note">{error}</p>;
+  if (error) return <p className="git-note error">Could not read this picture: {error}</p>;
   return (
     <div className="diff editor image-view">
       <div className="editor-bar" role="status">
         <span>
-          {pixels ? `${pixels.w} x ${pixels.h} pixels` : 'Loading...'}
+          {broken
+            ? 'This file could not be shown as a picture'
+            : pixels
+              ? `${pixels.w} x ${pixels.h} pixels`
+              : 'Loading...'}
           {picture ? `, ${bytesText(picture.bytes)}` : ''}
         </span>
         <button
           type="button"
           aria-pressed={!fit}
-          title={fit ? 'Show the picture at its own size' : 'Fit the picture to the tab'}
+          title={
+            fit
+              ? 'Show the picture at its own size'
+              : 'Showing it at its own size; press again to fit it to the tab'
+          }
           onClick={() => setFit((f) => !f)}
         >
-          {fit ? '100%' : 'Fit'}
+          {/* One name whatever its state, as a toggle should have (#653). */}
+          Actual size
         </button>
       </div>
       <div className={`image-frame${fit ? ' fit' : ''}`}>
@@ -77,6 +89,7 @@ export function ImageView({
             onLoad={(e) =>
               setPixels({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })
             }
+            onError={() => setBroken(true)}
           />
         )}
       </div>

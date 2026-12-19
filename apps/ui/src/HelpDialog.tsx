@@ -454,6 +454,13 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                     its line.
                   </li>
                   <li>
+                    A Markdown file's tab has <strong>Edit</strong>, <strong>Split</strong>, and{' '}
+                    <strong>Preview</strong>: the preview shows it rendered, unsaved edits included.
+                    Its links open other files of the flight, or GitHub pages; nothing in it runs,
+                    and nothing is loaded from the web. A picture file opens in a viewer, fit to the
+                    tab or at its actual size.
+                  </li>
+                  <li>
                     A file path a flight prints in its tile, such as <code>src/app.ts:42</code>, is
                     a link when it is one of the flight's files: click it to open the file at that
                     line.

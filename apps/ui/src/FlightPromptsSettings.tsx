@@ -120,7 +120,7 @@ export function FlightPromptsSettings({
         <button
           type="button"
           disabled={own.length >= MAX_FLIGHT_PROMPTS}
-          title="Write a prompt you send often, to fill it in with one click"
+          title="Add a prompt for flights: its chip fills it in above a prompt box, and never sends it"
           onClick={() => {
             setError(null);
             setEditing({ index: null, name: '', text: '' });

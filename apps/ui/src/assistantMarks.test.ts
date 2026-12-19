@@ -95,7 +95,7 @@ describe('protected controls', () => {
       'data-assistant-private="Settings, Logs"',
     );
     const pages = source('settingsSearch.ts');
-    expect(pages).toMatch(/\{ id: 'phone', label: 'Phone \(unstable\)', protect: true \}/);
+    expect(pages).toMatch(/\{ id: 'phone', label: 'Phone', protect: true \}/);
     expect(pages).toMatch(/\{ id: 'logs', label: 'Logs', protect: true \}/);
     expect(source('PageNav.tsx')).toMatch(
       /\{\.\.\.\(p\.protect \? \{ 'data-assistant-protected': '' \} : \{\}\)\}/,

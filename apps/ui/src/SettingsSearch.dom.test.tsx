@@ -109,3 +109,24 @@ describe('Settings search (#526)', () => {
     expect(find('.settings-hits button').hasAttribute('data-assistant-protected')).toBe(true);
   });
 });
+
+describe('Settings rough edges (#654)', () => {
+  it('says it is checking for updates until main has answered', () => {
+    open();
+    expect(find('#settings-updates').textContent).toContain('Checking for updates...');
+    expect(find('#settings-updates').textContent).not.toContain('Up to date.');
+  });
+
+  it('says why a member cap it puts back was not kept', () => {
+    open();
+    const cap = document.querySelector('.mission-defaults input') as HTMLInputElement;
+    type(cap, '99');
+    act(() => {
+      cap.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+    });
+    expect(find('#settings-cap-error').textContent).toMatch(/^99 is not a whole number from 1 to/);
+    expect(cap.value).toBe('');
+    type(cap, '3');
+    expect(document.querySelector('#settings-cap-error')).toBeNull();
+  });
+});

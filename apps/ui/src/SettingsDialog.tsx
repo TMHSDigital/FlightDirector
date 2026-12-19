@@ -162,6 +162,7 @@ export function SettingsDialog({
   // Mission defaults (docs/SPEC.md, Flight Director): typed fields save when they lose focus.
   const defaults: MissionDefaults = settings.missionDefaults ?? {};
   const [capText, setCapText] = useState(defaults.cap !== undefined ? String(defaults.cap) : '');
+  const [capError, setCapError] = useState<string | null>(null);
   const [modelText, setModelText] = useState(defaults.model ?? '');
   const [assistantModel, setAssistantModel] = useState(settings.assistant?.model ?? '');
   // One of the Assistant's settings changed; unset ones are left out, as the schema wants.
@@ -530,13 +531,23 @@ export function SettingsDialog({
                     inputMode="numeric"
                     value={capText}
                     placeholder={String(DEFAULT_MEMBER_CAP)}
-                    onChange={(e) => setCapText(e.target.value)}
+                    aria-describedby={capError ? 'settings-cap-error' : undefined}
+                    onChange={(e) => {
+                      setCapText(e.target.value);
+                      setCapError(null);
+                    }}
                     onBlur={() => {
                       const n = Number(capText);
                       if (capText.trim() === '') setMissionDefault({ cap: undefined });
                       else if (Number.isInteger(n) && n >= 1 && n <= MAX_MEMBER_CAP) {
                         setMissionDefault({ cap: n });
-                      } else setCapText(defaults.cap !== undefined ? String(defaults.cap) : '');
+                      } else {
+                        // Put back, and say why, instead of quietly (#654).
+                        setCapError(
+                          `${capText.trim()} is not a whole number from 1 to ${MAX_MEMBER_CAP}, so the cap stays as it was.`,
+                        );
+                        setCapText(defaults.cap !== undefined ? String(defaults.cap) : '');
+                      }
                     }}
                   />
                 </label>
@@ -568,6 +579,11 @@ export function SettingsDialog({
                   />
                 </label>
               </div>
+              {capError && (
+                <p className="error" id="settings-cap-error" role="alert">
+                  {capError}
+                </p>
+              )}
               <MissionTemplatesSettings settings={settings} onSaveSettings={onSaveSettings} />
             </section>
 
@@ -774,7 +790,10 @@ export function SettingsDialog({
                   </button>
                 </div>
               ) : (
-                <p className="muted">{update?.error ?? 'Up to date.'}</p>
+                // Up to date only once main has said so; before that it is still asking (#654).
+                <p className="muted">
+                  {update ? (update.error ?? 'Up to date.') : 'Checking for updates...'}
+                </p>
               )}
               <p className="muted source">From {update?.source ?? 'GitHub Releases'}.</p>
               <div className="row">

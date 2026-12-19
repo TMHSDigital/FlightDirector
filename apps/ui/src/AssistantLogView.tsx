@@ -77,12 +77,16 @@ export function AssistantLogView({
   const [log, setLog] = useState<AssistantLogEntry[] | null>(null);
   const [more, setMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Between Show the log and its lines, so the view is not blank meanwhile (#654).
+  const [reading, setReading] = useState(false);
   // Lines newer than this were not there the last time the user read the log.
   const [seenAt, setSeenAt] = useState<number>(readAt);
   const load = (next: Filter, before?: number) => {
     setError(null);
+    setReading(true);
     readLog({ ...FILTERS[next].query, ...(before !== undefined ? { before } : {}) }).then(
       (lines) => {
+        setReading(false);
         const newest = [...lines].reverse();
         setLog((shown) => (before !== undefined && shown ? [...shown, ...newest] : newest));
         setMore(lines.length >= LOG_PAGE);
@@ -97,7 +101,10 @@ export function AssistantLogView({
           }
         }
       },
-      (err: unknown) => setError(errorText(err)),
+      (err: unknown) => {
+        setReading(false);
+        setError(errorText(err));
+      },
     );
   };
   const show = (next: Filter) => {
@@ -138,9 +145,10 @@ export function AssistantLogView({
         </label>
       </div>
       {error && <p className="error">{error}</p>}
+      {reading && !log && <p className="muted">Reading the log...</p>}
       {log &&
         (log.length === 0 ? (
-          <p className="muted">Nothing yet.</p>
+          <p className="muted">{filter === 'all' ? 'Nothing yet.' : `No line matches: .`}</p>
         ) : (
           <section className="assistant-log" aria-label="The Assistant log, newest first">
             {groupByTurn(log).map((g, i) =>

@@ -66,6 +66,28 @@ describe('reading the Assistant log (#442)', () => {
       });
     }
     expect(t.queries).toEqual([{ tools: ASSISTANT_DECISION_TOOLS }, { outcome: 'refused' }]);
+    // A filter that finds nothing says so, not "Nothing yet." (#654).
+    expect(t.host.textContent).toMatch(/No line matches: /);
+    expect(t.host.textContent).not.toMatch(/Nothing yet\./);
+  });
+
+  it('says it is reading until the lines come, and Nothing yet. for an empty log (#654)', async () => {
+    let answer: (lines: AssistantLogEntry[]) => void = () => {};
+    const readLog = vi.fn(
+      () =>
+        new Promise<AssistantLogEntry[]>((resolve) => {
+          answer = resolve;
+        }),
+    );
+    const { host } = render(<AssistantLogView readLog={readLog} />);
+    const show = [...host.querySelectorAll('button')].find(
+      (b) => b.textContent === 'Show the log',
+    ) as HTMLButtonElement;
+    await act(async () => show.click());
+    expect(host.textContent).toContain('Reading the log...');
+    await act(async () => answer([]));
+    expect(host.textContent).not.toContain('Reading the log...');
+    expect(host.textContent).toContain('Nothing yet.');
   });
 
   it('reads older lines from before the oldest shown, when a page was full', async () => {

@@ -329,11 +329,11 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
               <Topic id="phone" title="Phone access">
                 <p>
                   Use FlightDirector from your phone, over your own Tailscale network. It is off
-                  until you turn it on in Settings, <strong>Phone (unstable)</strong>, and it is
-                  new: expect rough edges. Tailscale must be on this PC and the phone, signed in to
-                  the same tailnet. Tailscale needs one serve command:{' '}
-                  <strong>Set up for me</strong> runs it, or <strong>Copy</strong> it and run it
-                  yourself. Nothing is reachable from the public internet.
+                  until you turn it on in Settings, <strong>Phone</strong>, and it is new: expect
+                  rough edges. Tailscale must be on this PC and the phone, signed in to the same
+                  tailnet. Tailscale needs one serve command: <strong>Set up for me</strong> runs
+                  it, or <strong>Copy</strong> it and run it yourself. Nothing is reachable from the
+                  public internet.
                 </p>
                 <p>
                   <strong>Pair a phone</strong> shows a QR code to scan with the phone's camera; its
@@ -537,7 +537,7 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                     Assistant log.
                   </li>
                   <li>
-                    <strong>Phone (unstable)</strong>: phone access, Tailscale, and paired phones.
+                    <strong>Phone</strong>: phone access, Tailscale, and paired phones.
                   </li>
                   <li>
                     <strong>Claude Code</strong>: whether it is signed in, and{' '}

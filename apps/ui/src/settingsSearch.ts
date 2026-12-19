@@ -11,7 +11,7 @@ export const SETTINGS_SECTIONS = [
   { id: 'repos', label: 'Repos' },
   { id: 'assistant', label: 'Assistant' },
   // Phone access and the logs are the user's alone: window control neither opens nor sees them.
-  { id: 'phone', label: 'Phone (unstable)', protect: true },
+  { id: 'phone', label: 'Phone', protect: true },
   { id: 'claude', label: 'Claude Code' },
   { id: 'updates', label: 'Updates' },
   { id: 'logs', label: 'Logs', protect: true },

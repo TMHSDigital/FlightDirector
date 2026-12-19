@@ -362,8 +362,14 @@ function TextFilePanel({
             <>
               <span>{status ?? 'Unsaved changes'}</span>
               {dirty && (
-                <button type="button" disabled={saving} onClick={() => void save()}>
-                  Save (Ctrl+S)
+                <button
+                  type="button"
+                  disabled={saving}
+                  title="Save the file (Ctrl+S)"
+                  aria-keyshortcuts="Control+S"
+                  onClick={() => void save()}
+                >
+                  Save
                 </button>
               )}
             </>

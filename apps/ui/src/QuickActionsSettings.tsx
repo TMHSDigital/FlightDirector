@@ -194,7 +194,7 @@ export function QuickActionsSettings({
         <button
           type="button"
           disabled={own.length >= MAX_QUICK_ACTIONS}
-          title="Write a prompt you reuse, to send it to the Assistant with one click"
+          title="Add a prompt for the Assistant: one click sends it to the Assistant"
           onClick={() => {
             setError(null);
             setEditing({ index: null, name: '', prompt: '' });

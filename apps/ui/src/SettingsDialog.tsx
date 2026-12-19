@@ -732,9 +732,10 @@ export function SettingsDialog({
               </label>
               <p className="muted">
                 Each flight started from now on gets a status line that tells FlightDirector how
-                much of your Claude plan's 5-hour and weekly usage is used, shown at the foot of the
-                flight list, with a toast at 90%. It takes the place of your own status line inside
-                flights. Claude Code reports this for claude.ai plans only.
+                much of your Claude plan's usage windows are used (5-hour, weekly, and a spend limit
+                if your plan has one), shown at the foot of the flight list, with a toast at 90%. It
+                takes the place of your own status line inside flights. Claude Code reports this for
+                claude.ai plans only.
               </p>
             </section>
 

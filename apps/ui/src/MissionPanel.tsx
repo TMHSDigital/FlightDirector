@@ -175,7 +175,10 @@ export function MissionPanel({
             <span className="muted"> · lands on {mission.base}</span>
           )}
           {tokens && (
-            <span className="muted" title={tokensTitle(tokens)}>
+            <span
+              className="muted"
+              title={tokensTitle(tokens, 'Tokens the Director and crew used together')}
+            >
               {' '}
               · {tokensText(tokenTotal(tokens))} tokens
             </span>

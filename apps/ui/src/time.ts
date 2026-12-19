@@ -72,14 +72,21 @@ export function useNow(intervalMs: number): number {
 /** A count of tokens as the board says it: 950, 12k, 1.3M (#611). */
 export function tokensText(n: number): string {
   if (n < 1000) return String(n);
-  if (n < 1_000_000) return `${Math.round(n / 1000)}k`;
+  // Below 999,500, so a count that would round to "1000k" says "1M" (#652).
+  if (n < 999_500) return `${Math.round(n / 1000)}k`;
   return `${(n / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
 }
 
-/** What a flight's tokens are made of, for a tooltip (#611). */
-export function tokensTitle(t: FlightTokens): string {
+/**
+ * What a flight's tokens are made of, for a tooltip (#611). `whose` says whose they are: a
+ * flight's own by default, or a mission's Director and crew together (#652).
+ */
+export function tokensTitle(
+  t: FlightTokens,
+  whose = 'Tokens its replies used since FlightDirector started it',
+): string {
   return [
-    `Tokens its replies used since FlightDirector started it: ${tokensText(tokenTotal(t))}`,
+    `${whose}: ${tokensText(tokenTotal(t))}`,
     `Input: ${tokensText(t.input)}`,
     `Output: ${tokensText(t.output)}`,
     `Read from the prompt cache: ${tokensText(t.cacheRead)}`,

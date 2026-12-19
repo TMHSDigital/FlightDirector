@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { elapsed, flightActivity, relativeTime, shortElapsed, tokensText } from './time';
+import {
+  elapsed,
+  flightActivity,
+  relativeTime,
+  shortElapsed,
+  tokensText,
+  tokensTitle,
+} from './time';
 
 describe('elapsed', () => {
   it('says how long to the minute', () => {
@@ -93,5 +100,23 @@ describe('tokensText (#611)', () => {
       tokensText(1_300_000),
       tokensText(2_000_000),
     ]).toEqual(['950', '12k', '1.3M', '2M']);
+  });
+
+  it('never says 1000k (#652)', () => {
+    expect([tokensText(999_499), tokensText(999_500), tokensText(1_000_000)]).toEqual([
+      '999k',
+      '1M',
+      '1M',
+    ]);
+  });
+
+  it('says whose tokens a tooltip counts (#652)', () => {
+    const t = { input: 1, output: 2, cacheRead: 3, cacheWrite: 4 };
+    expect(tokensTitle(t).split('\n')[0]).toBe(
+      'Tokens its replies used since FlightDirector started it: 10',
+    );
+    expect(tokensTitle(t, 'Tokens the Director and crew used together').split('\n')[0]).toBe(
+      'Tokens the Director and crew used together: 10',
+    );
   });
 });

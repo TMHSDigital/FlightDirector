@@ -35,11 +35,20 @@ export function usageMeter(
   const line = ({ name, window }: (typeof all)[number]) =>
     `${USAGE_WINDOW_LABELS[name]}: ${pctText(window.usedPct)} used, resets ${resetText(window.resetsAt, now)}`;
   return {
-    text: `${USAGE_WINDOW_LABELS[top.name]} usage ${pctText(top.window.usedPct)}, resets ${resetText(top.window.resetsAt, now)}`,
+    // "Spend limit usage 40%" read oddly; every window now reads as in the title (#652).
+    text: line(top),
     title: `The plan's usage, as a flight last reported it (${elapsed(now - usage.at)} ago):\n${all.map(line).join('\n')}`,
     warn: top.window.usedPct >= USAGE_WARN_PCT,
     pct: top.window.usedPct,
   };
+}
+
+/**
+ * The reading to show: none once the user turned the plan's usage off in Settings (#652), so the
+ * last reading does not stay on the board for the rest of the run.
+ */
+export function shownUsage(usage: PlanUsage | null, on: boolean): PlanUsage | null {
+  return on ? usage : null;
 }
 
 /**
@@ -48,7 +57,7 @@ export function usageMeter(
  * flight has reported the windows.
  */
 export function UsageMeter() {
-  const usage = useBoard((s) => s.usage);
+  const usage = useBoard((s) => shownUsage(s.usage, s.settings.usageStatusLine !== false));
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), TICK_MS);
@@ -71,13 +80,13 @@ export function UsageMeter() {
  * used window, once past USAGE_WARN_PCT (#640). Nothing below it, or with no reading.
  */
 export function UsageNote() {
-  const usage = useBoard((s) => s.usage);
+  const usage = useBoard((s) => shownUsage(s.usage, s.settings.usageStatusLine !== false));
   const now = Date.now();
   const top = usageWindows(usage, now)[0];
   if (!top || top.window.usedPct < USAGE_WARN_PCT) return null;
   return (
     <p className="usage-note">
-      {USAGE_WINDOW_LABELS[top.name]} plan usage is at {pctText(top.window.usedPct)}, until{' '}
+      {USAGE_WINDOW_LABELS[top.name]}: {pctText(top.window.usedPct)} of the plan used, resets{' '}
       {resetText(top.window.resetsAt, now)}. Flights stop when it runs out.
     </p>
   );

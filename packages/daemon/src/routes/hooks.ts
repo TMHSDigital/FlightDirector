@@ -737,19 +737,39 @@ function traceToolCall(
   const tool = typeof m.params?.name === 'string' ? m.params.name : '?';
   const started = Date.now();
   trace.info('tools', tool, { flightId }, () => ({ role, args: m.params?.arguments ?? {} }));
-  // A tool's failure is answered 200 like its success, so the answer says which it was (#465).
+  // A tool's failure is answered 200 like its success, so the answer says which it was (#465), and
+  // why (#671).
   let error = false;
+  let failed: string | null = null;
   res.once('finish', () =>
     trace.info(
       'tools',
       `${tool} answered`,
       { flightId },
-      { status: res.statusCode, error, ms: Date.now() - started },
+      { status: res.statusCode, error, ...(failed ? { failed } : {}), ms: Date.now() - started },
     ),
   );
   return (answer) => {
     error = mcpAnswerIsError(answer);
+    failed = error ? mcpFailureText(answer) : null;
   };
+}
+
+/**
+ * Why an MCP answer failed, for the trace (#671): its error's message or its first text, with
+ * what it quotes (the flight's or the user's words) left out as its length.
+ */
+export function mcpFailureText(answer: unknown): string | null {
+  const a = answer as {
+    error?: { message?: unknown };
+    result?: { content?: { type?: unknown; text?: unknown }[] };
+  } | null;
+  const raw =
+    typeof a?.error?.message === 'string'
+      ? a.error.message
+      : a?.result?.content?.find((c) => c.type === 'text' && typeof c.text === 'string')?.text;
+  if (typeof raw !== 'string' || raw === '') return null;
+  return raw.replace(/"[^"]*"|“[^”]*”/g, (q) => `[${q.length - 2} chars]`);
 }
 
 /** Whether an MCP answer is a failure: a JSON-RPC error, or a tool result marked isError. */

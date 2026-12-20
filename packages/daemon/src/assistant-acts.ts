@@ -2227,6 +2227,35 @@ const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
  * what the model sent.
  */
 export async function callAssistantAct(
+  services: AssistantActServices,
+  me: FlightInfo,
+  tool: string,
+  args: Record<string, unknown>,
+): Promise<ToolResult> {
+  // Whether this call wrote its own line to the Assistant log, so a failure that did not (no such
+  // flight, arguments that do not fit) gets one with its reason (#671).
+  let logged = false;
+  const s: AssistantActServices = {
+    ...services,
+    state: actState(services),
+    log: (entry) => {
+      logged = true;
+      return services.log(entry);
+    },
+  };
+  const result = await runAct(s, me, tool, args);
+  const preview = (args as { preview?: unknown }).preview === true;
+  if (result.isError && !logged && !preview && Object.hasOwn(ACT_INPUTS, tool)) {
+    await s.log({
+      tool,
+      text: `${tool} was not done`,
+      outcome: `failed: ${clip(result.text, 150)}`,
+    });
+  }
+  return result;
+}
+
+async function runAct(
   s: AssistantActServices,
   me: FlightInfo,
   tool: string,

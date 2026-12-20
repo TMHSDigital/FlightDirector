@@ -50,6 +50,7 @@ import {
   answerPermission,
   assistantHookAnswer,
   mcpAnswerIsError,
+  mcpFailureText,
   missionHookAnswer,
 } from './routes/hooks.js';
 import { answerFailure, createDaemonServer, FIXED_ROUTE_METHODS } from './server.js';
@@ -1023,6 +1024,8 @@ describe('Assistant asks (#393)', () => {
       ['answer_card', 'refused'],
       ['level', undefined],
       ['answer_card', 'refused: the Assistant never answers its own permission cards'],
+      // A failure with no line of its own gets one with its reason (#671).
+      ['answer_card', "failed: allow-mission is only for a mission flight's card. Use allow."],
       ['answer_card', undefined],
       ['level', undefined],
       ['set_settings', 'refused'],
@@ -1385,6 +1388,23 @@ describe('hooks API', () => {
     expect(mcpAnswerIsError({ result: { content: [], isError: true } })).toBe(true);
     expect(mcpAnswerIsError({ error: { code: -32601, message: 'x' } })).toBe(true);
     expect(mcpAnswerIsError(null)).toBe(false);
+  });
+
+  it('says why an MCP answer failed, leaving out what it quotes (#671)', () => {
+    const text = (t: string) => ({
+      result: { content: [{ type: 'text', text: t }], isError: true },
+    });
+    expect(mcpFailureText(text('Not done: it is not waiting on a question now.'))).toBe(
+      'Not done: it is not waiting on a question now.',
+    );
+    expect(mcpFailureText(text('Not done: "Blue" is not one of the options of “Pick”.'))).toBe(
+      'Not done: [4 chars] is not one of the options of [4 chars].',
+    );
+    expect(mcpFailureText({ error: { code: -32601, message: 'Unknown tool' } })).toBe(
+      'Unknown tool',
+    );
+    expect(mcpFailureText({ result: { content: [] } })).toBeNull();
+    expect(mcpFailureText(null)).toBeNull();
   });
 
   it('logs a hook it refuses or cannot use, once per flight and kind (#464)', async () => {

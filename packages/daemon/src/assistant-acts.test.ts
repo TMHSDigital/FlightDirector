@@ -694,6 +694,14 @@ describe('the Assistant act tools', () => {
     expect(done.typed).toHaveLength(2);
     expect(done.asked).toEqual([]);
     expect(done.log.filter((l) => l.outcome?.startsWith('refused'))).toHaveLength(8);
+    // A call that failed with no line of its own is logged with its reason (#671).
+    expect(done.log.filter((l) => l.outcome?.startsWith('failed'))).toEqual(
+      ['me', 'login', 'nope'].map((id) => ({
+        tool: 'prompt_flight',
+        text: 'prompt_flight was not done',
+        outcome: `failed: No flight has the id ${id}. app_status lists them.`,
+      })),
+    );
   });
 
   it("holds to the registry's own answer when the flight changed as it typed", async () => {
@@ -710,7 +718,20 @@ describe('the Assistant act tools', () => {
     expect((await run('stop_flight', { flight: 'old' })).isError).toBe(true);
     expect((await run('stop_flight', { flight: 'me' })).isError).toBe(true);
     expect(done.stopped).toEqual(['api']);
-    expect(done.log).toEqual([{ tool: 'stop_flight', text: 'Stopped api' }]);
+    // Each failure is logged with its reason (#671).
+    expect(done.log).toEqual([
+      { tool: 'stop_flight', text: 'Stopped api' },
+      {
+        tool: 'stop_flight',
+        text: 'stop_flight was not done',
+        outcome: 'failed: old has already ended.',
+      },
+      {
+        tool: 'stop_flight',
+        text: 'stop_flight was not done',
+        outcome: 'failed: No flight has the id me. app_status lists them.',
+      },
+    ]);
   });
 
   it("closes a flight only with the user's Allow", async () => {
@@ -1100,6 +1121,8 @@ describe('the rest of what the app can do', () => {
     expect(t.done.again).toEqual(['old', 'p1']);
     expect(t.done.log.map((l) => [l.tool, l.outcome?.split(':')[0]])).toEqual([
       ['resume_flight', undefined],
+      ['resume_flight', 'failed'],
+      ['resume_flight', 'failed'],
       ['resume_previous', undefined],
       ['resume_previous', 'failed'],
     ]);

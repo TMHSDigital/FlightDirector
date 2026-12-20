@@ -233,6 +233,8 @@ export function assignChanged(info: FlightInfo, next: Partial<FlightInfo>): bool
   return changed;
 }
 
+const QUESTION_NOTICE = 'Claude is asking you a question';
+
 /**
  * What a needs-you flight shows: that Claude is asking a question, the tool a permission is asked
  * for, or the prompt's own message once its notification arrives.
@@ -241,12 +243,16 @@ export function needsYouNotice(payload: HookPayload, current: string | null): st
   // A question's own PermissionRequest keeps saying it is a question.
   if (payload.tool_name === ASK_TOOL) {
     const asking = ['PreToolUse', 'PermissionRequest'].includes(payload.hook_event_name);
-    return asking ? 'Claude is asking you a question' : current;
+    return asking ? QUESTION_NOTICE : current;
   }
   if (payload.hook_event_name === 'PermissionRequest') {
     return `Claude needs your permission to use ${payload.tool_name ?? 'a tool'}`;
   }
   if (BLOCKING_NOTIFICATIONS.includes(payload.notification_type ?? '')) {
+    // Claude Code's notification for an open question menu says only "Claude needs your
+    // permission": the question's own notice stays, unless the message names another tool (#664).
+    const naming = payload.message?.includes(' to use ') ?? false;
+    if (current === QUESTION_NOTICE && !naming) return current;
     return payload.message ?? null;
   }
   return current;

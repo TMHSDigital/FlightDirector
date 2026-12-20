@@ -614,6 +614,29 @@ describe('FlightRegistry', () => {
     expect(registry.list()[0]).toMatchObject({ status: 'working', notice: null });
   });
 
+  it("keeps the question's notice when Claude Code's notification says only permission (#664)", () => {
+    const { registry } = setup();
+    const { id } = registry.create(CWD);
+    const ask = { tool_name: 'AskUserQuestion', tool_input: { questions: [] } };
+    registry.hook(id, { hook_event_name: 'UserPromptSubmit' });
+    registry.hook(id, { hook_event_name: 'PreToolUse', ...ask });
+    registry.hook(id, { hook_event_name: 'PermissionRequest', ...ask });
+    const notify = (message: string) =>
+      registry.hook(id, {
+        hook_event_name: 'Notification',
+        notification_type: 'permission_prompt',
+        message,
+      });
+    notify('Claude needs your permission');
+    expect(registry.info(id)).toMatchObject({
+      status: 'needs-you',
+      notice: 'Claude is asking you a question',
+    });
+    // A notification that names a tool is about another call, and says so.
+    notify('Claude needs your permission to use Bash');
+    expect(registry.info(id).notice).toBe('Claude needs your permission to use Bash');
+  });
+
   it('stays needs-you while one call waits on its prompt and another finishes (#174)', () => {
     const { registry, clock } = setup();
     const { id } = registry.create(CWD);

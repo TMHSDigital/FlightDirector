@@ -33,19 +33,33 @@ describe('hookSettings', () => {
     );
     // Held while the user answers its card in the app (#193): the one hook that may wait, for a
     // plain flight as for a mission's, with the token still read from the environment.
+    const held = (timeout: number) => ({
+      type: 'http',
+      url,
+      headers: { Authorization: 'Bearer $FD_TOKEN' },
+      allowedEnvVars: ['FD_TOKEN'],
+      timeout,
+    });
+    // A question menu waits a day, every other tool 600 seconds (#678).
     expect(settings.hooks.PermissionRequest).toEqual([
-      {
-        hooks: [
-          {
-            type: 'http',
-            url,
-            headers: { Authorization: 'Bearer $FD_TOKEN' },
-            allowedEnvVars: ['FD_TOKEN'],
-            timeout: 600,
-          },
-        ],
-      },
+      { matcher: 'AskUserQuestion', hooks: [held(86_400)] },
+      { matcher: '^(?!AskUserQuestion$)', hooks: [held(600)] },
     ]);
+  });
+
+  it('sends each call to exactly one PermissionRequest entry (#678)', () => {
+    // Claude Code reads a matcher of plain letters as the exact tool name, and any other as an
+    // unanchored JavaScript regular expression.
+    const entries = settings.hooks.PermissionRequest ?? [];
+    const matches = (matcher: string, tool: string) =>
+      /^[\w\s,|-]*$/.test(matcher) ? matcher === tool : new RegExp(matcher).test(tool);
+    for (const tool of ['AskUserQuestion', 'Bash', 'Edit', 'AskUserQuestions', 'mcp__x__ask']) {
+      const hit = entries.filter((e) => matches(e.matcher ?? '', tool));
+      expect(hit, tool).toHaveLength(1);
+    }
+    expect(
+      entries.find((e) => matches(e.matcher ?? '', 'AskUserQuestion'))?.hooks[0],
+    ).toMatchObject({ timeout: 86_400 });
   });
 
   it('posts SessionStart with curl from Git Bash, always exiting 0', () => {
@@ -64,7 +78,7 @@ describe('hookSettings', () => {
   it('gives a constellation member its board, and no one else', () => {
     expect(settings.permissions).toBeUndefined();
     const mission = hookSettings(url, true);
-    expect(mission.hooks.PermissionRequest?.[0]?.hooks[0]).toMatchObject({
+    expect(mission.hooks.PermissionRequest?.[1]?.hooks[0]).toMatchObject({
       type: 'http',
       url,
       timeout: 600,

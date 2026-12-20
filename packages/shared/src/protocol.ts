@@ -608,6 +608,14 @@ export const MAX_QUESTION_CARDS = 100;
  * timeout. A card gone this long after it was asked timed out, and only the tile's prompt is left.
  */
 export const PERMISSION_HOLD_MS = 590_000;
+/**
+ * A question's hook timeout, in seconds (#678): a day, not 600, since only the tile has a question
+ * once its card goes, so it waits as long as its menu is open. Every other end (answered in the
+ * tile, the turn ends, the flight exits, Quit) still ends it first.
+ */
+export const QUESTION_TIMEOUT_S = 86_400;
+/** How long the daemon holds a question: just under its hook timeout. */
+export const QUESTION_HOLD_MS = QUESTION_TIMEOUT_S * 1000 - 10_000;
 /** How long before a permission card closes Houston reminds the user of it, once (#349). */
 export const REMIND_BEFORE_MS = 2 * 60_000;
 

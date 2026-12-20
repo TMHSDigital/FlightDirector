@@ -14,6 +14,7 @@ import type { DockviewApi } from 'dockview-react';
 import type { Ref } from 'react';
 import markUrl from '../../../docs/brand/mark.svg';
 import { missionOver } from './constellation';
+import { waitingInTile } from './expiredCards';
 import { InlineConfirm } from './InlineConfirm';
 import { LayoutPicker } from './LayoutPicker';
 import { flightLabel, PRESETS, type Preset } from './layout';
@@ -49,15 +50,40 @@ export function SidebarPermissions({
 }) {
   const flights = useBoard((s) => s.flights);
   const questions = useBoard((s) => s.questions);
-  if (cards.length === 0 && inTile.length === 0 && questions.length === 0) return null;
+  // A question card that timed out while its menu is still open in the tile (#665).
+  const askedInTile = waitingInTile(
+    useBoard((s) => s.expiredQuestions),
+    flights,
+  );
+  const waiting = cards.length + inTile.length + questions.length + askedInTile.length;
+  if (waiting === 0) return null;
   return (
     <section className="flight-permissions">
       <div className="section-label">
-        Waiting on you{' '}
-        <span className="count">{cards.length + inTile.length + questions.length}</span>
+        Waiting on you <span className="count">{waiting}</span>
       </div>
       <QuestionCards cards={questions} onAnswer={onAnswerQuestion} onShow={onShow} />
       <PermissionCards name="Flights" cards={cards} onAnswer={onAnswer} onShow={onShow} />
+      {askedInTile.length > 0 && (
+        <ul className="permission-expired">
+          {askedInTile.map((card) => {
+            const flight = flights.find((f) => f.id === card.flightId);
+            return (
+              <li key={card.id}>
+                <span>
+                  <strong>{flight ? flightLabel(flight) : 'A flight'}</strong> still asks you a
+                  question
+                  {card.questions[0] ? `: “${card.questions[0].question}”` : ''}. Its card timed
+                  out, so answer in its tile.
+                </span>
+                <button type="button" onClick={() => onShow(card.flightId)}>
+                  Go to tile
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
       {inTile.length > 0 && (
         <ul className="permission-expired">
           {inTile.map((card) => {

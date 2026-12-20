@@ -3,14 +3,15 @@
 // Assistant passing on what they said (relay_answer). Claude Code's own menu stays open in the
 // tile meanwhile, and answering there still works: then Claude Code gives up on the held request
 // and the card goes. Any other end (the turn ends, the flight exits, the time runs out) answers
-// with no decision, as for a permission. Held in memory only.
+// with no decision, as for a permission. Held in memory only, for up to a day (QUESTION_HOLD_MS,
+// #678): its hook has its own timeout, so a question outlasts a permission's 10 minutes.
 import { randomUUID } from 'node:crypto';
 import {
   CardQuestion,
   type FlightInfo,
   type HookPayload,
   MAX_CARD_QUESTIONS,
-  PERMISSION_HOLD_MS,
+  QUESTION_HOLD_MS,
   type QuestionAnswer,
   type QuestionCard,
 } from '@fd/shared';
@@ -80,7 +81,7 @@ export class QuestionDesk {
   readonly #now: () => number;
   readonly #holdMs: number;
 
-  constructor({ now = Date.now, holdMs = PERMISSION_HOLD_MS } = {}) {
+  constructor({ now = Date.now, holdMs = QUESTION_HOLD_MS } = {}) {
     this.#now = now;
     this.#holdMs = holdMs;
   }

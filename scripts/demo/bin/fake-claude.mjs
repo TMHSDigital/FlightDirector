@@ -44,7 +44,8 @@ const {
 /**
  * POSTs JSON to the daemon as this flight, resolving to an answer with json(). node:http, not
  * fetch: fetch stops waiting for an answer after 300 seconds (undici's headersTimeout), while
- * Claude Code waits up to 600 on a held PermissionRequest and the daemon holds it 590 (#263).
+ * Claude Code waits up to 600 on a held PermissionRequest and the daemon holds it 590 (#263), and
+ * on a question a day (#678).
  */
 const post = (route, body) =>
   new Promise((resolve, reject) => {

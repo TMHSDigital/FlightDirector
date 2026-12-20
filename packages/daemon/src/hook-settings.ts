@@ -1,6 +1,8 @@
 // The settings file passed to each flight with `claude --settings`. It only adds hooks (and, for
 // the plan's usage, a status line); Claude Code
 // merges it with the user's own settings, which are never modified. See docs/SPEC.md, Hook wiring.
+import { QUESTION_TIMEOUT_S } from '@fd/shared';
+import { ASK_TOOL } from './status.js';
 
 /** Events delivered as Claude Code `http` hooks: posted in-process, no helper process. */
 export const HTTP_HOOK_EVENTS = [
@@ -33,7 +35,7 @@ type HookHandler =
   | { type: 'command'; command: string };
 
 export interface HookSettings {
-  hooks: Record<string, { hooks: HookHandler[] }[]>;
+  hooks: Record<string, { matcher?: string; hooks: HookHandler[] }[]>;
   permissions?: { allow: string[] };
   statusLine?: { type: 'command'; command: string };
 }
@@ -103,7 +105,13 @@ export function hookSettings(url: string, board = false, statusLine = false): Ho
   for (const event of HTTP_HOOK_EVENTS) hooks[event] = [{ hooks: [http] }];
   // Every flight's permission prompt also comes to the user as a card in the app, so this one
   // hook may wait; the daemon answers every other hook at once.
-  hooks.PermissionRequest = [{ hooks: [{ ...http, timeout: PERMISSION_TIMEOUT }] }];
+  // A question menu (AskUserQuestion) waits for as long as it is open (#678): its own entry, with a
+  // day's timeout. The other entry's matcher, a regular expression to Claude Code, is every other
+  // tool, so one call never reaches both.
+  hooks.PermissionRequest = [
+    { matcher: ASK_TOOL, hooks: [{ ...http, timeout: QUESTION_TIMEOUT_S }] },
+    { matcher: `^(?!${ASK_TOOL}$)`, hooks: [{ ...http, timeout: PERMISSION_TIMEOUT }] },
+  ];
   return {
     hooks,
     // A member reads and posts to its own constellation's board without a prompt each time.

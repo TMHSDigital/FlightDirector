@@ -16,14 +16,14 @@ const flight = (id: string, status: FlightInfo['status'], statusSince: number) =
 describe('timedOutCards', () => {
   it('finds a card that went when its hold ran out', () => {
     const old = card('a', 'f', 0);
-    expect(timedOutCards([old], [], PERMISSION_HOLD_MS)).toEqual([old]);
+    expect(timedOutCards([old], [], PERMISSION_HOLD_MS, PERMISSION_HOLD_MS)).toEqual([old]);
   });
 
   it('leaves out a card answered or dropped before then, and one still shown', () => {
     const early = card('a', 'f', 0);
     const shown = card('b', 'g', 0);
-    expect(timedOutCards([early, shown], [shown], 60_000)).toEqual([]);
-    expect(timedOutCards([shown], [shown], PERMISSION_HOLD_MS)).toEqual([]);
+    expect(timedOutCards([early, shown], [shown], 60_000, PERMISSION_HOLD_MS)).toEqual([]);
+    expect(timedOutCards([shown], [shown], PERMISSION_HOLD_MS, PERMISSION_HOLD_MS)).toEqual([]);
   });
 });
 

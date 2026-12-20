@@ -4,6 +4,10 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+### Fixed
+
+- **A flight's question waits for you.** A question card, and the window that shows it, went after about 10 minutes, though the question was still open in the flight's tile, so coming back later left a red flight with nothing to answer but its terminal. A question now waits as a card for as long as its menu is open (up to a day), and the Assistant can still pass on your answer to it. A permission card still closes after 10 minutes. A question card that does time out leaves a line under **Waiting on you** with **Go to tile**, as a permission card does, and the flight's status keeps saying it asks you a question instead of "Claude needs your permission" (#678, #664, #665).
+
 ## 1.22.0 (2026-12-19)
 
 ### Added

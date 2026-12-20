@@ -11,6 +11,8 @@ import {
   HotkeyAction,
   type LayoutsState,
   MAX_FLIGHT_CARDS,
+  PERMISSION_HOLD_MS,
+  QUESTION_HOLD_MS,
   resolveHotkeys,
   type Settings,
 } from '@fd/shared';
@@ -216,7 +218,7 @@ function App() {
               permissions,
               expiredPermissions: [
                 ...s.expiredPermissions,
-                ...timedOutCards(s.permissions, permissions, Date.now()),
+                ...timedOutCards(s.permissions, permissions, Date.now(), PERMISSION_HOLD_MS),
               ].slice(-MAX_FLIGHT_CARDS),
             })),
           // Only a log already read is kept up to date; a mission view reads the whole log first.
@@ -226,7 +228,14 @@ function App() {
                 ? { missionLogs: { ...s.missionLogs, [id]: appendLog(s.missionLogs[id], entry) } }
                 : {},
             ),
-          onQuestions: (questions) => useBoard.setState({ questions }),
+          onQuestions: (questions) =>
+            useBoard.setState((s) => ({
+              questions,
+              expiredQuestions: [
+                ...s.expiredQuestions,
+                ...timedOutCards(s.questions, questions, Date.now(), QUESTION_HOLD_MS),
+              ].slice(-MAX_FLIGHT_CARDS),
+            })),
           onUsage: (usage) => useBoard.setState({ usage }),
           onSignIn: (signIn) => useBoard.setState({ signIn }),
           onAssistantAsks: (assistantAsks) => useBoard.setState({ assistantAsks }),

@@ -68,6 +68,8 @@ interface BoardState extends CloseState {
   questions: QuestionCard[];
   /** Cards that timed out while their flight still waits, so the board says to answer in the tile (#249). */
   expiredPermissions: PermissionCard[];
+  /** Question cards that timed out while their flight still waits on the question (#665). */
+  expiredQuestions: QuestionCard[];
   /** A flight action the command palette asked for, run by that flight's sidebar row (#251). */
   rowRequest: { flightId: string; action: FlightActionId } | null;
   /** Find this text in that flight's tile, asked for from the switcher's search (#331). */
@@ -153,6 +155,7 @@ export const useBoard = create<BoardState>()(() => ({
   permissions: [],
   questions: [],
   expiredPermissions: [],
+  expiredQuestions: [],
   rowRequest: null,
   findRequest: null,
   missionLogs: {},

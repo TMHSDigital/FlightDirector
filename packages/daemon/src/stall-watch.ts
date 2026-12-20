@@ -206,6 +206,12 @@ export interface StallFacts {
   spent?: string;
   /** Garbage collection within the stall (GcPauses.within), or "". */
   gc?: string;
+  /**
+   * CPU time the process used during the stall, and its page faults (#568): CPU near the
+   * stall's length means it was computing; near none, waiting on something or not scheduled.
+   */
+  cpuMs?: number;
+  faults?: number;
 }
 
 /** Stalls the per-minute cap kept out of daemon.log since the last line written. */
@@ -220,12 +226,29 @@ export function stallLine(f: StallFacts, held?: HeldStalls): string {
   const waiting = f.held
     ? `; ${f.held} request${f.held === 1 ? '' : 's'} held waiting on the user`
     : '';
-  const spent = `${f.spent ? `; time went to: ${f.spent}` : ''}${f.gc ? `; ${f.gc}` : ''}`;
+  const spent = `${f.spent ? `; time went to: ${f.spent}` : ''}${f.gc ? `; ${f.gc}` : ''}${
+    f.cpuMs !== undefined ? `; CPU ${f.cpuMs} ms, ${f.faults ?? 0} page faults` : ''
+  }`;
   const before =
     held && held.count > 0
       ? `. Before it, ${held.count} more stall${held.count === 1 ? '' : 's'} went unwritten (longest ${held.longestMs} ms, ${Math.round(held.totalMs / 1000)} s in all)`
       : '';
   return `daemon: the event loop stalled for ${f.ms} ms (${f.flights} flight${f.flights === 1 ? '' : 's'}, ${f.rssMb} MB in use; in progress: ${f.busy || 'nothing'}${waiting}${spent}); hooks were not answered meanwhile${before}`;
+}
+
+/** The process's CPU time (user and system, ms) and page faults since it started. */
+export interface ProcessUsage {
+  cpuMs: number;
+  faults: number;
+}
+
+/** This process's: on Windows, page faults counts every fault, soft ones too. */
+export function processUsage(): ProcessUsage {
+  const r = process.resourceUsage();
+  return {
+    cpuMs: (r.userCPUTime + r.systemCPUTime) / 1000,
+    faults: r.majorPageFault + r.minorPageFault,
+  };
 }
 
 /** Stalls seen this run, for Copy diagnostics. */
@@ -250,6 +273,8 @@ export class StallWatch {
   readonly #warn: (line: string) => void;
   readonly #spent: () => string;
   readonly #gc: ((from: number, to: number) => string) | null;
+  readonly #usage: (() => ProcessUsage) | null;
+  #lastUsage: ProcessUsage | null = null;
 
   constructor(
     facts: () => Omit<StallFacts, 'ms' | 'spent' | 'gc'>,
@@ -258,17 +283,23 @@ export class StallWatch {
     spent: () => string = () => '',
     /** Garbage collection between two times (GcPauses.within); a stall is then told a tick late. */
     gc: ((from: number, to: number) => string) | null = null,
+    /** The process's CPU time and page faults so far, read on every tick (#568). */
+    usage: (() => ProcessUsage) | null = null,
   ) {
     this.#facts = facts;
     this.#warn = warn;
     this.#spent = spent;
     this.#gc = gc;
+    this.#usage = usage;
   }
 
   tick(now: number): void {
     const last = this.#last;
     this.#last = now;
     const spent = this.#spent();
+    const before = this.#lastUsage;
+    const usage = this.#usage?.() ?? null;
+    this.#lastUsage = usage;
     if (this.#pending) {
       const { facts, from, to } = this.#pending;
       this.#pending = null;
@@ -279,7 +310,14 @@ export class StallWatch {
     if (ms <= STALL_MS) return;
     this.#count += 1;
     this.#longest = Math.max(this.#longest, ms);
-    const facts = { ms, ...this.#facts(), spent };
+    const facts: StallFacts = {
+      ms,
+      ...this.#facts(),
+      spent,
+      ...(before && usage
+        ? { cpuMs: Math.round(usage.cpuMs - before.cpuMs), faults: usage.faults - before.faults }
+        : {}),
+    };
     if (this.#gc) this.#pending = { facts, from: last, to: now };
     else this.#tell(facts, now);
   }
@@ -326,6 +364,7 @@ export function watchStalls(flights: () => number): StallWatch {
     (line) => console.warn(line),
     () => loopTime.take(),
     (from, to) => gcPauses.within(from, to),
+    processUsage,
   );
   watchGc(gcPauses);
   watching = watch;

@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import path from 'node:path';
 import type { PtyLike } from './flights.js';
+import { loopTime } from './stall-watch.js';
 
 /**
  * Ending a flight's whole process tree on Windows (#552).
@@ -47,19 +48,22 @@ export function countEnded(stdout: string): number {
  */
 export function runTaskkill(pid: number): Promise<TreeKillResult> {
   return new Promise((resolve) => {
-    execFile(
-      taskkillPath(),
-      taskkillArgs(pid),
-      { shell: false, windowsHide: true, encoding: 'utf8', timeout: 10_000 },
-      (err, stdout, stderr) => {
-        const ended = countEnded(stdout ?? '');
-        if (!err) return resolve({ ok: true, ended, detail: '' });
-        const code = (err as { code?: unknown }).code;
-        const said = (stderr ?? '').trim().split(/\r?\n/)[0] ?? '';
-        const detail =
-          typeof code === 'number' ? `status ${code}${said ? `: ${said}` : ''}` : err.message;
-        resolve({ ok: false, ended, detail });
-      },
+    // Starting a process is synchronous: timed for a stall line (#568).
+    loopTime.time('start taskkill', () =>
+      execFile(
+        taskkillPath(),
+        taskkillArgs(pid),
+        { shell: false, windowsHide: true, encoding: 'utf8', timeout: 10_000 },
+        (err, stdout, stderr) => {
+          const ended = countEnded(stdout ?? '');
+          if (!err) return resolve({ ok: true, ended, detail: '' });
+          const code = (err as { code?: unknown }).code;
+          const said = (stderr ?? '').trim().split(/\r?\n/)[0] ?? '';
+          const detail =
+            typeof code === 'number' ? `status ${code}${said ? `: ${said}` : ''}` : err.message;
+          resolve({ ok: false, ended, detail });
+        },
+      ),
     );
   });
 }

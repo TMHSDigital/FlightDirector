@@ -507,17 +507,20 @@ export class FlightRegistry {
     ];
     let pty: PtyLike;
     try {
-      pty = this.#spawn({
-        flightId: id,
-        cwd,
-        args: spawnArgs,
-        cols: DEFAULT_COLS,
-        rows: DEFAULT_ROWS,
-        hookToken,
-        // A constellation's board, or the Assistant's own tools: both are the daemon's MCP server.
-        ...(options.constellation || options.role === 'assistant' ? { board: true } : {}),
-        ...(signIn ? { signIn: true } : {}),
-      });
+      // Starting a flight's terminal is synchronous: timed for a stall line (#568).
+      pty = loopTime.time('start a terminal', () =>
+        this.#spawn({
+          flightId: id,
+          cwd,
+          args: spawnArgs,
+          cols: DEFAULT_COLS,
+          rows: DEFAULT_ROWS,
+          hookToken,
+          // A constellation's board, or the Assistant's own tools: both are the daemon's MCP server.
+          ...(options.constellation || options.role === 'assistant' ? { board: true } : {}),
+          ...(signIn ? { signIn: true } : {}),
+        }),
+      );
     } catch (err) {
       // claude not on PATH, or the PTY failing to start: the request's problem, not the daemon's.
       throw cannotStart(errorText(err));
@@ -1224,7 +1227,7 @@ export class FlightRegistry {
     } else if (hasPrintable(data)) {
       flight.draftAt = this.#now();
     }
-    ignoreIfExited(() => flight.pty.write(data));
+    loopTime.time('terminal input', () => ignoreIfExited(() => flight.pty.write(data)));
   }
 
   /** The tools of the flight's calls waiting on the user (a permission prompt, a question). */
@@ -1274,7 +1277,7 @@ export class FlightRegistry {
       from: { cols: flight.term.cols, rows: flight.term.rows },
       to: { cols, rows },
     }));
-    ignoreIfExited(() => flight.pty.resize(cols, rows));
+    loopTime.time('terminal resize', () => ignoreIfExited(() => flight.pty.resize(cols, rows)));
     flight.term.resize(cols, rows);
   }
 
@@ -1311,7 +1314,7 @@ export class FlightRegistry {
     flight.info.stopped = true;
     this.#pushList(flight);
     try {
-      ignoreIfExited(() => flight.pty.kill());
+      loopTime.time('end a terminal', () => ignoreIfExited(() => flight.pty.kill()));
     } catch (err) {
       // Still running, and not stopped by the user: a crash later must show as one.
       flight.info.stopped = false;

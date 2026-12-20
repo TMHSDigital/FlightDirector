@@ -21,6 +21,7 @@ import { flightEnv } from './flight-env.js';
 import { LOG_FORMAT, parseLog, parseNameStatus, parseStatus } from './git-parse.js';
 import { isInside } from './path-list.js';
 import { PrCache } from './pr.js';
+import { loopTime } from './stall-watch.js';
 import { trace } from './trace.js';
 
 export type RunGit = (cwd: string, args: string[]) => Promise<string>;
@@ -175,18 +176,21 @@ export function repoGitEnv(cwd: string): Promise<Record<string, string>> {
     if (now - entry.at >= FILTER_REUSE_MS) filterCache.delete(key);
   }
   const env = new Promise<Record<string, string>>((resolve) => {
-    execFile(
-      'git',
-      ['config', '--show-scope', '--includes', '--name-only', '--get-regexp', FILTER_KEY_ERE],
-      {
-        cwd,
-        env: { ...gitEnv(), ...NO_REPO_HOOKS, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C' },
-        encoding: 'utf8',
-        timeout: 15_000,
-        windowsHide: true,
-      },
-      // Exit 1 is "no such keys": no drivers.
-      (err, stdout) => resolve(noRepoCommands(err ? [] : repoFilterDrivers(stdout))),
+    // Starting a process is synchronous: timed for a stall line (#568).
+    loopTime.time('start git', () =>
+      execFile(
+        'git',
+        ['config', '--show-scope', '--includes', '--name-only', '--get-regexp', FILTER_KEY_ERE],
+        {
+          cwd,
+          env: { ...gitEnv(), ...NO_REPO_HOOKS, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C' },
+          encoding: 'utf8',
+          timeout: 15_000,
+          windowsHide: true,
+        },
+        // Exit 1 is "no such keys": no drivers.
+        (err, stdout) => resolve(noRepoCommands(err ? [] : repoFilterDrivers(stdout))),
+      ),
     );
   });
   filterCache.set(cwd, { at: now, env });
@@ -206,27 +210,29 @@ export async function spawnGit(
   const overrides = await repoGitEnv(cwd);
   const started = Date.now();
   return new Promise((resolve) => {
-    execFile(
-      'git',
-      args,
-      {
-        cwd,
-        env: {
-          ...gitEnv(),
-          ...overrides,
-          GIT_TERMINAL_PROMPT: '0',
-          LC_ALL: 'C',
-          ...options.env,
+    loopTime.time('start git', () =>
+      execFile(
+        'git',
+        args,
+        {
+          cwd,
+          env: {
+            ...gitEnv(),
+            ...overrides,
+            GIT_TERMINAL_PROMPT: '0',
+            LC_ALL: 'C',
+            ...options.env,
+          },
+          encoding: 'utf8',
+          maxBuffer: options.maxBuffer,
+          timeout: options.timeout,
+          windowsHide: true,
         },
-        encoding: 'utf8',
-        maxBuffer: options.maxBuffer,
-        timeout: options.timeout,
-        windowsHide: true,
-      },
-      (err, stdout, stderr) => {
-        traceGit(cwd, args, err, Date.now() - started);
-        resolve({ err, stdout: String(stdout), stderr: String(stderr) });
-      },
+        (err, stdout, stderr) => {
+          traceGit(cwd, args, err, Date.now() - started);
+          resolve({ err, stdout: String(stdout), stderr: String(stderr) });
+        },
+      ),
     );
   });
 }

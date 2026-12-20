@@ -146,6 +146,25 @@ describe('StallWatch with garbage collection (#568)', () => {
     expect(watch.summary()).toEqual({ count: 1, longestMs: 3000 });
   });
 
+  it('says how much CPU the process used during the stall, and its page faults', () => {
+    const lines: string[] = [];
+    let usage = { cpuMs: 1000, faults: 500 };
+    const watch = new StallWatch(
+      () => ({ flights: 8, rssMb: 126, busy: '' }),
+      (l) => lines.push(l),
+      () => '',
+      null,
+      () => usage,
+    );
+    watch.tick(0);
+    // Waiting, not computing: little CPU across a long stall.
+    usage = { cpuMs: 1040.4, faults: 92_500 };
+    watch.tick(TICK_MS + 46_000);
+    expect(lines).toEqual([
+      'daemon: the event loop stalled for 46000 ms (8 flights, 126 MB in use; in progress: nothing; CPU 40 ms, 92000 page faults); hooks were not answered meanwhile',
+    ]);
+  });
+
   it('names no collection when there was little or none', () => {
     const gc = new GcPauses();
     expect(gc.within(0, 5000)).toBe('');

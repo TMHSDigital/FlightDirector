@@ -429,7 +429,7 @@ async function handleHttp(
   const { pathname, searchParams } = new URL(req.url ?? '/', 'http://127.0.0.1');
   const call: Call = { req, res, services, searchParams };
   // Noted while it runs, so a stall can say what was going on (#549).
-  res.once('close', busy.begin(routeLabel(req.method, pathname)));
+  res.once('close', busy.begin(routeLabel(req.method, pathname), res));
   traceRequest(
     req,
     res,

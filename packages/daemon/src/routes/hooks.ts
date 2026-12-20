@@ -395,10 +395,12 @@ export async function handleHook(
     );
   }
   if (KNOWN_HOOK_EVENTS.has(body.hook_event_name)) {
-    res.once('close', busy.begin(`hook ${body.hook_event_name}`));
+    res.once('close', busy.begin(`hook ${body.hook_event_name}`, res));
   }
   registry.hook(id, body);
   if (body.hook_event_name === 'PermissionRequest') {
+    // Held while the user answers: waiting, not work, so a stall does not name it as such (#568).
+    busy.hold(res);
     await answerPermission(services, id, body, res);
     return;
   }

@@ -2,6 +2,7 @@
 // Claude Code goes on without a PreToolUse answer after 2 seconds, so ownership and the
 // Assistant's guard do not apply to calls made meanwhile. A stall is told to daemon.log with
 // what was in progress, so it can be looked into afterwards without detailed logging on.
+import { PerformanceObserver } from 'node:perf_hooks';
 import { trace } from './trace.js';
 
 /** A gap in the loop's ticks longer than this is a stall. */
@@ -16,21 +17,41 @@ const MAX_KINDS = 8;
 /** What the daemon is in the middle of: routes, hook events, tool calls. Labels only, never text. */
 export class BusyWork {
   #next = 0;
-  readonly #work = new Map<number, string>();
+  readonly #work = new Map<number, { label: string; owner?: object; held: boolean }>();
 
-  /** Work starts; call the result when it is over (more than once does no harm). */
-  begin(label: string): () => void {
+  /**
+   * Work starts; call the result when it is over (more than once does no harm). `owner` (the
+   * request's response) lets `hold` mark it as only waiting.
+   */
+  begin(label: string, owner?: object): () => void {
     const id = ++this.#next;
-    this.#work.set(id, label);
+    this.#work.set(id, { label, ...(owner ? { owner } : {}), held: false });
     return () => {
       this.#work.delete(id);
     };
   }
 
+  /**
+   * The work of `owner` is now only waiting on the user (a held PermissionRequest), not running
+   * code: a stall line leaves it out of what was in progress and counts it apart (#568).
+   */
+  hold(owner: object): void {
+    for (const work of this.#work.values()) if (work.owner === owner) work.held = true;
+  }
+
+  /** How many requests are held waiting on the user. */
+  heldCount(): number {
+    const owners = new Set<object>();
+    for (const work of this.#work.values()) if (work.held && work.owner) owners.add(work.owner);
+    return owners.size;
+  }
+
   /** "POST /hooks/:id x3, tool start_mission", most first, or "" when nothing is going on. */
   summary(): string {
     const counts = new Map<string, number>();
-    for (const label of this.#work.values()) counts.set(label, (counts.get(label) ?? 0) + 1);
+    for (const { label, held } of this.#work.values()) {
+      if (!held) counts.set(label, (counts.get(label) ?? 0) + 1);
+    }
     const kinds = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
     const named = kinds.slice(0, MAX_KINDS).map(([l, n]) => (n > 1 ? `${l} x${n}` : l));
     if (kinds.length > MAX_KINDS) named.push(`${kinds.length - MAX_KINDS} more`);
@@ -121,6 +142,48 @@ export class LoopTime {
 /** The daemon's own: terminal output, window messages, and flight listeners time themselves here. */
 export const loopTime = new LoopTime();
 
+/** How long garbage collection pauses are kept, to be matched to a stall told a tick later. */
+const GC_KEEP_MS = 60_000;
+
+/**
+ * Garbage collection pauses (#568), by when they started (performance.now()). Node tells them
+ * after the fact, so a stall asks for those within its own span a tick after it ended.
+ */
+export class GcPauses {
+  #pauses: { start: number; ms: number }[] = [];
+
+  add(start: number, ms: number): void {
+    this.#pauses.push({ start, ms });
+    const keepFrom = start - GC_KEEP_MS;
+    if (this.#pauses[0] && this.#pauses[0].start < keepFrom) {
+      this.#pauses = this.#pauses.filter((p) => p.start >= keepFrom);
+    }
+  }
+
+  /** "garbage collection 1830 ms x4, longest 900 ms" for pauses that started in [from, to], or "". */
+  within(from: number, to: number): string {
+    const inside = this.#pauses.filter((p) => p.start >= from && p.start <= to);
+    const total = inside.reduce((a, p) => a + p.ms, 0);
+    if (inside.length === 0 || total < MIN_SPENT_MS) return '';
+    const longest = Math.max(...inside.map((p) => p.ms));
+    return `garbage collection ${Math.round(total)} ms x${inside.length}, longest ${Math.round(longest)} ms`;
+  }
+}
+
+/** The daemon's own garbage collection pauses, once watchStalls has started. */
+const gcPauses = new GcPauses();
+
+/** Starts recording the daemon's garbage collection pauses into `pauses`. */
+export function watchGc(pauses: GcPauses): void {
+  try {
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) pauses.add(entry.startTime, entry.duration);
+    }).observe({ entryTypes: ['gc'] });
+  } catch {
+    // A runtime with no gc entries: stall lines then never name it.
+  }
+}
+
 /** A request path with its ids taken out: "/hooks/:id", "/missions/:id/log". */
 export function routeLabel(method: string | undefined, pathname: string): string {
   const path = pathname
@@ -137,8 +200,12 @@ export interface StallFacts {
   flights: number;
   rssMb: number;
   busy: string;
+  /** Requests held waiting on the user meanwhile: not work, so not in `busy` (#568). */
+  held?: number;
   /** Where the loop's time went meanwhile (LoopTime.take), or "". */
   spent?: string;
+  /** Garbage collection within the stall (GcPauses.within), or "". */
+  gc?: string;
 }
 
 /** Stalls the per-minute cap kept out of daemon.log since the last line written. */
@@ -150,12 +217,15 @@ export interface HeldStalls {
 
 /** The daemon.log line for one stall, and for the stalls held back before it. */
 export function stallLine(f: StallFacts, held?: HeldStalls): string {
-  const spent = f.spent ? `; time went to: ${f.spent}` : '';
+  const waiting = f.held
+    ? `; ${f.held} request${f.held === 1 ? '' : 's'} held waiting on the user`
+    : '';
+  const spent = `${f.spent ? `; time went to: ${f.spent}` : ''}${f.gc ? `; ${f.gc}` : ''}`;
   const before =
     held && held.count > 0
       ? `. Before it, ${held.count} more stall${held.count === 1 ? '' : 's'} went unwritten (longest ${held.longestMs} ms, ${Math.round(held.totalMs / 1000)} s in all)`
       : '';
-  return `daemon: the event loop stalled for ${f.ms} ms (${f.flights} flight${f.flights === 1 ? '' : 's'}, ${f.rssMb} MB in use; in progress: ${f.busy || 'nothing'}${spent}); hooks were not answered meanwhile${before}`;
+  return `daemon: the event loop stalled for ${f.ms} ms (${f.flights} flight${f.flights === 1 ? '' : 's'}, ${f.rssMb} MB in use; in progress: ${f.busy || 'nothing'}${waiting}${spent}); hooks were not answered meanwhile${before}`;
 }
 
 /** Stalls seen this run, for Copy diagnostics. */
@@ -174,31 +244,48 @@ export class StallWatch {
   #longest = 0;
   #told: number[] = [];
   #held: HeldStalls = { count: 0, longestMs: 0, totalMs: 0 };
-  readonly #facts: () => Omit<StallFacts, 'ms' | 'spent'>;
+  /** A stall seen, told at the next tick so garbage collection told late can be in it. */
+  #pending: { facts: StallFacts; from: number; to: number } | null = null;
+  readonly #facts: () => Omit<StallFacts, 'ms' | 'spent' | 'gc'>;
   readonly #warn: (line: string) => void;
   readonly #spent: () => string;
+  readonly #gc: ((from: number, to: number) => string) | null;
 
   constructor(
-    facts: () => Omit<StallFacts, 'ms' | 'spent'>,
+    facts: () => Omit<StallFacts, 'ms' | 'spent' | 'gc'>,
     warn: (line: string) => void,
     /** Where the loop's time went since the last tick; read, and started again, on every tick. */
     spent: () => string = () => '',
+    /** Garbage collection between two times (GcPauses.within); a stall is then told a tick late. */
+    gc: ((from: number, to: number) => string) | null = null,
   ) {
     this.#facts = facts;
     this.#warn = warn;
     this.#spent = spent;
+    this.#gc = gc;
   }
 
   tick(now: number): void {
     const last = this.#last;
     this.#last = now;
     const spent = this.#spent();
+    if (this.#pending) {
+      const { facts, from, to } = this.#pending;
+      this.#pending = null;
+      this.#tell({ ...facts, gc: this.#gc?.(from, to) ?? '' }, to);
+    }
     if (last === null) return;
     const ms = Math.round(now - last - TICK_MS);
     if (ms <= STALL_MS) return;
     this.#count += 1;
     this.#longest = Math.max(this.#longest, ms);
     const facts = { ms, ...this.#facts(), spent };
+    if (this.#gc) this.#pending = { facts, from: last, to: now };
+    else this.#tell(facts, now);
+  }
+
+  #tell(facts: StallFacts, now: number): void {
+    const { ms } = facts;
     trace.info('loop', 'stalled', {}, () => ({ ...facts }));
     this.#told = this.#told.filter((t) => now - t < 60_000);
     if (this.#told.length >= MAX_STALL_LINES_PER_MINUTE) {
@@ -234,10 +321,13 @@ export function watchStalls(flights: () => number): StallWatch {
       flights: flights(),
       rssMb: Math.round(process.memoryUsage.rss() / 1024 / 1024),
       busy: busy.summary(),
+      held: busy.heldCount(),
     }),
     (line) => console.warn(line),
     () => loopTime.take(),
+    (from, to) => gcPauses.within(from, to),
   );
+  watchGc(gcPauses);
   watching = watch;
   watch.tick(performance.now());
   setInterval(() => watch.tick(performance.now()), TICK_MS).unref();

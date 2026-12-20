@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { stallsLine } from './diagnostics.js';
 import {
   BusyWork,
+  GcPauses,
   LoopTime,
   MAX_STALL_LINES_PER_MINUTE,
   routeLabel,
@@ -22,6 +23,22 @@ describe('BusyWork (#549)', () => {
     a();
     tool();
     expect(busy.summary()).toBe('POST /hooks/:id');
+  });
+
+  it('leaves out a request held waiting on the user, and counts it apart (#568)', () => {
+    const busy = new BusyWork();
+    const held = {};
+    const other = {};
+    busy.begin('POST /hooks/:id', held);
+    const end = busy.begin('hook PermissionRequest', held);
+    busy.begin('POST /hooks/:id', other);
+    busy.hold(held);
+    expect(busy.summary()).toBe('POST /hooks/:id');
+    expect(busy.heldCount()).toBe(1);
+    end();
+    busy.hold(other);
+    expect(busy.summary()).toBe('');
+    expect(busy.heldCount()).toBe(2);
   });
 
   it('names at most eight kinds', () => {
@@ -102,6 +119,43 @@ describe('StallWatch', () => {
     expect(lines).toEqual([
       'daemon: the event loop stalled for 4500 ms (19 flights, 240 MB in use; in progress: tool start_mission; time went to: terminal output 3000 ms x900, snapshots 1200 ms x11); hooks were not answered meanwhile',
     ]);
+  });
+});
+
+describe('StallWatch with garbage collection (#568)', () => {
+  it('tells a stall a tick late, with the collection inside it and the requests held', () => {
+    const lines: string[] = [];
+    const gc = new GcPauses();
+    const watch = new StallWatch(
+      () => ({ flights: 8, rssMb: 126, busy: '', held: 2 }),
+      (l) => lines.push(l),
+      () => '',
+      (from, to) => gc.within(from, to),
+    );
+    watch.tick(1000);
+    watch.tick(1000 + TICK_MS + 3000);
+    expect(lines).toEqual([]);
+    // Node tells the collection after the stall is over.
+    gc.add(1500, 1200);
+    gc.add(3000, 600);
+    gc.add(9000, 400);
+    watch.tick(1000 + TICK_MS * 2 + 3000);
+    expect(lines).toEqual([
+      'daemon: the event loop stalled for 3000 ms (8 flights, 126 MB in use; in progress: nothing; 2 requests held waiting on the user; garbage collection 1800 ms x2, longest 1200 ms); hooks were not answered meanwhile',
+    ]);
+    expect(watch.summary()).toEqual({ count: 1, longestMs: 3000 });
+  });
+
+  it('names no collection when there was little or none', () => {
+    const gc = new GcPauses();
+    expect(gc.within(0, 5000)).toBe('');
+    gc.add(100, 20);
+    expect(gc.within(0, 5000)).toBe('');
+    gc.add(200, 40);
+    expect(gc.within(0, 5000)).toBe('garbage collection 60 ms x2, longest 40 ms');
+    // Kept for a minute only.
+    gc.add(70_000, 10);
+    expect(gc.within(0, 5000)).toBe('');
   });
 });
 

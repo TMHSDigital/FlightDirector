@@ -1,5 +1,11 @@
 /* Dialogs: the Launch dialog and Mission form, and the paged guide and Settings. */
 
+/* A dialog's box takes focus on open only so Tab starts inside it (useDialogFocus): no ring
+   around the whole box, opened by keyboard or click; its controls keep their own (#675). */
+:is([role="dialog"], [role="alertdialog"])[tabindex="-1"]:focus-visible {
+  outline: none;
+}
+
 /* The heading, with Close, stays in reach while the dialog scrolls. */
 .settings > .hotkeys-head {
   position: sticky;

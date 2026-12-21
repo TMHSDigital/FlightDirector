@@ -110,7 +110,8 @@ export class QuestionDesk {
       timer.unref?.();
       this.#held.set(id, { card, input, resolve, timer });
     });
-    trace.info('questions', 'held', { flightId: flight.id }, () => ({
+    // By its card as well, so `pnpm logs --card` finds a question's whole life (#680).
+    trace.info('questions', 'held', { flightId: flight.id, cardId: id }, () => ({
       id,
       questions: questions.length,
     }));
@@ -188,7 +189,7 @@ export class QuestionDesk {
           }
         : {},
     );
-    trace.info('questions', 'ended', { flightId: held.card.flightId }, () => ({
+    trace.info('questions', 'ended', { flightId: held.card.flightId, cardId: id }, () => ({
       id,
       outcome: outcome.kind,
       ...(outcome.kind === 'answered' ? { by: outcome.by } : {}),

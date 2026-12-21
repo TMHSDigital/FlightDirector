@@ -2,7 +2,8 @@
 // asks their OK for, in a window over the board. Collapsed, it stays away until something new
 // asks; it never opens while the user is typing into a terminal.
 import type { AssistantAsk, QuestionCard } from '@fd/shared';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { traceUi } from './uiTrace';
 
 /** One thing waiting on the user in the window, oldest first. */
 export type WaitingItem = { key: string; askedAt: number } & (
@@ -41,6 +42,11 @@ export function waitingItems(
   ].sort((a, b) => a.askedAt - b.askedAt);
 }
 
+/** An item's own id, as the daemon's trace names it (a question card's, or an ask's). */
+export function itemId(item: WaitingItem): string {
+  return item.kind === 'question' ? item.card.id : item.ask.id;
+}
+
 /** How long to wait before opening, so a key meant for a terminal never lands in the window. */
 export function typingWait(lastKeyAt: number, now: number): number {
   return Math.max(0, lastKeyAt + TYPING_PAUSE_MS - now);
@@ -60,15 +66,30 @@ export function useAskWindow(
   const [open, setOpen] = useState(false);
   const [putAway, setPutAway] = useState<ReadonlySet<string>>(new Set());
   const [recheck, setRecheck] = useState(0);
-  const fresh = items.some((i) => !putAway.has(i.key));
+  const firstFresh = items.find((i) => !putAway.has(i.key));
+  const fresh = firstFresh !== undefined;
+  // What the window last told the trace it was doing, so each state is told once (#680).
+  const told = useRef('');
+  const tell = (event: string, item: WaitingItem | undefined, d?: Record<string, unknown>) => {
+    const key = `${event} ${item?.key ?? ''}`;
+    if (told.current === key) return;
+    told.current = key;
+    traceUi('cards', event, item ? { cardId: itemId(item) } : {}, { waiting: items.length, ...d });
+  };
   // biome-ignore lint/correctness/useExhaustiveDependencies: recheck re-runs it after a pause in typing
   useEffect(() => {
-    if (!enabled || held || open || !fresh) return;
+    if (!enabled || open || !fresh) return;
+    if (held) {
+      tell('ask window held by a dialog', firstFresh);
+      return;
+    }
     const wait = typingWait(lastTerminalKeyAt(), Date.now());
     if (wait === 0) {
+      tell('ask window opened', firstFresh, { kind: firstFresh?.kind });
       setOpen(true);
       return;
     }
+    tell('ask window waits for a pause in typing', firstFresh, { ms: wait });
     const timer = setTimeout(() => setRecheck((n) => n + 1), wait);
     return () => clearTimeout(timer);
   }, [enabled, held, open, fresh, recheck]);
@@ -79,11 +100,13 @@ export function useAskWindow(
   return {
     open: open && enabled && items.length > 0,
     collapse: () => {
+      tell('ask window put away', items[0], { by: 'Answer later' });
       setPutAway(new Set(items.map((i) => i.key)));
       setOpen(false);
     },
     reopen: () => {
       if (!enabled || items.length === 0) return false;
+      tell('ask window reopened', items[0]);
       setOpen(true);
       return true;
     },

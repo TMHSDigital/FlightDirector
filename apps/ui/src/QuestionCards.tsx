@@ -8,15 +8,43 @@ import {
   type QuestionAnswer,
   type QuestionCard,
 } from '@fd/shared';
-import { type KeyboardEvent, useState } from 'react';
+import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { PROTECTED_MARK, useHandsOff } from './handsOff';
 import { CARD_KEYS, neighbour } from './PermissionCards';
 import { useBoard } from './store';
+import { traceUi } from './uiTrace';
 
 /** What is picked for one question: option labels, or the user's own text for "Other". */
 interface Pick {
   labels: string[];
   other: string | null;
+}
+
+/** Each question card that comes under Waiting on you, and each that goes, in the trace (#680). */
+function useTraceShown(cards: readonly QuestionCard[]): void {
+  const shown = useRef<ReadonlySet<string>>(new Set());
+  const ids = cards.map((c) => c.id).join(' ');
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the ids say when the cards changed
+  useEffect(() => {
+    const now = new Set(cards.map((c) => c.id));
+    for (const card of cards) {
+      if (!shown.current.has(card.id)) {
+        traceUi('cards', 'question card shown', { cardId: card.id, flightId: card.flightId });
+      }
+    }
+    for (const id of shown.current) {
+      if (!now.has(id)) traceUi('cards', 'question card removed', { cardId: id });
+    }
+    shown.current = now;
+  }, [ids]);
+  // The last card can take Waiting on you away with it: those still shown go too.
+  useEffect(
+    () => () => {
+      for (const id of shown.current) traceUi('cards', 'question card removed', { cardId: id });
+      shown.current = new Set();
+    },
+    [],
+  );
 }
 
 export function QuestionCards({
@@ -28,6 +56,7 @@ export function QuestionCards({
   onAnswer: (cardId: string, answer: QuestionAnswer) => Promise<void>;
   onShow?: (flightId: string) => void;
 }) {
+  useTraceShown(cards);
   if (cards.length === 0) return null;
   return (
     <ul className="question-cards" aria-label="Questions waiting on you">

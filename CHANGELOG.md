@@ -23,6 +23,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - **The list view gives the table the room.** The Assistant's panel above the list was half the window tall even with a one-line reply, so the table started halfway down. It is now as tall as what it holds, up to half the window, with a long reply scrolling inside; a height you dragged it to still applies (#667).
 - **A mission's name shows whole in the sidebar.** Its heading cut the name first, as "Add refu...", to fit the phase, the count, and **Close mission**. The name now has the room: with a long one, the rest goes to a second line, and **Close mission** is in the heading's **...** menu, with its Undo as before (#668).
 - **A resumed flight keeps its activity record.** Resuming a flight after an update, Quit, or crash started its record over in a new file and left the old one behind until it was 14 days old. The record now goes on in one file (#663).
+- **The detailed trace follows a question on the board.** At Debug, or while **Record a bug** runs, the trace now says when the ask window was held by another dialog, waited for a pause in typing, opened, was put away, or reopened, and when a question card came and went under **Waiting on you**. `pnpm logs --card <id>` shows a question's whole life, in the daemon and on the board (#680).
 
 ## 1.22.0 (2026-12-19)
 

@@ -1,9 +1,13 @@
 // @vitest-environment jsdom
 import type { FlightInfo, QuestionCard } from '@fd/shared';
+import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SidebarPermissions } from './FlightListSidebar';
 import { useBoard } from './store';
 import { click, render } from './testDom';
+import { traceUi } from './uiTrace';
+
+vi.mock('./uiTrace', () => ({ traceUi: vi.fn() }));
 
 const flight = (over: Partial<FlightInfo> = {}): FlightInfo => ({
   id: 'f1',
@@ -73,6 +77,34 @@ describe('SidebarPermissions', () => {
     if (!go) throw new Error('no Go to tile');
     click(go);
     expect(onShow).toHaveBeenCalledWith('f1');
+  });
+
+  it('tells the trace when a question card comes and goes under Waiting on you (#680)', () => {
+    vi.mocked(traceUi).mockClear();
+    useBoard.setState({ flights: [flight()], questions: [question], expiredQuestions: [] });
+    const { rerender } = render(
+      <SidebarPermissions
+        cards={[]}
+        inTile={[]}
+        onAnswer={async () => {}}
+        onAnswerQuestion={async () => {}}
+        onShow={() => {}}
+      />,
+    );
+    act(() => useBoard.setState({ questions: [] }));
+    rerender(
+      <SidebarPermissions
+        cards={[]}
+        inTile={[]}
+        onAnswer={async () => {}}
+        onAnswerQuestion={async () => {}}
+        onShow={() => {}}
+      />,
+    );
+    expect(vi.mocked(traceUi).mock.calls.map(([c, e, id]) => [c, e, id])).toEqual([
+      ['cards', 'question card shown', { cardId: 'q1', flightId: 'f1' }],
+      ['cards', 'question card removed', { cardId: 'q1' }],
+    ]);
   });
 
   it('says nothing once the flight has moved on from the question', () => {

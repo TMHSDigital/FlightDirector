@@ -12,6 +12,9 @@ import {
   waitingItems,
 } from './askQueue';
 import { click, find, press, render } from './testDom';
+import { traceUi } from './uiTrace';
+
+vi.mock('./uiTrace', () => ({ traceUi: vi.fn() }));
 
 const question = (id: string, askedAt: number): QuestionCard => ({
   id,
@@ -148,6 +151,32 @@ describe('the ask window', () => {
     rerender(<Board items={items} />);
     expect(shown()).toBe(true);
     expect(find('#ask-window-title').textContent).toBe('The Assistant asks you');
+  });
+
+  it('tells the trace what it does with each question, once each, by its card (#680)', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(10_000);
+    const items = waitingItems([question('a', 1)], []);
+    const { rerender } = render(<Board items={items} held />);
+    rerender(<Board items={items} held />);
+    noteTerminalKey(9_500);
+    rerender(<Board items={items} />);
+    act(() => {
+      vi.advanceTimersByTime(TYPING_PAUSE_MS);
+    });
+    click(button('Answer later'));
+    act(() => {
+      windowApi.reopen();
+    });
+    expect(vi.mocked(traceUi).mock.calls.map(([c, e, id]) => [c, e, id])).toEqual([
+      ['cards', 'ask window held by a dialog', { cardId: 'a' }],
+      ['cards', 'ask window waits for a pause in typing', { cardId: 'a' }],
+      ['cards', 'ask window opened', { cardId: 'a' }],
+      ['cards', 'ask window put away', { cardId: 'a' }],
+      ['cards', 'ask window reopened', { cardId: 'a' }],
+    ]);
+    // Never anything the user typed: counts, a kind, and a wait.
+    expect(vi.mocked(traceUi).mock.calls[1]?.[3]).toEqual({ waiting: 1, ms: 1500 });
   });
 
   it('steps through what waits and answers each with the right id', () => {

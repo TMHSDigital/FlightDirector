@@ -74,18 +74,8 @@ import {
 import { waitingInTile } from './expiredCards';
 import { FeedbackDialog } from './FeedbackDialog';
 import { FlightListAside } from './FlightListAside';
-import { useHeldBuckets } from './FlightListHead';
 import { continueAtReset, MemoFlightRow, type RowHandlers, tilePlacement } from './FlightRow';
-import {
-  arrangeFlights,
-  ENDED_ROW,
-  type FlightBucket,
-  flightRowKey,
-  isFiltered,
-  type ListChoice,
-  listRows,
-  missionOfRow,
-} from './flightList';
+import { ENDED_ROW, flightRowKey, listRows, missionOfRow } from './flightList';
 import { listOrder, movedOrder, replacedInOrder } from './flightOrder';
 import { focusedNow, previousFlight } from './fuzzy';
 import type { GitApi } from './GitPanel';
@@ -122,6 +112,7 @@ import { TilePicker } from './TilePicker';
 import { type FileLinkList, fileLinkList, fileLinkTarget } from './terminalKeys';
 import { traceUi } from './uiTrace';
 import { useAssistantBoard } from './useAssistantBoard';
+import { useFlightListing } from './useFlightListing';
 import { useListClear } from './useListClear';
 import { type SelectHow, useSelection } from './useSelection';
 import { useSidebarSize } from './useSidebarSize';
@@ -215,23 +206,13 @@ export function Board({
   const expiredPermissions = useBoard((s) => s.expiredPermissions);
   const inTile = waitingInTile(expiredPermissions, everyFlight);
   const missionsCollapsed = useBoard((s) => s.layouts.missionsCollapsed);
-  // The flight list's sort is remembered; its filters last until they are cleared (#203).
-  const flightSort = useBoard((s) => s.layouts.flightSort ?? 'start');
   const endedOpen = useBoard((s) => s.layouts.endedOpen ?? true);
-  const [statusFilter, setStatusFilter] = useState<FlightBucket | null>(null);
-  const [flightQuery, setFlightQuery] = useState('');
-  const [pointerInList, setPointerInList] = useState(false);
-  const listChoice: ListChoice = { sort: flightSort, query: flightQuery, status: statusFilter };
-  const listFiltered = isFiltered(listChoice);
+  // The list's sort, filters, and order (useFlightListing.ts).
+  const flightList = useFlightListing(flights, missions);
+  const { listing, filtered: listFiltered } = flightList;
+  const flightSort = flightList.choice.sort;
   // The order the rows were dragged into, used while the list is sorted by start (#208).
   const flightOrder = useBoard((s) => s.layouts.flightOrder);
-  const listing = arrangeFlights(
-    flights,
-    listChoice,
-    useHeldBuckets(flights, pointerInList, `${flightSort}\n${statusFilter}\n${flightQuery}`),
-    flightOrder,
-    new Set(missions.filter((m) => m.phase === 'approval').map((m) => m.id)),
-  );
   const reorder = useListReorder(listing, flightSort === 'start', (flightId, place) => {
     const state = useBoard.getState();
     patchLayouts({
@@ -1057,12 +1038,7 @@ export function Board({
                       flights={flights}
                       missions={missions}
                       openMissionView={openMissionView}
-                      listing={listing}
-                      listChoice={listChoice}
-                      listFiltered={listFiltered}
-                      setStatusFilter={setStatusFilter}
-                      setFlightQuery={setFlightQuery}
-                      setPointerInList={setPointerInList}
+                      list={flightList}
                       listKeys={listKeys}
                       reorder={reorder}
                       chosen={chosen}

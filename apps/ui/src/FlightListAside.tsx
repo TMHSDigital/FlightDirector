@@ -19,13 +19,7 @@ import { pastMissions } from './constellation';
 import type { FlightActions, LaunchApi } from './daemon';
 import { FlightListHead } from './FlightListHead';
 import { ListClear, SidebarFoot, SidebarPermissions, SidebarTop } from './FlightListSidebar';
-import {
-  ENDED_ROW,
-  type FlightBucket,
-  type FlightListing,
-  type ListChoice,
-  missionRowKey,
-} from './flightList';
+import { ENDED_ROW, missionRowKey } from './flightList';
 import type { HelpTopic } from './HelpDialog';
 import { ListFoot } from './ListFoot';
 import type { Preset } from './layout';
@@ -43,6 +37,7 @@ import type { BulkId } from './selection';
 import { useBoard } from './store';
 import { shortcutKey } from './terminalKeys';
 import type { AssistantBoard } from './useAssistantBoard';
+import type { FlightListView } from './useFlightListing';
 import type { ListClearing } from './useListClear';
 import type { SidebarSize } from './useSidebarSize';
 import type { SidePanelState } from './useSidePanel';
@@ -69,12 +64,7 @@ export function FlightListAside({
   flights,
   missions,
   openMissionView,
-  listing,
-  listChoice,
-  listFiltered,
-  setStatusFilter,
-  setFlightQuery,
-  setPointerInList,
+  list,
   listKeys,
   reorder,
   chosen,
@@ -118,12 +108,8 @@ export function FlightListAside({
   flights: FlightInfo[];
   missions: MissionInfo[];
   openMissionView: (id: string, name: string) => void;
-  listing: FlightListing;
-  listChoice: ListChoice;
-  listFiltered: boolean;
-  setStatusFilter: (status: FlightBucket | null) => void;
-  setFlightQuery: (query: string) => void;
-  setPointerInList: (inList: boolean) => void;
+  /** The list's sort, filters, and order (useFlightListing.ts). */
+  list: FlightListView;
   listKeys: ReturnType<typeof useListKeys>;
   reorder: ReturnType<typeof useListReorder>;
   chosen: FlightInfo[];
@@ -167,6 +153,14 @@ export function FlightListAside({
     toggleRef: sidebarToggleRef,
     toggle: toggleSidebar,
   } = size;
+  const {
+    listing,
+    choice: listChoice,
+    filtered: listFiltered,
+    setStatus: setStatusFilter,
+    setQuery: setFlightQuery,
+    setPointerIn: setPointerInList,
+  } = list;
   // Folded while flights run, so the flights have the room, unless the user chose (#666).
   const running = flights.some((f) => f.exit === null);
   const recentOpen = useBoard((s) => s.layouts.recentOpen ?? !running);

@@ -96,6 +96,7 @@ export function AssistantListPanel({ assistant }: { assistant: AssistantInList }
         aria-label={ASSISTANT_NAME}
         data-level={assistant.full ? 'full' : 'limited'}
         data-running={running ? '' : undefined}
+        data-sized={running && block.size !== null ? '' : undefined}
         data-assistant-protected
         ref={block.target}
         style={running && block.size !== null ? { height: block.size } : undefined}

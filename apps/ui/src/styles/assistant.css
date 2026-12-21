@@ -465,13 +465,14 @@
   overflow-wrap: anywhere;
 }
 
-/* While it runs it is half the window tall until the user drags the divider under it, and its
-   reply takes the room the rest leaves. */
+/* While it runs it is as tall as what it holds, up to half the window, so a short reply leaves the
+   room to the table (#667); a longer one scrolls inside. Dragged by the divider under it, it is
+   that height, and its reply takes the room the rest leaves. */
 .assistant-list[data-running] {
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
-  height: 50vh;
+  max-height: 50vh;
   margin-bottom: 0;
   overflow: auto;
 }
@@ -481,9 +482,17 @@
 }
 
 .assistant-list[data-running] > .assistant-reply {
-  flex: 1 1 0;
+  flex: 0 1 auto;
   min-height: 2.9em;
   max-height: none;
+}
+
+.assistant-list[data-sized] {
+  max-height: none;
+}
+
+.assistant-list[data-sized] > .assistant-reply {
+  flex: 1 1 0;
 }
 
 /* Its reply, whole, as it wrote it; a long one scrolls in place. */

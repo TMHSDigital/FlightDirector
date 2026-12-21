@@ -4,6 +4,8 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+## 1.25.0 (2026-12-21)
+
 ### Added
 
 - **Activity: what happened while you were away.** **Activity**, at the foot of the sidebar, lists what happened across all flights and missions since the app started, newest first: which finished, needed you, stopped on an error, started, or exited. Filter it, click a line to go to that flight or mission, and see what is new since you last looked. It is on the phone page too (#506).

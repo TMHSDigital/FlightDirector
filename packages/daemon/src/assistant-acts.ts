@@ -971,10 +971,96 @@ const issueStarting = (issue: number) =>
 const describeRow = (row: LaunchRow) =>
   `${row.name ?? row.worktree?.branch ?? 'a flight'} in ${row.folder}${row.mode ? ` (mode ${row.mode})` : ''}${row.addDirs?.length ? `, with ${row.addDirs.join(', ')}` : ''}${row.chrome ? ', with Claude in Chrome' : ''}`;
 
+/** Why a folder is the user's alone (#538): it is inside one they keep hands off. Null if not. */
+function folderHandsOffIn(handsOffFolders: readonly string[], folder: string): string | null {
+  const root = handsOffFolder(folder, handsOffFolders);
+  return root ? `the user keeps ${shortPath(root)} hands off` : null;
+}
+
 /**
- * What every Assistant act shares for one call: the services, the calling Assistant, the tool,
- * the level read once for the call, and the helpers that name flights, refuse, and ask the user.
+ * How cards, answers, and the log name a flight (#540): as baseLabel, with its repo's folder name
+ * added when another running flight reads the same ("api (shop)"), its short path when that is the
+ * same too, and the start of its id when even the folder is.
  */
+function flightLabelAmong(flights: readonly FlightInfo[], f: FlightInfo): string {
+  const base = baseLabel(f);
+  const twins = flights.filter(
+    (o) => o.id !== f.id && !o.exit && !o.signIn && baseLabel(o) === base,
+  );
+  if (twins.length === 0) return base;
+  const repo = (x: FlightInfo) => path.basename(x.worktree?.repo ?? x.cwd);
+  if (!twins.some((o) => repo(o) === repo(f))) return `${base} (${repo(f)})`;
+  if (!twins.some((o) => samePath(o.cwd, f.cwd))) return `${base} (${shortPath(f.cwd)})`;
+  return `${base} (${shortPath(f.cwd)}, ${f.id.slice(0, 8)})`;
+}
+
+/**
+ * Why a start with worktrees in the repos of `folders` needs the user because of where they go:
+ * the repo's own worktree folder (Settings, Repos), or else the worktree folder setting, reaches
+ * FlightDirector's own data. Null when none does, or none is set.
+ */
+async function worktreeRootReasonFor(
+  s: AssistantActServices,
+  appData: string,
+  folders: readonly string[],
+): Promise<string | null> {
+  const { worktreeRoot } = await s.settings();
+  for (const folder of folders) {
+    const root = (await s.repoDefaults?.(folder))?.worktreeRoot ?? worktreeRoot;
+    if (root && reachesAppData(await s.realPath(root), appData)) {
+      return `its worktree would be in ${shortPath(root)}, which reaches FlightDirector's own data folder`;
+    }
+  }
+  return null;
+}
+
+/**
+ * What every Assistant act shares for one call (#633): the services, the calling Assistant, the
+ * tool, the level read once for the call, and the helpers that name flights, refuse, and ask the
+ * user. Built once per call by actContext.
+ */
+interface ActContext {
+  s: AssistantActServices;
+  me: FlightInfo;
+  tool: string;
+  /** The level, read once for the call: Full acts as the user. */
+  full: boolean;
+  /** A preview (#543): checked as the call would be, with nothing done, logged, or asked. */
+  preview: boolean;
+  /** A flight the Assistant may act on: any but its own, the sign-in, and one kept hands off. */
+  target(id: string): FlightInfo | null;
+  /** The answer for an id `target` did not give: no such flight, or one kept hands off. */
+  unknown(id: string): Promise<ToolResult>;
+  /** Why `id` is not a target, for a batch's skipped list. */
+  missing(id: string): string;
+  /** Why a flight is the user's alone (#538): its own mark, or its repo's or folder's. Null if not. */
+  handsOff(f: Pick<FlightInfo, 'cwd' | 'handsOff' | 'worktree'>): string | null;
+  /** Why a folder is the user's alone (#538), or null. */
+  folderHandsOff(folder: string): string | null;
+  /** Why a mission is the user's alone: its repo, or a flight of it, is hands off. Null if not. */
+  missionHandsOff(m: MissionInfo): string | null;
+  /** How cards, answers, and the log name a flight (#540). */
+  label(f: FlightInfo): string;
+  /** Refuse, with a line in the Assistant log (none in a preview). */
+  refused(text: string, why: string): Promise<ToolResult>;
+  /** Put a card to the user; null when they allowed it, else what to answer. */
+  needsUser(
+    what: string,
+    reason: string,
+    details?: readonly string[],
+    always?: boolean,
+  ): Promise<ToolResult | null>;
+  /** Why worktrees in these folders' repos would reach FlightDirector's own data, or null. */
+  worktreeRootReason(appData: string, folders: readonly string[]): Promise<string | null>;
+  /** Why this flight may not move to this issue: another running flight in its repo has it. */
+  issueRefusal(flight: FlightInfo, issue: number): Promise<string | null>;
+  /** Past MAX_UNASKED_FLIGHTS running, a resume asks first (#535). Null when it may go on. */
+  resumeLimit(name: string): Promise<ToolResult | null>;
+  /** A flight was prompted: it works on `issue` now when given, and no follow-up waits on it. */
+  moved(flightId: string, issue: number | undefined): void;
+}
+
+/** The context of one Assistant act (ActContext). */
 function actContext(
   s: AssistantActServices,
   me: FlightInfo,
@@ -984,12 +1070,8 @@ function actContext(
   handsOffFolders: readonly string[],
   /** A preview (#543): checked as the call would be, with nothing done, logged, or asked. */
   preview = false,
-) {
-  /** Why a folder is the user's alone (#538), or null. */
-  const folderHandsOff = (folder: string): string | null => {
-    const root = handsOffFolder(folder, handsOffFolders);
-    return root ? `the user keeps ${shortPath(root)} hands off` : null;
-  };
+): ActContext {
+  const folderHandsOff = (folder: string) => folderHandsOffIn(handsOffFolders, folder);
   /** Why a flight is the user's alone (#538): its own mark, or its repo's or folder's. Null if not. */
   const handsOff = (f: Pick<FlightInfo, 'cwd' | 'handsOff' | 'worktree'>): string | null =>
     f.handsOff
@@ -1013,22 +1095,7 @@ function actContext(
     const f = found(id);
     return (f && handsOff(f)) ?? 'no flight has this id';
   };
-  /**
-   * How cards, answers, and the log name a flight (#540): as baseLabel, with its repo's folder name
-   * added when another running flight reads the same ("api (shop)"), its short path when that is
-   * the same too, and the start of its id when even the folder is.
-   */
-  const label = (f: FlightInfo): string => {
-    const base = baseLabel(f);
-    const twins = s
-      .flights()
-      .filter((o) => o.id !== f.id && !o.exit && !o.signIn && baseLabel(o) === base);
-    if (twins.length === 0) return base;
-    const repo = (x: FlightInfo) => path.basename(x.worktree?.repo ?? x.cwd);
-    if (!twins.some((o) => repo(o) === repo(f))) return `${base} (${repo(f)})`;
-    if (!twins.some((o) => samePath(o.cwd, f.cwd))) return `${base} (${shortPath(f.cwd)})`;
-    return `${base} (${shortPath(f.cwd)}, ${f.id.slice(0, 8)})`;
-  };
+  const label = (f: FlightInfo): string => flightLabelAmong(s.flights(), f);
   const refused = async (text: string, why: string): Promise<ToolResult> => {
     if (preview) return error(`Preview: it would not be done: ${why}.`);
     await s.log({ tool, text, outcome: `refused: ${why}` });
@@ -1076,24 +1143,8 @@ function actContext(
     return outcome === 'allow' ? null : notAllowed(outcome);
   };
 
-  /**
-   * Why a start with worktrees in the repos of `folders` needs the user because of where they go:
-   * the repo's own worktree folder (Settings, Repos), or else the worktree folder setting,
-   * reaches FlightDirector's own data. Null when none does, or none is set.
-   */
-  const worktreeRootReason = async (
-    appData: string,
-    folders: readonly string[],
-  ): Promise<string | null> => {
-    const { worktreeRoot } = await s.settings();
-    for (const folder of folders) {
-      const root = (await s.repoDefaults?.(folder))?.worktreeRoot ?? worktreeRoot;
-      if (root && reachesAppData(await s.realPath(root), appData)) {
-        return `its worktree would be in ${shortPath(root)}, which reaches FlightDirector's own data folder`;
-      }
-    }
-    return null;
-  };
+  const worktreeRootReason = (appData: string, folders: readonly string[]) =>
+    worktreeRootReasonFor(s, appData, folders);
 
   /** Why this flight may not move to this issue: another running flight in its repo has it. */
   const issueRefusal = async (flight: FlightInfo, issue: number): Promise<string | null> => {
@@ -1143,8 +1194,6 @@ function actContext(
     moved,
   };
 }
-
-type ActContext = ReturnType<typeof actContext>;
 
 /** One act tool's handler, given the input its own schema in ACT_INPUTS parsed. */
 type ActHandler<K extends keyof typeof ACT_INPUTS> = (

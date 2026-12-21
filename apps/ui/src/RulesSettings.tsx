@@ -78,11 +78,12 @@ export function RulesSettings({
       </p>
       <p className="muted">
         A command is matched from its start, word by word: <code>git push</code> covers{' '}
-        <code>git push origin main</code>. Only plain commands are matched, as with Allow like this:
-        not one in a chain (<code>git add . && git push</code>), with a pipe or a redirect, or run
-        by a script. A file is matched by its path in the flight's folder, or by name at any depth:{' '}
-        <code>.env</code>, <code>migrations/**</code>. So a rule stops the ordinary case; it is not
-        a wall.
+        <code>git push origin main</code>. Each part of a longer command is checked, so{' '}
+        <code>git add . && git push</code> is covered too, and so are pipes, subshells, and what{' '}
+        <code>bash -c</code> or <code>sudo</code> runs. When FlightDirector cannot tell what a
+        command runs, it asks you. What a script or a program does inside is not seen. A file is
+        matched by its path in the flight's folder, or by name at any depth: <code>.env</code>,{' '}
+        <code>migrations/**</code>. So a rule stops the ordinary case; it is not a wall.
       </p>
       <ul className="template-list">
         {own.map((r, index) => (

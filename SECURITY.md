@@ -24,7 +24,7 @@ The rules FlightDirector keeps are in the [security model](docs/SECURITY-MODEL.m
 - getting the daemon to run a command, write a file, or move a git ref it should not;
 - a flight or a mission agent approving its own permission, or starting flights outside an approved plan;
 - the Assistant doing in Limited what only Full allows, answering one of its own permission cards or one of its "Assistant asks" cards, or changing its own level, its own on/off switch, the hotkeys, detailed logging, or your rules for every flight (in any level);
-- a rule of yours (Settings, Rules) making a call allowed that would have asked, a call it matches running without the refusal or the card, or anyone but you answering the card it raised (a command the rules say they do not match, such as a chained one, is a known limit, not a vulnerability);
+- a rule of yours (Settings, Rules) making a call allowed that would have asked, a call it matches running without the refusal or the card, or anyone but you answering the card it raised (a chained, piped, or wrapped command that gets past a rule is in scope; what a script or a program does inside, or another spelling of a command, is a known limit, not a vulnerability);
 - a click or key from the Assistant's window control that lands on a protected control (its own row, tile, and cards, its own commands and Quit in the command palette, the sign-in flight and the controls that start it, Settings' Assistant, Hotkeys, Rules, Phone, and Updates pages and the detailed logging controls, the Send feedback dialog, the warning before Full);
 - the page reaching Node, opening a link that is not an `https://github.com` link or the one fixed donation link, or getting an installer run that did not come from a release of this repository.
 

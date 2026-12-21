@@ -201,7 +201,7 @@ export function cutSummary(summary: string): string {
 }
 
 /** Programs whose first argument says what they do, so a rule names it too. */
-const WITH_SUBCOMMAND = new Set([
+export const WITH_SUBCOMMAND = new Set([
   'git',
   'gh',
   'npm',
@@ -394,7 +394,7 @@ const INLINE_CODE_LONG = new Set([
 ]);
 
 /** A word's runtime name (node, python3.12 as python), or null when it names no runtime. */
-function runtimeName(word: string): string | null {
+export function runtimeName(word: string): string | null {
   const bare = word.replace(/["']/g, '');
   const name = programName(bare.split(/[\\/]/).pop() ?? bare).replace(/[\d.]+$/, '');
   return Object.hasOwn(INLINE_CODE_FLAGS, name) ? name : null;

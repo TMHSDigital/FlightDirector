@@ -554,8 +554,9 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                   </li>
                   <li>
                     <strong>Rules</strong>: calls that are never allowed, or that always ask you, in
-                    every flight. A plain command is matched from its start, a file by its path or
-                    name; a chained command is not matched.
+                    every flight. A command is matched from its start, each part of a chain or a
+                    pipe by itself, and a file by its path or name. A command that cannot be read
+                    for sure asks you.
                   </li>
                   <li>
                     <strong>Assistant</strong>: whether it runs, its permission mode and model,

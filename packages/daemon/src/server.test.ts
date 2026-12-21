@@ -2652,6 +2652,22 @@ describe('hooks API', () => {
       expect(await hook(flight, 'PreToolUse', 'Read', { file_path: '.env' })).toMatchObject({
         hookSpecificOutput: { permissionDecision: 'deny' },
       });
+      // Each part of a chain, and one that cannot be read (#519).
+      expect(await before(flight, 'cd a && rm -rf /')).toMatchObject({
+        hookSpecificOutput: { permissionDecision: 'deny' },
+      });
+      expect(await before(flight, 'git add . && git push')).toMatchObject({
+        hookSpecificOutput: {
+          permissionDecision: 'ask',
+          permissionDecisionReason: 'Your rule asks before this (git push).',
+        },
+      });
+      expect(await before(flight, 'cat run.txt | bash')).toMatchObject({
+        hookSpecificOutput: {
+          permissionDecision: 'ask',
+          permissionDecisionReason: expect.stringContaining('could not tell for sure'),
+        },
+      });
       // Nothing matched: no decision, and never an allow.
       expect(await before(flight, 'git status')).toEqual({});
       expect(await hook(flight, 'PostToolUse', 'Bash', { command: 'rm -rf /' })).toEqual({});
@@ -2660,6 +2676,9 @@ describe('hooks API', () => {
       'Bash rm -rf /: refused by your rule (rm -rf /).',
       'Bash git push origin main: sent to you by your rule (git push).',
       'Read .env: refused by your rule (.env).',
+      'Bash cd a && rm -rf /: refused by your rule (rm -rf /).',
+      'Bash git add . && git push: sent to you by your rule (git push).',
+      'Bash cat run.txt | bash: sent to you as it may match your rule (rm -rf /).',
     ]);
 
     // The card: raised though the mission allows git push, with no Allow like this, and not one
@@ -2688,7 +2707,7 @@ describe('hooks API', () => {
   it('refuses to keep a rule that could match nothing, and keeps the ones it had (#519)', async () => {
     const good = { rules: [{ tool: 'Bash', match: 'git push', action: 'ask' }] };
     expect((await call('PUT', '/settings', good)).status).toBe(200);
-    for (const match of ['git', 'sudo rm', 'git add . && git push', 'curl']) {
+    for (const match of ['git push | cat', 'X=1 git push', 'git add . && git push', 'git $X']) {
       const res = await call('PUT', '/settings', {
         rules: [{ tool: 'Bash', match, action: 'deny' }],
       });

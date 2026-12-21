@@ -1,47 +1,70 @@
 // The user's standing rules, checked on every flight's PreToolUse hook (docs/SPEC.md, Rules for
 // every flight; #519). A rule only ever refuses a call or sends it to the user: none makes a call
-// allowed, and a call no rule matches is answered as if there were no rules. A command is matched
-// as "Allow like this" matches one (ruleWords), with the same limits.
+// allowed, and a call no rule matches is answered as if there were no rules. Every
+// command a shell line runs is matched (shell-parts.ts), and one that cannot be followed asks.
 import path from 'node:path';
 import { type FlightInfo, type FlightRule, type HookPayload, ownsPath } from '@fd/shared';
 import { flightRoot } from './flights.js';
 import { partName, relativeBelow } from './path-list.js';
-import { ruleWords, SHELL_TOOLS } from './permissions.js';
+import { mentions, partMatches, plainWords, type Shell, shellParts } from './shell-parts.js';
 import { EDIT_TOOLS, RealPathTimeout, readings, realPathWithin } from './touched.js';
 
 /** What the rules say of a call: refuse it, or send it to the user. */
 export interface RuleVerdict {
   action: FlightRule['action'];
   rule: FlightRule;
-  /** No rule is known to match, but where the file really is could not be read in time. */
-  unsure?: true;
+  /**
+   * The rule may match: where the file really is could not be read in time, or only the shell
+   * could tell what the command runs.
+   */
+  unsure?: 'file' | 'command';
 }
 
-/** A command or match as the shell splits it, its program and subcommand as ruleWords names them. */
-function commandWords(command: string): string[] | null {
-  const named = ruleWords(command);
-  if (!named) return null;
-  return [
-    ...named,
-    ...command
-      .trim()
-      .split(/[ \t]+/)
-      .slice(named.length),
-  ];
-}
+/** The tools that run a shell command, with their shell. Monitor runs one in the background. */
+const RULE_SHELLS: Record<string, Shell> = {
+  Bash: 'bash',
+  Monitor: 'bash',
+  PowerShell: 'powershell',
+};
+
+/** Whether an `any` rule reads as a file rather than a command: .env, src/**. */
+const namesFile = (match: string) =>
+  /[^\s/\\.]/.test(match) && /[\\/.*?]/.test(match) && !/\s/.test(match);
 
 /**
- * Whether a shell command starts with `match`, word by word: `git push` covers `git push origin`,
- * never `git pushy`. A command "Allow like this" makes no rule of (a chain, a pipe, a redirect,
- * sudo, a quoted subcommand) is matched by nothing.
+ * What the command rules say of a shell command. Every command it runs is matched: each part of a
+ * chain or a pipe, subshells, substitutions, and what a wrapper (sudo, bash -c, xargs) runs. One
+ * that may match, as only the shell could tell, asks: it is never let past in silence.
  */
-export function startsCommand(match: string, command: string): boolean {
-  const words = commandWords(command);
-  return words !== null && startsWith(match, words);
-}
-
-function startsWith(match: string, words: readonly string[]): boolean {
-  return commandWords(match)?.every((word, i) => words[i] === word) ?? false;
+export function commandVerdict(
+  rules: readonly FlightRule[],
+  command: string,
+  shell: Shell,
+): RuleVerdict | null {
+  const named = rules
+    .filter((rule) => rule.tool === 'Bash' || rule.tool === 'any')
+    .map((rule) => ({ rule, words: plainWords(rule.match) }));
+  if (named.length === 0) return null;
+  const { parts, opaque, unsure } = shellParts(command, shell);
+  let ask: RuleVerdict | null = null;
+  let maybe: FlightRule | null = null;
+  for (const { rule, words } of named) {
+    if (!words) continue;
+    const found = parts.map((part) => partMatches(words, part));
+    if (found.includes('yes')) {
+      if (rule.action === 'deny') return { action: 'deny', rule };
+      ask ??= { action: 'ask', rule };
+    } else if (
+      maybe === null &&
+      (found.includes('maybe') ||
+        opaque.some((text) => mentions(text, words)) ||
+        // One that names a file is no reason to ask about a command that cannot be followed.
+        (unsure && !(rule.tool === 'any' && namesFile(rule.match))))
+    ) {
+      maybe = rule;
+    }
+  }
+  return ask ?? (maybe && { action: 'ask', rule: maybe, unsure: 'command' });
 }
 
 /** A path as Windows opens it: no stream suffix, no trailing dots or spaces in a part. */
@@ -73,7 +96,7 @@ function spellings(root: string, file: string): string[] {
 
 /** Whether a rule looks at the file this tool names. `Edit` is any change to a file. */
 function looksAtFile(rule: FlightRule, tool: string): boolean {
-  if (rule.tool === 'any') return !SHELL_TOOLS.has(tool);
+  if (rule.tool === 'any') return !Object.hasOwn(RULE_SHELLS, tool);
   if (rule.tool === 'Edit') return EDIT_TOOLS.has(tool);
   return rule.tool === 'Write' && tool === 'Write';
 }
@@ -96,14 +119,9 @@ export async function ruleVerdict(
     const rule = matched.find((r) => r.action === 'deny') ?? matched[0];
     return rule ? { action: rule.action, rule } : null;
   };
-  if (SHELL_TOOLS.has(tool)) {
-    const command = input.command;
-    // Split once: a command can be long, and there can be 50 rules.
-    const words = typeof command === 'string' ? commandWords(command) : null;
-    if (!words) return null;
-    return worst(
-      rules.filter((r) => (r.tool === 'Bash' || r.tool === 'any') && startsWith(r.match, words)),
-    );
+  const shell = Object.hasOwn(RULE_SHELLS, tool) ? RULE_SHELLS[tool] : undefined;
+  if (shell) {
+    return typeof input.command === 'string' ? commandVerdict(rules, input.command, shell) : null;
   }
   const looking = rules.filter((r) => looksAtFile(r, tool));
   // A search names the file or folder it looks in as `path`.
@@ -129,19 +147,17 @@ export async function ruleVerdict(
   const seen = [...new Set(paths)];
   const found = worst(looking.filter((r) => coversPath(r.match, seen)));
   if (found?.action === 'deny' || !slow) return found;
-  return found ?? { action: 'ask', rule: looking[0] as FlightRule, unsure: true };
+  return found ?? { action: 'ask', rule: looking[0] as FlightRule, unsure: 'file' };
 }
 
 /** Why a rule cannot be kept, for Settings, or null: one that would match nothing says so. */
 export function flightRuleError(rule: FlightRule): string | null {
-  const isCommand = ruleWords(rule.match) !== null;
+  const isCommand = plainWords(rule.match) !== null;
   const isPath = /[^\s/\\.]/.test(rule.match);
   if (rule.tool === 'Bash' || rule.tool === 'any') {
     // `any` may name a file as well: it has to look like one when it is no command.
-    const mayBePath =
-      rule.tool === 'any' && isPath && /[\\/.*?]/.test(rule.match) && !/\s/.test(rule.match);
-    if (isCommand || mayBePath) return null;
-    return `No rule can match the command "${rule.match}": write the start of one plain command, with its subcommand for programs such as git (git push). A chain, a pipe, or a program that runs or writes from its arguments (sudo, curl, cp) cannot be matched.`;
+    if (isCommand || (rule.tool === 'any' && namesFile(rule.match))) return null;
+    return `No rule can match the command "${rule.match}": write the start of one plain command, such as git push. Each part of a chain or a pipe is checked by itself, so a rule names one command, with no && or | of its own.`;
   }
   return isPath ? null : `"${rule.match}" names no file. Write a path or a pattern, such as .env.`;
 }
@@ -156,8 +172,11 @@ export function ruleRefusal(rule: FlightRule): string {
 
 /** Why a card was raised, for the card and Claude Code's own prompt. */
 export function ruleAsk({ rule, unsure }: RuleVerdict): string {
+  if (unsure === 'file') {
+    return 'Your rules could not be checked: where this file really is did not answer in time.';
+  }
   return unsure
-    ? 'Your rules could not be checked: where this file really is did not answer in time.'
+    ? `This may be something your rule covers (${rule.match}): FlightDirector could not tell for sure what the command runs.`
     : `Your rule asks before this (${rule.match})${because(rule)}`;
 }
 

@@ -492,7 +492,12 @@ function noteRule(
   late = false,
 ): void {
   const { tool, summary } = permissionSummary(payload);
-  const by = unsure ? 'as your rules could not be checked in time' : `by your rule (${rule.match})`;
+  const by =
+    unsure === 'file'
+      ? 'as your rules could not be checked in time'
+      : unsure
+        ? `as it may match your rule (${rule.match})`
+        : `by your rule (${rule.match})`;
   // Past Claude Code's timeout the call has gone ahead: never told as refused (#548).
   const how = late
     ? `matched your rule (${rule.match}) too late: Claude Code may have gone ahead`

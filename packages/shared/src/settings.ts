@@ -1,5 +1,6 @@
 // The app's settings as saved in settings.json (docs/SPEC.md, Settings), and what reads them.
 import { z } from 'zod';
+import { FlightRule, MAX_FLIGHT_RULES } from './flight-rules.js';
 import { Binding, HotkeyAction } from './hotkeys.js';
 import { ABSOLUTE_PATH, MAX_MEMBER_CAP, PERMISSION_MODES } from './limits.js';
 import { LoggingSettings } from './trace.js';
@@ -186,6 +187,11 @@ export const Settings = z.object({
    * never sending it. They hold no power, so the Assistant's set_settings may change them.
    */
   flightPrompts: z.array(FlightPrompt).max(MAX_FLIGHT_PROMPTS).optional(),
+  /**
+   * Calls that are always refused, or always asked about, in every flight (#519). The user's
+   * alone: the Assistant's set_settings refuses it.
+   */
+  rules: z.array(FlightRule).max(MAX_FLIGHT_RULES).optional(),
   /** Built-in goal templates the user hid, by id. */
   hiddenMissionTemplates: z.array(z.string().max(40)).max(40).optional(),
   /** Standing instructions given to the Director of every mission. */

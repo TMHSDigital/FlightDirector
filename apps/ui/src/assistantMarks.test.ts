@@ -74,7 +74,7 @@ describe('protected controls', () => {
       /\{\.\.\.\(flight\.signIn \|\| handsOff \? PROTECTED_MARK : \{\}\)\}/,
     );
     expect(source('PermissionCards.tsx')).toMatch(
-      /\{\.\.\.\(handsOff \? PROTECTED_MARK : \{\}\)\}/,
+      /\{\.\.\.\(handsOff \|\| card\.rule !== undefined \? PROTECTED_MARK : \{\}\)\}/,
     );
     expect(source('handsOff.ts')).toMatch(
       /PROTECTED_MARK = \{ 'data-assistant-protected': '' \} as const/,
@@ -97,6 +97,11 @@ describe('protected controls', () => {
     const pages = source('settingsSearch.ts');
     expect(pages).toMatch(/\{ id: 'phone', label: 'Phone', protect: true \}/);
     expect(pages).toMatch(/\{ id: 'logs', label: 'Logs', protect: true \}/);
+    // The user's rules, which hold for the Assistant's own flight too (#519).
+    expect(pages).toMatch(/\{ id: 'rules', label: 'Rules', protect: true \}/);
+    expect(tagAt(source('SettingsDialog.tsx'), /<section\s+id="settings-rules"/)).toContain(
+      'data-assistant-protected',
+    );
     expect(source('PageNav.tsx')).toMatch(
       /\{\.\.\.\(p\.protect \? \{ 'data-assistant-protected': '' \} : \{\}\)\}/,
     );

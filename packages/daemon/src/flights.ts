@@ -377,8 +377,9 @@ export const PROMPT_IN_FLIGHT_MS = 5000;
 export const RESEND_WINDOW_MS = 90_000;
 
 /** Where a flight works: its worktree, or its folder when it has none. */
-export const flightRoot = (flight: FlightInfo): string =>
-  flight.worktree && !flight.worktreeRemoved ? flight.worktree.path : flight.cwd;
+export const flightRoot = (
+  flight: Pick<FlightInfo, 'cwd' | 'worktree' | 'worktreeRemoved'>,
+): string => (flight.worktree && !flight.worktreeRemoved ? flight.worktree.path : flight.cwd);
 
 /** How long a flight may run without any hook event before it is flagged hooksMissing. */
 export const HOOKS_MISSING_MS = 20_000;

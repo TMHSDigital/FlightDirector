@@ -65,6 +65,7 @@ describe('HelpDialog', () => {
       'Prompts',
       'Missions',
       'Repos',
+      'Rules',
       'Assistant',
       'Phone',
       'Claude Code',

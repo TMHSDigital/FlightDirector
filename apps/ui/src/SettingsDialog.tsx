@@ -36,6 +36,7 @@ import { PhoneSettings } from './PhoneSettings';
 import { QuickActionsSettings } from './QuickActionsSettings';
 import { RemoteControlSettings } from './RemoteControlSettings';
 import { RepoDefaultsSettings } from './RepoDefaultsSettings';
+import { RulesSettings } from './RulesSettings';
 import { signInTitle } from './SignInStatus';
 import { labelText, SETTINGS_SECTIONS, type SettingsPage, searchSettings } from './settingsSearch';
 import { useBoard } from './store';
@@ -591,6 +592,17 @@ export function SettingsDialog({
             <section id="settings-repos" role="tabpanel" hidden={page !== 'repos'}>
               <h3>Repos</h3>
               <RepoDefaultsSettings launches={launches} shown={page === 'repos'} />
+            </section>
+
+            <section
+              id="settings-rules"
+              role="tabpanel"
+              hidden={page !== 'rules'}
+              // The user's own guard on every flight, the Assistant's included (#519).
+              data-assistant-protected
+            >
+              <h3>Rules</h3>
+              <RulesSettings settings={settings} onSaveSettings={onSaveSettings} />
             </section>
 
             <section

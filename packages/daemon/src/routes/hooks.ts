@@ -24,6 +24,7 @@ import { tokensMatch } from '../auth.js';
 import { handleMcp, serveMcp } from '../board.js';
 import { callDirectorTool } from '../director.js';
 import type { DirectorInbox } from '../director-mail.js';
+import { askAnswer, type RuleVerdict, ruleAsk, ruleRefusal, ruleVerdict } from '../flight-rules.js';
 import { createFlight, resumeOffer, startExitedAgain, startFlight } from '../flight-start.js';
 import type { FlightRegistry } from '../flights.js';
 import { flightRoot } from '../flights.js';
@@ -47,7 +48,12 @@ import {
   missionRules,
 } from '../missions.js';
 import { denyAnswer, type RefusedEdits, refusedEdit } from '../ownership.js';
-import { editsInsideWithin, type PermissionDesk, permissionSummary } from '../permissions.js';
+import {
+  denyPermission,
+  editsInsideWithin,
+  type PermissionDesk,
+  permissionSummary,
+} from '../permissions.js';
 import type { QuestionDesk } from '../questions.js';
 import { canonicalRepo, defaultsFor } from '../repo-defaults.js';
 import { busy } from '../stall-watch.js';
@@ -169,6 +175,8 @@ export async function answerPermission(
     permissions: PermissionDesk;
     inbox: DirectorInbox;
     questions: QuestionDesk;
+    settings: Services['settings'];
+    flightRecords: Services['flightRecords'];
   },
   flightId: string,
   payload: HookPayload,
@@ -202,11 +210,20 @@ export async function answerPermission(
           payload.tool_input as Record<string, unknown> | undefined,
         )
       : undefined;
+  // The user's rules again (#519): a call one asks about is theirs, whatever the mission's own
+  // "Allow like this" rules say, and one it refuses is refused here if PreToolUse was too late.
+  const verdict = await flightRuleVerdict(services, me, payload);
   res.off('close', onClose);
   if (closed || res.destroyed) return;
   const now = services.registry.find(flightId);
   if (!now || now.exit) {
     sendJson(res, 200, {});
+    return;
+  }
+  if (verdict?.action === 'deny') {
+    noteRule(services, flightId, payload, verdict);
+    services.registry.permissionAnswered(flightId, payload);
+    sendJson(res, 200, denyPermission(ruleRefusal(verdict.rule)));
     return;
   }
   const asked = services.permissions.ask(
@@ -215,6 +232,7 @@ export async function answerPermission(
     payload,
     mission ? missionRules(mission) : [],
     inside,
+    verdict ? ruleAsk(verdict) : undefined,
   );
   if (mission) {
     const { tool, summary } = permissionSummary(payload);
@@ -413,13 +431,92 @@ export async function handleHook(
   }
   settlePermissions(services.permissions, id, body);
   settleQuestions(services.questions, id, body);
-  sendJson(
-    res,
-    200,
-    (await assistantHookAnswer(services, id, body)) ??
-      (await missionHookAnswer(services, id, body, started)),
-  );
+  sendJson(res, 200, await preToolAnswer(services, id, body, started));
   timed(body.hook_event_name, body.tool_name);
+}
+
+/**
+ * What a flight's hook is answered: the Assistant's guard or a mission's ownership first, whose
+ * refusals stand, then the user's own rules (#519). They are checked at the same time, so their
+ * waits for a slow folder do not add up past Claude Code's timeout.
+ */
+async function preToolAnswer(
+  services: Services,
+  id: string,
+  body: HookPayload,
+  started: number,
+): Promise<object> {
+  if (body.hook_event_name !== 'PreToolUse') return {};
+  const [own, verdict] = await Promise.all([
+    assistantHookAnswer(services, id, body).then(
+      (answer) => answer ?? missionHookAnswer(services, id, body, started),
+    ),
+    flightRuleVerdict(services, services.registry.find(id), body),
+  ]);
+  if (!verdict || Object.keys(own).length > 0) return own;
+  const late = performance.now() - started > MAYBE_LATE_HOOK_MS;
+  noteRule(services, id, body, verdict, late);
+  return verdict.action === 'deny'
+    ? denyAnswer(ruleRefusal(verdict.rule))
+    : askAnswer(ruleAsk(verdict));
+}
+
+/**
+ * What the user's rules say of a call (#519), or null for none. A check that fails says so in
+ * daemon.log and lets the call through, as every hook's does.
+ */
+export async function flightRuleVerdict(
+  services: Pick<Services, 'settings'>,
+  flight: FlightInfo | undefined,
+  payload: HookPayload,
+): Promise<RuleVerdict | null> {
+  try {
+    if (!flight) return null;
+    const { rules } = await services.settings.get();
+    return rules ? await ruleVerdict(rules, flight, payload) : null;
+  } catch (err) {
+    console.error(
+      `daemon: the user's rules could not be checked for flight ${flight?.id} (the call goes ahead):`,
+      err,
+    );
+    return null;
+  }
+}
+
+/** What a rule did, in the flight's activity record and its mission's log (#519). */
+function noteRule(
+  services: Pick<Services, 'registry' | 'missions' | 'flightRecords'>,
+  flightId: string,
+  payload: HookPayload,
+  { action, rule, unsure }: RuleVerdict,
+  late = false,
+): void {
+  const { tool, summary } = permissionSummary(payload);
+  const by = unsure ? 'as your rules could not be checked in time' : `by your rule (${rule.match})`;
+  // Past Claude Code's timeout the call has gone ahead: never told as refused (#548).
+  const how = late
+    ? `matched your rule (${rule.match}) too late: Claude Code may have gone ahead`
+    : action === 'deny'
+      ? `refused ${by}`
+      : `sent to you ${by}`;
+  const denied = action === 'deny' && !late;
+  services.flightRecords.permission({
+    flightId,
+    tool,
+    summary,
+    decision: denied ? 'deny' : null,
+    how,
+  });
+  trace.info('cards', 'user rule', { flightId }, () => ({ tool, action, match: rule.match, late }));
+  const me = services.registry.find(flightId);
+  if (!me?.constellation) return;
+  void services.missions
+    .log(me.constellation.id, {
+      kind: denied ? 'refused' : 'permission',
+      member: me.name ?? flightId,
+      text: `${tool} ${summary}: ${how}.`,
+    })
+    .catch(() => {});
 }
 
 /**

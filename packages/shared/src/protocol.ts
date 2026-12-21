@@ -553,6 +553,11 @@ export const PermissionCard = z.object({
   /** What "Allow like this" would cover, in words. Absent when no rule can cover this call. */
   like: z.string().max(300).optional(),
   /**
+   * One of the user's own rules sent this call to them (#519): which, and why. Only the user
+   * answers it, never the Assistant.
+   */
+  rule: z.string().max(600).optional(),
+  /**
    * A subagent's call (#681): its kind ('general-purpose'), or '' when Claude Code gave none.
    * Absent for the main agent. Such a card can outlive the main agent's turn.
    */

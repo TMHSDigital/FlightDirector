@@ -917,6 +917,16 @@ describe('the Assistant act tools', () => {
       expect(t.done.answered).toHaveLength(2);
     });
 
+    it("never answers a card the user's own rule raised (#519)", async () => {
+      const t = world('full', { cards: [{ ...card('f1', 'api'), rule: 'Your rule asks.' }] });
+      for (const decision of ['allow', 'deny']) {
+        const out = await t.run('answer_card', { card: 'f1', decision });
+        expect(out.isError).toBe(true);
+        expect(out.text).toMatch(/user's own rules/);
+      }
+      expect(t.done.answered).toEqual([]);
+    });
+
     it('approves only the plan it read', async () => {
       const t = world('full');
       t.world.plan = 'Three members now.';
@@ -1910,6 +1920,7 @@ describe('flights and folders the user keeps hands off (#538)', () => {
       logging: { level: 'debug' },
       activityRecord: true,
       askWindow: true,
+      rules: [{ tool: 'Bash', match: 'git push', action: 'ask' }],
     };
     for (const key of PROTECTED_SETTINGS) {
       for (const name of [key, key.toUpperCase()]) {
@@ -1927,6 +1938,13 @@ describe('flights and folders the user keeps hands off (#538)', () => {
   it("cannot turn off the flights' activity record, in Full too (#517)", async () => {
     const t = setup({ level: 'full' });
     const out = await t.run('set_settings', { settings: { activityRecord: false } });
+    expect(out.isError).toBe(true);
+    expect(t.done.saved).toEqual([]);
+  });
+
+  it("cannot change the user's rules for every flight, in Full too (#519)", async () => {
+    const t = setup({ level: 'full' });
+    const out = await t.run('set_settings', { settings: { rules: [] } });
     expect(out.isError).toBe(true);
     expect(t.done.saved).toEqual([]);
   });

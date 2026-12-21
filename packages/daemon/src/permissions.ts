@@ -666,12 +666,18 @@ export class PermissionDesk {
      * the user is asked, and the blocking real-path read of editsInside never runs here (#633).
      */
     inside?: boolean,
+    /** The user's own rule that sends this call to them (#519): no "Allow like this" covers it. */
+    byRule?: string,
   ): { id: string | null; auto: boolean; answer: Promise<HookAnswer> } {
     const input = payload.tool_input as Input;
     const { tool, summary, description, change } = permissionSummary(payload);
     const root = flightRoot(flight);
     if (EDIT_TOOLS.has(tool)) inside ??= false;
-    if (missionId !== null && rules.some((r) => matchesRule(r, tool, input, root, inside))) {
+    if (
+      byRule === undefined &&
+      missionId !== null &&
+      rules.some((r) => matchesRule(r, tool, input, root, inside))
+    ) {
       trace.info('cards', 'allowed by a rule', { flightId: flight.id, missionId }, { tool });
       this.#outcome({
         flightId: flight.id,
@@ -686,7 +692,9 @@ export class PermissionDesk {
     const agent = typeof payload.agent_id === 'string' ? payload.agent_id : '';
     // With the mission's rules full, a call is allowed one at a time.
     const rule =
-      missionId !== null && rules.length < MAX_RULES ? ruleFor(tool, input, root, inside) : null;
+      byRule === undefined && missionId !== null && rules.length < MAX_RULES
+        ? ruleFor(tool, input, root, inside)
+        : null;
     // What a shell command may do beyond reading in its own folder, as tags (#505).
     const command = SHELL_TOOLS.has(tool) ? text(input?.command) : '';
     const signals = command ? bashSignals(command, root) : [];
@@ -700,6 +708,7 @@ export class PermissionDesk {
       ...(change ? { change } : {}),
       ...(signals.length ? { signals } : {}),
       ...(rule ? { like: ruleText(rule) } : {}),
+      ...(byRule !== undefined ? { rule: byRule } : {}),
       // A subagent's call says which agent asked (#681).
       ...(agent ? { agent: payload.agent_type ?? '' } : {}),
       askedAt: this.#now(),

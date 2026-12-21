@@ -1836,6 +1836,7 @@ describe('hooks API', () => {
       missions: { get: () => ({ id: 'm', owners: [] }) },
       permissions: { ask },
       inbox: { tell: vi.fn() },
+      settings: { get: async () => ({}) },
     } as unknown as Parameters<typeof answerPermission>[0];
     const res = Object.assign(new EventEmitter(), {
       headersSent: false,
@@ -1864,6 +1865,7 @@ describe('hooks API', () => {
       missions: { get: () => ({ id: 'm', owners: [] }) },
       permissions: { ask },
       inbox: { tell: vi.fn() },
+      settings: { get: async () => ({}) },
     } as unknown as Parameters<typeof answerPermission>[0];
     const res = Object.assign(new EventEmitter(), {
       headersSent: false,
@@ -2589,6 +2591,112 @@ describe('hooks API', () => {
       expect((await (await call('GET', '/missions')).json())[0].permissions).toEqual([]),
     );
     expect(status()).toBe('needs-you');
+  });
+
+  it("holds every flight to the user's rules: refuses, or asks, and never allows (#519)", async () => {
+    const id = '5f0c2a8e-3b1d-4e6f-9a7b-1c2d3e4f5a6b';
+    await missions.add({
+      id,
+      name: 'Refunds',
+      goal: 'Add refunds.',
+      repo: previous.cwd,
+      base: 'main',
+      args: [],
+      cap: 6,
+      plan: null,
+      approved: true,
+      owners: [],
+      createdAt: 1,
+      landedAt: null,
+      // The user allowed every plain git push of this mission's earlier.
+      rules: [{ tool: 'Bash', words: ['git', 'push'] }],
+    });
+    const plain = registry.create(previous.cwd, { name: 'api' });
+    const member = registry.create(previous.cwd, {
+      constellation: { id, name: 'Refunds' },
+      name: 'web',
+    });
+    const assistant = registry.create(previous.cwd, { role: 'assistant' });
+    const hook = async (flight: string, event: string, tool: string, input: object) =>
+      (
+        await call(
+          'POST',
+          `/hooks/${flight}`,
+          { hook_event_name: event, tool_name: tool, tool_input: input },
+          hookTokens.get(flight),
+        )
+      ).json();
+    const before = (flight: string, command: string) =>
+      hook(flight, 'PreToolUse', 'Bash', { command });
+
+    // No rules: every call is answered as it always was.
+    expect(await before(plain.id, 'rm -rf /')).toEqual({});
+
+    const rules = [
+      { tool: 'Bash', match: 'rm -rf /', action: 'deny', reason: 'It deletes the disk' },
+      { tool: 'Bash', match: 'git push', action: 'ask' },
+      { tool: 'any', match: '.env', action: 'deny' },
+    ];
+    expect((await call('PUT', '/settings', { rules })).status).toBe(200);
+    for (const flight of [plain.id, member.id, assistant.id]) {
+      expect(await before(flight, 'rm -rf /')).toEqual({
+        hookSpecificOutput: {
+          hookEventName: 'PreToolUse',
+          permissionDecision: 'deny',
+          permissionDecisionReason: expect.stringContaining('It deletes the disk. Do not try'),
+        },
+      });
+      expect(await before(flight, 'git push origin main')).toMatchObject({
+        hookSpecificOutput: { permissionDecision: 'ask' },
+      });
+      expect(await hook(flight, 'PreToolUse', 'Read', { file_path: '.env' })).toMatchObject({
+        hookSpecificOutput: { permissionDecision: 'deny' },
+      });
+      // Nothing matched: no decision, and never an allow.
+      expect(await before(flight, 'git status')).toEqual({});
+      expect(await hook(flight, 'PostToolUse', 'Bash', { command: 'rm -rf /' })).toEqual({});
+    }
+    expect((await missions.readLog(id)).map((l) => l.text)).toEqual([
+      'Bash rm -rf /: refused by your rule (rm -rf /).',
+      'Bash git push origin main: sent to you by your rule (git push).',
+      'Read .env: refused by your rule (.env).',
+    ]);
+
+    // The card: raised though the mission allows git push, with no Allow like this, and not one
+    // the Assistant may answer. Allowing it answers this call only.
+    const asked = hook(member.id, 'PermissionRequest', 'Bash', { command: 'git push' });
+    const card = await vi.waitFor(async () => {
+      const [m] = await (await call('GET', '/missions')).json();
+      expect(m.permissions).toHaveLength(1);
+      return m.permissions[0];
+    });
+    expect(card.rule).toContain('Your rule asks before this (git push)');
+    expect(card).not.toHaveProperty('like');
+    await call('POST', `/missions/${id}/permissions/${card.id}`, { decision: 'allow-mission' });
+    expect((await asked).hookSpecificOutput.decision.behavior).toBe('allow');
+    expect(missions.get(id)?.rules).toHaveLength(1);
+    // A refused call that reaches the prompt (its first hook was too late) is refused there.
+    expect(
+      await hook(plain.id, 'PermissionRequest', 'Bash', { command: 'rm -rf /' }),
+    ).toMatchObject({ hookSpecificOutput: { decision: { behavior: 'deny' } } });
+
+    // Gone with its rule, at once.
+    expect((await call('PUT', '/settings', {})).status).toBe(200);
+    expect(await before(plain.id, 'rm -rf /')).toEqual({});
+  });
+
+  it('refuses to keep a rule that could match nothing, and keeps the ones it had (#519)', async () => {
+    const good = { rules: [{ tool: 'Bash', match: 'git push', action: 'ask' }] };
+    expect((await call('PUT', '/settings', good)).status).toBe(200);
+    for (const match of ['git', 'sudo rm', 'git add . && git push', 'curl']) {
+      const res = await call('PUT', '/settings', {
+        rules: [{ tool: 'Bash', match, action: 'deny' }],
+      });
+      expect([match, res.status]).toEqual([match, expect.any(Number)]);
+      expect(res.status).toBeGreaterThanOrEqual(400);
+      expect((await res.json()).error).toContain('No rule can match');
+    }
+    expect(await (await call('GET', '/settings')).json()).toEqual(good);
   });
 
   it('raises no card for a permission asked by a flight that has exited (#186)', async () => {

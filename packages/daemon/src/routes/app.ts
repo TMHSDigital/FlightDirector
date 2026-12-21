@@ -28,6 +28,7 @@ import {
   type TraceView,
 } from '@fd/shared';
 import { RequestError } from '../errors.js';
+import { flightRuleError } from '../flight-rules.js';
 import { readJson, sendJson } from '../http-body.js';
 import { longPath, pathKey } from '../path-list.js';
 import { canonicalRepo } from '../repo-defaults.js';
@@ -73,6 +74,13 @@ export async function saveSettings(
   const { assistant: _old, ...rest } = body;
   const next: Settings = Object.keys(section).length ? { ...rest, assistant: section } : rest;
   const before = await services.settings.get().catch((): Settings => ({}));
+  // A rule that would match nothing is refused, not kept as if it guarded something (#519).
+  if (JSON.stringify(next.rules) !== JSON.stringify(before.rules)) {
+    for (const rule of next.rules ?? []) {
+      const why = flightRuleError(rule);
+      if (why) throw new RequestError(why);
+    }
+  }
   await services.settings.put(next);
   // A new way in, or one closed (#637): in daemon.log and the trace whenever it changes.
   const remoteChange = remoteSettingsChange(before, next);

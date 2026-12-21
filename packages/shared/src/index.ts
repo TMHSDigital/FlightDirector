@@ -4,6 +4,7 @@ export * from './clone.js';
 export * from './constellation.js';
 export * from './errors.js';
 export * from './feedback.js';
+export * from './flight-rules.js';
 export * from './hotkeys.js';
 export * from './limits.js';
 export * from './links.js';

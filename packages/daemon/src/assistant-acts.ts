@@ -213,7 +213,8 @@ const FULL_ONLY = 'Only in Full ("act as me"), which the user turns on in Settin
  * The settings no tool changes, one list for the refusal, the write-back, and the tool's
  * description (#632): the Assistant's own section, the hotkeys, detailed logging, and the flights'
  * activity record (#517: an audit trail, not the Assistant's to turn off), and the ask window (it
- * decides how plainly the Assistant's own requests are seen).
+ * decides how plainly the Assistant's own requests are seen), and the user's rules for every
+ * flight (#519).
  */
 export const PROTECTED_SETTINGS = [
   'assistant',
@@ -221,6 +222,7 @@ export const PROTECTED_SETTINGS = [
   'logging',
   'activityRecord',
   'askWindow',
+  'rules',
 ] as const;
 const PROTECTED_LOWER = PROTECTED_SETTINGS.map((k) => k.toLowerCase());
 
@@ -677,7 +679,7 @@ export const ACT_TOOLS = [
   },
   {
     name: 'set_settings',
-    description: `${FULL_ONLY} Change FlightDirector's settings: pass only the settings to change, as get_settings names them; null unsets one. The Assistant's own settings, the hotkeys, detailed logging, and the flights' activity record (${PROTECTED_SETTINGS.join(', ')}) are the user's alone and are refused.`,
+    description: `${FULL_ONLY} Change FlightDirector's settings: pass only the settings to change, as get_settings names them; null unsets one. The Assistant's own settings, the hotkeys, detailed logging, the flights' activity record, and the user's rules for every flight (${PROTECTED_SETTINGS.join(', ')}) are the user's alone and are refused.`,
     inputSchema: {
       type: 'object',
       properties: { settings: { type: 'object' } },
@@ -1960,6 +1962,13 @@ const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
         `Answer its own card: ${about}`,
         'the Assistant never answers its own permission cards',
       );
+    // The user's own rule sent it to them (#519): theirs to answer, in either level.
+    if (card.rule !== undefined) {
+      return refused(
+        `Answer ${about}`,
+        "one of the user's own rules (Settings, Rules) sends this call to them, so only they answer it",
+      );
+    }
     // An agent's card (#681): only when the user let it, in Settings, and only one list_cards
     // showed in this turn, so it answers what it told the user of, as they say.
     if (card.agent !== undefined) {

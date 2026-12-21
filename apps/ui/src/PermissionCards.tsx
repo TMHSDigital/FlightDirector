@@ -142,7 +142,8 @@ function PermissionItem({
   return (
     <li
       ref={self}
-      {...(handsOff ? PROTECTED_MARK : {})}
+      // So is one the user's own rule sent to them (#519).
+      {...(handsOff || card.rule !== undefined ? PROTECTED_MARK : {})}
       className="permission-card"
       // biome-ignore lint/a11y/noNoninteractiveTabindex: the card takes keys of its own (#527)
       tabIndex={0}
@@ -166,6 +167,7 @@ function PermissionItem({
         )}{' '}
         wants to use {card.tool}
       </div>
+      {card.rule !== undefined && <p className="permission-agent">{card.rule}</p>}
       {card.agent !== undefined && (
         <p className="permission-agent">
           Asked by {agentText(card.agent)}, which waits in the tile until you answer.

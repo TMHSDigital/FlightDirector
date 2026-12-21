@@ -97,7 +97,7 @@ export function isGitPath(p: string): boolean {
  * One path part as Windows opens it, lower case: an NTFS stream suffix (`.git::$INDEX_ALLOCATION`,
  * `.mcp.json::$DATA`) names the part itself, and trailing dots and spaces are dropped.
  */
-function partName(part: string): string {
+export function partName(part: string): string {
   return part
     .replace(/:.*$/, '')
     .replace(/[. ]+$/, '')

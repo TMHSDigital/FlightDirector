@@ -9,6 +9,8 @@ export const SETTINGS_SECTIONS = [
   { id: 'prompts', label: 'Prompts' },
   { id: 'missions', label: 'Missions' },
   { id: 'repos', label: 'Repos' },
+  // What every flight is refused is the user's alone to say (#519).
+  { id: 'rules', label: 'Rules', protect: true },
   { id: 'assistant', label: 'Assistant' },
   // Phone access and the logs are the user's alone: window control neither opens nor sees them.
   { id: 'phone', label: 'Phone', protect: true },
@@ -56,6 +58,11 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
     label: 'Repos',
     words:
       'repo defaults base branch test command worktree folder instructions copy files env setup step install',
+  },
+  {
+    page: 'rules',
+    label: 'Rules',
+    words: 'rule deny refuse never always ask block permission guard command git push env',
   },
   { page: 'assistant', label: 'Run the Assistant', words: 'on off enable start' },
   { page: 'assistant', label: 'Its permission mode', words: 'assistant mode' },

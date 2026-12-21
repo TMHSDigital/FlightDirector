@@ -552,6 +552,11 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                     for Claude to run first in them.
                   </li>
                   <li>
+                    <strong>Rules</strong>: calls that are never allowed, or that always ask you, in
+                    every flight. A plain command is matched from its start, a file by its path or
+                    name; a chained command is not matched.
+                  </li>
+                  <li>
                     <strong>Assistant</strong>: whether it runs, its permission mode and model,
                     Claude in Chrome, Remote Control, Limited or Full, your quick actions, and the
                     Assistant log.

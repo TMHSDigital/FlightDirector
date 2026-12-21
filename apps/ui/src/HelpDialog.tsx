@@ -421,6 +421,11 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                     mission, with one question and one Undo.
                   </li>
                   <li>
+                    <strong>Activity</strong>, at the foot of the list, says what happened across
+                    all flights and missions since the app started, newest first, and marks what is
+                    new since you last looked. A click on a line goes to that flight or mission.
+                  </li>
+                  <li>
                     Stop asks on the row itself: <strong>Yes</strong> or <strong>No</strong>, and{' '}
                     <code>Esc</code> or a few seconds with no answer is No. Close does not ask. A
                     line at the foot of the list offers <strong>Undo</strong> for a few seconds (

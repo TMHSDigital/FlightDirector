@@ -95,6 +95,7 @@ export interface PaletteInput {
   quickActions: readonly QuickAction[];
   openSettings: (page: 'notifications' | 'hotkeys') => void;
   openFeedback: () => void;
+  openActivity: () => void;
   /** How many flights Clear finished would clear, and asking it. */
   finished: number;
   askFinished: () => void;
@@ -132,6 +133,7 @@ function allPaletteCommands({
   quickActions,
   openSettings,
   openFeedback,
+  openActivity,
   finished,
   askFinished,
   exited,
@@ -177,6 +179,7 @@ function allPaletteCommands({
       : []),
     { id: 'app:settings', label: 'Settings', run: () => openSettings('notifications') },
     { id: 'app:hotkeys', label: 'Change hotkeys', run: () => openSettings('hotkeys') },
+    { id: 'app:activity', label: 'Activity', run: openActivity },
     { id: 'app:feedback', label: 'Send feedback', run: openFeedback },
     ...(finished > 0
       ? [{ id: 'app:clearFinished', label: `Clear finished (${finished})`, run: askFinished }]

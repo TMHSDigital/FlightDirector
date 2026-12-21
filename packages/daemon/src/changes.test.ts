@@ -371,3 +371,70 @@ describe('whether a check has anything to do', () => {
     expect(journal.relevantSince(5, board)).toBe(true);
   });
 });
+
+describe('the Activity view (#506)', () => {
+  const all = () => journal.feed({ show: 'all', limit: 100 });
+  const said = () => all().lines.map((l) => [l.kind, l.name]);
+
+  it('says what happened, newest first, and leaves out what is no news', () => {
+    see([flight('a', 'starting', { name: 'api' })]);
+    see([flight('a', 'idle', { name: 'api' })]);
+    see([flight('a', 'working', { name: 'api' })]);
+    see([flight('a', 'needs-you', { name: 'api' })], [], ['card']);
+    see([flight('a', 'working', { name: 'api' })]);
+    see([flight('a', 'done', { name: 'api' })]);
+    // The user looks at it: no news.
+    see([flight('a', 'idle', { name: 'api' })]);
+    see([flight('a', 'idle', { name: 'api' })], [], [], ['ask']);
+    expect(said()).toEqual([
+      ['ask', 'The Assistant'],
+      ['finished', 'api'],
+      ['needs-you', 'api'],
+      ['started', 'api'],
+    ]);
+  });
+
+  it('keeps the name a flight had, or its folder, after it is closed', () => {
+    see([flight('a', 'working', { name: null, cwd: 'D:\\Work Repos\\shop' })]);
+    see([]);
+    expect(said()).toEqual([['started', 'shop']]);
+    expect(all().lines[0]?.id).toBe('a');
+  });
+
+  it('tells an error from a finished turn and from a plain exit', () => {
+    see([flight('a', 'working'), flight('b', 'working'), flight('c', 'working')]);
+    see([
+      flight('a', 'done', { turnError: 'overloaded' } as Partial<FlightInfo>),
+      flight('b', 'error', { exit: { exitCode: 1 } } as Partial<FlightInfo>),
+      flight('c', 'exited', { exit: { exitCode: 0 } } as Partial<FlightInfo>),
+    ]);
+    expect(said().slice(0, 3)).toEqual([
+      ['exited', 'c'],
+      ['failed', 'b'],
+      ['failed', 'a'],
+    ]);
+    expect(journal.feed({ show: 'errors', limit: 100 }).lines.map((l) => l.id)).toEqual(['b', 'a']);
+  });
+
+  it('follows a mission, but not one read back from an earlier run', () => {
+    see([], [mission('old', 'landed'), mission('new', 'planning')]);
+    see([], [mission('old', 'landed'), mission('new', 'approval')]);
+    expect(all().lines.map((l) => [l.id, l.phase])).toEqual([
+      ['new', 'approval'],
+      ['new', 'planning'],
+    ]);
+  });
+
+  it('gives as many as asked for, of the kind asked for, and says when there are more', () => {
+    for (let i = 0; i < 3; i++) {
+      see([flight('a', 'working')], [mission('m', i % 2 ? 'working' : 'planning')]);
+      see([flight('a', 'done')], [mission('m', i % 2 ? 'working' : 'planning')]);
+    }
+    const two = journal.feed({ show: 'finished', limit: 2 });
+    expect(two.lines).toHaveLength(2);
+    expect(two.more).toBe(true);
+    expect(two.since).toBe(1_000_000);
+    expect(journal.feed({ show: 'finished', limit: 3 })).toMatchObject({ more: false });
+    expect(journal.feed({ show: 'missions', limit: 9 }).lines).toHaveLength(3);
+  });
+});

@@ -161,3 +161,78 @@
   display: flex;
   justify-content: flex-end;
 }
+
+/* Activity (#506): what happened across the board, newest first. */
+.settings.activity {
+  display: flex;
+  flex-direction: column;
+  width: min(640px, 92vw);
+}
+
+.activity-filters {
+  flex-wrap: wrap;
+  margin: 12px 16px 4px;
+}
+
+.activity > p {
+  margin: 0;
+  padding: 8px 16px 12px;
+}
+
+.activity-lines {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: 4px 16px;
+  overflow: auto;
+  list-style: none;
+}
+
+.activity-lines li {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 3px 0;
+  color: var(--text-2);
+}
+
+.activity-lines time {
+  flex: none;
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.activity-lines li > button,
+.activity-lines li > span:not(.activity-new) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+.activity-lines li > button {
+  padding: 0;
+  background: none;
+  border: none;
+  color: var(--text);
+}
+
+.activity-lines li > button:hover {
+  text-decoration: underline;
+}
+
+/* Amber: red is for a flight that needs you now, and these lines are the past. */
+.activity-failed button,
+.activity-failed span,
+.activity-new {
+  color: var(--amber);
+}
+
+.activity-new {
+  flex: none;
+  font-size: 12px;
+}
+
+.activity-older {
+  align-self: flex-start;
+  margin: 4px 16px;
+}

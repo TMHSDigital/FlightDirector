@@ -20,6 +20,7 @@ import {
   themeDark,
 } from 'dockview-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityDialog } from './ActivityDialog';
 import { AskWindow } from './AskWindow';
 import { useAskWindow, waitingItems } from './askQueue';
 import { assistantOf, withoutAssistant } from './assistant';
@@ -287,6 +288,7 @@ export function Board({
   };
   const boardHidden = useBoardHidden();
   const [addError, setAddError] = useState<string | null>(null);
+  const [activityOpen, setActivityOpen] = useState(false);
   // What a row's action could not do (ListFoot, #207).
   const [listError, setListError] = useState<string | null>(null);
   // The side panel: Files or Git, and the flight it follows or is pinned to (#261).
@@ -449,7 +451,12 @@ export function Board({
   const askWindowOn = useBoard((s) => s.settings.askWindow !== false);
   const waiting = useMemo(() => waitingItems(questions, assistantAsks), [questions, assistantAsks]);
   const dialogOpen =
-    launchOpen || settingsOpen !== null || switcherOpen || help !== null || feedbackOpen;
+    launchOpen ||
+    settingsOpen !== null ||
+    switcherOpen ||
+    help !== null ||
+    feedbackOpen ||
+    activityOpen;
   const askWindow = useAskWindow(waiting, askWindowOn, dialogOpen);
 
   // Every in-app hotkey's action, for its key and for the command palette (#251).
@@ -866,6 +873,7 @@ export function Board({
       quickActions: quickActions(state.settings),
       openSettings: setSettingsOpen,
       openFeedback: () => setFeedbackOpen(true),
+      openActivity: () => setActivityOpen(true),
       finished: finishedFlights.length,
       askFinished: () => setAskingFinished(true),
       exited: exited.length,
@@ -1058,6 +1066,7 @@ export function Board({
                         saveLayouts,
                         setSettingsOpen,
                         setHelp,
+                        openActivity: () => setActivityOpen(true),
                       }}
                       inTile={inTile}
                       missionActions={missionActions}
@@ -1204,6 +1213,21 @@ export function Board({
                     )}
                     {help && <HelpDialog topic={help.topic} onClose={() => setHelp(null)} />}
                   </Suspense>
+                  {activityOpen && (
+                    <ActivityDialog
+                      read={actions.activity}
+                      onFlight={(flight) => {
+                        setActivityOpen(false);
+                        setListView(false);
+                        revealFlight(api, flight);
+                      }}
+                      onMission={(id, name) => {
+                        setActivityOpen(false);
+                        openMissionView(id, name);
+                      }}
+                      onClose={() => setActivityOpen(false)}
+                    />
+                  )}
                   {feedbackOpen && (
                     <FeedbackDialog
                       view={listView ? 'list view' : 'board'}

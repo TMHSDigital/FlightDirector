@@ -27,6 +27,8 @@ export const PHONE_ALLOWED: readonly { method: string; path: RegExp }[] = [
   // Reading the board.
   { method: 'GET', path: /^\/flights$/ },
   { method: 'GET', path: /^\/missions$/ },
+  // What happened across the board (#506): names and times only, all of it from /flights.
+  { method: 'GET', path: /^\/activity$/ },
   { method: 'GET', path: /^\/missions\/[^/]+\/(?:log|request)$/ },
   { method: 'GET', path: /^\/missions\/repo-defaults$/ },
   { method: 'GET', path: /^\/permissions$/ },

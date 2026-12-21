@@ -303,6 +303,11 @@ describe('the phone listener', () => {
     const flights = await phoneCall('GET', '/flights', { token });
     expect(flights.status).toBe(200);
     expect(await flights.json()).toEqual([]);
+    // What happened across the board (#506), and only with a filter and a count it knows.
+    const activity = await phoneCall('GET', '/activity?show=errors&limit=5', { token });
+    expect(await activity.json()).toMatchObject({ lines: [], more: false });
+    expect((await phoneCall('GET', '/activity?show=nope', { token })).status).toBe(400);
+    expect((await phoneCall('GET', '/activity?limit=0', { token })).status).toBe(400);
     expect((await phoneCall('PUT', '/settings', { token, body: {} })).status).toBe(403);
     expect(
       (await phoneCall('POST', '/assistant/level', { token, body: { level: 'full' } })).status,

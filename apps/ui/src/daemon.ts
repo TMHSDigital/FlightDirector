@@ -1,4 +1,6 @@
 import {
+  ActivityFeed,
+  type ActivityShow,
   AssistantLogEntry,
   type AssistantRepeat,
   BranchList,
@@ -242,6 +244,8 @@ export interface FlightActions {
     tools?: readonly string[];
     outcome?: string;
   }): Promise<AssistantLogEntry[]>;
+  /** What happened across the board (#506), newest first. */
+  activity(show: ActivityShow, limit: number): Promise<ActivityFeed>;
   /** Phone access, for Settings, Phone. */
   phone: PhoneApi;
   /** The repeating quick action. */
@@ -322,6 +326,8 @@ export function flightActions(conn: DaemonConnection): FlightActions {
         await request(conn, 'GET', `/assistant/log${search ? `?${search}` : ''}`),
       );
     },
+    activity: async (show, limit) =>
+      ActivityFeed.parse(await request(conn, 'GET', `/activity?show=${show}&limit=${limit}`)),
     phone: phoneApi(conn),
     repeat: repeatApi(conn),
     answerAssistantAsk: async (askId, allow) => {

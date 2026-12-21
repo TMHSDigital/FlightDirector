@@ -58,6 +58,7 @@ Every hotkey can be changed under **Settings**, at the bottom of the sidebar. Ke
 | **Mute** on a flight in the list | No toast, taskbar badge, tray dot, or tray menu item for it; its tile still turns red. |
 | **Also edited by** on a flight's row | Another flight edited the same file: in the same folder, or in another worktree of the same repo, so two flights that rewrite one file find out before they merge. Shown in amber. |
 | The usage line at the foot of the flight list | How much of your Claude plan's most used window (5-hour, weekly, or a spend limit) is used and when it resets; hover for every window. Amber from 80%, with a toast at 90%. Shown once a flight has reported it, for claude.ai plans; turn it off with **Show the plan's usage** in Settings, Claude Code. |
+| **Activity** at the bottom of the sidebar | What happened across all flights and missions since the app started, newest first, with what is new since you last looked. Click a line to go to that flight or mission. |
 | Resume banner after a restart | **Resume** or **Dismiss** each previous flight, or **Resume all** and **Dismiss all**. Nothing restarts without asking. |
 | `Ctrl+Alt+1/2/4/8` | Switch to a 1, 2, 4, or 8 tile layout. |
 | `Ctrl+Alt+K` | Go to a flight by typing part of its name or folder. Type `>` first for a command: an app action (with its hotkey) or a flight's own, such as "Stop: api". Type `?` first to search every flight's terminal text: pick a line to open that flight with Find on it. |

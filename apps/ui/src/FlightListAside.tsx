@@ -86,6 +86,7 @@ export interface AsideFoot {
   saveLayouts: (state: LayoutsState) => void;
   setSettingsOpen: (page: SettingsPage) => void;
   setHelp: (help: { topic?: HelpTopic }) => void;
+  openActivity: () => void;
 }
 
 export function FlightListAside({
@@ -151,6 +152,7 @@ export function FlightListAside({
     saveLayouts,
     setSettingsOpen,
     setHelp,
+    openActivity,
   } = foot;
   const {
     closeMission,
@@ -387,6 +389,7 @@ export function FlightListAside({
         side={side}
         saveLayouts={saveLayouts}
         onSettings={setSettingsOpen}
+        onActivity={openActivity}
         onHelp={() => setHelp({})}
       />
     </aside>

@@ -184,6 +184,7 @@ export function SidebarFoot({
   side,
   saveLayouts,
   onSettings,
+  onActivity,
   onHelp,
 }: {
   api: DockviewApi | null;
@@ -195,6 +196,7 @@ export function SidebarFoot({
   side: SidePanelState;
   saveLayouts: (state: LayoutsState) => void;
   onSettings: (page: SettingsPage) => void;
+  onActivity: () => void;
   onHelp: () => void;
 }) {
   const hotkeys = resolveHotkeys(useBoard((s) => s.settings));
@@ -275,6 +277,14 @@ export function SidebarFoot({
       <SignInStatus />
       <UsageMeter />
       <div className="sidebar-footer">
+        <button
+          type="button"
+          className="sidebar-link"
+          title="What happened across all flights and missions since FlightDirector started"
+          onClick={onActivity}
+        >
+          Activity
+        </button>
         <button
           type="button"
           className="sidebar-link"

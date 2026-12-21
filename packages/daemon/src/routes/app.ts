@@ -1,6 +1,7 @@
 // The app's own state: settings, launches, layouts, the preflight, sign-in, and diagnostics.
 import {
   ABSOLUTE_PATH,
+  ActivityQuery,
   AssistantAnswer,
   AssistantLevelRequest,
   type AssistantLevelState,
@@ -204,6 +205,14 @@ export const APP_PATHS: Record<string, FixedRoute> = {
   },
   '/assistant/asks': {
     GET: ({ res, services }) => sendJson(res, 200, services.asks.cards()),
+  },
+  '/activity': {
+    // What happened across the board, newest first (docs/SPEC.md, Activity; #506). A read.
+    GET: ({ res, services, searchParams }) => {
+      const query = ActivityQuery.safeParse(Object.fromEntries(searchParams));
+      if (!query.success) return sendJson(res, 400, { error: 'That activity query is not valid.' });
+      sendJson(res, 200, services.changes.feed(query.data));
+    },
   },
   '/assistant/log': {
     // What the Assistant did, newest last (docs/SPEC.md, Assistant). The app's token only.

@@ -692,6 +692,16 @@ The user can reach the Assistant while away from the PC, from Claude Duet, claud
 - **Touch.** A row's menu button always shows (a finger does not hover), rows do not drag, the menu leaves out Pop out, Show in tile, and Remove worktree, and the page follows the visible part of the screen so the line being typed stays above the keyboard. A dropped connection (the page put away) is made again when the page is back.
 - **Limits:** at most 5 paired phones; each phone may make 120 requests at once and earns 20 more a second, past which it is answered 429 (a guard against a runaway page, not a quota); a phone that leaves before the user has answered its pairing ends that pairing; a WebSocket message that is not one of the app's own is answered with an error, as for a window.
 
+## Activity (#506)
+
+**Activity**, at the foot of the sidebar and in the command palette, lists what happened across the board since the app started, newest first: a flight that started, finished a turn, needed the user, ended a turn on an error, or exited; a mission's new phase; and a card the Assistant raised. It is read-only.
+
+- It reads the change journal the Assistant's checks use (`changes.ts`), through `GET /activity?show=&limit=` (`ActivityFeed`, at most 1,000 lines a read). Nothing is written to disk, so it starts empty with each run, and the view says since when.
+- Left out as no news: a turn starting, a done flight becoming idle because the user looked at it, a flight the user closed, missions read back from an earlier run, and permission cards, whose flight's own "needed you" line says it. The Assistant's own flight and the sign-in are never in it.
+- Each line has the name the flight or mission had then. A click goes to it while it is still on the board; one that is gone is only named.
+- Filters: everything, needs you (the Assistant's cards with them), finished, errors, and missions. Lines newer than the last time the view was opened on this PC (or phone) are marked **new**. While open it reads again every 5 seconds.
+- A paired phone has it too: the route is in `PHONE_ALLOWED`, and gives only names, times, and states that `/flights` and `/missions` give already.
+
 ## Activity record (#517)
 
 - The daemon keeps a short record of what each flight did, one JSON line per event in `activity\<flight id>.jsonl` in the app's data (`flight-record.ts`), appended as hooks arrive: a shell command that ran or failed (`PostToolUse` or `PostToolUseFailure` of Bash or PowerShell, its command), a file an edit tool wrote (relative to the flight's folder or worktree), a turn's start (marked when Claude Code started it itself), end, error, or interrupt, and how each permission it asked for ended (`PermissionDesk.onOutcome`: allowed or denied in the app, by an "Allow like this" rule, answered in its tile, the flight moved on, the request ended, or the time ran out). Never a prompt, a message of Claude's, or a file's contents.

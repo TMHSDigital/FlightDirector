@@ -1,3 +1,4 @@
+export * from './activity-feed.js';
 export * from './assistant.js';
 export * from './clone.js';
 export * from './constellation.js';

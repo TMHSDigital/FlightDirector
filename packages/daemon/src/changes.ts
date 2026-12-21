@@ -3,6 +3,10 @@
 // cursor so a check costs what changed, not how many flights there are. And which flights sit
 // idle without the user having decided what to do with them. In memory only: a run starts afresh.
 import {
+  type ActivityFeed,
+  type ActivityLine,
+  type ActivityQuery,
+  type ActivityShow,
   asksInBackground,
   type FlightInfo,
   type FlightStatus,
@@ -26,6 +30,10 @@ export interface ChangeEntry {
   id: string;
   from?: string | null;
   to?: string;
+  /** The flight's or mission's name then, for the Activity view: it may be closed since (#506). */
+  name?: string;
+  /** The turn this status ended was cut short by an error. */
+  failed?: boolean;
 }
 
 /** The board as the journal reads it. */
@@ -89,6 +97,57 @@ const runningMissions = (missions: readonly Pick<MissionInfo, 'id' | 'phase'>[])
 /** A flight the journal follows: not the Assistant's own, not the sign-in. */
 const followed = (f: FlightInfo) => f.role !== 'assistant' && !f.signIn;
 
+/** What to call a flight: its name, or its folder's (as the app's flightLabel does). */
+const flightName = (f: Pick<FlightInfo, 'cwd' | 'name'>) =>
+  f.name ??
+  (f.cwd
+    .split(/[\\/]+/)
+    .filter(Boolean)
+    .at(-1) ||
+    f.cwd);
+
+/**
+ * What a journal entry is in the Activity view (#506), or null for one that is no news there: a
+ * turn starting, a flight closed by the user, a mission read back from an earlier run, and a
+ * permission card, whose flight's own "needs you" says it. Pure.
+ */
+export function activityLine(e: ChangeEntry): ActivityLine | null {
+  const line = (kind: ActivityLine['kind']): ActivityLine => ({
+    cursor: e.cursor,
+    at: e.at,
+    kind,
+    id: e.id,
+    name: e.name ?? e.id,
+  });
+  switch (e.kind) {
+    case 'flight-started':
+      return line('started');
+    case 'flight-status':
+      if (e.to === 'needs-you') return line('needs-you');
+      if (!IDLE.includes(e.to as FlightStatus)) return null;
+      // Starting up to an empty prompt is not a finished turn.
+      if (e.from === 'starting') return null;
+      return line(e.failed ? 'failed' : 'finished');
+    case 'flight-exited':
+      return line(e.failed ? 'failed' : 'exited');
+    case 'mission-phase':
+      if (e.from === null && e.to !== 'planning') return null;
+      return { ...line('mission'), phase: e.to as MissionPhase };
+    case 'ask-raised':
+      return { ...line('ask'), id: null, name: 'The Assistant' };
+    default:
+      return null;
+  }
+}
+
+/** The kinds of line each filter shows; 'all' shows every one. */
+const SHOWS: Record<Exclude<ActivityShow, 'all'>, readonly ActivityLine['kind'][]> = {
+  'needs-you': ['needs-you', 'ask'],
+  finished: ['finished'],
+  errors: ['failed'],
+  missions: ['mission'],
+};
+
 type FollowUp = { decision: 'leave' } | { decision: 'later'; until: number };
 
 /** An answer as it is saved (assistant.json, #536): by its key, newest last. */
@@ -147,7 +206,13 @@ export class ChangeJournal {
     return this.#next;
   }
 
-  #add(kind: ChangeKind, id: string, from?: string | null, to?: string): void {
+  #add(
+    kind: ChangeKind,
+    id: string,
+    from?: string | null,
+    to?: string,
+    more: Pick<ChangeEntry, 'name' | 'failed'> = {},
+  ): void {
     this.#next += 1;
     this.#entries.push({
       cursor: this.#next,
@@ -156,6 +221,7 @@ export class ChangeJournal {
       id,
       ...(from !== undefined ? { from } : {}),
       ...(to !== undefined ? { to } : {}),
+      ...more,
     });
     if (this.#entries.length > this.#max) {
       const gone = this.#entries.splice(0, this.#entries.length - this.#max);
@@ -171,10 +237,14 @@ export class ChangeJournal {
       seen.add(f.id);
       if (f.sessionId) this.#sessions.set(f.id, f.sessionId);
       const last = this.#status.get(f.id);
-      if (last === undefined) this.#add('flight-started', f.id, null, f.status);
+      const name = flightName(f);
+      if (last === undefined) this.#add('flight-started', f.id, null, f.status, { name });
       // Done becoming idle (or back) is the user looking at it: no news, and what they decided holds.
       else if (last !== f.status && !(IDLE.includes(last) && IDLE.includes(f.status))) {
-        this.#add('flight-status', f.id, last, f.status);
+        this.#add('flight-status', f.id, last, f.status, {
+          name,
+          ...(f.turnError ? { failed: true } : {}),
+        });
         // What the user decided was about the flight as it was; not a resumed flight starting up,
         // whose session they answered about (#536).
         if (last !== 'starting') this.#forget(f.id);
@@ -182,7 +252,10 @@ export class ChangeJournal {
       this.#status.set(f.id, f.status);
       if (f.exit && !this.#exited.has(f.id)) {
         this.#exited.add(f.id);
-        this.#add('flight-exited', f.id);
+        this.#add('flight-exited', f.id, undefined, undefined, {
+          name,
+          ...(f.status === 'error' ? { failed: true } : {}),
+        });
       }
     }
     for (const id of [...this.#status.keys()]) {
@@ -197,7 +270,9 @@ export class ChangeJournal {
     }
     for (const m of board.missions) {
       const last = this.#phase.get(m.id);
-      if (last !== m.phase) this.#add('mission-phase', m.id, last ?? null, m.phase);
+      if (last !== m.phase) {
+        this.#add('mission-phase', m.id, last ?? null, m.phase, { name: m.name });
+      }
       this.#phase.set(m.id, m.phase);
     }
     for (const id of board.cards) if (!this.#cards.has(id)) this.#add('card-raised', id);
@@ -214,6 +289,22 @@ export class ChangeJournal {
 
   #since(from: number): ChangeEntry[] {
     return this.#entries.filter((e) => e.cursor > from);
+  }
+
+  /** The Activity view (#506): the newest lines that match, newest first. Reading changes nothing. */
+  feed({ show, limit }: ActivityQuery): ActivityFeed {
+    const lines: ActivityLine[] = [];
+    let more = false;
+    for (let i = this.#entries.length - 1; i >= 0; i--) {
+      const line = activityLine(this.#entries[i] as ChangeEntry);
+      if (!line || (show !== 'all' && !SHOWS[show].includes(line.kind))) continue;
+      if (lines.length === limit) {
+        more = true;
+        break;
+      }
+      lines.push(line);
+    }
+    return { lines, more, since: this.#base };
   }
 
   /** What changed since `from`, against the board as it is now. Without `from`, only the cursor. */

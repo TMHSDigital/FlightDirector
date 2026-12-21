@@ -11,7 +11,7 @@
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { button, DEMO_PORT, withDemo, within } from './lib.mjs';
+import { button, DEMO_PORT, openSection, withDemo, within } from './lib.mjs';
 
 const GOAL = 'Add refunds: an API endpoint, a form on the order page, and docs for both.';
 // A landed mission folds to one line in the list, so look for the phase on either form.
@@ -110,6 +110,7 @@ try {
       console.log(`ok  ${label}`);
     };
     await cdp.js(WATCH);
+    await cdp.waitFor(openSection('Saved launches'), 'Saved launches to open');
     await cdp.click(button('Smoke'), 'the Smoke saved launch');
     for (const name of FLIGHTS) await step(`${name} is working`, saw(name, 'working'));
     for (const name of [ALLOWED, DENIED]) {
@@ -135,6 +136,7 @@ try {
 
     // A question menu (#637): held as a question card, which also opens the ask window over the
     // board; answered there with the option picked, which closes it.
+    await cdp.waitFor(openSection('Saved launches'), 'Saved launches to open');
     await cdp.click(button('Question'), 'the Question saved launch');
     await step(`${ASKER} needs you`, saw(ASKER, 'needs-you'));
     const questionCard = `([...document.querySelectorAll('.ask-window .question-card')].find((c) => c.textContent.includes(${JSON.stringify(ASKER)})) ?? document.createElement('i'))`;

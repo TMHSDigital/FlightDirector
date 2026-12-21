@@ -19,6 +19,7 @@ import {
   connect,
   DEMO_PORT,
   demoRunning,
+  openSection,
   row,
   rowIs,
   sleep,
@@ -257,6 +258,7 @@ async function tour(cdp, demo) {
       mark('The board: a saved launch and Recent in the flight list');
       await beat(1500);
       mark('One flight: storefront-web from Recent');
+      await waitFor(openSection('Recent'), 'Recent to open');
       await click(button('storefront-web'), 'storefront-web in Recent');
       await waitFor(rowIs('storefront-web', 'idle'), 'storefront-web to be idle');
       await click(terminal('storefront-web'), 'the storefront-web tile');
@@ -269,6 +271,7 @@ async function tour(cdp, demo) {
       await beat(1200);
 
       mark('Four more: the Morning saved launch, one click');
+      await waitFor(openSection('Saved launches'), 'Saved launches to open');
       await click(button('Morning'), 'the Morning saved launch');
       await waitFor(rowIs('billing-service', 'needs-you'), 'billing-service to need you', 60000);
       mark('billing-service needs you: red, with a card under Waiting on you');

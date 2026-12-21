@@ -37,7 +37,6 @@ import type { MissionActions } from './MissionPanel';
 import { onPhone } from './phone';
 import { RecentFolders } from './RecentFolders';
 import { SavedLaunches } from './SavedLaunches';
-import { SectionResize, type useSectionSize } from './SectionResize';
 import type { SettingsPage } from './SettingsDialog';
 import { SidebarResize } from './Sidebar';
 import { SidebarScroll } from './SidebarScroll';
@@ -67,7 +66,6 @@ export function FlightListAside({
   setListView,
   inTile,
   missionActions,
-  sections,
   launchOpen,
   patchLayouts,
   onLaunched,
@@ -132,7 +130,6 @@ export function FlightListAside({
   setListView: (update: (v: boolean) => boolean) => void;
   inTile: PermissionCard[];
   missionActions: MissionActions;
-  sections: ReturnType<typeof useSectionSize<HTMLDivElement>>;
   launchOpen: boolean;
   patchLayouts: (patch: Partial<LayoutsState>) => void;
   onLaunched: (started: FlightInfo[]) => void;
@@ -177,8 +174,10 @@ export function FlightListAside({
   setSettingsOpen: (page: SettingsPage) => void;
   setHelp: (help: { topic?: HelpTopic }) => void;
 }) {
-  const recentOpen = useBoard((s) => s.layouts.recentOpen ?? true);
-  const savedLaunchesOpen = useBoard((s) => s.layouts.savedLaunchesOpen ?? true);
+  // Folded while flights run, so the flights have the room, unless the user chose (#666).
+  const running = flights.some((f) => f.exit === null);
+  const recentOpen = useBoard((s) => s.layouts.recentOpen ?? !running);
+  const savedLaunchesOpen = useBoard((s) => s.layouts.savedLaunchesOpen ?? !running);
   const missionHistoryOpen = useBoard((s) => s.layouts.missionHistoryOpen ?? false);
   // The Undo line after a Close (ListFoot, #207).
   const undo = useBoard((s) => s.undo);
@@ -224,12 +223,9 @@ export function FlightListAside({
         onAnswerQuestion={actions.answerQuestion}
         onShow={missionActions.showFlight}
       />
-      {/* Saved launches, Recent, and Mission history share what the flights leave. */}
-      <SidebarScroll
-        className={`sidebar-sections${sections.size !== null ? ' sized' : ''}`}
-        outerRef={sections.target}
-        style={sections.size !== null ? { height: sections.size } : undefined}
-      >
+      {/* Saved launches, Recent, Mission history, and the flights: one scroll area, never a list
+          scrolled inside another (#666). */}
+      <SidebarScroll className="sidebar-flights">
         <SavedLaunches
           launches={launches}
           reload={launchOpen}
@@ -254,10 +250,6 @@ export function FlightListAside({
           onToggle={() => patchLayouts({ missionHistoryOpen: !missionHistoryOpen })}
           onOpen={openMissionView}
         />
-      </SidebarScroll>
-      <SectionResize label="Height of the sections above the flights" {...sections.divider} />
-      {/* The flights scroll by themselves, so they always have room. */}
-      <SidebarScroll className="sidebar-flights">
         <FlightListHead
           flights={flights}
           choice={listChoice}

@@ -415,6 +415,12 @@ export const within = (selector) =>
   `(document.querySelector(${JSON.stringify(selector)}) ?? document.createElement('i'))`;
 export const button = (text, within = 'document') =>
   `[...${within}.querySelectorAll('button')].find((b) => b.textContent.trim() === ${JSON.stringify(text)} && b.getBoundingClientRect().width)`;
+/**
+ * Opens the sidebar's section whose toggle starts with `name` (Saved launches, Recent), if it is
+ * folded: they start folded while a flight runs (#666). True once it is open.
+ */
+export const openSection = (name) =>
+  `(() => { const t = [...document.querySelectorAll('.section-toggle')].find((b) => b.textContent.trim().startsWith(${JSON.stringify(name)})); if (t?.getAttribute('aria-expanded') === 'false') t.click(); return t?.getAttribute('aria-expanded') === 'true'; })()`;
 export const row = (name) =>
   `[...document.querySelectorAll('.flight-row')].find((r) => r.querySelector('.name')?.textContent.trim() === ${JSON.stringify(name)})`;
 export const rowIs = (name, ...statuses) =>

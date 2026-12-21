@@ -131,18 +131,6 @@
   min-height: 0;
 }
 
-/* Saved launches, Recent, and Mission history: as tall as they are, up to a third of the sidebar,
-   and less when the flights need it: they shrink and scroll first (#241, #243). */
-.sidebar-middle.sidebar-sections {
-  flex: 0 1 auto;
-  max-height: 33%;
-}
-
-/* Dragged to a height (SectionResize): that height, still giving way to the flights' own room. */
-.sidebar-middle.sidebar-sections.sized {
-  max-height: none;
-}
-
 /* The divider under a section the user can resize: unseen at rest, like the sidebar's edge, and
    a line while the pointer or focus is on it. */
 .section-resize {
@@ -194,10 +182,17 @@
   top: 4px;
 }
 
-/* Room for the list's heading and about four rows, so the sections above give way first (#243). */
+/* Saved launches, Recent, Mission history, and the flights scroll as one (#666). */
 .sidebar-middle.sidebar-flights {
   flex: 1 1 0;
-  min-height: min(260px, 40vh);
+}
+
+/* The flights' heading (sort, filter) stays in reach while the list scrolls under it. */
+.sidebar-flights .flights-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface-1);
 }
 
 .sidebar-scroll {

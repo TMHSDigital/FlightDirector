@@ -17,6 +17,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - **No ring around a whole dialog opened from the keyboard.** A dialog opened with a hotkey or the command palette drew a bright focus ring around its whole box. Its controls still show theirs as Tab reaches them (#675).
 - **Tall dialogs stay inside the window, with their main button in view.** Launch with the clone form open, or a mission in a short window, ran to the window's bottom edge, and **Launch** or **Start mission** scrolled out of sight. Dialogs now leave as much room below as above, and Launch's and a mission's last row (the name to save as and the button that starts it) stays at the dialog's foot while the rest scrolls (#674).
 - **Short labels stay on one line.** Mission history, the FLIGHT DIRECTOR wordmark in a short window, and the Assistant's status in the list view ("done, just now") broke over two or three lines; they now keep to one, the status cut with an ellipsis where there is no room (#677).
+- **More flights in the sidebar.** Saved launches, Recent, and Mission history scrolled in a box of their own above the flights, which scrolled in another. The sidebar's middle is now one scroll area with the flights' heading kept at its top, and Saved launches and Recent start folded while a flight is running (open them with a click; the Launch dialog has both). The divider between the sections and the flights is gone (#666).
 
 ## 1.22.0 (2026-12-19)
 

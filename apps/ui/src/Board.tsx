@@ -114,7 +114,7 @@ import { ResumeBanner } from './ResumeBanner';
 import { restoreBoard, saveLayout } from './restore';
 import { layOutApprovedPlan, onBoardOnly, revealFlight, showPhoneTerminal } from './reveal';
 import { type FlightActionId, finished } from './rowActions';
-import { SaveSectionSizeContext, useSectionSize } from './SectionResize';
+import { SaveSectionSizeContext } from './SectionResize';
 import type { SettingsPage } from './SettingsDialog';
 import { FlightRail, SIDEBAR_DEFAULT } from './Sidebar';
 import { SidePanel, useWindowWidth } from './SidePanel';
@@ -203,7 +203,6 @@ export function Board({
     const { [key]: _old, ...rest } = useBoard.getState().layouts.sectionSizes ?? {};
     patchLayouts({ sectionSizes: size === null ? rest : { ...rest, [key]: size } });
   };
-  const sections = useSectionSize<HTMLDivElement>('sidebarSections', saveSectionSize);
   // The Assistant is not one of the user's flights: it has a pinned row of its own, and the list
   // and everything that acts on several flights leave it out (docs/SPEC.md, Assistant).
   const everyFlight = useBoard((s) => s.flights);
@@ -1082,7 +1081,6 @@ export function Board({
                       setListView={setListView}
                       inTile={inTile}
                       missionActions={missionActions}
-                      sections={sections}
                       launchOpen={launchOpen}
                       patchLayouts={patchLayouts}
                       onLaunched={onLaunched}

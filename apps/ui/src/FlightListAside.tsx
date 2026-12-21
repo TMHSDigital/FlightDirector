@@ -8,10 +8,9 @@ import type {
   MissionInfo,
   Overlap,
   PermissionCard,
-  SidebarState,
 } from '@fd/shared';
 import type { DockviewApi } from 'dockview-react';
-import type { ReactNode, Ref } from 'react';
+import type { ReactNode } from 'react';
 import { AssistantListPanel } from './AssistantListPanel';
 import { AssistantRow } from './AssistantRow';
 import { BulkBar } from './BulkBar';
@@ -45,6 +44,7 @@ import { useBoard } from './store';
 import { shortcutKey } from './terminalKeys';
 import type { AssistantBoard } from './useAssistantBoard';
 import type { ListClearing } from './useListClear';
+import type { SidebarSize } from './useSidebarSize';
 import type { SidePanelState } from './useSidePanel';
 
 export function FlightListAside({
@@ -53,13 +53,7 @@ export function FlightListAside({
   launches,
   assistant,
   hotkeys,
-  sidebar,
-  setSidebar,
-  sidebarFitted,
-  sidebarDrag,
-  setSidebarDrag,
-  sidebarToggleRef,
-  toggleSidebar,
+  size,
   openLaunch,
   onAddFlight,
   addError,
@@ -107,15 +101,8 @@ export function FlightListAside({
   launches: LaunchApi;
   assistant: AssistantBoard;
   hotkeys: Record<HotkeyAction, string>;
-  sidebar: SidebarState;
-  setSidebar: (next: SidebarState) => void;
-  /** The saved width, fitted to this window. */
-  sidebarFitted: number;
-  /** The width a drag of its edge is at, until it ends and is saved. */
-  sidebarDrag: number | null;
-  setSidebarDrag: (width: number | null) => void;
-  sidebarToggleRef: Ref<HTMLButtonElement>;
-  toggleSidebar: (refocus?: boolean) => void;
+  /** The flight list's width, drag, and collapse (useSidebarSize.ts). */
+  size: SidebarSize;
   openLaunch: (kind: 'flights' | 'mission') => void;
   onAddFlight: () => void;
   addError: string | null;
@@ -171,6 +158,15 @@ export function FlightListAside({
     undoClose,
     flushClose,
   } = clear;
+  const {
+    sidebar,
+    setSidebar,
+    fitted: sidebarFitted,
+    drag: sidebarDrag,
+    setDrag: setSidebarDrag,
+    toggleRef: sidebarToggleRef,
+    toggle: toggleSidebar,
+  } = size;
   // Folded while flights run, so the flights have the room, unless the user chose (#666).
   const running = flights.some((f) => f.exit === null);
   const recentOpen = useBoard((s) => s.layouts.recentOpen ?? !running);

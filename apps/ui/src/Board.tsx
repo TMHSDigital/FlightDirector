@@ -11,7 +11,6 @@ import {
   resolveHotkeys,
   type SectionKey,
   type Settings,
-  type SidebarState,
 } from '@fd/shared';
 import {
   type DockviewApi,
@@ -99,7 +98,6 @@ import {
   type Preset,
   presetOfGrid,
   railOrder,
-  sidebarWidth,
   unplaced,
 } from './layout';
 import { useListKeys } from './listKeys';
@@ -116,7 +114,7 @@ import type { FlightActionId } from './rowActions';
 import { SaveSectionSizeContext } from './SectionResize';
 import type { SettingsPage } from './SettingsDialog';
 import { FlightRail, SIDEBAR_DEFAULT } from './Sidebar';
-import { SidePanel, useWindowWidth } from './SidePanel';
+import { SidePanel } from './SidePanel';
 import { Switcher } from './Switcher';
 import { type BulkId, rowFlights } from './selection';
 import { confirmUnsaved, useBoard } from './store';
@@ -126,6 +124,7 @@ import { traceUi } from './uiTrace';
 import { useAssistantBoard } from './useAssistantBoard';
 import { useListClear } from './useListClear';
 import { type SelectHow, useSelection } from './useSelection';
+import { useSidebarSize } from './useSidebarSize';
 import { useSidePanel } from './useSidePanel';
 import { removeWorktreeAsked } from './worktreeRemoval';
 
@@ -208,7 +207,9 @@ export function Board({
   const flights = useMemo(() => withoutAssistant(everyFlight), [everyFlight]);
   const hotkeys = resolveHotkeys(useBoard((s) => s.settings));
   const poppedOut = useBoard((s) => s.poppedOut);
-  const sidebar = useBoard((s) => s.layouts.sidebar ?? SIDEBAR_DEFAULT);
+  // The flight list's width, drag, and collapse (useSidebarSize.ts).
+  const sidebarSize = useSidebarSize(patchLayouts);
+  const { sidebar, toggle: toggleSidebar, toggleRef: sidebarToggleRef } = sidebarSize;
   const missions = useBoard((s) => s.missions);
   const permissions = useBoard((s) => s.permissions);
   const expiredPermissions = useBoard((s) => s.expiredPermissions);
@@ -262,10 +263,6 @@ export function Board({
     selection.clear();
     if (fromBar) listKeys.focus();
   };
-  // The saved width may come from a wider window; what shows is the width that fits this one.
-  const sidebarFitted = sidebarWidth(sidebar.width, useWindowWidth());
-  // The width a drag of the sidebar's edge is at, until it ends and is saved.
-  const [sidebarDrag, setSidebarDrag] = useState<number | null>(null);
 
   const [api, setApi] = useState<DockviewApi | null>(null);
   // Settings, open on a page (the palette's Change hotkeys opens it on Hotkeys), or closed.
@@ -434,20 +431,6 @@ export function Board({
 
   const { showView } = side;
 
-  const setSidebar = (next: SidebarState) => patchLayouts({ sidebar: next });
-  // A click on the collapse or show button moves focus to the button that takes its place; the
-  // hotkey leaves focus where it is (a terminal, usually).
-  const refocusSidebarToggle = useRef(false);
-  const toggleSidebar = (refocus = false) => {
-    const current = useBoard.getState().layouts.sidebar ?? SIDEBAR_DEFAULT;
-    refocusSidebarToggle.current = refocus;
-    setSidebar({ ...current, collapsed: !current.collapsed });
-  };
-  const sidebarToggleRef = (el: HTMLButtonElement | null) => {
-    if (!el || el.closest('[hidden]') || !refocusSidebarToggle.current) return;
-    refocusSidebarToggle.current = false;
-    el.focus();
-  };
   // The flight list hotkey: focus goes to the list's row, once the list shows if it was a rail.
   const focusListPending = useRef(false);
   const focusFlightList = () => {
@@ -1058,13 +1041,7 @@ export function Board({
                       launches={launches}
                       assistant={assistant}
                       hotkeys={hotkeys}
-                      sidebar={sidebar}
-                      setSidebar={setSidebar}
-                      sidebarFitted={sidebarFitted}
-                      sidebarDrag={sidebarDrag}
-                      setSidebarDrag={setSidebarDrag}
-                      sidebarToggleRef={sidebarToggleRef}
-                      toggleSidebar={toggleSidebar}
+                      size={sidebarSize}
                       openLaunch={openLaunch}
                       onAddFlight={onAddFlight}
                       addError={addError}

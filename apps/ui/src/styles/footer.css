@@ -204,8 +204,9 @@
 
 .settings {
   width: min(520px, 92vw);
-  /* Under the backdrop's 12vh: taller than the window, it scrolls instead of running off it. */
-  max-height: 86vh;
+  /* Under the backdrop's 8vh, with as much below: taller, it scrolls instead of running off it
+     (#674). */
+  max-height: 84vh;
   overflow-y: auto;
   overscroll-behavior: contain;
   background: var(--surface-1);

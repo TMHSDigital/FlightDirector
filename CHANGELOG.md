@@ -15,6 +15,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - **Settings and the guide open each page at its top.** Every page scrolled as far as the longest one, so a short page showed a scrollbar over blank space, and a page opened where the last one was left, Hotkeys showing only its last keys. Each page now scrolls only through its own content and opens at its top; the dialog keeps one size (#673).
 - **A narrow window keeps the board usable.** The Files and Git panel kept its full width however narrow the window, squeezing the tiles to a few characters a line, cutting off the Assistant panel's buttons, and stacking each list row's buttons. The panel now gives way so the tiles or list keep at least 500 px, the Assistant panel's buttons wrap under its name, a list row's buttons stay on one line, and the window cannot be made smaller than 960 by 600 (#672).
 - **No ring around a whole dialog opened from the keyboard.** A dialog opened with a hotkey or the command palette drew a bright focus ring around its whole box. Its controls still show theirs as Tab reaches them (#675).
+- **Tall dialogs stay inside the window, with their main button in view.** Launch with the clone form open, or a mission in a short window, ran to the window's bottom edge, and **Launch** or **Start mission** scrolled out of sight. Dialogs now leave as much room below as above, and Launch's and a mission's last row (the name to save as and the button that starts it) stays at the dialog's foot while the rest scrolls (#674).
 
 ## 1.22.0 (2026-12-19)
 

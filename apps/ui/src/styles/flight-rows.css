@@ -167,7 +167,8 @@
   display: flex;
   justify-content: center;
   align-items: flex-start;
-  padding-top: 12vh;
+  /* As much room below a tall dialog as above it: a box is at most 84vh (#674). */
+  padding-top: 8vh;
   background: rgba(0, 0, 0, 0.55);
   /* The board stays recognisable but no longer competes with the dialog (#285). */
   backdrop-filter: blur(3px);

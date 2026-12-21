@@ -18,7 +18,7 @@
 
 .settings.launch {
   width: min(760px, 94vw);
-  max-height: 88vh;
+  max-height: 84vh;
   overflow-y: auto;
   outline: none;
 }
@@ -290,6 +290,16 @@
   border-bottom: none;
 }
 
+/* Launch's and a mission's last part (the name to save as, and the button that starts it) stays at
+   the dialog's foot while the rest scrolls, so the main action is always in view (#674). */
+.settings section.dialog-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  background: var(--surface-1);
+  border-top: 1px solid var(--line);
+}
+
 .settings p {
   margin: 4px 0;
 }
@@ -327,7 +337,7 @@
 }
 
 /* Paged dialogs (the guide and Settings): a list of pages down the left and one page beside it.
-   The dialog is as tall as its tallest page (or its list of pages), up to min(700px, 86vh), so
+   The dialog is as tall as its tallest page (or its list of pages), up to min(700px, 84vh), so
    short pages sit in a shorter box and moving between pages does not jump (#285); a page scrolls
    only when it is itself longer than the dialog, and opens at its top (#673). */
 .settings.paged {
@@ -335,7 +345,7 @@
   flex-direction: column;
   width: min(880px, 94vw);
   height: auto;
-  max-height: min(700px, 86vh);
+  max-height: min(700px, 84vh);
   overflow: hidden;
 }
 

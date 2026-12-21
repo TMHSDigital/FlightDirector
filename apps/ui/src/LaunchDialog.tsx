@@ -805,7 +805,7 @@ export function LaunchDialog({
               </label>
             </section>
 
-            <section>
+            <section className="dialog-foot">
               <UsageNote />
               <div className="row">
                 <input

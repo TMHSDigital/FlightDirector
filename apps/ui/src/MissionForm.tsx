@@ -515,7 +515,7 @@ export function MissionForm({
         </details>
       </section>
 
-      <section>
+      <section className="dialog-foot">
         <div className="row">
           <input
             className="launch-save-name"

@@ -44,6 +44,7 @@ import type { BulkId } from './selection';
 import { useBoard } from './store';
 import { shortcutKey } from './terminalKeys';
 import type { AssistantBoard } from './useAssistantBoard';
+import type { ListClearing } from './useListClear';
 import type { SidePanelState } from './useSidePanel';
 
 export function FlightListAside({
@@ -88,16 +89,8 @@ export function FlightListAside({
   missionGroup,
   overlaps,
   toggleMission,
-  closeMission,
   endedOpen,
-  exited,
-  finishedFlights,
-  askingFinished,
-  setAskingFinished,
-  clearExited,
-  stopAndClose,
-  undoClose,
-  flushClose,
+  clear,
   poppedOut,
   runBulk,
   listError,
@@ -153,16 +146,9 @@ export function FlightListAside({
   missionGroup: (constellationId: string) => 'collapsed' | 'open' | null;
   overlaps: ReadonlyMap<string, readonly Overlap[]>;
   toggleMission: (missionId: string) => void;
-  closeMission: (missionId: string) => void;
   endedOpen: boolean;
-  exited: FlightInfo[];
-  finishedFlights: FlightInfo[];
-  askingFinished: boolean;
-  setAskingFinished: (asking: boolean) => void;
-  clearExited: () => void;
-  stopAndClose: (flights: FlightInfo[]) => void;
-  undoClose: () => void;
-  flushClose: () => void;
+  /** Close with Undo, Stop and close, Clear exited, Clear finished, and Close mission. */
+  clear: ListClearing;
   poppedOut: readonly string[];
   runBulk: (id: Exclude<BulkId, 'prompt'>, targets: FlightInfo[]) => void;
   listError: string | null;
@@ -174,6 +160,17 @@ export function FlightListAside({
   setSettingsOpen: (page: SettingsPage) => void;
   setHelp: (help: { topic?: HelpTopic }) => void;
 }) {
+  const {
+    closeMission,
+    exited,
+    finishedFlights,
+    askingFinished,
+    setAskingFinished,
+    clearExited,
+    stopAndClose,
+    undoClose,
+    flushClose,
+  } = clear;
   // Folded while flights run, so the flights have the room, unless the user chose (#666).
   const running = flights.some((f) => f.exit === null);
   const recentOpen = useBoard((s) => s.layouts.recentOpen ?? !running);

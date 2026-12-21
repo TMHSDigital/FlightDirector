@@ -51,7 +51,6 @@ import {
   conflictNote,
   mergeLog,
   missionCollapsed,
-  missionFlightsToClose,
   overlapNote,
   overlapsBesideConflicts,
   toggleMissionCollapsed,
@@ -113,7 +112,7 @@ import { onPhone } from './phone';
 import { ResumeBanner } from './ResumeBanner';
 import { restoreBoard, saveLayout } from './restore';
 import { layOutApprovedPlan, onBoardOnly, revealFlight, showPhoneTerminal } from './reveal';
-import { type FlightActionId, finished } from './rowActions';
+import type { FlightActionId } from './rowActions';
 import { SaveSectionSizeContext } from './SectionResize';
 import type { SettingsPage } from './SettingsDialog';
 import { FlightRail, SIDEBAR_DEFAULT } from './Sidebar';
@@ -125,7 +124,7 @@ import { TilePicker } from './TilePicker';
 import { type FileLinkList, fileLinkList, fileLinkTarget } from './terminalKeys';
 import { traceUi } from './uiTrace';
 import { useAssistantBoard } from './useAssistantBoard';
-import { useCloseWithUndo } from './useCloseWithUndo';
+import { useListClear } from './useListClear';
 import { type SelectHow, useSelection } from './useSelection';
 import { useSidePanel } from './useSidePanel';
 import { removeWorktreeAsked } from './worktreeRemoval';
@@ -797,8 +796,9 @@ export function Board({
     failed,
   });
 
-  // Close with Undo and Stop and close (useCloseWithUndo.ts, #207, #247).
-  const { closeAll, undoClose, flushClose, stopAndClose } = useCloseWithUndo({
+  // Close with Undo and Stop and close (useCloseWithUndo.ts, #207, #247), and Clear exited, Clear
+  // finished, and Close mission on top of them (useListClear.ts).
+  const clear = useListClear({
     api,
     actions,
     flights,
@@ -806,6 +806,7 @@ export function Board({
     focusList: listKeys.focus,
     onError: setListError,
   });
+  const { closeAll, stopAndClose, finishedFlights, exited, setAskingFinished, clearExited } = clear;
   const onCloseFlight = (flight: FlightInfo) => closeAll([flight]);
   const onStopClose = (flight: FlightInfo) => stopAndClose([flight]);
 
@@ -838,8 +839,6 @@ export function Board({
       onClose: call('onClose'),
     };
   }, []);
-  // Clear finished: every done or idle flight in no mission, stopped and closed after one question.
-  const finishedFlights = flights.filter((f) => finished(f) && !f.constellation);
   // Stopped on the usage limit with a known reset time, and nothing scheduled yet (#363).
   // Those a usage limit stopped that can be continued at their reset: now, once it has passed;
   // one further off than the daemon takes is left to its own Continue at... (#451).
@@ -850,10 +849,8 @@ export function Board({
       f.continueAt === undefined &&
       continueAtReset(f.limit.resetAt, Date.now()) !== null,
   );
-  const [askingFinished, setAskingFinished] = useState(false);
 
   const [overlapsOf] = useState(overlapsMemo);
-  const exited = flights.filter((f) => f.exit !== null);
   // Files two members of one constellation both edited (docs/SPEC.md, Constellation, step 2).
   const overlaps = overlapsOf(flights);
   const nameOf = (id: string) => {
@@ -889,9 +886,6 @@ export function Board({
       conflict={conflictNote(f, nameOf)}
     />
   );
-  // Close several exited flights at once, with one Undo for all of them.
-  const clearExited = () => closeAll(exited);
-
   // The command palette (">" in the switcher, #251): the app's hotkey actions with their keys, a
   // few more, and each listed flight's own actions, which run on its row so they ask the same.
   const runOnRow = (flight: FlightInfo, action: FlightActionId) => {
@@ -951,9 +945,6 @@ export function Board({
       built.current = true;
     }
   };
-  // Close mission: an ended mission's exited flights leave the list; its log stays.
-  const closeMission = (missionId: string) =>
-    closeAll(missionFlightsToClose(missionId, useBoard.getState().flights));
   const toggleMission = (missionId: string) => {
     const state = useBoard.getState();
     const mission = state.missions.find((m) => m.id === missionId);
@@ -1103,16 +1094,8 @@ export function Board({
                       missionGroup={missionGroup}
                       overlaps={overlaps}
                       toggleMission={toggleMission}
-                      closeMission={closeMission}
                       endedOpen={endedOpen}
-                      exited={exited}
-                      finishedFlights={finishedFlights}
-                      askingFinished={askingFinished}
-                      setAskingFinished={setAskingFinished}
-                      clearExited={clearExited}
-                      stopAndClose={stopAndClose}
-                      undoClose={undoClose}
-                      flushClose={flushClose}
+                      clear={clear}
                       poppedOut={poppedOut}
                       runBulk={runBulk}
                       listError={listError}

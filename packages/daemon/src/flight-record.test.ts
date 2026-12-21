@@ -136,6 +136,29 @@ describe("a flight's activity record (#517)", () => {
     expect(await t.lines()).toEqual([]);
   });
 
+  it("carries a resumed flight's record over to its new id, before its new lines (#663)", async () => {
+    const t = await setup();
+    await writeFile(path.join(t.dir, 'old.jsonl'), '{"at":1,"kind":"turn","event":"end"}\n');
+    const resumed = { ...flight, id: 'new' } as FlightInfo;
+    // A line of the new flight can come before the carry runs, or after it is queued.
+    t.records.hook(resumed, hook('UserPromptSubmit'));
+    await t.records.settled();
+    const carried = t.records.carry('old', 'new');
+    t.records.hook(resumed, hook('Stop'));
+    await carried;
+    await t.records.settled();
+    expect(await t.lines('new')).toEqual([
+      { at: 1, kind: 'turn', event: 'end' },
+      { at: 5, kind: 'turn', event: 'start' },
+      { at: 5, kind: 'turn', event: 'end' },
+    ]);
+    expect(await t.lines('old')).toEqual([]);
+    // Nothing to carry, or a name that is not a flight id: nothing changes.
+    await t.records.carry('none', 'new');
+    await t.records.carry('../x', 'new');
+    expect(await t.lines('new')).toHaveLength(3);
+  });
+
   it('drops records left by earlier runs once they are old, and keeps the rest', async () => {
     const t = await setup();
     const old = path.join(t.dir, 'gone.jsonl');

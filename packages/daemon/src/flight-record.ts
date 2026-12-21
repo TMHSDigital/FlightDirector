@@ -161,6 +161,33 @@ export class FlightRecords {
     await writeFile(file, kept.slice(kept.indexOf('\n') + 1), 'utf8');
   }
 
+  /**
+   * A flight of the previous run was resumed as `to` (#663): its record continues under the new
+   * id instead of being left behind. Queued before `to`'s own lines; any that were written first
+   * follow the old ones.
+   */
+  carry(from: string, to: string): Promise<void> {
+    const old = this.#file(from);
+    const file = this.#file(to);
+    if (!old || !file || old === file) return Promise.resolve();
+    const before = this.#queues.get(to) ?? Promise.resolve();
+    const next = before
+      .then(async () => {
+        const earlier = await readFile(old, 'utf8').catch(() => null);
+        if (earlier === null) return;
+        const since = await readFile(file, 'utf8').catch(() => '');
+        await writeFile(file, earlier + since, 'utf8');
+        await rm(old, { force: true });
+        const size = await stat(file).then((s) => s.size);
+        if (size > MAX_RECORD_BYTES) await this.#trim(file);
+      })
+      .catch((err: unknown) =>
+        console.error(`daemon: could not carry the record of ${from} over to ${to}:`, err),
+      );
+    this.#queues.set(to, next);
+    return next;
+  }
+
   /** The flight was closed: its record goes with it. */
   async remove(flightId: string): Promise<void> {
     const file = this.#file(flightId);

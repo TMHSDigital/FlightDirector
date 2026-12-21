@@ -159,7 +159,8 @@ export async function resumeRefusal(
  * resume_previous. Throws a FlightError when the offer is gone or its folder is.
  */
 export async function resumeOffer(
-  services: Pick<Services, 'registry' | 'recent' | 'resume' | 'missions'>,
+  services: Pick<Services, 'registry' | 'recent' | 'resume' | 'missions'> &
+    Partial<Pick<Services, 'flightRecords'>>,
   id: string,
 ): Promise<FlightInfo> {
   const { resume } = services;
@@ -168,7 +169,7 @@ export async function resumeOffer(
     throw new UnknownFlightError('That flight is no longer among those that can be resumed.');
   const refusal = await resumeRefusal(services, record);
   if (refusal) throw new FlightError(refusal);
-  return startFlight(services, record.cwd, resumeOptions(record, record.sessionId), {
+  const flight = await startFlight(services, record.cwd, resumeOptions(record, record.sessionId), {
     still: () => {
       if (!resume.pending().some((r) => r.id === id)) {
         throw new UnknownFlightError('That flight is no longer among those that can be resumed.');
@@ -183,6 +184,9 @@ export async function resumeOffer(
     },
     take: () => resume.take(id),
   });
+  // Its activity record goes on in one file, under the new id (#663).
+  void services.flightRecords?.carry(record.id, flight.id);
+  return flight;
 }
 
 /** Why a flight whose worktree was removed cannot resume or start again. */

@@ -22,6 +22,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - **Small polish.** The usage line keeps its reset time together, so "PM" never starts a line; a permission card breaks a command only at its spaces, never inside a flag such as `--env=local`; the list view's Activity reads "3 turns, 25 min of work, the last 4 min"; the Assistant log shows a line's time alone under a turn of the same day; and a log filter that finds nothing names the filter (#670).
 - **The list view gives the table the room.** The Assistant's panel above the list was half the window tall even with a one-line reply, so the table started halfway down. It is now as tall as what it holds, up to half the window, with a long reply scrolling inside; a height you dragged it to still applies (#667).
 - **A mission's name shows whole in the sidebar.** Its heading cut the name first, as "Add refu...", to fit the phase, the count, and **Close mission**. The name now has the room: with a long one, the rest goes to a second line, and **Close mission** is in the heading's **...** menu, with its Undo as before (#668).
+- **A resumed flight keeps its activity record.** Resuming a flight after an update, Quit, or crash started its record over in a new file and left the old one behind until it was 14 days old. The record now goes on in one file (#663).
 
 ## 1.22.0 (2026-12-19)
 

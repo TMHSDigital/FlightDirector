@@ -22,8 +22,9 @@ describe('AssistantLevelSettings', () => {
     expect(radios().map((r) => r.checked)).toEqual([true, false]);
     expect(host.querySelector('.assistant-full-confirm')).toBeNull();
     click(radios()[1] as HTMLElement);
-    // Choosing Full only opens the warning: nothing is saved yet.
+    // Choosing Full only opens the warning: nothing is saved yet, and Limited stays checked (#669).
     expect(onLevel).not.toHaveBeenCalled();
+    expect(radios().map((r) => r.checked)).toEqual([true, false]);
     const confirm = host.querySelector('.assistant-full-confirm') as HTMLElement;
     expect(confirm.textContent).toMatch(/This is dangerous/);
     expect(confirm.textContent).toMatch(/Anything the Assistant reads can steer it/);
@@ -42,6 +43,11 @@ describe('AssistantLevelSettings', () => {
     click(radios()[1] as HTMLElement);
     click(host.querySelector('.assistant-full-confirm input[type=checkbox]') as HTMLElement);
     click(button('Cancel') as HTMLElement);
+    expect(host.querySelector('.assistant-full-confirm')).toBeNull();
+    expect(radios().map((r) => r.checked)).toEqual([true, false]);
+    // Limited, clicked while the warning is open, closes it too.
+    click(radios()[1] as HTMLElement);
+    click(radios()[0] as HTMLElement);
     expect(host.querySelector('.assistant-full-confirm')).toBeNull();
     click(radios()[1] as HTMLElement);
     expect((button('Let the Assistant act as me') as HTMLButtonElement).disabled).toBe(true);

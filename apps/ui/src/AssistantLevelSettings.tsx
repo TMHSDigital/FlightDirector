@@ -37,10 +37,15 @@ export function AssistantLevelSettings({
         <input
           type="radio"
           name="assistant-level"
-          checked={!full && !confirming}
+          // The level the daemon holds: Limited stays checked while the warning is open (#669).
+          checked={!full}
           onChange={() => {
             cancel();
             if (full) onLevel('limited');
+          }}
+          // Already checked while the warning is open, so a click there only closes it.
+          onClick={() => {
+            if (confirming) cancel();
           }}
         />
         Limited: it asks me first
@@ -52,7 +57,8 @@ export function AssistantLevelSettings({
         <input
           type="radio"
           name="assistant-level"
-          checked={full || confirming}
+          // Checked only once Full is on, never while its warning is still open (#669).
+          checked={full}
           onChange={() => {
             if (!full) setConfirming(true);
           }}

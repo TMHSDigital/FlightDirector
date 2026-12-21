@@ -86,6 +86,16 @@ export async function startExitedAgain(
   }
   if (!old.exit) throw new FlightError('Only a flight that has exited can start again.');
   if (old.worktreeRemoved) throw new FlightError(worktreeGone(old));
+  // A flight it was handed off to may be running in its worktree (#508): a worktree is one's own.
+  const refuseShared = () => {
+    const running = runningInWorktree(registry, old);
+    if (running) {
+      throw new FlightError(
+        `${running.name ?? 'another flight'} is running in this flight's worktree now`,
+      );
+    }
+  };
+  refuseShared();
   // Checked again after the folder.
   const signingIn = () => old.signIn === true && registry.list().some((f) => f.signIn && !f.exit);
   if (signingIn()) throw new FlightError(SIGN_IN_RUNNING);
@@ -98,6 +108,7 @@ export async function startExitedAgain(
     // worktree was removed while its folder was checked.
     still: () => {
       stillStartable(registry, id);
+      refuseShared();
       if (signingIn()) throw new FlightError(SIGN_IN_RUNNING);
     },
     take: () => registry.remove(id),
@@ -108,9 +119,9 @@ export async function startExitedAgain(
  * The running flight in a resume offer's worktree, if any (#485): one whose folder is in it, or
  * whose own worktree is it or holds it. A plain flight in a folder above it is not counted.
  */
-function runningInWorktree(
+export function runningInWorktree(
   registry: Pick<Services['registry'], 'list'>,
-  record: FlightRecord,
+  record: { worktree?: FlightInfo['worktree'] | undefined },
 ): FlightInfo | undefined {
   const wt = record.worktree?.path;
   if (!wt) return undefined;

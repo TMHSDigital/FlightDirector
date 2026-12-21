@@ -7,6 +7,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 ### Added
 
 - **Activity: what happened while you were away.** **Activity**, at the foot of the sidebar, lists what happened across all flights and missions since the app started, newest first: which finished, needed you, stopped on an error, started, or exited. Filter it, click a line to go to that flight or mission, and see what is new since you last looked. It is on the phone page too (#506).
+- **Hand off a flight to a fresh one.** **Hand off to a new flight...** in a flight's menu starts a new Claude Code session on the same work, with a first prompt already written from its branch, commits, uncommitted files, and Claude's last message. Edit it before it is sent, and choose the same folder (the old flight is stopped first, and stays resumable) or a new worktree cut from its last commit (#508).
 
 ## 1.24.0 (2026-12-21)
 

@@ -32,6 +32,8 @@ import {
   ForgetMissionResponse,
   GitHubRepoList,
   GitSummaryResponse,
+  HandoffDraft,
+  type HandoffRequest,
   IssueList,
   LaunchesState,
   LaunchWorktree,
@@ -188,6 +190,10 @@ export interface FlightActions {
   resume(flightId: string): Promise<FlightInfo>;
   /** Like resume, with a new conversation. */
   restart(flightId: string): Promise<FlightInfo>;
+  /** A first prompt for a fresh flight on this one's work (#508). */
+  handoffDraft(flightId: string): Promise<HandoffDraft>;
+  /** Start that flight; in the same folder, this one is stopped first. */
+  handOff(flightId: string, request: HandoffRequest): Promise<FlightInfo>;
   close(flightId: string): Promise<void>;
   /**
    * Type one prompt into each of these flights that waits for its next prompt; the rest are
@@ -309,6 +315,10 @@ export function flightActions(conn: DaemonConnection): FlightActions {
     },
     resume: async (id) => FlightInfo.parse(await request(conn, 'POST', `${path(id)}/resume`)),
     restart: async (id) => FlightInfo.parse(await request(conn, 'POST', `${path(id)}/restart`)),
+    handoffDraft: async (id) =>
+      HandoffDraft.parse(await request(conn, 'GET', `${path(id)}/handoff`)),
+    handOff: async (id, body) =>
+      FlightInfo.parse(await request(conn, 'POST', `${path(id)}/handoff`, body)),
     signIn: async () => FlightInfo.parse(await request(conn, 'POST', '/sign-in')),
     startAssistant: async () => FlightInfo.parse(await request(conn, 'POST', '/assistant/start')),
     restartAssistant: async () =>

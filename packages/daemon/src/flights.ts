@@ -377,6 +377,9 @@ export const flightRoot = (flight: FlightInfo): string =>
 /** How long a flight may run without any hook event before it is flagged hooksMissing. */
 export const HOOKS_MISSING_MS = 20_000;
 
+/** How much of Claude's last message a handoff may quote. */
+const MAX_LAST_MESSAGE = 6000;
+
 interface Flight {
   info: FlightInfo;
   /** Accepted only on this flight's /hooks/<id>, never as the API token. */
@@ -399,6 +402,8 @@ interface Flight {
   draftAt: number;
   /** A prompt the user queued for the end of its turn (#344), in memory only. */
   queued?: string;
+  /** The start of Claude's last whole message, for a handoff (#508); in memory only. */
+  lastMessage?: string;
   /** The last prompt promptFlights typed, and when: a held resend of it is not queued (#620). */
   lastSent?: { text: string; at: number };
   /** A try again of the queued prompt is waiting on a timer, so no second one is set. */
@@ -854,6 +859,9 @@ export class FlightRegistry {
   /** What the turn said and how it ended, and what that means for a continue at a set time. */
   #turnFacts(flight: Flight, payload: HookPayload): boolean {
     const event = payload.hook_event_name;
+    if (event === 'Stop' && payload.last_assistant_message?.trim()) {
+      flight.lastMessage = payload.last_assistant_message.trim().slice(0, MAX_LAST_MESSAGE);
+    }
     let changed = false;
     // What the turn said and how it ended, for the list view.
     if (assignChanged(flight.info, turnFacts(flight.info, payload, this.#now()))) changed = true;
@@ -1381,6 +1389,11 @@ export class FlightRegistry {
         follow: asked.cols !== cols || asked.rows !== rows,
       });
     }
+  }
+
+  /** What Claude last said when a turn of this flight ended, if one has in this run (#508). */
+  lastMessage(flightId: string): string | undefined {
+    return this.#get(flightId).lastMessage;
   }
 
   /**

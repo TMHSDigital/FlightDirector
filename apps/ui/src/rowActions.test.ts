@@ -44,7 +44,7 @@ describe('flightActionGroups', () => {
   it('gives a running flight Pop out, then Rename, Save as launch and Mute, with Stop last', () => {
     expect(ids(flightActionGroups(flight({ status: 'working' }), loose))).toEqual([
       ['popOut', 'place'],
-      ['rename', 'saveAsLaunch', 'mute', 'handsOff'],
+      ['rename', 'saveAsLaunch', 'handOff', 'mute', 'handsOff'],
       ['stop'],
     ]);
   });
@@ -65,6 +65,7 @@ describe('flightActionGroups', () => {
     expect(ids(flightActionGroups(flight({ status: 'working', queued: true }), loose))[1]).toEqual([
       'rename',
       'saveAsLaunch',
+      'handOff',
       'cancelQueued',
       'mute',
       'handsOff',
@@ -97,8 +98,14 @@ describe('flightActionGroups', () => {
       ...loose,
       popped: true,
     });
-    expect(ids(groups)).toEqual([['rename', 'saveAsLaunch', 'mute', 'handsOff'], ['stop']]);
-    expect(groups[0]?.[2]).toMatchObject({ label: 'Unmute', pressed: true });
+    expect(ids(groups)).toEqual([
+      ['rename', 'saveAsLaunch', 'handOff', 'mute', 'handsOff'],
+      ['stop'],
+    ]);
+    expect(groups[0]?.find((a) => a.id === 'mute')).toMatchObject({
+      label: 'Unmute',
+      pressed: true,
+    });
   });
 
   it('offers Send first prompt only while hooks are missing and the prompt waits', () => {
@@ -116,12 +123,12 @@ describe('flightActionGroups', () => {
     const resumable = flight({ exit, hasConversation: true, sessionId: 's1' });
     expect(ids(flightActionGroups(resumable, loose))).toEqual([
       ['resume', 'place'],
-      ['rename', 'saveAsLaunch', 'handsOff'],
+      ['rename', 'saveAsLaunch', 'handOff', 'handsOff'],
       ['close'],
     ]);
     expect(ids(flightActionGroups(flight({ exit }), loose))).toEqual([
       ['restart', 'place'],
-      ['rename', 'saveAsLaunch', 'handsOff'],
+      ['rename', 'saveAsLaunch', 'handOff', 'handsOff'],
       ['close'],
     ]);
   });

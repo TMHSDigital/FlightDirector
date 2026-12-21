@@ -17,6 +17,7 @@ export type FlightActionId =
   | 'place'
   | 'rename'
   | 'saveAsLaunch'
+  | 'handOff'
   | 'mute'
   | 'handsOff'
   | 'cancelQueued'
@@ -128,6 +129,16 @@ export function flightActionGroups(
       id: 'saveAsLaunch',
       label: 'Save as launch...',
       title: 'Open Launch filled in with this flight, ready to save as a launch',
+    });
+  }
+  // A fresh session on the same work (#508): of the user's own flights, and at the PC, where its
+  // prompt can be read and edited.
+  if (!at.inMission && savableAsLaunch(flight) && !onPhone) {
+    own.push({
+      id: 'handOff',
+      label: 'Hand off to a new flight...',
+      title:
+        'Start a fresh session on this work, with a first prompt made of its branch, commits, changes, and last message',
     });
   }
   // Stopped on the usage limit: go on once it resets (#363).

@@ -5,6 +5,7 @@ import {
   ContinueRequest,
   CreateFlightRequest,
   type FlightRecord,
+  HandoffRequest,
   PromptFlightsRequest,
   type PromptFlightsResponse,
   SEARCH_QUERY,
@@ -13,6 +14,7 @@ import {
 import { RequestError } from '../errors.js';
 import { createFlight, resumeOffer, startExitedAgain } from '../flight-start.js';
 import { type FlightRegistry, UnknownFlightError } from '../flights.js';
+import { handOff, handoffDraft } from '../handoff.js';
 import { readJson, sendJson } from '../http-body.js';
 import type { Call, FixedRoute, Route, Services } from './types.js';
 
@@ -125,6 +127,21 @@ export const FLIGHT_ROUTES: Route[] = [
       const id = decodeURIComponent(match[1] as string);
       services.registry.cancelQueued(id);
       sendJson(res, 200, services.registry.info(id));
+    },
+  },
+  {
+    // A fresh flight on this one's work (#508): the prompt to start from, then the start. Not on
+    // the phone (PHONE_ALLOWED).
+    pattern: /^\/flights\/([^/]+)\/handoff$/,
+    takes: (method) => method === 'GET' || method === 'POST',
+    handle: async ({ req, res, services }, match) => {
+      const id = decodeURIComponent(match[1] as string);
+      if (req.method === 'GET') {
+        sendJson(res, 200, await handoffDraft(services, id));
+        return;
+      }
+      const body = await readJson(req, res, HandoffRequest);
+      if (body) sendJson(res, 201, await handOff(services, id, body));
     },
   },
   { pattern: /^\/resumable\/([^/]+)(\/resume)?$/, takes: () => true, handle: handleResumable },

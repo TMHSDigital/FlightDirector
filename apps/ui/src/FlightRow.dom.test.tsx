@@ -94,6 +94,7 @@ function List({
     onStopClose: () => undefined,
     onPlace: () => undefined,
     onSaveAsLaunch,
+    onHandOff: nothing,
     onResume: nothing,
     onRestart: nothing,
     onClose,

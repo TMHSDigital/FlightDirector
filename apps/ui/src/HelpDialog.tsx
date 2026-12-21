@@ -421,6 +421,13 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                     mission, with one question and one Undo.
                   </li>
                   <li>
+                    <strong>Hand off to a new flight...</strong> in its menu starts a fresh session
+                    on the same work, for a conversation that has grown long. Its first prompt is
+                    made of the branch, commits, changes, and Claude's last message, and you can
+                    edit it first. In the same folder, the old flight is stopped and stays
+                    resumable; a new worktree leaves it running.
+                  </li>
+                  <li>
                     <strong>Activity</strong>, at the foot of the list, says what happened across
                     all flights and missions since the app started, newest first, and marks what is
                     new since you last looked. A click on a line goes to that flight or mission.

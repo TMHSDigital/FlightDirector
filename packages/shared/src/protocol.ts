@@ -840,6 +840,25 @@ export const CreateFlightRequest = z.object({
 });
 export type CreateFlightRequest = z.infer<typeof CreateFlightRequest>;
 
+/** GET /flights/<id>/handoff: a first prompt for a fresh flight on this one's work (#508). */
+export const HandoffDraft = z.object({
+  /** For the same folder, once this flight has stopped. */
+  same: z.string(),
+  /** For a new worktree cut from its last commit; null where there is none to cut from. */
+  worktree: z.string().nullable(),
+  /** How many files have changes that are in no commit, so not in a new worktree. */
+  uncommitted: z.number().int(),
+});
+export type HandoffDraft = z.infer<typeof HandoffDraft>;
+
+/** POST /flights/<id>/handoff: start it, in the same folder unless a new worktree's branch is given. */
+export const HandoffRequest = z.object({
+  prompt: FirstPrompt,
+  name: FlightName,
+  branch: BranchName.optional(),
+});
+export type HandoffRequest = z.infer<typeof HandoffRequest>;
+
 export const FlightExit = z.object({
   exitCode: z.number().int(),
   signal: z.number().int().optional(),

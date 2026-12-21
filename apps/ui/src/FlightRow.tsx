@@ -57,6 +57,8 @@ export interface RowHandlers {
   onPlace: (flight: FlightInfo) => void;
   /** Open Launch filled in with this flight, to save it as a launch (#443). */
   onSaveAsLaunch: (flight: FlightInfo) => void;
+  /** Open the dialog that hands its work to a fresh flight (#508). */
+  onHandOff: (flight: FlightInfo) => void;
   onResume: (flight: FlightInfo) => void;
   onRestart: (flight: FlightInfo) => void;
   onClose: (flight: FlightInfo) => void;
@@ -458,6 +460,7 @@ function useFlightActions(flight: FlightInfo, api: DockviewApi | null, client: D
     onStopClose,
     onPlace,
     onSaveAsLaunch,
+    onHandOff,
     onResume,
     onRestart,
     onClose,
@@ -496,6 +499,8 @@ function useFlightActions(flight: FlightInfo, api: DockviewApi | null, client: D
         return setRenaming(true);
       case 'saveAsLaunch':
         return onSaveAsLaunch(flight);
+      case 'handOff':
+        return onHandOff(flight);
       case 'mute':
         return client.setMuted(flight.id, !flight.muted);
       case 'handsOff':

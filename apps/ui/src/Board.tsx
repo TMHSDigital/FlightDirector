@@ -80,6 +80,7 @@ import { ENDED_ROW, flightRowKey, listRows, missionOfRow } from './flightList';
 import { listOrder, movedOrder, replacedInOrder } from './flightOrder';
 import { focusedNow, previousFlight } from './fuzzy';
 import type { GitApi } from './GitPanel';
+import { HandoffDialog } from './HandoffDialog';
 import type { HelpTopic } from './HelpDialog';
 import { ListView } from './ListView';
 import {
@@ -289,6 +290,8 @@ export function Board({
   const boardHidden = useBoardHidden();
   const [addError, setAddError] = useState<string | null>(null);
   const [activityOpen, setActivityOpen] = useState(false);
+  /** The flight whose hand off dialog is open (#508). */
+  const [handingOff, setHandingOff] = useState<FlightInfo | null>(null);
   // What a row's action could not do (ListFoot, #207).
   const [listError, setListError] = useState<string | null>(null);
   // The side panel: Files or Git, and the flight it follows or is pinned to (#261).
@@ -456,7 +459,8 @@ export function Board({
     switcherOpen ||
     help !== null ||
     feedbackOpen ||
-    activityOpen;
+    activityOpen ||
+    handingOff !== null;
   const askWindow = useAskWindow(waiting, askWindowOn, dialogOpen);
 
   // Every in-app hotkey's action, for its key and for the command palette (#251).
@@ -790,6 +794,7 @@ export function Board({
     onStopClose,
     onPlace: startPlacing,
     onSaveAsLaunch: (flight) => saveFlightsAsLaunch([flight]),
+    onHandOff: setHandingOff,
     onResume: onResumeExited,
     onRestart: onRestartExited,
     onClose: onCloseFlight,
@@ -805,6 +810,7 @@ export function Board({
       onStopClose: call('onStopClose'),
       onPlace: call('onPlace'),
       onSaveAsLaunch: call('onSaveAsLaunch'),
+      onHandOff: call('onHandOff'),
       onResume: call('onResume'),
       onRestart: call('onRestart'),
       onClose: call('onClose'),
@@ -1213,6 +1219,23 @@ export function Board({
                     )}
                     {help && <HelpDialog topic={help.topic} onClose={() => setHelp(null)} />}
                   </Suspense>
+                  {handingOff && (
+                    <HandoffDialog
+                      flight={handingOff}
+                      draft={actions.handoffDraft}
+                      start={actions.handOff}
+                      onStarted={(flight) => {
+                        setHandingOff(null);
+                        setListView(false);
+                        // Stopped for it, the old one gives up its tile, as on a resume.
+                        const old = useBoard.getState().flights.find((f) => f.id === handingOff.id);
+                        if (api && old?.exit && api.getPanel(old.id)) {
+                          replaceFlightPanel(api, old.id, flight);
+                        } else revealFlight(api, flight);
+                      }}
+                      onClose={() => setHandingOff(null)}
+                    />
+                  )}
                   {activityOpen && (
                     <ActivityDialog
                       read={actions.activity}

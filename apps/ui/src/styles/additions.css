@@ -236,3 +236,33 @@
   align-self: flex-start;
   margin: 4px 16px;
 }
+
+/* Hand off to a new flight (#508). */
+.settings.handoff {
+  width: min(680px, 92vw);
+}
+
+.handoff-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.handoff-field > span {
+  flex: none;
+  width: 48px;
+  color: var(--text-2);
+}
+
+.handoff-field > input {
+  flex: 1;
+  min-width: 0;
+}
+
+.handoff p {
+  margin: 0;
+}
+
+.handoff-warning {
+  color: var(--amber);
+}

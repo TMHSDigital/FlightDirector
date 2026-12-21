@@ -531,6 +531,15 @@ describe("a subagent's call that outlives the main agent's turn (#681)", () => {
     expect(run([asks, stop, payload('SessionEnd')]).waiting).toBe(0);
   });
 
+  it('goes back to rest when the agent asks only after the turn ended, as Claude Code does', () => {
+    const ran = payload('PostToolUse', { ...bash('rg -n Invoke-SAWsl core'), ...agent });
+    expect(run([stop, asks])).toEqual({ status: 'needs-you', waiting: 1, resting: 'background' });
+    expect(run([stop, asks, ran]).status).toBe('background');
+    expect(run([stop, asks, payload('PostToolBatch', agent)]).status).toBe('background');
+    // A turn begun meanwhile is what it goes back to.
+    expect(run([stop, asks, payload('UserPromptSubmit'), ran]).status).toBe('working');
+  });
+
   it('is not ended by the idle reminder once the turn is over', () => {
     const idle = payload('Notification', { notification_type: 'idle_prompt' });
     expect(run([asks, stop, idle]).status).toBe('needs-you');

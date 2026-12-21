@@ -4,7 +4,7 @@ import {
   FLIGHT_COLORS,
   type FlightInfo,
   FlightInfo as FlightInfoSchema,
-  type HookPayload,
+  HookPayload,
   type ServerMessage,
   ServerMessage as ServerMessageSchema,
   TILE_SCROLLBACK,
@@ -1613,6 +1613,52 @@ describe('launch options', () => {
     registry.hook(id, { hook_event_name: 'PostToolUse', ...call, ...agent });
     expect(registry.info(id)).toMatchObject({ status: 'background', notice: null });
     expect(registry.waitingTools(id)).toEqual([]);
+  });
+
+  it('follows the hooks a real background agent sent, in their order (#681, Claude Code 2.1.353)', () => {
+    // Recorded from an interactive session: the agent's call is asked for 11 s after the main
+    // agent's Stop, and its PermissionRequest carries agent_id and agent_type.
+    const agent = { agent_id: 'ac1c0200192e7bc3e', agent_type: 'general-purpose' };
+    const bash = { tool_name: 'Bash', tool_input: { command: 'echo agent-check' } };
+    const started = (answer: Record<string, unknown>[]) => {
+      const { registry } = setup();
+      const id = registry.create(CWD).id;
+      const events: Record<string, unknown>[] = [
+        { hook_event_name: 'SessionStart' },
+        { hook_event_name: 'UserPromptSubmit' },
+        { hook_event_name: 'PreToolUse', tool_name: 'Agent', tool_input: {} },
+        { hook_event_name: 'PostToolUse', tool_name: 'Agent', tool_input: {} },
+        { hook_event_name: 'PostToolBatch' },
+        { hook_event_name: 'SubagentStart', ...agent },
+        {
+          hook_event_name: 'Stop',
+          background_tasks: [{ id: 't1', type: 'local_agent', status: 'running' }],
+        },
+        { hook_event_name: 'PreToolUse', ...bash, ...agent },
+        { hook_event_name: 'PermissionRequest', ...bash, ...agent },
+      ];
+      for (const e of events) registry.hook(id, HookPayload.parse(e));
+      const asked = { ...registry.info(id) };
+      for (const e of answer) registry.hook(id, HookPayload.parse(e));
+      return { asked, after: registry.info(id) };
+    };
+    // Allowed in the tile: the call runs, and the flight is back to its background work.
+    const allowed = started([{ hook_event_name: 'PostToolUse', ...bash, ...agent }]);
+    expect(allowed.asked).toMatchObject({
+      status: 'needs-you',
+      notice: 'The general-purpose agent needs your permission to use Bash',
+    });
+    expect(allowed.after.status).toBe('background');
+    // Denied: its batch ends, then the agent stops and reports in a turn of its own.
+    const denied = started([
+      { hook_event_name: 'PostToolBatch', ...agent },
+      { hook_event_name: 'SubagentStop', ...agent },
+      { hook_event_name: 'UserPromptSubmit' },
+      { hook_event_name: 'Stop', background_tasks: [] },
+      // Another of Claude Code's own agents at the end, of no kind.
+      { hook_event_name: 'SubagentStop', agent_id: 'a3bab3c2f754337b5' },
+    ]);
+    expect(denied.after.status).toBe('done');
   });
 
   it("goes back to the turn's end when a card answers a background agent's call (#681)", () => {

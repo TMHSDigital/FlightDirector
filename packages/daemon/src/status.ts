@@ -195,9 +195,15 @@ export function nextResting(
       if (current !== 'working' && current !== 'needs-you') return resting;
       return waiting > 0 ? interrupted(payload) : null;
     default:
-      return waiting > 0 ? resting : null;
+      if (waiting === 0) return null;
+      // A background agent asks after the main agent's turn has ended (as Claude Code 2.1.353
+      // does, seconds after the Stop): the flight was at rest, and goes back to it once answered.
+      return resting ?? (AT_REST.includes(current) ? current : null);
   }
 }
+
+/** The statuses of a flight whose main agent is not running a turn. */
+const AT_REST: readonly FlightStatus[] = ['background', 'done', 'idle', 'scheduled', 'paused'];
 
 /** A tool call waiting on the user: a permission prompt, or a question Claude asked. */
 export interface WaitingCall {

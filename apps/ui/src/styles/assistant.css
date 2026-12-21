@@ -430,6 +430,7 @@
 
 .assistant-list-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   min-width: 0;
@@ -445,6 +446,7 @@
 .assistant-list-status {
   color: var(--text-3);
   font-size: 12px;
+  white-space: nowrap;
 }
 
 .assistant-list-actions {

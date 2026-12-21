@@ -69,6 +69,10 @@ export function installPermissions(): void {
   );
 }
 
+/** The board window's smallest size (#672): the sidebar, a side panel, and a usable centre. */
+export const BOARD_MIN_WIDTH = 960;
+export const BOARD_MIN_HEIGHT = 600;
+
 /**
  * A window running the UI, sandboxed, with no navigation or new windows. `hash` selects a mode:
  * empty for the board, "popout=<flightId>" for one flight in its own window.
@@ -79,6 +83,8 @@ export function createWindow(
 ): BrowserWindow {
   const win = new BrowserWindow({
     ...bounds,
+    // The board, not a pop-out: narrower, its centre is squeezed to a sliver (#672).
+    ...(hash === '' ? { minWidth: BOARD_MIN_WIDTH, minHeight: BOARD_MIN_HEIGHT } : {}),
     backgroundColor: '#1e1e1e',
     title: 'FlightDirector',
     icon: path.join(assets, 'icon.ico'),

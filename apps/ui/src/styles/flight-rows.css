@@ -851,16 +851,13 @@
   margin-left: 4px;
 }
 
-/* Narrow (a small window, or the side panel open): the lowest-priority columns go first, and a
-   row's buttons wrap, so the table fits without scrolling sideways (#241). */
+/* Narrow (a small window, or the side panel open): the lowest-priority columns go first, so the
+   table fits without scrolling sideways (#241). A row's buttons stay on one line, so a row does not
+   grow twice as tall (#672). */
 @container (max-width: 1100px) {
   .list-view .folder,
   .list-view .since {
     display: none;
-  }
-
-  .list-view .actions {
-    white-space: normal;
   }
 
   .list-view .summary {
@@ -868,7 +865,9 @@
   }
 }
 
-@container (max-width: 480px) {
+/* The centre is kept at least 500 px wide (#672): there the activity column goes, so the row's
+   buttons fit on one line without scrolling sideways. */
+@container (max-width: 600px) {
   .list-view .activity {
     display: none;
   }

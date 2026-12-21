@@ -29,8 +29,16 @@ describe('sidePanelWidth', () => {
   });
 
   it('brings a width saved in a wider window down to 60% of this one', () => {
-    expect(sidePanelWidth(900, 1000)).toBe(600);
-    expect(sidePanelMax(1000)).toBe(600);
+    expect(sidePanelWidth(1500, 2000)).toBe(1200);
+    expect(sidePanelMax(2000)).toBe(1200);
+  });
+
+  it("leaves the board's centre 500 px beside the sidebar (#672)", () => {
+    // 1024 - 232 - 500
+    expect(sidePanelMax(1024)).toBe(292);
+    expect(sidePanelWidth(360, 1024)).toBe(292);
+    expect(sidePanelWidth(360, 1384)).toBe(360);
+    expect(sidePanelMax(1384)).toBe(652);
   });
 
   it('never goes under the minimum, even in a very narrow window', () => {
@@ -40,8 +48,8 @@ describe('sidePanelWidth', () => {
   });
 
   it('answers a whole number of pixels', () => {
-    expect(sidePanelWidth(360.4, 1001)).toBe(360);
-    expect(sidePanelWidth(900, 1001)).toBe(601);
+    expect(sidePanelWidth(360.4, 1601)).toBe(360);
+    expect(sidePanelWidth(1500, 2001)).toBe(1201);
   });
 });
 

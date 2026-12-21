@@ -13,6 +13,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - **Dated file names stay readable in the Assistant log and activity records.** A path or file name with a date in it, such as `2026-12-20-pages-redesign.html`, was taken for a secret and written as `<token>`. Paths and slugs are kept now; random tokens are still taken out (#679).
 - **Settings no longer shows Full as chosen before you confirm it.** Picking **Full** in Settings, Assistant selected it at once, while its warning was still open and the Assistant was still Limited. Limited now stays selected until you press **Let the Assistant act as me** (#669).
 - **Settings and the guide open each page at its top.** Every page scrolled as far as the longest one, so a short page showed a scrollbar over blank space, and a page opened where the last one was left, Hotkeys showing only its last keys. Each page now scrolls only through its own content and opens at its top; the dialog keeps one size (#673).
+- **A narrow window keeps the board usable.** The Files and Git panel kept its full width however narrow the window, squeezing the tiles to a few characters a line, cutting off the Assistant panel's buttons, and stacking each list row's buttons. The panel now gives way so the tiles or list keep at least 500 px, the Assistant panel's buttons wrap under its name, a list row's buttons stay on one line, and the window cannot be made smaller than 960 by 600 (#672).
 
 ## 1.22.0 (2026-12-19)
 

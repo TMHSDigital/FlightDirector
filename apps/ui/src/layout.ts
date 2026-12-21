@@ -72,9 +72,16 @@ export function initialPreset(liveCount: number): Preset {
 /** The narrowest the side panel may get. */
 export const SIDE_PANEL_MIN = 220;
 
-/** The widest the side panel may get in a window `windowWidth` wide: 60% of it. */
+/** The width the board's centre keeps beside the sidebar and the side panel (#672). */
+export const CENTRE_MIN = 500;
+
+/**
+ * The widest the side panel may get in a window `windowWidth` wide: 60% of it, and no more than
+ * leaves the centre CENTRE_MIN beside a sidebar of its usual width (#672).
+ */
 export function sidePanelMax(windowWidth: number): number {
-  return Math.max(SIDE_PANEL_MIN, Math.round(windowWidth * 0.6));
+  const room = windowWidth - SIDEBAR_DEFAULT_WIDTH - CENTRE_MIN;
+  return Math.max(SIDE_PANEL_MIN, Math.min(Math.round(windowWidth * 0.6), room));
 }
 
 /**

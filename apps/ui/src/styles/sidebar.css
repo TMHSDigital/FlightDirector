@@ -153,16 +153,22 @@
   margin: 4px 0;
 }
 
+/* The name has the room first: what follows it (the phase or base, the count, the menu) goes to a
+   second line when the name is long, rather than cutting the name to a few letters (#668). */
 .constellation-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 6px;
+  gap: 0 6px;
   padding: 4px 14px 2px;
   font-size: 12px;
   color: var(--text-2);
 }
 
 .constellation-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: calc(100% - 20px);
   font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -170,6 +176,8 @@
 }
 
 .constellation-base {
+  flex: 1 1 auto;
+  min-width: 6ch;
   color: var(--text-3);
   font-family: var(--font-mono);
   font-size: 11px;
@@ -214,8 +222,8 @@
 }
 
 .constellation-head .collapsed-phase {
-  flex: 1 1 0;
-  min-width: 0;
+  flex: 1 1 auto;
+  min-width: 6ch;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -242,22 +250,6 @@
   flex: none;
   min-height: 0;
   align-self: center;
-}
-
-/* After .sidebar-link, which it also is. Shown while the heading is pointed at or holds focus, as
-   a flight row's actions are: the rest of the time the mission's name and phase have its room
-   (at the default width it left the name about eight characters and the phase none). The "more"
-   menu beside it has Close mission too. */
-.constellation-head .mission-close {
-  display: none;
-  flex: none;
-  margin: 0;
-  padding: 0;
-}
-
-.constellation-head:hover .mission-close,
-.constellation-head:focus-within .mission-close {
-  display: inline;
 }
 
 .flight-list li.constellation > ul {

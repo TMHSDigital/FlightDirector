@@ -176,21 +176,6 @@ export function ConstellationHead({
           )
         )}
         {!asking && <span className="count">{members.length}</span>}
-        {mission && !asking && closable > 0 && (
-          <button
-            type="button"
-            className="sidebar-link mission-close"
-            tabIndex={-1}
-            title={
-              closable < members.length
-                ? `Remove this mission's ${closable} exited flight${closable === 1 ? '' : 's'} from the list. A flight still running stays. The mission's log is kept.`
-                : "Remove this mission's flights from the list. Its log is kept."
-            }
-            onClick={() => onCloseMission(mission.id)}
-          >
-            Close mission
-          </button>
-        )}
         {mission && !asking && (
           <button
             type="button"

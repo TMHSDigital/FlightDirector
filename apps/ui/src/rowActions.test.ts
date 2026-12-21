@@ -270,9 +270,12 @@ describe('missionActionGroups', () => {
   const working = { phase: 'working' as const, base: 'main' };
   const landed = { phase: 'landed' as const, base: 'main' };
 
-  it('offers Abandon until the mission is over', () => {
+  it('offers Abandon until the mission is over, and Close mission for its exited flights (#668)', () => {
     const groups = missionActionGroups(working, { collapsed: false, closable: 2 });
-    expect(ids(groups)).toEqual([['open', 'collapse'], ['abandon']]);
+    expect(ids(groups)).toEqual([
+      ['open', 'collapse'],
+      ['abandon', 'close'],
+    ]);
     expect(groups[0]?.[1]?.label).toBe('Collapse');
     expect(
       ids(

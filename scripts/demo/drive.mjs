@@ -387,8 +387,11 @@ async function tour(cdp, demo) {
       await js(
         "[...document.querySelectorAll('.dv-tab')].find((t) => t.textContent.includes('Mission'))?.querySelector('.dv-default-tab-action')?.click()",
       );
+      // Close mission is in the mission heading's menu (#668).
+      await js("document.querySelector('.constellation-head .row-more')?.click()");
+      await sleep(200);
       await js(
-        "[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Close mission')?.click()",
+        "[...document.querySelectorAll('[role=menuitem]')].find((b) => b.textContent.trim() === 'Close mission')?.click()",
       );
       await sleep(500);
     },

@@ -169,12 +169,17 @@ describe('ConstellationHead', () => {
     expect(document.activeElement).toBe(more);
   });
 
-  it('offers Close mission once it has landed and has exited flights', () => {
+  it('offers Close mission in its menu, not on the row, once it has exited flights (#668)', () => {
     const props = head(
       { members: [flight('d1'), flight('a1', { status: 'exited', exit: { exitCode: 0 } })] },
       [mission({ phase: 'landed', landedAt: 1 })],
     );
-    click(find('.mission-close'));
+    expect(document.querySelector('.mission-close')).toBeNull();
+    click(find('.row-more'));
+    const close = [...document.querySelectorAll('[role="menuitem"]')].find(
+      (item) => item.textContent === 'Close mission',
+    );
+    click(close as HTMLElement);
     expect(props.onCloseMission).toHaveBeenCalledExactlyOnceWith(ID);
   });
 

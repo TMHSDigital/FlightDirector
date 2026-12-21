@@ -268,11 +268,15 @@ export function missionActionGroups(
       label: 'Abandon mission...',
       title: `Stop this mission for good: its flights stop and its worktrees are removed. Nothing lands on ${mission.base}; unmerged work stays on its branch.`,
     });
-  } else if (at.closable > 0) {
+  }
+  // In the menu, not on the row, so the row keeps its room for the name (#668).
+  if (at.closable > 0) {
     end.push({
       id: 'close',
       label: 'Close mission',
-      title: "Remove this mission's exited flights from the list. Its log is kept.",
+      title: missionOver(mission)
+        ? "Remove this mission's flights from the list. Its log is kept."
+        : "Remove this mission's exited flights from the list. A flight still running stays. Its log is kept.",
     });
   }
   return [

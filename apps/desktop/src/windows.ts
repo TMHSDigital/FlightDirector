@@ -71,6 +71,14 @@ export function installPermissions(): void {
 
 /** The demo harness's background mode (checks.ts, demoBackground): no window takes focus. */
 export const background = demoBackground(process.env.FD_DEMO_BACKGROUND, app.isPackaged);
+// Off every screen, Windows reports the window as covered, and Chromium stops drawing a covered
+// window: its terminals then paint nothing, and pnpm e2e reads empty tiles. Set before the app is
+// ready, so the window is drawn as if it were in front.
+if (background) {
+  app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
+  app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
+  app.commandLine.appendSwitch('disable-renderer-backgrounding');
+}
 
 /** The board window's smallest size (#672): the sidebar, a side panel, and a usable centre. */
 export const BOARD_MIN_WIDTH = 960;

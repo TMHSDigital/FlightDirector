@@ -4,6 +4,7 @@ import {
   allowedExternalUrl,
   allowsPermission,
   CRASH_WINDOW_MS,
+  demoBackground,
   devProfileFolder,
   devUiUrl,
   fromWindow,
@@ -18,6 +19,15 @@ import {
   stopQuestion,
   unsavedCount,
 } from './checks.js';
+
+describe('demoBackground', () => {
+  it('is on only for FD_DEMO_BACKGROUND=1 in a build that is not installed', () => {
+    expect(demoBackground('1', false)).toBe(true);
+    expect(demoBackground('1', true)).toBe(false);
+    expect(demoBackground(undefined, false)).toBe(false);
+    expect(demoBackground('true', false)).toBe(false);
+  });
+});
 
 describe('devProfileFolder', () => {
   it('names a separate data folder for a dev build only, from a short plain name', () => {

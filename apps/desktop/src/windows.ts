@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { app, BrowserWindow, Menu, session } from 'electron';
-import { allowsPermission, devUiUrl } from './checks.js';
+import { allowsPermission, demoBackground, devUiUrl } from './checks.js';
 import { uiDir } from './ui-dir.js';
 
 /** This app's compiled code folder (dist), for the preload, the UI, and build-info.json. */
@@ -69,6 +69,9 @@ export function installPermissions(): void {
   );
 }
 
+/** The demo harness's background mode (checks.ts, demoBackground): no window takes focus. */
+export const background = demoBackground(process.env.FD_DEMO_BACKGROUND, app.isPackaged);
+
 /** The board window's smallest size (#672): the sidebar, a side panel, and a usable centre. */
 export const BOARD_MIN_WIDTH = 960;
 export const BOARD_MIN_HEIGHT = 600;
@@ -85,6 +88,8 @@ export function createWindow(
     ...bounds,
     // The board, not a pop-out: narrower, its centre is squeezed to a sliver (#672).
     ...(hash === '' ? { minWidth: BOARD_MIN_WIDTH, minHeight: BOARD_MIN_HEIGHT } : {}),
+    // Off every screen, and shown below without being activated.
+    ...(background ? { x: -20_000, y: -20_000, show: false } : {}),
     backgroundColor: '#1e1e1e',
     title: 'FlightDirector',
     icon: path.join(assets, 'icon.ico'),
@@ -96,6 +101,7 @@ export function createWindow(
     },
   });
   win.setMenuBarVisibility(false);
+  if (background) win.showInactive();
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (event) => event.preventDefault());
 
@@ -106,6 +112,11 @@ export function createWindow(
 
 /** Bring a window to the front, restoring it if minimized. */
 export function showWindow(win: BrowserWindow): void {
+  // The demo harness in the background: shown, never brought to the front.
+  if (background) {
+    win.showInactive();
+    return;
+  }
   if (win.isMinimized()) win.restore();
   win.show();
   win.focus();

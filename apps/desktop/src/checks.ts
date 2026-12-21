@@ -37,6 +37,15 @@ export function devProfileFolder(profile: string | undefined, isPackaged: boolea
   return `FlightDirector-${profile}`;
 }
 
+/**
+ * Whether the demo harness asked for its background mode (FD_DEMO_BACKGROUND=1): every window is
+ * shown off the screens without being activated, so a scripted tour or `pnpm demo:shots` never
+ * takes focus on the PC it runs on. Never in the installed app.
+ */
+export function demoBackground(value: string | undefined, isPackaged: boolean): boolean {
+  return !isPackaged && value === '1';
+}
+
 /** The number of file tabs with unsaved edits, as the board reports it, or null if invalid. */
 export function unsavedCount(raw: unknown): number | null {
   return typeof raw === 'number' && Number.isInteger(raw) && raw >= 0 && raw < 10_000 ? raw : null;

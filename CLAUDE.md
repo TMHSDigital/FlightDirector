@@ -49,7 +49,7 @@ pnpm update-app      # on main with a clean tree only: verify, then pnpm audit (
 pnpm publish-release # run by the Release workflow (by hand only if it cannot): create the vX.Y.Z GitHub release from its CHANGELOG.md section, with the installer and update.json attached; installed apps update from it
 pnpm icons           # redraw apps/desktop/assets (app, installer, and tray icons); commit the results
 pnpm brand           # redraw docs/brand (mark, lockup, banner, social card) with Electron; Windows only
-pnpm demo            # after pnpm build: isolated app (own --user-data-dir, temp demo repos, stand-in claude first on PATH); never touches %APPDATA%\FlightDirector
+pnpm demo            # after pnpm build: isolated app (own --user-data-dir, temp demo repos, stand-in claude first on PATH); never touches %APPDATA%\FlightDirector; $env:FD_DEMO_BACKGROUND='1' (it and demo:drive, demo:shots, demo:media, e2e) puts its windows off-screen, shown without focus, so nothing takes focus on the PC
 pnpm demo:drive      # the scripted tour over the DevTools port (mission, flights, then the Assistant); starts its own instance if pnpm demo is not running
 pnpm site            # preview the website in site/ at http://127.0.0.1:4321 (images and brand served from docs/); keep it in step with the README; .github/workflows/pages.yml deploys it on push
 pnpm demo:shots      # retake the README screenshots in docs/images from a fresh demo instance; look at each before committing

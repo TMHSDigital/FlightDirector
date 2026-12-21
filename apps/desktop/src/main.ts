@@ -36,7 +36,13 @@ import { findTailscale, phoneServe } from './tailscale.js';
 import { createTray, startHouston } from './tray.js';
 import { startUpdates } from './updater.js';
 import { onScreen, readWindowState, writeWindowState } from './window-state.js';
-import { createWindow, installMenu, installPermissions, showWindow } from './windows.js';
+import {
+  background,
+  createWindow,
+  installMenu,
+  installPermissions,
+  showWindow,
+} from './windows.js';
 
 // Toasts need an app identity on Windows. Unpackaged, Electron's own exe stands in for it.
 // Installed, it matches the installer's appId (scripts/electron-builder.json), which Windows ties
@@ -146,7 +152,7 @@ app
     watchWindow(win.webContents, 'board', (text) => log.write(text));
     // Each message the board sends main (not the answers it waits on), by channel only.
     win.webContents.on('ipc-message', (_event, channel) => mainTrace?.event('ipc', channel));
-    if (boardBounds && windowState.board?.maximized) win.maximize();
+    if (boardBounds && windowState.board?.maximized && !background) win.maximize();
     let boardTimer: ReturnType<typeof setTimeout> | undefined;
     const rememberBoard = () => {
       clearTimeout(boardTimer);

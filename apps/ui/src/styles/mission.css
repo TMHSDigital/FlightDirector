@@ -23,6 +23,14 @@
   white-space: nowrap;
 }
 
+/* A command button on a line of its own (Start a mission like this...) wraps its label in a
+   narrow tile rather than running past the panel's edge (#676). */
+.mission-panel p > button {
+  max-width: 100%;
+  white-space: normal;
+  text-align: left;
+}
+
 .mission-goal {
   margin: 4px 0 6px;
   color: var(--text);

@@ -182,6 +182,11 @@
   background: var(--fd-select);
 }
 
+/* Each button keeps its label on one line; in a narrow tile whole buttons wrap (#676). */
+.editor-bar button {
+  white-space: nowrap;
+}
+
 .editor-bar {
   display: flex;
   flex-wrap: wrap;

@@ -420,7 +420,8 @@
 /* An empty tile, with the flights that are in no tile to pick from (#197). */
 .empty-tile {
   height: 100%;
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 
 .empty-tile ul {
@@ -437,6 +438,15 @@
   display: flex;
   align-items: center;
   gap: 6px;
+  max-width: 100%;
+}
+
+/* A long name is cut with an ellipsis, never scrolled sideways (#676). */
+.empty-tile .list-name > .name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* The empty board: the mark and wordmark, quiet, with what to do next. */

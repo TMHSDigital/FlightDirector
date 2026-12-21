@@ -381,7 +381,7 @@ function EmptyPanel({ api, containerApi }: IDockviewPanelProps) {
               >
                 <StatusDot status={f.status} />
                 <span className="accent" style={{ background: f.color }} aria-hidden="true" />
-                {flightLabel(f)}
+                <span className="name">{flightLabel(f)}</span>
               </button>
             </li>
           ))}

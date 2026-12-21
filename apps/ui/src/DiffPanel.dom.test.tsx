@@ -129,6 +129,37 @@ describe('DiffPanel diff view', () => {
     );
   });
 
+  it('shows Inline as pressed where the tile is too narrow for side by side (#676)', async () => {
+    let report: () => void = () => {};
+    const before = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = class {
+      constructor(cb: () => void) {
+        report = cb;
+      }
+      observe() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver;
+    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(600);
+    try {
+      const { button } = show();
+      await act(async () => report());
+      expect(button('Inline')?.getAttribute('aria-pressed')).toBe('true');
+      expect(button('Side by side')?.getAttribute('aria-pressed')).toBe('false');
+      expect(button('Side by side')?.title).toMatch(/too narrow/);
+      // The choice is still side by side, as Monaco draws it in a wider tile.
+      expect(fake.created.options).toMatchObject({
+        renderSideBySide: true,
+        renderSideBySideInlineBreakpoint: 900,
+      });
+      width.mockReturnValue(1200);
+      await act(async () => report());
+      expect(button('Side by side')?.getAttribute('aria-pressed')).toBe('true');
+    } finally {
+      width.mockRestore();
+      globalThis.ResizeObserver = before;
+    }
+  });
+
   it('leaves the toggles off where the bar is off (inside Review)', async () => {
     const { host, button } = show({ last: null, saved: [] }, false);
     await act(async () => {});

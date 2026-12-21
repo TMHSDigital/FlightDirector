@@ -21,6 +21,9 @@ function why(side: FileText): string | null {
  * A read-only Monaco diff of one file. Working tree diffs follow the repo as it changes, while
  * the tab is shown; a hidden tab catches up once it is shown again.
  */
+/** Narrower than this (in pixels), a side-by-side diff is drawn inline (Monaco's breakpoint). */
+export const SIDE_BY_SIDE_MIN = 900;
+
 export default function DiffPanel({
   git,
   params,
@@ -57,6 +60,18 @@ export default function DiffPanel({
   const sideBySide = useBoard((s) => s.layouts.diffSideBySide ?? true);
   const hideUnchanged = useBoard((s) => s.layouts.diffHideUnchanged ?? false);
   const patchLayouts = useBoard((s) => s.patchLayouts);
+  // Narrower than SIDE_BY_SIDE_MIN, Monaco shows a side-by-side diff inline: the bar says so (#676).
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    const el = host.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const sizes = new ResizeObserver(() =>
+      setNarrow(el.clientWidth > 0 && el.clientWidth < SIDE_BY_SIDE_MIN),
+    );
+    sizes.observe(el);
+    return () => sizes.disconnect();
+  }, []);
+  const shownSideBySide = sideBySide && !narrow;
   const [diff, setDiff] = useState<DiffResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   /** The diff and repo change it was last fetched for, so it is not fetched again until the next. */
@@ -95,6 +110,9 @@ export default function DiffPanel({
       automaticLayout: true,
       theme: 'fd-dark',
       renderSideBySide: view.diffSideBySide ?? true,
+      // Stated, so the bar's width for it (SIDE_BY_SIDE_MIN) is Monaco's own.
+      renderSideBySideInlineBreakpoint: SIDE_BY_SIDE_MIN,
+      useInlineViewWhenSpaceIsLimited: true,
       hideUnchangedRegions: { enabled: view.diffHideUnchanged ?? false },
       minimap: { enabled: false },
       scrollBeyondLastLine: false,
@@ -178,17 +196,21 @@ export default function DiffPanel({
                 <legend className="sr-only">Diff view</legend>
                 <button
                   type="button"
-                  className={sideBySide ? 'on' : ''}
-                  aria-pressed={sideBySide}
-                  title="Show the two versions side by side"
+                  className={shownSideBySide ? 'on' : ''}
+                  aria-pressed={shownSideBySide}
+                  title={
+                    sideBySide && narrow
+                      ? 'Side by side is chosen, but this tile is too narrow for it, so the diff shows inline. A wider tile shows it side by side.'
+                      : 'Show the two versions side by side'
+                  }
                   onClick={() => patchLayouts({ diffSideBySide: true })}
                 >
                   Side by side
                 </button>
                 <button
                   type="button"
-                  className={sideBySide ? '' : 'on'}
-                  aria-pressed={!sideBySide}
+                  className={shownSideBySide ? '' : 'on'}
+                  aria-pressed={!shownSideBySide}
                   title="Show the changed lines in one column"
                   onClick={() => patchLayouts({ diffSideBySide: false })}
                 >

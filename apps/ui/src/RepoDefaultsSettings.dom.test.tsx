@@ -82,6 +82,24 @@ describe('Settings, Repos (#511)', () => {
     expect(launches.repoDefaults).toHaveBeenCalledTimes(2);
   });
 
+  it('saves files to copy, one a line, and a setup step, and names a path it will not take (#639)', () => {
+    const form = {
+      ...repoForm({}),
+      copyFiles: './.env\n\n packages/api/.env.local \nfixtures/\n',
+      setup: ' pnpm install ',
+    };
+    const saved = repoDefaultsFrom(form);
+    expect(saved).toEqual({
+      copyFiles: ['.env', 'packages/api/.env.local', 'fixtures'],
+      setup: 'pnpm install',
+    });
+    expect(repoDefaultsFrom(repoForm(saved as RepoDefaults))).toEqual(saved);
+    expect(repoSummary(saved as RepoDefaults)).toBe('copies 3 paths, setup: pnpm install');
+    expect(repoDefaultsFrom({ ...form, copyFiles: '.env\n../secrets' })).toMatch(
+      /^\.\.\/secrets cannot/,
+    );
+  });
+
   it('says what to fix instead of saving, and removes a repo it has defaults for', async () => {
     const { button, field, launches, host } = await show({
       repos: [{ repo: SHOP, cap: 3 }],

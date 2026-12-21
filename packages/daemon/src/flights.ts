@@ -19,6 +19,7 @@ import {
   MAX_ASSISTANT_REPLY,
   MAX_CONFLICTS,
   MAX_QUEUED_PROMPT,
+  type NotCopied,
   type SearchHit,
   type ServerMessage,
   SessionId,
@@ -35,6 +36,7 @@ import { isDirectoryWithin } from './folder-check.js';
 import { limitResetAt } from './limit-reset.js';
 import { guarded } from './listeners.js';
 import { samePath } from './path-list.js';
+import { SHELL_TOOLS } from './permissions.js';
 import { loopTime } from './stall-watch.js';
 import {
   ASK_TOOL,
@@ -332,6 +334,10 @@ export interface CreateOptions {
   issue?: number;
   /** Resumed after the last run cut its turn off (#553): shown so until its next prompt. */
   interrupted?: boolean;
+  /** Files listed for its repo's new worktrees that this one did not get (#639). */
+  notCopied?: NotCopied[];
+  /** Its first prompt starts with the repo's setup step (#639): shown so until that has run. */
+  settingUp?: boolean;
 }
 
 /**
@@ -593,6 +599,8 @@ export class FlightRegistry {
         ...(options.touched?.length ? { touched: options.touched } : {}),
         ...(options.task ? { task: options.task } : {}),
         ...(options.interrupted ? { interrupted: true } : {}),
+        ...(options.notCopied?.length ? { notCopied: options.notCopied } : {}),
+        ...(options.settingUp ? { settingUp: true as const } : {}),
         ...(issue !== null ? { issue } : {}),
         ...(signIn ? { signIn: true as const } : {}),
         ...(remote ? { remote } : {}),
@@ -739,6 +747,7 @@ export class FlightRegistry {
       this.#readTokens(flightId, flight, payload),
       this.#hookStatus(flight, payload),
       this.#promptTaken(flight, payload),
+      this.#setUp(flight, payload),
       this.#sessionSeen(flight, payload),
       this.#turnFacts(flight, payload),
       this.#neededNotice(flight, payload),
@@ -841,6 +850,22 @@ export class FlightRegistry {
       changed = true;
     }
     return changed;
+  }
+
+  /**
+   * Its setup step is over (#639): the first command it was told to run has ended, well or not, or
+   * the turn did without one. A subagent's command is not it.
+   */
+  #setUp(flight: Flight, payload: HookPayload): boolean {
+    if (!flight.info.settingUp) return false;
+    const event = payload.hook_event_name;
+    const ran =
+      (event === 'PostToolUse' || event === 'PostToolUseFailure') &&
+      !payload.agent_id &&
+      SHELL_TOOLS.has(payload.tool_name ?? '');
+    if (!ran && event !== 'Stop' && event !== 'StopFailure' && event !== 'Interrupt') return false;
+    delete flight.info.settingUp;
+    return true;
   }
 
   /** Its session id. Only a well-formed id is kept: it is saved to flights.json and passed to --resume. */

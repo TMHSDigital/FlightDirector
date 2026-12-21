@@ -54,7 +54,8 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   {
     page: 'repos',
     label: 'Repos',
-    words: 'repo defaults base branch test command worktree folder instructions',
+    words:
+      'repo defaults base branch test command worktree folder instructions copy files env setup step install',
   },
   { page: 'assistant', label: 'Run the Assistant', words: 'on off enable start' },
   { page: 'assistant', label: 'Its permission mode', words: 'assistant mode' },

@@ -3304,6 +3304,60 @@ describe('worktree launch and removal', () => {
     expect(existsSync(path.join(web.cwd, 'README.md'))).toBe(true);
   });
 
+  it("gives a new worktree its repo's listed files and setup step, and says what it left out (#639)", async () => {
+    writeFileSync(path.join(repo, '.git', 'info', 'exclude'), '.env\n');
+    writeFileSync(path.join(repo, '.env'), 'KEY=1\n');
+    const saved = await call('PUT', '/repo-defaults', {
+      repo,
+      defaults: { copyFiles: ['.env', 'README.md'], setup: 'pnpm install' },
+    });
+    expect(saved.status).toBe(200);
+    const start = (more: object) =>
+      call('POST', '/flights', {
+        cwd: repo,
+        name: 'api',
+        worktree: { branch: 'flight/api' },
+        ...more,
+      });
+    const flight = await (await start({ prompt: 'Fix the cart.' })).json();
+    expect(readFileSync(path.join(flight.cwd, '.env'), 'utf8')).toBe('KEY=1\n');
+    expect(flight.notCopied).toEqual([{ path: 'README.md', why: 'git tracks it' }]);
+    expect(flight.settingUp).toBe(true);
+    registry.hook(flight.id, { hook_event_name: 'SessionStart' });
+    const typed = ptys.at(-1)?.writes.join('') ?? '';
+    expect(typed).toMatch(/Before anything else, .*: pnpm install\n\nFix the cart\./);
+
+    // The same worktree used again is already set up, and its own files are left alone.
+    await stop(flight.id);
+    writeFileSync(path.join(flight.cwd, '.env'), 'KEY=mine\n');
+    const again = await (await start({})).json();
+    expect(again.cwd).toBe(flight.cwd);
+    expect(readFileSync(path.join(again.cwd, '.env'), 'utf8')).toBe('KEY=mine\n');
+    expect(again).not.toHaveProperty('settingUp');
+    expect(again.promptPending).toBe(false);
+
+    // A flight in the repo's own folder gets neither, nor does a repo with no defaults.
+    const plain = await (await call('POST', '/flights', { cwd: repo, prompt: 'Look.' })).json();
+    expect(plain).not.toHaveProperty('settingUp');
+    expect(plain).not.toHaveProperty('notCopied');
+  });
+
+  it('refuses a listed file outside the repo or in .git when defaults are saved (#639)', async () => {
+    for (const bad of [
+      '../x',
+      'C:\\x',
+      '/x',
+      '.git/config',
+      'GIT~1/config',
+      '.git./x',
+      '*.env',
+      '.env:s',
+    ]) {
+      const res = await call('PUT', '/repo-defaults', { repo, defaults: { copyFiles: [bad] } });
+      expect([bad, res.status]).toEqual([bad, 400]);
+    }
+  });
+
   it('keeps a worktree with uncommitted changes unless forced, and keeps the branch', async () => {
     const flight = await launch('api');
     await stop(flight.id);

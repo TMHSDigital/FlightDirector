@@ -311,6 +311,20 @@ describe('Director tools', () => {
     );
   });
 
+  it("puts the repo's setup step first in each member's prompt, and names what was not copied (#639)", async () => {
+    const t = await setup('Set up', 3);
+    t.s.repoDefaults = {
+      forRepo: async () => ({ setup: 'pnpm install', copyFiles: ['nope.env'] }),
+    } as unknown as NonNullable<DirectorServices['repoDefaults']>;
+    await t.call('propose_plan', plan);
+    await t.missions.update(t.mission.id, (r) => ({ ...r, approved: true }));
+    const res = await t.call('start_member', { name: 'api' });
+    expect(res.text).toContain('Not copied into its worktree: nope.env (it is not there)');
+    const member = t.created.at(-1);
+    expect(member?.prompt).toMatch(/^Before anything else, .*: pnpm install\n\nYou are api/);
+    expect(member).toMatchObject({ settingUp: true, notCopied: [{ path: 'nope.env' }] });
+  });
+
   it('starts a member once when asked twice at the same moment, and holds the cap', async () => {
     const t = await setup('At Once', 3);
     await t.call('propose_plan', plan);

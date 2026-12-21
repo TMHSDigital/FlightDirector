@@ -3,6 +3,7 @@
 import { z } from 'zod';
 import { ABSOLUTE_PATH, MAX_MEMBER_CAP, PERMISSION_MODES } from './limits.js';
 import { BranchName } from './protocol.js';
+import { MAX_REPO_SETUP, MAX_WORKTREE_FILES, WorktreeFile } from './worktree-setup.js';
 
 /** How many repos keep defaults. */
 export const MAX_REPO_DEFAULTS = 100;
@@ -26,6 +27,10 @@ const repoDefaultsShape = {
   mode: z.enum(PERMISSION_MODES).optional(),
   /** Standing instructions for the Flight Director of every mission in this repo. */
   instructions: z.string().trim().min(1).max(MAX_REPO_INSTRUCTIONS).optional(),
+  /** Gitignored files and folders the daemon copies into each new worktree (#639). */
+  copyFiles: z.array(WorktreeFile).min(1).max(MAX_WORKTREE_FILES).optional(),
+  /** What Claude runs first in each new worktree, such as `pnpm install` (#639). */
+  setup: z.string().trim().min(1).max(MAX_REPO_SETUP).optional(),
 };
 
 /**

@@ -6,6 +6,7 @@ import {
   type FlightInfo,
   type FlightRecord,
   SessionId,
+  setupFirst,
 } from '@fd/shared';
 import {
   type CreateOptions,
@@ -16,7 +17,12 @@ import {
 import { missionEnded } from './missions.js';
 import { isInside, longPath } from './path-list.js';
 import { recentFolder } from './recent.js';
-import { type RepoDefaultsSource, worktreeRootFor } from './repo-defaults.js';
+import {
+  copyFilesFor,
+  defaultsFor,
+  type RepoDefaultsSource,
+  worktreeRootFor,
+} from './repo-defaults.js';
 import { restartOptions, resumeOptions } from './resume.js';
 import type { Services } from './routes/types.js';
 import { startInWorktree } from './worktrees.js';
@@ -231,6 +237,7 @@ export async function createFlight(
       spec,
       // The repo's own worktree folder (Settings, Repos, #511), else Settings, Worktrees'.
       root: (repo) => worktreeRootFor(services, repo),
+      copyFiles: (repo) => copyFilesFor(services, repo),
     },
     async (made) => {
       // A worktree that was already there is reused only for a flight starting again in it, never
@@ -252,12 +259,21 @@ export async function createFlight(
       await services.worktreeRepos
         .add(made.worktree.repo)
         .catch((e: unknown) => console.error('daemon: could not save worktree repos:', e));
+      const setup = made.created
+        ? (await defaultsFor(services, made.worktree.repo)).setup
+        : undefined;
       // Checked again after the waits above, just before it starts (#502): another start may
       // have reused the same worktree meanwhile.
       return startFlight(
         services,
         made.cwd,
-        { ...options, worktree: made.worktree },
+        {
+          ...options,
+          worktree: made.worktree,
+          notCopied: made.notCopied,
+          // Claude runs the repo's setup step, first thing in a worktree made for it (#639).
+          ...(setup ? { prompt: setupFirst(setup, options.prompt), settingUp: true } : {}),
+        },
         { still: refuseRunning, take: () => {} },
       );
     },

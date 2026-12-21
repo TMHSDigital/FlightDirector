@@ -25,6 +25,7 @@ import {
   shortcutAction,
 } from './rowActions';
 import { PLACEMENT_TEXT, type Placement, rowDetail, rowName, rowStatus } from './rowText';
+import { SetupNotes } from './SetupNotes';
 import {
   HOOKS_MISSING_HELP,
   HOOKS_MISSING_NOTE,
@@ -284,6 +285,7 @@ export function FlightRow({
             {SESSION_START_MISSING_NOTE}
           </span>
         )}
+        <SetupNotes flight={flight} />
         {overlap && (
           <span className="overlap" title={overlap.title}>
             {overlap.text}

@@ -548,7 +548,8 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                   </li>
                   <li>
                     <strong>Repos</strong>: each repo's own defaults for launches and missions
-                    there.
+                    there, with the gitignored files to copy into its new worktrees and a setup step
+                    for Claude to run first in them.
                   </li>
                   <li>
                     <strong>Assistant</strong>: whether it runs, its permission mode and model,

@@ -4,6 +4,7 @@
 import { landingBranch, memberBranch } from './constellation.js';
 import type { FlightInfo, MissionPlan, PlanMember } from './protocol.js';
 import { cutText, trimChars } from './trim.js';
+import { setupFirst } from './worktree-setup.js';
 
 /** A member's name as a key: names match with any case and surrounding spaces. */
 export function memberKey(name: string): string {
@@ -339,6 +340,8 @@ export interface BriefContext {
   standing?: string | undefined;
   /** The user's standing instructions for every mission in this repo (Settings, Repos; #511). */
   repoStanding?: string | undefined;
+  /** What every new worktree of this repo runs first (Settings, Repos; #639). */
+  setup?: string | undefined;
   /** The user wrote the crew: the plan is already approved. */
   crewWritten?: boolean | undefined;
   /** Landing needs a check recorded with record_check for the landing branch's tip (#510). */
@@ -380,6 +383,12 @@ export function directorBrief(m: BriefContext): string {
           'The user wrote the crew themselves, so the plan is already approved: skip planning, tell the user you are starting it, and start its members with start_member.',
         ]
       : []),
+    ...(m.setup
+      ? [
+          '',
+          `This repo has a setup step for a new worktree: ${m.setup}. FlightDirector puts it first in every member's prompt, so leave it out of their tasks. Run it in your own worktree before you run its tests.`,
+        ]
+      : []),
     ...(m.standing ? ['', `From the user, for every mission: ${m.standing}`] : []),
     ...(m.repoStanding
       ? ['', `From the user, for every mission in this repo: ${m.repoStanding}`]
@@ -395,12 +404,14 @@ export function memberBrief(m: BriefContext, member: PlanMember): string {
   const owns = member.owns.length
     ? `You own: ${member.owns.join(', ')}. Edit those, and files no member owns.`
     : 'You own no files outright: edit only files no other member owns.';
-  return [
+  const brief = [
     `You are ${member.name}, a member of a FlightDirector mission led by a Flight Director. You work in your own git worktree on ${memberBranch(m.name, member.name)}; other members work on the same repo at the same time.`,
     '',
     `${owns} An edit to a file another member owns is refused: if you need one changed, ask the Flight Director with post_note instead of working around it. Change files with your edit tools, not shell commands; a tool your task needs, such as a package manager or a formatter, may change the files you own.`,
     '',
-    "Your worktree is a fresh checkout with nothing installed or built in it. If the repo needs its dependencies installed before it builds or tests (a lockfile such as pnpm-lock.yaml, package-lock.json, or uv.lock says so), install them first, the way the repo's own docs say, even when your task does not mention it, and start reading the code while it runs.",
+    m.setup
+      ? 'Your worktree is a fresh checkout: the setup step above gets it ready, so run it first, and start reading the code while it runs.'
+      : "Your worktree is a fresh checkout with nothing installed or built in it. If the repo needs its dependencies installed before it builds or tests (a lockfile such as pnpm-lock.yaml, package-lock.json, or uv.lock says so), install them first, the way the repo's own docs say, even when your task does not mention it, and start reading the code while it runs.",
     '',
     'If you have a question about your task, do not ask the user (no AskUserQuestion): post it to the Flight Director with post_note and carry on with what you can meanwhile. The Director answers with a message, or asks the user itself.',
     '',
@@ -408,4 +419,5 @@ export function memberBrief(m: BriefContext, member: PlanMember): string {
     '',
     `Your task: ${member.task}`,
   ].join('\n');
+  return m.setup ? setupFirst(m.setup, brief) : brief;
 }

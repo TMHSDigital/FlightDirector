@@ -18,3 +18,4 @@ export * from './trace-read.js';
 export * from './trim.js';
 export * from './usage.js';
 export * from './window.js';
+export * from './worktree-setup.js';

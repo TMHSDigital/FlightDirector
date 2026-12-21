@@ -3,10 +3,13 @@ import {
   errorText,
   MAX_MEMBER_CAP,
   MAX_REPO_INSTRUCTIONS,
+  MAX_REPO_SETUP,
   MAX_REPO_TEST_COMMAND,
+  MAX_WORKTREE_FILES,
   PERMISSION_MODES,
   type RepoDefaults,
   type RepoDefaultsList,
+  WorktreeFile,
 } from '@fd/shared';
 import { useCallback, useEffect, useState } from 'react';
 import type { LaunchApi } from './daemon';
@@ -20,6 +23,9 @@ export interface RepoForm {
   cap: string;
   mode: string;
   instructions: string;
+  /** One path a line. */
+  copyFiles: string;
+  setup: string;
 }
 
 /** The form for a repo's saved defaults. */
@@ -31,6 +37,8 @@ export function repoForm(d: RepoDefaults): RepoForm {
     cap: d.cap !== undefined ? String(d.cap) : '',
     mode: d.mode ?? '',
     instructions: d.instructions ?? '',
+    copyFiles: d.copyFiles?.join('\n') ?? '',
+    setup: d.setup ?? '',
   };
 }
 
@@ -54,6 +62,27 @@ export function repoDefaultsFrom(f: RepoForm): RepoDefaults | string {
   if (instructions.length > MAX_REPO_INSTRUCTIONS) {
     return `Instructions are at most ${MAX_REPO_INSTRUCTIONS} characters.`;
   }
+  // A leading ./ or a trailing slash says nothing, so it is not a mistake to correct.
+  const copyFiles = f.copyFiles
+    .split(/\r?\n/)
+    .map((line) =>
+      line
+        .trim()
+        .replace(/^\.[\\/]/, '')
+        .replace(/[\\/]+$/, ''),
+    )
+    .filter(Boolean);
+  if (copyFiles.length > MAX_WORKTREE_FILES) {
+    return `At most ${MAX_WORKTREE_FILES} files or folders are copied into new worktrees.`;
+  }
+  const bad = copyFiles.find((p) => !WorktreeFile.safeParse(p).success);
+  if (bad !== undefined) {
+    return `${bad} cannot be copied: list files or folders by their path inside the repo, not in .git, with no .. or wildcards.`;
+  }
+  const setup = f.setup.trim();
+  if (setup.length > MAX_REPO_SETUP) {
+    return `A setup step is at most ${MAX_REPO_SETUP} characters.`;
+  }
   return {
     ...(base ? { base } : {}),
     ...(f.worktreeRoot ? { worktreeRoot: f.worktreeRoot } : {}),
@@ -61,6 +90,8 @@ export function repoDefaultsFrom(f: RepoForm): RepoDefaults | string {
     ...(cap !== undefined ? { cap } : {}),
     ...(mode ? { mode } : {}),
     ...(instructions ? { instructions } : {}),
+    ...(copyFiles.length ? { copyFiles } : {}),
+    ...(setup ? { setup } : {}),
   };
 }
 
@@ -72,6 +103,8 @@ export function repoSummary(d: RepoDefaults): string {
     d.cap !== undefined ? `at most ${d.cap} member${d.cap === 1 ? '' : 's'}` : null,
     d.testCommand ? `tests: ${d.testCommand}` : null,
     d.worktreeRoot ? `worktrees in ${d.worktreeRoot}` : null,
+    d.copyFiles ? `copies ${d.copyFiles.length} path${d.copyFiles.length === 1 ? '' : 's'}` : null,
+    d.setup ? `setup: ${d.setup}` : null,
     d.instructions ? 'Director instructions' : null,
   ].filter(Boolean);
   return parts.length ? parts.join(', ') : 'No defaults';
@@ -217,6 +250,31 @@ export function RepoDefaultsSettings({ launches, shown }: { launches: LaunchApi;
             )}
           </div>
         </div>
+        <label
+          className="settings-field"
+          title="Copied from the repo's folder into each worktree FlightDirector makes for a launch or a mission. Only what git ignores is copied, never a link, and never over a file that is there. The flight's row names any that was left out."
+        >
+          <span>Files to copy into new worktrees</span>
+          <textarea
+            rows={3}
+            value={f.copyFiles}
+            spellCheck={false}
+            placeholder={'One path a line, for example:\n.env\npackages/api/.env.local'}
+            onChange={(e) => set({ copyFiles: e.target.value })}
+          />
+        </label>
+        <label
+          className="settings-field"
+          title="Put first in the first prompt of a flight or mission member in a new worktree. Claude runs it there, with that flight's permission mode; FlightDirector never runs it."
+        >
+          <span>Setup step for new worktrees</span>
+          <input
+            value={f.setup}
+            maxLength={MAX_REPO_SETUP}
+            placeholder="For example: pnpm install"
+            onChange={(e) => set({ setup: e.target.value })}
+          />
+        </label>
         <label
           className="settings-field"
           title="Added to the brief of every mission's Director in this repo, after your instructions for every Director."

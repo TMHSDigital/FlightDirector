@@ -3,6 +3,7 @@ import { ABSOLUTE_PATH, MAX_MEMBER_CAP, PERMISSION_MODES } from './limits.js';
 import { ASSISTANT_LEVELS, AssistantRepeat, Settings } from './settings.js';
 import { SignInState } from './sign-in.js';
 import { PlanUsage } from './usage.js';
+import { MAX_WORKTREE_FILES, NotCopied } from './worktree-setup.js';
 
 // Daemon startup: the single JSON line the daemon prints on stdout once it is listening.
 
@@ -1004,6 +1005,10 @@ export const FlightInfo = z.object({
    * closed but not resumed or started again.
    */
   worktreeRemoved: z.boolean().optional(),
+  /** Files its repo lists for new worktrees that this one did not get, each with why (#639). */
+  notCopied: z.array(NotCopied).max(MAX_WORKTREE_FILES).optional(),
+  /** Its first turn has the repo's setup step to run (#639); gone once its first command ends. */
+  settingUp: z.literal(true).optional(),
   /** The constellation the flight is a member of, if any; kept through Resume and Start again. */
   constellation: ConstellationRef.optional(),
   /** The Flight Director of its constellation's mission, or the Assistant. */

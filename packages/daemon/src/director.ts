@@ -16,6 +16,7 @@ import {
   memberBrief,
   memberKey,
   memberLabel,
+  type NotCopied,
   OwnedPath,
   ownedKey,
   planOwners,
@@ -42,7 +43,12 @@ import {
   missionPaused,
 } from './missions.js';
 import type { RefusedEdits } from './ownership.js';
-import { type RepoDefaultsStore, worktreeRootFor } from './repo-defaults.js';
+import {
+  copyFilesFor,
+  defaultsFor,
+  type RepoDefaultsStore,
+  worktreeRootFor,
+} from './repo-defaults.js';
 import { startInWorktree, type WorktreeService } from './worktrees.js';
 
 const error = (text: string): ToolResult => ({ text, isError: true });
@@ -270,6 +276,7 @@ async function startMember(
   const worktreeRoot = await worktreeRootFor(s, mission.repo);
   // Whether the worktree was made (or found), so a failure says which step failed.
   let inWorktree = false;
+  let notCopied: NotCopied[] = [];
   let started: FlightInfo;
   try {
     started = await startInWorktree(
@@ -282,8 +289,11 @@ async function startMember(
           base: landingBranch(mission.name),
         },
         root: worktreeRoot,
+        copyFiles: (repo) => copyFilesFor(s, repo),
       },
       async (made) => {
+        notCopied = made.notCopied;
+        const setup = made.created ? (await defaultsFor(s, mission.repo)).setup : undefined;
         inWorktree = true;
         // The checkout can take minutes: the user may have abandoned the mission, or the Director
         // landed it or proposed a new plan, meanwhile. Check again, with nothing awaited before
@@ -319,7 +329,9 @@ async function startMember(
           worktree: made.worktree,
           constellation: { id: now.id, name: now.name },
           task: current.task,
-          prompt: memberBrief(now, current),
+          prompt: memberBrief({ ...now, setup }, current),
+          notCopied,
+          ...(setup ? { settingUp: true } : {}),
         });
       },
       // A member's new branch stays when it does not start: the daemon deletes a mission's
@@ -344,7 +356,11 @@ async function startMember(
     text: `Started on ${branch}.`,
   });
   return ok(
-    `${member.name} started on ${branch}. FlightDirector will tell you here when it finishes a turn.`,
+    `${member.name} started on ${branch}. FlightDirector will tell you here when it finishes a turn.${
+      notCopied.length
+        ? ` Not copied into its worktree: ${notCopied.map((n) => `${n.path} (${n.why})`).join(', ')}.`
+        : ''
+    }`,
   );
 }
 

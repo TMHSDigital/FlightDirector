@@ -281,6 +281,17 @@ describe('missions', () => {
     expect(brief.trimEnd().endsWith('The goal: Add refunds.')).toBe(true);
   });
 
+  it('gives the setup step to the Director and first to a member, only when there is one (#639)', () => {
+    const m = { name: 'R', base: 'main', goal: 'g', cap: 3 };
+    const member = { name: 'x', task: 't', owns: [] };
+    expect(directorBrief(m)).not.toContain('setup step');
+    expect(memberBrief(m, member)).toMatch(/^You are x/);
+    expect(directorBrief({ ...m, setup: 'pnpm i' })).toContain('new worktree: pnpm i.');
+    expect(memberBrief({ ...m, setup: 'pnpm i' }, member)).toMatch(
+      /^Before anything else, .*: pnpm i\n\nYou are x/,
+    );
+  });
+
   it('mentions record_check only when the user asked for a recorded check (#510)', () => {
     expect(directorBrief({ name: 'R', base: 'main', goal: 'g', cap: 3 })).not.toContain(
       'record_check',

@@ -791,6 +791,33 @@ describe('FlightRegistry', () => {
     expect(registry.info(id).asked).toBeUndefined();
   });
 
+  it('shows a flight setting up until its setup command ends, or its turn does (#639)', () => {
+    const registry = new FlightRegistry(() => new FakePty(), {
+      isDirectory: () => true,
+      later: () => {},
+      noSessionStart: false,
+      soon: (fn) => fn(),
+    });
+    const hook = (id: string, p: Partial<HookPayload> & Pick<HookPayload, 'hook_event_name'>) =>
+      registry.hook(id, p as HookPayload);
+    const start = () => registry.create(CWD, { prompt: 'x', settingUp: true }).id;
+    const settingUp = (id: string) => registry.info(id).settingUp;
+    const ran = start();
+    hook(ran, { hook_event_name: 'UserPromptSubmit' });
+    hook(ran, { hook_event_name: 'PreToolUse', tool_name: 'Bash' });
+    hook(ran, { hook_event_name: 'PostToolUse', tool_name: 'Read' });
+    hook(ran, { hook_event_name: 'PostToolUse', tool_name: 'Bash', agent_id: 'a1' });
+    expect(settingUp(ran)).toBe(true);
+    hook(ran, { hook_event_name: 'PostToolUse', tool_name: 'Bash' });
+    expect(settingUp(ran)).toBeUndefined();
+    const failed = start();
+    hook(failed, { hook_event_name: 'PostToolUseFailure', tool_name: 'PowerShell' });
+    expect(settingUp(failed)).toBeUndefined();
+    const ended = start();
+    hook(ended, { hook_event_name: 'Stop' });
+    expect(settingUp(ended)).toBeUndefined();
+  });
+
   it('shows a resumed flight as cut off until its next prompt (#553)', () => {
     const pty = new FakePty();
     const registry = new FlightRegistry(() => pty, {

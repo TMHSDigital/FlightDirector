@@ -8,6 +8,7 @@ import path from 'node:path';
 import {
   BranchName,
   type FlightWorktree,
+  type NotCopied,
   RESERVED_DEVICE_NAME,
   type WorktreeSpec,
 } from '@fd/shared';
@@ -15,6 +16,7 @@ import { z } from 'zod';
 import { RequestError } from './errors.js';
 import { GitError, type GitService, makeGitRunner, type RunGit } from './git.js';
 import { longPath, PathListStore, pathKey, relativeBelow, samePath } from './path-list.js';
+import { copyIntoWorktree } from './worktree-copy.js';
 
 /**
  * Like runGit, with a longer timeout (adding a worktree checks out a whole tree) and the index
@@ -121,22 +123,34 @@ async function rootOf(root: WorktreeRoot, repo: string): Promise<string | undefi
 /** A worktree as `WorktreeService.ensure` gives it: where to start, and whether this call made it. */
 export type EnsuredWorktree = { cwd: string; worktree: FlightWorktree; created: boolean };
 
+/** What `startInWorktree` starts in: with the repo's listed files it did not get (#639). */
+export type ReadyWorktree = EnsuredWorktree & { notCopied: NotCopied[] };
+
 /**
  * Start something in a worktree (#305): make it, or reuse the one there, then run `start` in it.
  * If `start` throws, nothing owns a worktree made for it, so a worktree this call made is removed
  * again, then `onRolledBack` runs (a mission's start deletes its new landing branch there), and
  * the error is thrown on. A reused worktree, and any branch, stay: the daemon's git writes are
- * limited (CLAUDE.md), and only a mission's own start deletes a branch it made.
+ * limited (CLAUDE.md), and only a mission's own start deletes a branch it made. Only a worktree
+ * this call made gets the files `copyFiles` lists for its repo (#639), before `start`.
  */
 export async function startInWorktree<T>(
   worktrees: Pick<WorktreeService, 'ensure' | 'remove'>,
-  where: { repo: string; flight: string; spec: WorktreeSpec; root?: WorktreeRoot },
-  start: (made: EnsuredWorktree) => Promise<T>,
+  where: {
+    repo: string;
+    flight: string;
+    spec: WorktreeSpec;
+    root?: WorktreeRoot;
+    copyFiles?: (repo: string) => Promise<readonly string[]>;
+  },
+  start: (made: ReadyWorktree) => Promise<T>,
   onRolledBack?: () => Promise<unknown>,
 ): Promise<T> {
   const made = await worktrees.ensure(where.repo, where.flight, where.spec, where.root);
   try {
-    return await start(made);
+    const { repo, path: folder } = made.worktree;
+    const files = made.created && where.copyFiles ? await where.copyFiles(repo) : [];
+    return await start({ ...made, notCopied: await copyIntoWorktree(repo, folder, files) });
   } catch (err) {
     if (made.created) {
       await worktrees

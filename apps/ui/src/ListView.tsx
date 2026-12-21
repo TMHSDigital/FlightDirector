@@ -18,6 +18,7 @@ import { filledWith } from './flightPrompts';
 import { rankFlights } from './fuzzy';
 import { flightLabel } from './layout';
 import { PromptChips } from './PromptChips';
+import { SetupNotes } from './SetupNotes';
 import {
   HOOKS_MISSING_HELP,
   HOOKS_MISSING_NOTE,
@@ -303,6 +304,7 @@ export function ListView({
                     {f.constellation.name}
                   </div>
                 )}
+                <SetupNotes flight={f} />
                 <MemberNotes flight={f} overlaps={overlaps.get(f.id)} nameOf={nameOf} />
               </td>
               <td>

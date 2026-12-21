@@ -142,3 +142,8 @@ export async function worktreeRootFor(
   if (own) return own;
   return (await s.settings.get()).worktreeRoot;
 }
+
+/** The files the repo whose root is `repo` lists for its new worktrees (#639). */
+export async function copyFilesFor(s: RepoDefaultsSource, repo: string): Promise<string[]> {
+  return (await defaultsFor(s, repo)).copyFiles ?? [];
+}

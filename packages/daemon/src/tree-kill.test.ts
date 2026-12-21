@@ -6,9 +6,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PtyLike } from './flights.js';
 import {
   countEnded,
+  missedPids,
   type TreeKillResult,
   taskkillArgs,
   taskkillPath,
+  taskkillSaid,
   treeKills,
   withTreeKill,
 } from './tree-kill.js';
@@ -132,6 +134,67 @@ describe('withTreeKill', () => {
     await treeKills.settled();
     expect(ptyKill).toHaveBeenCalledTimes(1);
     expect(log.mock.calls[0]?.[0]).toContain('status 128');
+  });
+
+  describe('a partial result (#662)', () => {
+    const stderr =
+      'ERROR: The process with PID 48516 (child process of PID 36788) could not be terminated.\r\n' +
+      'Reason: There is no running instance of the task.\r\n';
+    const partial = async (): Promise<TreeKillResult> => ({
+      ok: false,
+      ended: 24,
+      detail: `status 128: ${taskkillSaid(stderr)}`,
+      missed: missedPids(stderr),
+    });
+
+    it('reads the missed pids and keeps the reason', () => {
+      expect(missedPids(stderr)).toEqual([48516]);
+      expect(taskkillSaid(stderr)).toBe(
+        'ERROR: The process with PID 48516 (child process of PID 36788) could not be terminated. Reason: There is no running instance of the task.',
+      );
+    });
+
+    it('is routine when only children that had exited were missed', async () => {
+      const { child, ptyKill } = fakePty(36788);
+      const log = vi.fn();
+      const info = vi.fn();
+      withTreeKill(child, {
+        label: 'flight f-1',
+        platform: 'win32',
+        run: partial,
+        alive: () => false,
+        log,
+        info,
+      }).kill();
+      await treeKills.settled();
+      expect(log).not.toHaveBeenCalled();
+      expect(info.mock.calls[0]?.[0]).toBe(
+        "daemon: ended flight f-1's process tree: 24 processes (23 started by it); 1 more had already exited (status 128: ERROR: The process with PID 48516 (child process of PID 36788) could not be terminated. Reason: There is no running instance of the task.)",
+      );
+      // The exit closes the terminal, as after a tree ended whole.
+      expect(ptyKill).not.toHaveBeenCalled();
+    });
+
+    it('is still an error when a missed child runs on, or the root was missed', async () => {
+      for (const [pid, alive] of [
+        [36788, true],
+        [48516, false],
+      ] as const) {
+        const { child, ptyKill } = fakePty(pid);
+        const log = vi.fn();
+        withTreeKill(child, {
+          label: 'flight f-1',
+          platform: 'win32',
+          run: partial,
+          alive: () => alive,
+          log,
+          info: () => {},
+        }).kill();
+        await treeKills.settled();
+        expect(log.mock.calls[0]?.[0]).toContain('Reason: There is no running instance');
+        expect(ptyKill).toHaveBeenCalledTimes(1);
+      }
+    });
   });
 
   it('never passes the pid of a process that has exited', () => {

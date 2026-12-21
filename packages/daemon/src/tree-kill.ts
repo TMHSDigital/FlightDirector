@@ -32,8 +32,33 @@ export interface TreeKillResult {
   ok: boolean;
   /** How many processes it reports ending, the root included: one line each. */
   ended: number;
-  /** What went wrong, for the log, when not ok. */
+  /** What went wrong, for the log, when not ok: each failure taskkill names, with its reason. */
   detail: string;
+  /** The processes taskkill names as not ended, by pid (#662). */
+  missed?: number[];
+}
+
+/**
+ * The pids taskkill names as not ended (#662): the first number of each line of its errors. Its
+ * text is localized, so only the numbers are read; a reason line has none.
+ */
+export function missedPids(stderr: string): number[] {
+  const pids: number[] = [];
+  for (const line of stderr.split(/\r?\n/)) {
+    const first = /\d+/.exec(line);
+    if (first) pids.push(Number(first[0]));
+  }
+  return pids;
+}
+
+/** taskkill's errors on one line, each with its reason, cut to a log line's length. */
+export function taskkillSaid(stderr: string): string {
+  const said = stderr
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .join(' ');
+  return said.length > 400 ? `${said.slice(0, 400)}...` : said;
 }
 
 /** How many processes taskkill reports ending: one line of its output each (it is localized). */
@@ -58,10 +83,10 @@ export function runTaskkill(pid: number): Promise<TreeKillResult> {
           const ended = countEnded(stdout ?? '');
           if (!err) return resolve({ ok: true, ended, detail: '' });
           const code = (err as { code?: unknown }).code;
-          const said = (stderr ?? '').trim().split(/\r?\n/)[0] ?? '';
+          const said = taskkillSaid(stderr ?? '');
           const detail =
             typeof code === 'number' ? `status ${code}${said ? `: ${said}` : ''}` : err.message;
-          resolve({ ok: false, ended, detail });
+          resolve({ ok: false, ended, detail, missed: missedPids(stderr ?? '') });
         },
       ),
     );
@@ -92,6 +117,18 @@ export interface TreeKillOptions {
   log?: (line: string) => void;
   /** A tree ended as it should: an ordinary line, never counted as an error. */
   info?: (line: string) => void;
+  /** Whether a process taskkill missed is still running. */
+  alive?: (pid: number) => boolean;
+}
+
+/** Whether a process runs: one that refuses us (EPERM) runs too. */
+export function processAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === 'EPERM';
+  }
 }
 
 /**
@@ -109,6 +146,7 @@ export function withTreeKill<T extends PtyLike>(child: T, options: TreeKillOptio
     fallbackMs = TREE_KILL_FALLBACK_MS,
     log = (line) => console.error(line),
     info = (line) => console.log(line),
+    alive = processAlive,
   } = options;
   if (platform !== 'win32') return child;
   const ptyKill = child.kill.bind(child);
@@ -128,7 +166,12 @@ export function withTreeKill<T extends PtyLike>(child: T, options: TreeKillOptio
     treeKilled = true;
     const done = run(child.pid)
       .then((result) => {
-        if (!result.ok) {
+        // A child taskkill missed because it had already exited is gone either way: the tree is
+        // ended, and that is no error (#662). The root, or a child still running, is.
+        const missed = result.missed ?? [];
+        const harmless =
+          !result.ok && missed.length > 0 && !missed.includes(child.pid) && !missed.some(alive);
+        if (!result.ok && !harmless) {
           log(
             `daemon: taskkill could not end ${label}'s process tree (${result.detail}); ended ${result.ended}, closing its terminal instead`,
           );
@@ -136,9 +179,12 @@ export function withTreeKill<T extends PtyLike>(child: T, options: TreeKillOptio
           return;
         }
         const others = Math.max(0, result.ended - 1);
+        const gone = harmless
+          ? `; ${missed.length} more had already exited (${result.detail})`
+          : '';
         // A stop that worked is routine: as an error it showed as one in Settings, Logs.
         info(
-          `daemon: ended ${label}'s process tree: ${result.ended} process${result.ended === 1 ? '' : 'es'} (${others} started by it)`,
+          `daemon: ended ${label}'s process tree: ${result.ended} process${result.ended === 1 ? '' : 'es'} (${others} started by it)${gone}`,
         );
         if (exited) return;
         fallback = setTimeout(() => {

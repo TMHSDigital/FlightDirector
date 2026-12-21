@@ -577,6 +577,13 @@
   overflow-wrap: anywhere;
 }
 
+/* One word of the command: a line breaks between words only, and inside one only when it is wider
+   than the card (#670). */
+.permission-what .word {
+  display: inline-block;
+  max-width: 100%;
+}
+
 /* An edit's change (#439): what it replaces and what it writes, readable without the tile. */
 .permission-change {
   margin: 4px 0;

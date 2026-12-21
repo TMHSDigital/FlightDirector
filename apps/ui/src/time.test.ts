@@ -58,11 +58,11 @@ describe('flightActivity', () => {
     expect(
       flightActivity({ exit: null, turns: 3, workedMs: 25 * 60_000, lastTurnMs: 4 * 60_000 }, now)
         .turn,
-    ).toBe('3 turns, 25 min in all, last 4 min');
+    ).toBe('3 turns, 25 min of work, the last 4 min');
     expect(
       flightActivity({ exit: null, turns: 1, workedMs: 2 * 60_000, lastTurnMs: 2 * 60_000 }, now)
         .turn,
-    ).toBe('1 turn, 2 min in all');
+    ).toBe('1 turn, 2 min of work');
   });
 });
 

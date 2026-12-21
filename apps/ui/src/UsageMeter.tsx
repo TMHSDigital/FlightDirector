@@ -16,9 +16,12 @@ const TICK_MS = 60_000;
 export function resetText(at: number, now: number): string {
   const when = new Date(at);
   const time = when.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-  return when.toDateString() === new Date(now).toDateString()
-    ? time
-    : `${when.toLocaleDateString([], { weekday: 'short' })} ${time}`;
+  const text =
+    when.toDateString() === new Date(now).toDateString()
+      ? time
+      : `${when.toLocaleDateString([], { weekday: 'short' })} ${time}`;
+  // One piece, so a line never ends between the time and its PM (#670).
+  return text.replace(/\s/g, '\u00a0');
 }
 
 /**

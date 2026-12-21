@@ -53,6 +53,26 @@ describe('PermissionCards', () => {
     expect(answers).toEqual([['card-1', { decision: 'allow' }]]);
   });
 
+  it('shows a command whole, broken into lines only at its spaces (#670)', () => {
+    const summary = 'npm run migrate -- --env=local\n  && echo  done';
+    render(
+      <PermissionCards name="Flights" cards={[card({ summary })]} onAnswer={async () => {}} />,
+    );
+    const what = find('.permission-what');
+    // The text, and what a copy takes, is the command as it is.
+    expect(what.textContent).toBe(summary);
+    expect([...what.querySelectorAll('.word')].map((w) => w.textContent)).toEqual([
+      'npm',
+      'run',
+      'migrate',
+      '--',
+      '--env=local',
+      '&&',
+      'echo',
+      'done',
+    ]);
+  });
+
   it("shows an edit's change as a diff, folded when it is long (#439)", () => {
     render(
       <PermissionCards

@@ -5,7 +5,7 @@ import {
   type PermissionCard,
   type PermissionChange,
 } from '@fd/shared';
-import { type KeyboardEvent, useRef, useState } from 'react';
+import { type KeyboardEvent, type ReactNode, useRef, useState } from 'react';
 import { PROTECTED_MARK, useHandsOff } from './handsOff';
 import { shortcutKey } from './terminalKeys';
 
@@ -42,6 +42,24 @@ export function neighbour(card: HTMLElement, by: 1 | -1): HTMLElement | undefine
  * wiring), where `onShow` goes to the flight that asks. The flight's own tile asks too; whichever
  * is answered first wins.
  */
+/**
+ * A command split into words for a card (#670): each word is a block of its own, so a line breaks
+ * only at a space (never after a flag's hyphen), and a word wider than the card still breaks
+ * inside. The text, and what is copied, is the command as it is.
+ */
+export function commandWords(text: string): ReactNode[] {
+  return text.split(/(\s+)/).map((part, i) =>
+    i % 2 === 1 || part === '' ? (
+      part
+    ) : (
+      // biome-ignore lint/suspicious/noArrayIndexKey: the words of one fixed text, in order
+      <span key={i} className="word">
+        {part}
+      </span>
+    ),
+  );
+}
+
 export function PermissionCards({
   name,
   cards,
@@ -146,7 +164,7 @@ function PermissionItem({
       </div>
       {card.summary && (
         <code className="permission-what" title={card.summary}>
-          {card.summary}
+          {commandWords(card.summary)}
         </code>
       )}
       {card.signals && <CardSignals signals={card.signals} />}

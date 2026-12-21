@@ -56,6 +56,21 @@ describe('reading the Assistant log (#442)', () => {
     expect(t.host.querySelectorAll('ol li')).toHaveLength(2);
   });
 
+  it("gives a line under a turn its time alone on the turn's day, and others the date (#670)", async () => {
+    const day = new Date(2026, 11, 20, 9, 0).getTime();
+    const nextDay = new Date(2026, 11, 21, 9, 0).getTime();
+    const t = setup([
+      [line(day - 86_400_000), line(day + 60_000, { turn: day }), line(nextDay, { turn: day })],
+    ]);
+    await act(async () => t.button('Show the log')?.click());
+    const times = [...t.host.querySelectorAll('ol li time')].map((el) => el.textContent);
+    expect(times).toEqual([
+      new Date(nextDay).toLocaleString(),
+      new Date(day + 60_000).toLocaleTimeString(),
+      new Date(day - 86_400_000).toLocaleString(),
+    ]);
+  });
+
   it('filters to the decisions in Full, refusals, or failures', async () => {
     const t = setup([[], [], []]);
     const select = t.host.querySelector('select') as HTMLSelectElement;
@@ -67,7 +82,7 @@ describe('reading the Assistant log (#442)', () => {
     }
     expect(t.queries).toEqual([{ tools: ASSISTANT_DECISION_TOOLS }, { outcome: 'refused' }]);
     // A filter that finds nothing says so, not "Nothing yet." (#654).
-    expect(t.host.textContent).toMatch(/No line matches: /);
+    expect(t.host.textContent).toMatch(/No line matches: Refused\./);
     expect(t.host.textContent).not.toMatch(/Nothing yet\./);
   });
 

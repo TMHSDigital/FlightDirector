@@ -55,8 +55,9 @@ export function flightActivity(
   const count = turns === 1 ? '1 turn' : `${turns} turns`;
   if (flight.workedMs === undefined) return { tool: null, turn: count };
   const last =
-    turns > 1 && flight.lastTurnMs !== undefined ? `, last ${elapsed(flight.lastTurnMs)}` : '';
-  return { tool: null, turn: `${count}, ${elapsed(flight.workedMs)} in all${last}` };
+    turns > 1 && flight.lastTurnMs !== undefined ? `, the last ${elapsed(flight.lastTurnMs)}` : '';
+  // Each part says what it is (#670): "2 turns, 25 min of work, the last 4 min".
+  return { tool: null, turn: `${count}, ${elapsed(flight.workedMs)} of work${last}` };
 }
 
 /** The current time, updated every `intervalMs` while the component is mounted. */

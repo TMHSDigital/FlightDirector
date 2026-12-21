@@ -113,9 +113,14 @@ export function AssistantLogView({
     if (log === null) setSeenAt(readAt());
     load(next);
   };
-  const line = (l: AssistantLogEntry, i: number) => (
+  // A line under a turn on the turn's own day shows its time alone: the turn says the day (#670).
+  const line = (turn: number | null) => (l: AssistantLogEntry, i: number) => (
     <li key={`${l.at}:${i}`} className={l.at > seenAt ? 'assistant-log-new' : undefined}>
-      <time dateTime={new Date(l.at).toISOString()}>{new Date(l.at).toLocaleString()}</time>{' '}
+      <time dateTime={new Date(l.at).toISOString()}>
+        {turn !== null && new Date(turn).toDateString() === new Date(l.at).toDateString()
+          ? new Date(l.at).toLocaleTimeString()
+          : new Date(l.at).toLocaleString()}
+      </time>{' '}
       {l.at > seenAt && <span className="assistant-log-new-mark">new </span>}
       <code>{l.tool}</code> {l.text}
       {l.outcome && <span className="assistant-log-outcome"> ({l.outcome})</span>}
@@ -148,12 +153,16 @@ export function AssistantLogView({
       {reading && !log && <p className="muted">Reading the log...</p>}
       {log &&
         (log.length === 0 ? (
-          <p className="muted">{filter === 'all' ? 'Nothing yet.' : `No line matches: .`}</p>
+          <p className="muted">
+            {filter === 'all' ? 'Nothing yet.' : `No line matches: ${FILTERS[filter].label}.`}
+          </p>
         ) : (
           <section className="assistant-log" aria-label="The Assistant log, newest first">
             {groupByTurn(log).map((g, i) =>
               g.turn === null ? (
-                <ol key={`none:${g.lines[0]?.at}:${g.lines.at(-1)?.at}`}>{g.lines.map(line)}</ol>
+                <ol key={`none:${g.lines[0]?.at}:${g.lines.at(-1)?.at}`}>
+                  {g.lines.map(line(null))}
+                </ol>
               ) : (
                 <details
                   key={`${g.turn}:${g.lines.at(-1)?.at}`}
@@ -168,7 +177,7 @@ export function AssistantLogView({
                     {g.refused > 0 && `, ${g.refused} refused`}
                     {g.asked > 0 && `, ${g.asked} asked`}
                   </summary>
-                  <ol>{g.lines.map(line)}</ol>
+                  <ol>{g.lines.map(line(g.turn))}</ol>
                 </details>
               ),
             )}

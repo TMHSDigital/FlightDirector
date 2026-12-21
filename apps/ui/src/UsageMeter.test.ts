@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { usageNews } from './attention';
-import { shownUsage, usageMeter } from './UsageMeter';
+import { resetText, shownUsage, usageMeter } from './UsageMeter';
 
 const now = new Date(2026, 11, 16, 12, 0).getTime();
 const usage = (fiveHour: number, sevenDay: number) => ({
@@ -20,6 +20,14 @@ describe('usageMeter (#640)', () => {
     expect(quiet?.warn).toBe(false);
     expect(usageMeter(usage(80, 12), now)).toMatchObject({ warn: true, pct: 80 });
     expect(usageMeter(null, now)).toBeNull();
+  });
+
+  it('keeps a reset time in one piece, so PM never starts a line (#670)', () => {
+    for (const at of [now + 2 * 3_600_000, now + 3 * 86_400_000]) {
+      const text = resetText(at, now);
+      expect(text).toMatch(/\d/);
+      expect(text).not.toMatch(/[ \t\u202f]/);
+    }
   });
 
   it("shows nothing once the plan's usage is turned off, though a reading is kept (#652)", () => {

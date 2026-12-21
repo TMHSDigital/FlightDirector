@@ -679,6 +679,8 @@
   display: flex;
   align-items: center;
   gap: 6px;
+  /* A short label such as Mission history never breaks over two lines (#677). */
+  white-space: nowrap;
   padding: 0;
   background: none;
   border: none;

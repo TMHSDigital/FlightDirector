@@ -444,9 +444,13 @@
 }
 
 .assistant-list-status {
+  min-width: 0;
+  overflow: hidden;
   color: var(--text-3);
   font-size: 12px;
+  /* One line, as "done, just now", cut with an ellipsis where there is no room (#677). */
   white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .assistant-list-actions {

@@ -5,7 +5,7 @@
 .brand-bar {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   /* The same inset as the buttons under it, so the mark and Launch share a left edge, and the
      collapse button and Mission a right one. */
   padding: 12px 12px 10px;
@@ -23,6 +23,11 @@
 .brand-bar .wordmark {
   font-size: 13px;
   letter-spacing: 0.18em;
+  /* One line: where the sidebar is too narrow for it, it is cut, never broken in two (#677). */
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: clip;
 }
 
 .section-label {

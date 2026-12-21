@@ -699,6 +699,26 @@ export class FlightRegistry {
         guarded(() => listener(flightId, payload), 'a flight');
       }
     });
+    // In this order: each step may read what an earlier one set, so the order stays here, in one
+    // place (#633). Each says whether it changed what the board shows; every one of them runs.
+    const before = flight.info.status;
+    const changes = [
+      this.#hookArrived(flight, payload),
+      this.#readEdited(flightId, flight, payload),
+      this.#readTokens(flightId, flight, payload),
+      this.#hookStatus(flight, payload),
+      this.#promptTaken(flight, payload),
+      this.#sessionSeen(flight, payload),
+      this.#turnFacts(flight, payload),
+      this.#neededNotice(flight, payload),
+      this.#turnRested(flight, payload, before),
+    ];
+    // Most events (tool calls in a busy turn) change nothing; only push real changes.
+    if (changes.includes(true)) this.#pushList(flight);
+  }
+
+  /** It has hooks after all, and a SessionStart that came late types the first prompt. */
+  #hookArrived(flight: Flight, payload: HookPayload): boolean {
     let changed = false;
     flight.hooked = true;
     if (flight.info.hooksMissing) {
@@ -713,36 +733,49 @@ export class FlightRegistry {
       }
       if (this.#typePrompt(flight)) changed = true;
     }
-    // The file it edited, once its real path is read off the event loop (#432): a share that is
-    // slow to answer holds up only this, never the hook or the board.
-    // In the order of their hooks, so the first spelling of a file is the one kept.
-    if (payload.hook_event_name === 'PostToolUse') {
-      const root = flightRoot(flight.info);
-      flight.touching = (flight.touching ?? Promise.resolve())
-        .then(() => touchedFileWithin(root, payload))
-        .then((file) => {
-          if (file === null || this.#flights.get(flightId) !== flight) return;
-          const touched = addTouched(flight.info.touched ?? [], file);
-          if (!touched) return;
-          flight.info.touched = touched;
-          this.#pushList(flight);
-        })
-        .catch((err: unknown) =>
-          console.error(`daemon: could not read the file flight ${flightId} edited:`, err),
-        );
-    }
-    // The tokens its replies used (#611): the numbers only, read off the event loop's way.
-    if (payload.transcript_path && this.#tokens) {
-      void this.#tokens
-        .see(flightId, payload.transcript_path, payload.hook_event_name)
-        .then((tokens) => {
-          if (!tokens || this.#flights.get(flightId) !== flight) return;
-          flight.info.tokens = tokens;
-          this.#pushList(flight);
-        });
-    }
+    return changed;
+  }
+
+  /**
+   * The file it edited, once its real path is read off the event loop (#432): a share that is
+   * slow to answer holds up only this, never the hook or the board. In the order of their hooks,
+   * so the first spelling of a file is the one kept. Pushed by itself when read: false here.
+   */
+  #readEdited(flightId: string, flight: Flight, payload: HookPayload): boolean {
+    if (payload.hook_event_name !== 'PostToolUse') return false;
+    const root = flightRoot(flight.info);
+    flight.touching = (flight.touching ?? Promise.resolve())
+      .then(() => touchedFileWithin(root, payload))
+      .then((file) => {
+        if (file === null || this.#flights.get(flightId) !== flight) return;
+        const touched = addTouched(flight.info.touched ?? [], file);
+        if (!touched) return;
+        flight.info.touched = touched;
+        this.#pushList(flight);
+      })
+      .catch((err: unknown) =>
+        console.error(`daemon: could not read the file flight ${flightId} edited:`, err),
+      );
+    return false;
+  }
+
+  /** The tokens its replies used (#611): the numbers only, read off the event loop's way. */
+  #readTokens(flightId: string, flight: Flight, payload: HookPayload): boolean {
+    if (!payload.transcript_path || !this.#tokens) return false;
+    void this.#tokens
+      .see(flightId, payload.transcript_path, payload.hook_event_name)
+      .then((tokens) => {
+        if (!tokens || this.#flights.get(flightId) !== flight) return;
+        flight.info.tokens = tokens;
+        this.#pushList(flight);
+      });
+    return false;
+  }
+
+  /** What it waits on, its status, and the turn, its tool, and the count of turns. */
+  #hookStatus(flight: Flight, payload: HookPayload): boolean {
+    let changed = false;
     flight.waiting = nextWaiting(flight.waiting, payload);
-    const before = flight.info.status;
     if (this.#transition(flight, { type: 'hook', payload })) changed = true;
     // The turn, its tool, and the count of turns, for the list view.
     if (
@@ -750,37 +783,52 @@ export class FlightRegistry {
     ) {
       changed = true;
     }
-    if (payload.hook_event_name === 'UserPromptSubmit') {
-      flight.promptUntil = 0;
-      flight.draftAt = 0;
-      // Sent on again: the turn the last run cut off is no longer what it waits on (#553).
-      if (flight.info.interrupted) {
-        delete flight.info.interrupted;
-        changed = true;
-      }
-      // Whatever Claude took, a first prompt typed by hand is no longer waiting. Nor is one that
-      // was never typed (SessionStart did not arrive): it is dropped here, so the flag must not
-      // go on saying it waits.
-      flight.prompt = null;
-      if (flight.info.promptPending) {
-        flight.info.promptPending = false;
-        changed = true;
-      }
+    return changed;
+  }
+
+  /** A prompt Claude took: nothing typed waits any longer, and it now has a conversation. */
+  #promptTaken(flight: Flight, payload: HookPayload): boolean {
+    if (payload.hook_event_name !== 'UserPromptSubmit') return false;
+    let changed = false;
+    flight.promptUntil = 0;
+    flight.draftAt = 0;
+    // Sent on again: the turn the last run cut off is no longer what it waits on (#553).
+    if (flight.info.interrupted) {
+      delete flight.info.interrupted;
+      changed = true;
     }
-    if (payload.hook_event_name === 'UserPromptSubmit' && !flight.info.hasConversation) {
+    // Whatever Claude took, a first prompt typed by hand is no longer waiting. Nor is one that
+    // was never typed (SessionStart did not arrive): it is dropped here, so the flag must not
+    // go on saying it waits.
+    flight.prompt = null;
+    if (flight.info.promptPending) {
+      flight.info.promptPending = false;
+      changed = true;
+    }
+    if (!flight.info.hasConversation) {
       flight.info.hasConversation = true;
       changed = true;
     }
-    // Only a well-formed id is kept: it is saved to flights.json and passed to --resume.
+    return changed;
+  }
+
+  /** Its session id. Only a well-formed id is kept: it is saved to flights.json and passed to --resume. */
+  #sessionSeen(flight: Flight, payload: HookPayload): boolean {
     if (
-      payload.session_id &&
-      payload.session_id !== flight.info.sessionId &&
-      SessionId.safeParse(payload.session_id).success
+      !payload.session_id ||
+      payload.session_id === flight.info.sessionId ||
+      !SessionId.safeParse(payload.session_id).success
     ) {
-      flight.info.sessionId = payload.session_id;
-      changed = true;
+      return false;
     }
+    flight.info.sessionId = payload.session_id;
+    return true;
+  }
+
+  /** What the turn said and how it ended, and what that means for a continue at a set time. */
+  #turnFacts(flight: Flight, payload: HookPayload): boolean {
     const event = payload.hook_event_name;
+    let changed = false;
     // What the turn said and how it ended, for the list view.
     if (assignChanged(flight.info, turnFacts(flight.info, payload, this.#now()))) changed = true;
     // A prompt sent meanwhile means the user went on themselves: no continue on top of it.
@@ -800,23 +848,28 @@ export class FlightRegistry {
     ) {
       changed = true;
     }
-    if (flight.info.status === 'needs-you') {
-      const notice = needsYouNotice(payload, flight.info.notice);
-      if (notice !== flight.info.notice) {
-        flight.info.notice = notice;
-        changed = true;
-      }
-    }
-    // A prompt the user queued for the end of this turn goes in now, or is dropped (#344): on
-    // its Stop, or when a turn that sent none (ended with Esc, or a start with no first prompt)
-    // comes to rest (#416). Never from needs-you: a prompt would answer what waits there (a
-    // question that has waited a minute stays needs-you, #573).
+    return changed;
+  }
+
+  /** What a flight that needs the user shows it is waiting on. */
+  #neededNotice(flight: Flight, payload: HookPayload): boolean {
+    if (flight.info.status !== 'needs-you') return false;
+    const notice = needsYouNotice(payload, flight.info.notice);
+    if (notice === flight.info.notice) return false;
+    flight.info.notice = notice;
+    return true;
+  }
+
+  /**
+   * A prompt the user queued for the end of this turn goes in now, or is dropped (#344): on its
+   * Stop, or when a turn that sent none (ended with Esc, or a start with no first prompt) comes to
+   * rest (#416). Never from needs-you: a prompt would answer what waits there (a question that has
+   * waited a minute stays needs-you, #573). `before` is its status before this hook.
+   */
+  #turnRested(flight: Flight, payload: HookPayload, before: FlightStatus): boolean {
+    const event = payload.hook_event_name;
     const rested = (before === 'working' || before === 'starting') && takesPrompt(flight.info);
-    if ((event === 'Stop' || event === 'StopFailure' || rested) && this.#flushQueued(flight)) {
-      changed = true;
-    }
-    // Most events (tool calls in a busy turn) change nothing; only push real changes.
-    if (changed) this.#pushList(flight);
+    return (event === 'Stop' || event === 'StopFailure' || rested) && this.#flushQueued(flight);
   }
 
   /**

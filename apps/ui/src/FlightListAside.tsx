@@ -42,6 +42,52 @@ import type { ListClearing } from './useListClear';
 import type { SidebarSize } from './useSidebarSize';
 import type { SidePanelState } from './useSidePanel';
 
+/** Starting things from the list's top and its sections: Launch, + Flight, and what they start. */
+export interface AsideStarts {
+  openLaunch: (kind: 'flights' | 'mission') => void;
+  onAddFlight: () => void;
+  /** Why the last + Flight failed, if it did. */
+  addError: string | null;
+  launchOpen: boolean;
+  onLaunched: (started: FlightInfo[]) => void;
+  onFlightStarted: (flight: FlightInfo) => void;
+  setLaunchFolder: (folder: string | null) => void;
+}
+
+/** The list's rows: their keys and drag, the selection and its bar, and the list's own error. */
+export interface AsideRows {
+  listKeys: ReturnType<typeof useListKeys>;
+  reorder: ReturnType<typeof useListReorder>;
+  chosen: FlightInfo[];
+  clearSelection: () => void;
+  flightRow: (flight: FlightInfo) => ReactNode;
+  runBulk: (id: Exclude<BulkId, 'prompt'>, targets: FlightInfo[]) => void;
+  listError: string | null;
+  setListError: (error: string | null) => void;
+}
+
+/** Missions in the list: their groups, their overlaps, and opening their view. */
+export interface AsideMissions {
+  missions: MissionInfo[];
+  openMissionView: (id: string, name: string) => void;
+  /** Whether a constellation is a mission, and if so whether its group shows. */
+  missionGroup: (constellationId: string) => 'collapsed' | 'open' | null;
+  overlaps: ReadonlyMap<string, readonly Overlap[]>;
+  toggleMission: (missionId: string) => void;
+}
+
+/** The list's foot: the layout presets and list view, the side panel, saved layouts, Settings, help. */
+export interface AsideFoot {
+  listView: boolean;
+  setListView: (update: (v: boolean) => boolean) => void;
+  currentPreset: Preset | null;
+  preset: (p: Preset) => void;
+  side: SidePanelState;
+  saveLayouts: (state: LayoutsState) => void;
+  setSettingsOpen: (page: SettingsPage) => void;
+  setHelp: (help: { topic?: HelpTopic }) => void;
+}
+
 export function FlightListAside({
   api,
   actions,
@@ -49,42 +95,18 @@ export function FlightListAside({
   assistant,
   hotkeys,
   size,
-  openLaunch,
-  onAddFlight,
-  addError,
-  listView,
-  setListView,
+  starts,
   inTile,
   missionActions,
-  launchOpen,
   patchLayouts,
-  onLaunched,
-  onFlightStarted,
-  setLaunchFolder,
   flights,
-  missions,
-  openMissionView,
   list,
-  listKeys,
-  reorder,
-  chosen,
-  clearSelection,
-  flightRow,
-  missionGroup,
-  overlaps,
-  toggleMission,
+  rows,
+  missionList,
   endedOpen,
   clear,
   poppedOut,
-  runBulk,
-  listError,
-  setListError,
-  currentPreset,
-  preset,
-  side,
-  saveLayouts,
-  setSettingsOpen,
-  setHelp,
+  foot,
 }: {
   api: DockviewApi | null;
   actions: FlightActions;
@@ -93,46 +115,43 @@ export function FlightListAside({
   hotkeys: Record<HotkeyAction, string>;
   /** The flight list's width, drag, and collapse (useSidebarSize.ts). */
   size: SidebarSize;
-  openLaunch: (kind: 'flights' | 'mission') => void;
-  onAddFlight: () => void;
-  addError: string | null;
-  listView: boolean;
-  setListView: (update: (v: boolean) => boolean) => void;
+  starts: AsideStarts;
   inTile: PermissionCard[];
   missionActions: MissionActions;
-  launchOpen: boolean;
   patchLayouts: (patch: Partial<LayoutsState>) => void;
-  onLaunched: (started: FlightInfo[]) => void;
-  onFlightStarted: (flight: FlightInfo) => void;
-  setLaunchFolder: (folder: string | null) => void;
   flights: FlightInfo[];
-  missions: MissionInfo[];
-  openMissionView: (id: string, name: string) => void;
   /** The list's sort, filters, and order (useFlightListing.ts). */
   list: FlightListView;
-  listKeys: ReturnType<typeof useListKeys>;
-  reorder: ReturnType<typeof useListReorder>;
-  chosen: FlightInfo[];
-  clearSelection: () => void;
-  flightRow: (flight: FlightInfo) => ReactNode;
-  /** Whether a constellation is a mission, and if so whether its group shows. */
-  missionGroup: (constellationId: string) => 'collapsed' | 'open' | null;
-  overlaps: ReadonlyMap<string, readonly Overlap[]>;
-  toggleMission: (missionId: string) => void;
+  rows: AsideRows;
+  missionList: AsideMissions;
   endedOpen: boolean;
   /** Close with Undo, Stop and close, Clear exited, Clear finished, and Close mission. */
   clear: ListClearing;
   poppedOut: readonly string[];
-  runBulk: (id: Exclude<BulkId, 'prompt'>, targets: FlightInfo[]) => void;
-  listError: string | null;
-  setListError: (error: string | null) => void;
-  currentPreset: Preset | null;
-  preset: (p: Preset) => void;
-  side: SidePanelState;
-  saveLayouts: (state: LayoutsState) => void;
-  setSettingsOpen: (page: SettingsPage) => void;
-  setHelp: (help: { topic?: HelpTopic }) => void;
+  foot: AsideFoot;
 }) {
+  const {
+    openLaunch,
+    onAddFlight,
+    addError,
+    launchOpen,
+    onLaunched,
+    onFlightStarted,
+    setLaunchFolder,
+  } = starts;
+  const { listKeys, reorder, chosen, clearSelection, flightRow, runBulk, listError, setListError } =
+    rows;
+  const { missions, openMissionView, missionGroup, overlaps, toggleMission } = missionList;
+  const {
+    listView,
+    setListView,
+    currentPreset,
+    preset,
+    side,
+    saveLayouts,
+    setSettingsOpen,
+    setHelp,
+  } = foot;
   const {
     closeMission,
     exited,

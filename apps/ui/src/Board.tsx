@@ -1023,42 +1023,50 @@ export function Board({
                       assistant={assistant}
                       hotkeys={hotkeys}
                       size={sidebarSize}
-                      openLaunch={openLaunch}
-                      onAddFlight={onAddFlight}
-                      addError={addError}
-                      listView={listView}
-                      setListView={setListView}
+                      starts={{
+                        openLaunch,
+                        onAddFlight,
+                        addError,
+                        launchOpen,
+                        onLaunched,
+                        onFlightStarted,
+                        setLaunchFolder,
+                      }}
+                      rows={{
+                        listKeys,
+                        reorder,
+                        chosen,
+                        clearSelection,
+                        flightRow,
+                        runBulk,
+                        listError,
+                        setListError,
+                      }}
+                      missionList={{
+                        missions,
+                        openMissionView,
+                        missionGroup,
+                        overlaps,
+                        toggleMission,
+                      }}
+                      foot={{
+                        listView,
+                        setListView,
+                        currentPreset,
+                        preset,
+                        side,
+                        saveLayouts,
+                        setSettingsOpen,
+                        setHelp,
+                      }}
                       inTile={inTile}
                       missionActions={missionActions}
-                      launchOpen={launchOpen}
                       patchLayouts={patchLayouts}
-                      onLaunched={onLaunched}
-                      onFlightStarted={onFlightStarted}
-                      setLaunchFolder={setLaunchFolder}
                       flights={flights}
-                      missions={missions}
-                      openMissionView={openMissionView}
                       list={flightList}
-                      listKeys={listKeys}
-                      reorder={reorder}
-                      chosen={chosen}
-                      clearSelection={clearSelection}
-                      flightRow={flightRow}
-                      missionGroup={missionGroup}
-                      overlaps={overlaps}
-                      toggleMission={toggleMission}
                       endedOpen={endedOpen}
                       clear={clear}
                       poppedOut={poppedOut}
-                      runBulk={runBulk}
-                      listError={listError}
-                      setListError={setListError}
-                      currentPreset={currentPreset}
-                      preset={preset}
-                      side={side}
-                      saveLayouts={saveLayouts}
-                      setSettingsOpen={setSettingsOpen}
-                      setHelp={setHelp}
                     />
                     <div className="main">
                       <BoardNotices

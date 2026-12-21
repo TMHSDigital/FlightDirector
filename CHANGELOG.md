@@ -4,6 +4,8 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+## 1.24.0 (2026-12-21)
+
 ### Added
 
 - **You can let the Assistant answer cards from a flight's agents.** In Settings, Assistant, under What it may do, **In Full, let it answer cards from a flight's agents** is off by default. With it off, a card one of a flight's agents asked for (often because a project's hook wants a person to confirm a command) is yours alone, in Full too. With it on and Full on, the Assistant answers one when you tell it to, and only a card it listed for you in that turn. Every answer, and every refusal, is in the Assistant log with the agent named (#681).

@@ -26,7 +26,7 @@ import { isClaudeConfigPath, isGitPath } from './path-list.js';
 import { EDIT_TOOLS, insideRoot, insideRootWithin, RealPathTimeout, readings } from './touched.js';
 import { trace } from './trace.js';
 
-/** How long a request is held: just under Claude Code's 600 second hook timeout. */
+/** How long a request is held: just under its hook's timeout of a day (#681). */
 export const HOLD_MS = PERMISSION_HOLD_MS;
 
 /** What a hook answer is: Claude Code's JSON, or {} for no decision (its own prompt decides). */
@@ -700,6 +700,8 @@ export class PermissionDesk {
       ...(change ? { change } : {}),
       ...(signals.length ? { signals } : {}),
       ...(rule ? { like: ruleText(rule) } : {}),
+      // A subagent's call says which agent asked (#681).
+      ...(agent ? { agent: payload.agent_type ?? '' } : {}),
       askedAt: this.#now(),
     };
     const answer = new Promise<HookAnswer>((resolve) => {
@@ -714,6 +716,7 @@ export class PermissionDesk {
         tool,
         summary,
         like: rule ? ruleText(rule) : null,
+        ...(agent ? { agent: payload.agent_type ?? '' } : {}),
       }),
     );
     this.#changed();

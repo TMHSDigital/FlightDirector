@@ -60,6 +60,10 @@ export function commandWords(text: string): ReactNode[] {
   );
 }
 
+/** One of a flight's agents, by its kind when Claude Code gave one (#681). */
+export const agentText = (agent: string): string =>
+  agent ? `its ${agent} agent` : 'one of its agents';
+
 export function PermissionCards({
   name,
   cards,
@@ -144,7 +148,7 @@ function PermissionItem({
       tabIndex={0}
       {...{ [CARD_KEYS]: '' }}
       aria-keyshortcuts="A D"
-      aria-label={`${card.member} wants to use ${card.tool}. A to allow, D to deny.`}
+      aria-label={`${card.member} wants to use ${card.tool}${card.agent !== undefined ? `, for ${agentText(card.agent)}` : ''}. A to allow, D to deny.`}
       onKeyDown={onKey}
     >
       <div className="permission-who">
@@ -162,6 +166,11 @@ function PermissionItem({
         )}{' '}
         wants to use {card.tool}
       </div>
+      {card.agent !== undefined && (
+        <p className="permission-agent">
+          Asked by {agentText(card.agent)}, which waits in the tile until you answer.
+        </p>
+      )}
       {card.summary && (
         <code className="permission-what" title={card.summary}>
           {commandWords(card.summary)}

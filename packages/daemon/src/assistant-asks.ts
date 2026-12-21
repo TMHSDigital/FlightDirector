@@ -2,13 +2,7 @@
 // to the user as a card, with what it wants to do and why, and held until they answer. Only the
 // user answers, through the app's own routes: nothing here is reachable from an MCP tool.
 import { randomUUID } from 'node:crypto';
-import {
-  type AssistantAsk,
-  MAX_ASK_DETAIL,
-  MAX_ASK_DETAILS,
-  MAX_ASSISTANT_ASKS,
-  PERMISSION_HOLD_MS,
-} from '@fd/shared';
+import { type AssistantAsk, MAX_ASK_DETAIL, MAX_ASK_DETAILS, MAX_ASSISTANT_ASKS } from '@fd/shared';
 import { guarded } from './listeners.js';
 
 /**
@@ -17,8 +11,11 @@ import { guarded } from './listeners.js';
  */
 export type AskOutcome = 'allow' | 'deny' | 'timeout' | 'gone';
 
-/** How long a card waits for the user, as a permission card does. */
-export const ASK_HOLD_MS = PERMISSION_HOLD_MS;
+/**
+ * How long a card waits for the user: under ten minutes, since the Assistant's tool call waits on
+ * it, not a permission's day (#681).
+ */
+export const ASK_HOLD_MS = 590_000;
 
 interface Pending {
   card: AssistantAsk;

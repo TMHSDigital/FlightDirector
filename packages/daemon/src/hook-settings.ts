@@ -1,7 +1,7 @@
 // The settings file passed to each flight with `claude --settings`. It only adds hooks (and, for
 // the plan's usage, a status line); Claude Code
 // merges it with the user's own settings, which are never modified. See docs/SPEC.md, Hook wiring.
-import { QUESTION_TIMEOUT_S } from '@fd/shared';
+import { PERMISSION_TIMEOUT_S, QUESTION_TIMEOUT_S } from '@fd/shared';
 import { ASK_TOOL } from './status.js';
 
 /** Events delivered as Claude Code `http` hooks: posted in-process, no helper process. */
@@ -67,8 +67,9 @@ export function boardMcpConfig(url: string) {
 export const TIMEOUT = 2;
 
 // Seconds. A flight's PermissionRequest is held while the user answers on its card in the app
-// (docs/SPEC.md, Hook wiring); Claude Code shows its own prompt meanwhile.
-const PERMISSION_TIMEOUT = 600;
+// (docs/SPEC.md, Hook wiring); Claude Code shows its own prompt meanwhile. A day, since a
+// background agent's prompt can wait for hours after the main agent's turn (#681).
+const PERMISSION_TIMEOUT = PERMISSION_TIMEOUT_S;
 
 // SessionStart does not deliver http hooks, so it posts its stdin with curl. Claude Code runs
 // command hooks in Git Bash on Windows; curl ships with Git for Windows and with Windows 10+.

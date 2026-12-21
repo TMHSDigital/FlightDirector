@@ -619,6 +619,13 @@
   color: var(--text-3);
 }
 
+/* A card one of the flight's agents asked for, which can outlive the main agent's turn (#681). */
+.permission-agent {
+  margin: 2px 0 4px;
+  color: var(--text-3);
+  font-size: 11px;
+}
+
 .permission-card .row {
   display: flex;
   flex-wrap: wrap;

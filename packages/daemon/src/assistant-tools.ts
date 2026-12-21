@@ -399,6 +399,8 @@ export async function callAssistantTool(
           ...(c.change ? { change: c.change } : {}),
           // What a shell command may do beyond reading in its folder (#505).
           ...(c.signals ? { signals: c.signals } : {}),
+          // One of the flight's agents asked, not the flight itself (#681): '' when its kind is unknown.
+          ...(c.agent !== undefined ? { agent: c.agent || 'subagent' } : {}),
           asked: new Date(c.askedAt).toISOString(),
         })),
       });

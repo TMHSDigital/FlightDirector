@@ -4,7 +4,7 @@
 // tile meanwhile, and answering there still works: then Claude Code gives up on the held request
 // and the card goes. Any other end (the turn ends, the flight exits, the time runs out) answers
 // with no decision, as for a permission. Held in memory only, for up to a day (QUESTION_HOLD_MS,
-// #678): its hook has its own timeout, so a question outlasts a permission's 10 minutes.
+// #678), as a permission is since #681; its hook has its own entry and timeout.
 import { randomUUID } from 'node:crypto';
 import {
   CardQuestion,

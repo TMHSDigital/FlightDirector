@@ -53,6 +53,30 @@ describe('PermissionCards', () => {
     expect(answers).toEqual([['card-1', { decision: 'allow' }]]);
   });
 
+  it("says when one of the flight's agents asked, by its kind (#681)", () => {
+    render(
+      <PermissionCards
+        name="Flights"
+        cards={[
+          card({ agent: 'general-purpose' }),
+          card({ id: 'card-2', agent: '' }),
+          card({ id: 'card-3' }),
+        ]}
+        onAnswer={async () => {}}
+      />,
+    );
+    const [one, two, three] = [...document.querySelectorAll('.permission-card')];
+    expect(one?.querySelector('.permission-agent')?.textContent).toBe(
+      'Asked by its general-purpose agent, which waits in the tile until you answer.',
+    );
+    expect(one?.getAttribute('aria-label')).toBe(
+      'billing-service wants to use Bash, for its general-purpose agent. A to allow, D to deny.',
+    );
+    expect(two?.querySelector('.permission-agent')?.textContent).toContain('one of its agents');
+    // The main agent's card says nothing of agents.
+    expect(three?.querySelector('.permission-agent')).toBeNull();
+  });
+
   it('shows a command whole, broken into lines only at its spaces (#670)', () => {
     const summary = 'npm run migrate -- --env=local\n  && echo  done';
     render(

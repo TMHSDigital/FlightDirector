@@ -29,7 +29,13 @@ describe('hookSettings', () => {
   it('hears every flight ask for a permission, and what ends the wait', () => {
     // needs-you comes from PermissionRequest and goes with that call's PostToolUse (#174).
     expect(HTTP_HOOK_EVENTS).toEqual(
-      expect.arrayContaining(['PermissionRequest', 'PostToolUseFailure', 'PostToolBatch']),
+      expect.arrayContaining([
+        'PermissionRequest',
+        'PostToolUseFailure',
+        'PostToolBatch',
+        // A background agent that stopped ends its waiting calls (#681).
+        'SubagentStop',
+      ]),
     );
     // Held while the user answers its card in the app (#193): the one hook that may wait, for a
     // plain flight as for a mission's, with the token still read from the environment.
@@ -40,10 +46,11 @@ describe('hookSettings', () => {
       allowedEnvVars: ['FD_TOKEN'],
       timeout,
     });
-    // A question menu waits a day, every other tool 600 seconds (#678).
+    // A question menu waits a day (#678), and so does every other tool since a background agent's
+    // prompt can wait for hours (#681): still one entry each.
     expect(settings.hooks.PermissionRequest).toEqual([
       { matcher: 'AskUserQuestion', hooks: [held(86_400)] },
-      { matcher: '^(?!AskUserQuestion$)', hooks: [held(600)] },
+      { matcher: '^(?!AskUserQuestion$)', hooks: [held(86_400)] },
     ]);
   });
 
@@ -81,7 +88,7 @@ describe('hookSettings', () => {
     expect(mission.hooks.PermissionRequest?.[1]?.hooks[0]).toMatchObject({
       type: 'http',
       url,
-      timeout: 600,
+      timeout: 86_400,
     });
     expect(mission.permissions).toEqual({ allow: ['mcp__flightdirector'] });
   });

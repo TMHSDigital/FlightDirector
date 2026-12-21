@@ -533,6 +533,10 @@ export type PermissionChange = z.infer<typeof PermissionChange>;
 export const BashSignal = z.enum(['deletes', 'network', 'outside', 'git-writes']);
 export type BashSignal = z.infer<typeof BashSignal>;
 
+/** The most characters of a subagent's id, and of its kind, a hook payload carries (#681). */
+export const MAX_AGENT_ID = 128;
+export const MAX_AGENT_TYPE = 64;
+
 export const PermissionCard = z.object({
   id: z.string().min(1).max(64),
   flightId: FlightId,
@@ -547,6 +551,11 @@ export const PermissionCard = z.object({
   signals: z.array(BashSignal).max(4).optional(),
   /** What "Allow like this" would cover, in words. Absent when no rule can cover this call. */
   like: z.string().max(300).optional(),
+  /**
+   * A subagent's call (#681): its kind ('general-purpose'), or '' when Claude Code gave none.
+   * Absent for the main agent. Such a card can outlive the main agent's turn.
+   */
+  agent: z.string().max(MAX_AGENT_TYPE).optional(),
   askedAt: z.number(),
 });
 export type PermissionCard = z.infer<typeof PermissionCard>;
@@ -604,10 +613,16 @@ export type QuestionAnswer = z.infer<typeof QuestionAnswer>;
 export const MAX_QUESTION_CARDS = 100;
 
 /**
- * How long the daemon holds a permission request: just under Claude Code's 600 second hook
- * timeout. A card gone this long after it was asked timed out, and only the tile's prompt is left.
+ * A permission's hook timeout, in seconds (#681): a day, as a question's, since a background
+ * agent's prompt can wait for hours after the main agent's turn has ended. Every other end
+ * (answered in the tile, the call runs, its agent stops, the flight exits, Quit) still ends it first.
  */
-export const PERMISSION_HOLD_MS = 590_000;
+export const PERMISSION_TIMEOUT_S = 86_400;
+/**
+ * How long the daemon holds a permission request: just under its hook timeout. A card gone this
+ * long after it was asked timed out, and only the tile's prompt is left.
+ */
+export const PERMISSION_HOLD_MS = PERMISSION_TIMEOUT_S * 1000 - 10_000;
 /**
  * A question's hook timeout, in seconds (#678): a day, not 600, since only the tile has a question
  * once its card goes, so it waits as long as its menu is open. Every other end (answered in the
@@ -916,10 +931,6 @@ export function promptable(f: Pick<FlightInfo, 'exit' | 'status' | 'background'>
 
 /** The most characters of a tool's name a hook payload and a flight carry. */
 export const MAX_TOOL_NAME = 128;
-
-/** The most characters of a subagent's id, and of its kind, a hook payload carries (#681). */
-export const MAX_AGENT_ID = 128;
-export const MAX_AGENT_TYPE = 64;
 
 const tokenCount = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
 

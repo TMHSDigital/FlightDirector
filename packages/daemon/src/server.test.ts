@@ -1081,14 +1081,19 @@ describe('Assistant asks (#393)', () => {
     await hook({ hook_event_name: 'Stop', background_tasks: running });
     expect(await mainHeld).toEqual({});
     const [card] = await cards();
-    expect(card).toMatchObject({ summary: command });
+    // The card says which agent asked.
+    expect(card).toMatchObject({ summary: command, agent: 'general-purpose' });
     expect(registry.info(api.id).status).toBe('needs-you');
     // A turn the agent's report starts does not end it either.
     await hook({ hook_event_name: 'UserPromptSubmit' });
     expect(await cards()).toHaveLength(1);
     // The Assistant sees it, and counts it.
-    const listed = (await tool('list_cards', {})) as { cards: { id: string; flight: string }[] };
-    expect(listed.cards.map((c) => [c.id, c.flight])).toEqual([[card?.id, api.id]]);
+    const listed = (await tool('list_cards', {})) as {
+      cards: { id: string; flight: string; agent?: string }[];
+    };
+    expect(listed.cards.map((c) => [c.id, c.flight, c.agent])).toEqual([
+      [card?.id, api.id, 'general-purpose'],
+    ]);
     expect(((await tool('app_status', {})) as { cardsWaiting: number }).cardsWaiting).toBe(1);
     // The user allows it in the app: the agent's call goes ahead.
     expect((await call('POST', `/permissions/${card?.id}`, { decision: 'allow' })).status).toBe(

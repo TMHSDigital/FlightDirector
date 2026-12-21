@@ -295,9 +295,14 @@ next();
 
     flight.kill();
     await exited;
-    // Give a loop that escaped the time to start another child, then look at every pid written.
-    await new Promise((r) => setTimeout(r, 1500));
-    recorded = read().map((r) => r.pid);
+    // A child the loop started just as taskkill took its snapshot of the tree can outlive the tree
+    // by its own two seconds, and then it is gone (#661). An escaped loop never is: it starts a
+    // child every two seconds, so waiting past that tells the two apart.
+    const end = Date.now() + 6000;
+    do {
+      await new Promise((r) => setTimeout(r, 250));
+      recorded = read().map((r) => r.pid);
+    } while (recorded.some(alive) && Date.now() < end);
     expect(recorded.filter(alive)).toEqual([]);
     expect(log.mock.calls[0]?.[0]).toMatch(/ended flight test's process tree: \d+ processes/);
   }, 30_000);

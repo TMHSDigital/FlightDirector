@@ -135,7 +135,11 @@ describe('FileService', () => {
         { path: 'wide.txt', line: 1, text: `${'the '.repeat(50_000).slice(0, FIND_LINE)}...` },
       ]);
     } finally {
-      rmSync(wide, { recursive: true, force: true });
+      // git was stopped for its output and can hold .git a moment longer: a temp folder that is
+      // slow to go is not this test's failure (#661).
+      try {
+        rmSync(wide, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+      } catch {}
     }
   });
 

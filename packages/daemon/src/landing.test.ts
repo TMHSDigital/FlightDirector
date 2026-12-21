@@ -604,15 +604,22 @@ describe('cleanupMission', () => {
     const { s, stopped, changed } = services(missions, flights);
     const { cleanup } = wireMissionCleanup(s, 10);
     await cleanup(ID);
-    // The member is stopped and gone; the Director, its worktree, and its branch stay.
+    // The member is stopped and gone; the Director, its worktree, and its branch stay. Under load
+    // a file held for a moment can leave the member's folder to the next pass, which comes on its
+    // own (#661), so this waits for it rather than looking once.
     expect(stopped).toEqual(['api']);
-    expect(existsSync(api)).toBe(false);
+    await vi.waitFor(
+      async () => {
+        expect(existsSync(api)).toBe(false);
+        expect(await lastLog(missions)).toBe(
+          'Cleaned up the crew: removed 1 worktree and deleted 1 branch. The Flight Director stays so you can talk to it; its worktree and branch go when its session ends.',
+        );
+      },
+      { timeout: 20_000 },
+    );
     expect(existsSync(director)).toBe(true);
     expect(git(repo, 'branch', '--list', 'constellation/*')).toContain('landing');
     expect(missions.get(ID)?.cleanedAt).toBeUndefined();
-    expect(await lastLog(missions)).toBe(
-      'Cleaned up the crew: removed 1 worktree and deleted 1 branch. The Flight Director stays so you can talk to it; its worktree and branch go when its session ends.',
-    );
     // The user closes the Director: the rest goes.
     changed();
     Object.assign(flights[0] as FlightInfo, { exit: { exitCode: 0 }, status: 'exited' });

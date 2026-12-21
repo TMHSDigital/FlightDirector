@@ -1213,43 +1213,22 @@ async function exitedAll(c: ActContext, ids: readonly string[]): Promise<void> {
 }
 
 /**
- * The rest of start_launch, once its issues are claimed (#528): the limits, the card, a second
- * look at what may have changed while the card waited, and the starts. `order` is its place in
- * `startsUnderway`, counted down as each flight's start is over.
+ * Why a start needs the user, by where its flights would go (#633, from launch): a folder or extra
+ * folder past the limits, one that reaches FlightDirector's own data, or a worktree folder that
+ * does. `dataReached`: a start that reaches the app's own data asks in Full too.
  */
-async function launch(
+async function launchReasons(
   c: ActContext,
   input: z.infer<typeof ACT_INPUTS.start_launch>,
-  bodies: CreateFlightRequest[],
-  issues: readonly { issue: number; row: LaunchRow }[],
-  order: number,
-): Promise<ToolResult> {
-  const { s, me, tool, full, label, refused, needsUser, worktreeRootReason } = c;
-  const underway = actState(s).startsUnderway;
-  /** Why a row may not start: a running flight already works on its issue. */
-  const taken = async (): Promise<ToolResult | null> => {
-    for (const { issue, row } of issues) {
-      const holder = await s.issueHolder(row.folder, issue);
-      if (holder) return refused(`Start ${describeRow(row)}`, issueTaken(label(holder), issue));
-    }
-    return null;
-  };
-  const first = await taken();
-  if (first) return first;
-  /** The running flights but the Assistant's own, and those the starts before this one will start. */
-  const running = () => {
-    let ahead = 0;
-    for (const [other, left] of underway) if (other < order) ahead += left;
-    return s.flights().filter((f) => !f.exit && !f.signIn && f.id !== me.id).length + ahead;
-  };
+): Promise<{ reasons: string[]; dataReached: boolean }> {
+  const { s } = c;
   // The limits look at the folders as the disk has them: a short name, a link, or another
   // spelling of the home folder is still the home folder.
   const home = await s.realPath(s.home);
   const appData = await s.realPath(s.appData);
   const reasons: string[] = [];
-  // A start that reaches the app's own data asks in Full too.
   let dataReached = false;
-  const rootReason = await worktreeRootReason(
+  const rootReason = await c.worktreeRootReason(
     appData,
     input.flights.filter((row) => row.worktree).map((row) => row.folder),
   );
@@ -1271,6 +1250,86 @@ async function launch(
     reasons.push(rootReason);
     dataReached = true;
   }
+  return { reasons, dataReached };
+}
+
+/**
+ * Start each row of a launch the limits let through (#633, from launch), one line in the log for
+ * each, counting `order` down in startsUnderway as each start is over. A start the request made
+ * fail is listed, not thrown.
+ */
+async function startRows(
+  c: ActContext,
+  input: z.infer<typeof ACT_INPUTS.start_launch>,
+  bodies: CreateFlightRequest[],
+  order: number,
+): Promise<{
+  started: { id: string; name: string; folder: string }[];
+  /** The started flights given a first prompt: what a report waits on (#534). */
+  prompted: string[];
+  failed: { folder: string; error: string }[];
+}> {
+  const { s, tool, label } = c;
+  const underway = actState(s).startsUnderway;
+  const started: { id: string; name: string; folder: string }[] = [];
+  const prompted: string[] = [];
+  const failed: { folder: string; error: string }[] = [];
+  for (const [i, body] of bodies.entries()) {
+    const row = input.flights[i] as LaunchRow;
+    try {
+      const flight = await s.startFlight(body).finally(() => {
+        underway.set(order, (underway.get(order) ?? 1) - 1);
+      });
+      started.push({ id: flight.id, name: label(flight), folder: flight.cwd });
+      if (row.prompt) prompted.push(flight.id);
+      await s.log({
+        tool,
+        text: `Started ${describeRow(row)}${row.prompt ? `, with the prompt: ${row.prompt}` : ''}. ${input.why}`,
+      });
+    } catch (err) {
+      if (!(err instanceof RequestError)) throw err;
+      failed.push({ folder: row.folder, error: err.message });
+      await s.log({
+        tool,
+        text: `Start ${describeRow(row)}`,
+        outcome: `failed: ${err.message}`,
+      });
+    }
+  }
+  return { started, prompted, failed };
+}
+
+/**
+ * The rest of start_launch, once its issues are claimed (#528): the limits, the card, a second
+ * look at what may have changed while the card waited, and the starts. `order` is its place in
+ * `startsUnderway`, counted down as each flight's start is over.
+ */
+async function launch(
+  c: ActContext,
+  input: z.infer<typeof ACT_INPUTS.start_launch>,
+  bodies: CreateFlightRequest[],
+  issues: readonly { issue: number; row: LaunchRow }[],
+  order: number,
+): Promise<ToolResult> {
+  const { s, me, full, label, refused, needsUser } = c;
+  const underway = actState(s).startsUnderway;
+  /** Why a row may not start: a running flight already works on its issue. */
+  const taken = async (): Promise<ToolResult | null> => {
+    for (const { issue, row } of issues) {
+      const holder = await s.issueHolder(row.folder, issue);
+      if (holder) return refused(`Start ${describeRow(row)}`, issueTaken(label(holder), issue));
+    }
+    return null;
+  };
+  const first = await taken();
+  if (first) return first;
+  /** The running flights but the Assistant's own, and those the starts before this one will start. */
+  const running = () => {
+    let ahead = 0;
+    for (const [other, left] of underway) if (other < order) ahead += left;
+    return s.flights().filter((f) => !f.exit && !f.signIn && f.id !== me.id).length + ahead;
+  };
+  const { reasons, dataReached } = await launchReasons(c, input);
   const over = (n: number) => !full && n + input.flights.length > MAX_UNASKED_FLIGHTS;
   const countAsked = over(running());
   if (countAsked) {
@@ -1310,32 +1369,7 @@ async function launch(
       `the running flights grew to ${running()} meanwhile, and past ${MAX_UNASKED_FLIGHTS} the user is asked; call start_launch again`,
     );
   }
-  const started: { id: string; name: string; folder: string }[] = [];
-  /** The started flights given a first prompt: what a report waits on (#534). */
-  const prompted: string[] = [];
-  const failed: { folder: string; error: string }[] = [];
-  for (const [i, body] of bodies.entries()) {
-    const row = input.flights[i] as LaunchRow;
-    try {
-      const flight = await s.startFlight(body).finally(() => {
-        underway.set(order, (underway.get(order) ?? 1) - 1);
-      });
-      started.push({ id: flight.id, name: label(flight), folder: flight.cwd });
-      if (row.prompt) prompted.push(flight.id);
-      await s.log({
-        tool,
-        text: `Started ${describeRow(row)}${row.prompt ? `, with the prompt: ${row.prompt}` : ''}. ${input.why}`,
-      });
-    } catch (err) {
-      if (!(err instanceof RequestError)) throw err;
-      failed.push({ folder: row.folder, error: err.message });
-      await s.log({
-        tool,
-        text: `Start ${describeRow(row)}`,
-        outcome: `failed: ${err.message}`,
-      });
-    }
-  }
+  const { started, prompted, failed } = await startRows(c, input, bodies, order);
   const report =
     input.report && prompted.length > 0
       ? reportOn(

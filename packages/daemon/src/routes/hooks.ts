@@ -603,27 +603,67 @@ function assistantActs(services: Services, gone?: AbortSignal): AssistantActServ
 
 /**
  * The constellation board (MCP, docs/SPEC.md, Constellation): one member's requests, sent with
- * that flight's own hook token only, so every answer is about that member's constellation.
+ * that flight's own hook token only, so every answer is about that member's constellation. The
+ * Assistant's tools are served here too. In order (#633): who is calling, what it sent, and the
+ * answer for the Assistant or for a mission's flight.
  */
 export async function handleBoard(
   { req, res, services }: Call,
   match: RegExpExecArray,
   presented: string | null,
 ): Promise<void> {
-  const { registry } = services;
   const id = decodeURIComponent(match[1] as string);
+  const me = boardCaller(services.registry, id, presented, res);
+  if (!me) return;
+  // No server-to-client stream: everything is a plain JSON answer to a POST.
+  if (req.method !== 'POST') {
+    res.writeHead(405, { Allow: 'POST' }).end();
+    return;
+  }
+  const message = await readBoardMessage(id, req, res);
+  if (message === undefined) return;
+  const traced = traceToolCall(id, me.role ?? 'member', message, res);
+  const called = message as { method?: unknown; params?: { name?: unknown } };
+  if (called?.method === 'tools/call' && typeof called.params?.name === 'string') {
+    // A tool's name only, so a stall can say what was going on (#549).
+    res.once('close', busy.begin(`tool ${called.params.name.slice(0, 64)}`));
+  }
+  // The caller hung up before its answer was written (it stopped waiting): what it asked the user
+  // is withdrawn (#554).
+  const hangUp = new AbortController();
+  res.once('close', () => {
+    if (!res.writableFinished) hangUp.abort();
+  });
+  const answer =
+    me.role === 'assistant' || !me.constellation
+      ? await assistantBoard(services, me, message, hangUp.signal)
+      : await missionBoard(services, me, message);
+  traced(answer);
+  if (answer === null) res.writeHead(202).end();
+  else sendJson(res, 200, answer);
+}
+
+/**
+ * The flight a board request speaks for, or null once it has been answered with a refusal: the
+ * token must be that flight's, the flight the Assistant or in a constellation, and still running.
+ */
+function boardCaller(
+  registry: FlightRegistry,
+  id: string,
+  presented: string | null,
+  res: http.ServerResponse,
+): FlightInfo | null {
   if (!registry.hookTokenMatches(id, presented)) {
     logHookTrouble(id, 'mcp-token', 'was refused: no flight has that id and token');
     sendJson(res, 401, { error: 'unauthorized' });
-    return;
+    return null;
   }
   const me = registry.find(id);
   // The Assistant has its own tools here; every other flight needs a constellation.
-  const assistant = me?.role === 'assistant';
-  if (!me || (!assistant && !me.constellation)) {
+  if (!me || (me.role !== 'assistant' && !me.constellation)) {
     logHookTrouble(id, 'mcp-flight', 'was refused: the flight is in no mission');
     sendJson(res, 404, { error: 'This flight is not a member of a constellation.' });
-    return;
+    return null;
   }
   // The token is in the environment of everything the flight ran, and a program can outlive
   // it. Once the flight has ended (Stop, a crash, the mission's cleanup) nothing speaks for it:
@@ -631,13 +671,17 @@ export async function handleBoard(
   if (me.exit) {
     logHookTrouble(id, 'mcp-flight', 'was refused: the flight has ended');
     sendJson(res, 409, { error: 'This flight has ended.' });
-    return;
+    return null;
   }
-  // No server-to-client stream: everything is a plain JSON answer to a POST.
-  if (req.method !== 'POST') {
-    res.writeHead(405, { Allow: 'POST' }).end();
-    return;
-  }
+  return me;
+}
+
+/** A board request's JSON-RPC message, or undefined once a parse error has been answered. */
+async function readBoardMessage(
+  id: string,
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+): Promise<unknown> {
   const raw = await readBody(req, MAX_HOOK_BODY);
   let message: unknown;
   try {
@@ -652,48 +696,47 @@ export async function handleBoard(
       id: null,
       error: { code: -32700, message: 'Parse error' },
     });
-    return;
   }
-  const traced = traceToolCall(id, me.role ?? 'member', message, res);
-  const called = message as { method?: unknown; params?: { name?: unknown } };
-  if (called?.method === 'tools/call' && typeof called.params?.name === 'string') {
-    // A tool's name only, so a stall can say what was going on (#549).
-    res.once('close', busy.begin(`tool ${called.params.name.slice(0, 64)}`));
-  }
-  // The caller hung up before its answer was written (it stopped waiting): what it asked the user
-  // is withdrawn (#554).
-  const hangUp = new AbortController();
-  res.once('close', () => {
-    if (!res.writableFinished) hangUp.abort();
+  return message;
+}
+
+/** The Assistant's answer: its read tools and its act tools, over the daemon's services. */
+function assistantBoard(
+  services: Services,
+  me: FlightInfo,
+  message: unknown,
+  callerGone: AbortSignal,
+): Promise<object | null> {
+  return serveMcp(message, {
+    instructions: ASSISTANT_INSTRUCTIONS,
+    tools: [...ASSISTANT_TOOLS, ...ACT_TOOLS],
+    // A tool that throws is that call's error, which the Assistant can read and act on.
+    call: async (tool, args) => {
+      try {
+        return Object.hasOwn(ACT_INPUTS, tool)
+          ? await callAssistantAct(assistantActs(services, callerGone), me, tool, args)
+          : await callAssistantTool(assistantTools(services), me, tool, args);
+      } catch (err) {
+        console.error(`daemon: the Assistant's ${tool} failed (flight ${me.id}):`, err);
+        return { text: `${tool} failed: ${errorText(err)}`, isError: true };
+      }
+    },
   });
-  const callerGone = hangUp.signal;
-  if (assistant || !me.constellation) {
-    const answer = await serveMcp(message, {
-      instructions: ASSISTANT_INSTRUCTIONS,
-      tools: [...ASSISTANT_TOOLS, ...ACT_TOOLS],
-      // A tool that throws is that call's error, which the Assistant can read and act on.
-      call: async (tool, args) => {
-        try {
-          return Object.hasOwn(ACT_INPUTS, tool)
-            ? await callAssistantAct(assistantActs(services, callerGone), me, tool, args)
-            : await callAssistantTool(assistantTools(services), me, tool, args);
-        } catch (err) {
-          console.error(`daemon: the Assistant's ${tool} failed (flight ${id}):`, err);
-          return { text: `${tool} failed: ${errorText(err)}`, isError: true };
-        }
-      },
-    });
-    traced(answer);
-    if (answer === null) res.writeHead(202).end();
-    else sendJson(res, 200, answer);
-    return;
-  }
+}
+
+/** A mission flight's answer: the constellation board, and a Director's own tools. */
+function missionBoard(
+  services: Services,
+  me: FlightInfo,
+  message: unknown,
+): Promise<object | null> {
+  const constellation = me.constellation as NonNullable<FlightInfo['constellation']>;
   // A member's note is typed to its mission's Director, which does not poll the board.
-  const mission = services.missions.get(me.constellation.id);
+  const mission = services.missions.get(constellation.id);
   const missionId = mission && !missionEnded(mission) && me.role !== 'director' ? mission.id : null;
-  const answer = await handleMcp(message, {
+  return handleMcp(message, {
     me,
-    flights: registry.list(),
+    flights: services.registry.list(),
     notes: services.notes,
     now: Date.now(),
     ...(missionId ? { tellDirector: (text: string) => services.inbox.tell(missionId, text) } : {}),
@@ -707,7 +750,7 @@ export async function handleBoard(
               return await callDirectorTool(services.director, me, tool, args);
             } catch (err) {
               console.error(
-                `daemon: the Director's ${tool} failed (flight ${id}, mission ${me.constellation?.id}):`,
+                `daemon: the Director's ${tool} failed (flight ${me.id}, mission ${constellation.id}):`,
                 err,
               );
               const why = errorText(err);
@@ -717,9 +760,6 @@ export async function handleBoard(
         }
       : {}),
   });
-  traced(answer);
-  if (answer === null) res.writeHead(202).end();
-  else sendJson(res, 200, answer);
 }
 
 /**

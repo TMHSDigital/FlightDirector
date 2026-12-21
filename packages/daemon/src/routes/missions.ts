@@ -55,9 +55,9 @@ export async function approvePlan(
   by: Actor,
 ): Promise<{ status: number; error: string } | null> {
   const mission = services.missions.get(id);
-  if (!mission) return { status: 404, error: `no mission with id ${id}` };
-  if (missionEnded(mission)) return { status: 409, error: 'this mission is over' };
-  if (!mission.plan) return { status: 409, error: 'the Director has not proposed a plan yet' };
+  if (!mission) return { status: 404, error: 'That mission is no longer there.' };
+  if (missionEnded(mission)) return { status: 409, error: 'This mission is over.' };
+  if (!mission.plan) return { status: 409, error: 'The Director has not proposed a plan yet.' };
   // Approved with changes asked for, the Director would hear both at once, and its revision would
   // then take the approval back (#556).
   if (mission.changesAskedAt !== undefined) {
@@ -96,9 +96,9 @@ export async function askPlanChanges(
   by: Actor,
 ): Promise<{ status: number; error: string } | null> {
   const mission = services.missions.get(id);
-  if (!mission) return { status: 404, error: `no mission with id ${id}` };
-  if (missionEnded(mission)) return { status: 409, error: 'this mission is over' };
-  if (!mission.plan) return { status: 409, error: 'the Director has not proposed a plan yet' };
+  if (!mission) return { status: 404, error: 'That mission is no longer there.' };
+  if (missionEnded(mission)) return { status: 409, error: 'This mission is over.' };
+  if (!mission.plan) return { status: 409, error: 'The Director has not proposed a plan yet.' };
   await services.missions.update(id, (r) => ({
     ...r,
     changesAskedAt: Date.now(),
@@ -172,12 +172,12 @@ export async function handlePlan(
   const id = decodeURIComponent(match[1] as string);
   const mission = services.missions.get(id);
   if (!mission) {
-    sendJson(res, 404, { error: `no mission with id ${id}` });
+    sendJson(res, 404, { error: 'That mission is no longer there.' });
     return;
   }
   // A plan of a mission that landed or was abandoned is not approved or changed (#488).
   if (missionEnded(mission)) {
-    sendJson(res, 409, { error: 'this mission is over' });
+    sendJson(res, 409, { error: 'This mission is over.' });
     return;
   }
   if (match[2] === 'approve') {
@@ -280,7 +280,7 @@ export async function handleAbandon(
   const id = decodeURIComponent(match[1] as string);
   const mission = services.missions.get(id);
   if (!mission) {
-    sendJson(res, 404, { error: `no mission with id ${id}` });
+    sendJson(res, 404, { error: 'That mission is no longer there.' });
     return;
   }
   if (mission.landedAt !== null) {
@@ -311,7 +311,7 @@ export async function handleForget({ res, services }: Call, match: RegExpExecArr
   const { id } = asked.data;
   const mission = services.missions.get(id);
   if (!mission) {
-    sendJson(res, 404, { error: `no mission with id ${id}` });
+    sendJson(res, 404, { error: 'That mission is no longer there.' });
     return;
   }
   const why = whyKeepMission(mission, services.registry.list(), services.resume.pending());
@@ -336,7 +336,7 @@ export async function setMissionPaused(
   paused: boolean,
 ): Promise<{ status: number; error: string } | null> {
   const mission = services.missions.get(id);
-  if (!mission) return { status: 404, error: `no mission with id ${id}` };
+  if (!mission) return { status: 404, error: 'That mission is no longer there.' };
   if (missionEnded(mission)) return { status: 409, error: 'This mission is over.' };
   if ((mission.pausedAt !== undefined) === paused) return null;
   await services.missions.update(id, ({ pausedAt: _was, ...r }) =>
@@ -389,7 +389,7 @@ export async function handleMissionLog(
 ): Promise<void> {
   const id = decodeURIComponent(match[1] as string);
   if (!services.missions.get(id)) {
-    sendJson(res, 404, { error: `no mission with id ${id}` });
+    sendJson(res, 404, { error: 'That mission is no longer there.' });
     return;
   }
   sendJson(res, 200, await services.missions.readLog(id));
@@ -438,7 +438,7 @@ export const MISSION_ROUTES: Route[] = [
     handle: async ({ res, services }, match) => {
       const id = decodeURIComponent(match[1] as string);
       const record = services.missions.get(id);
-      if (!record) sendJson(res, 404, { error: `no mission with id ${id}` });
+      if (!record) sendJson(res, 404, { error: 'That mission is no longer there.' });
       else sendJson(res, 200, missionAgain(record) satisfies CreateMissionRequest);
     },
   },

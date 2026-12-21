@@ -75,14 +75,16 @@ export async function startExitedAgain(
   const { registry } = services;
   const old = registry.info(id);
   if (old.role === 'assistant') {
-    throw new FlightError('the Assistant starts with Start Assistant, on its row');
+    throw new FlightError('The Assistant starts with Start Assistant, on its row.');
   }
   const session = SessionId.safeParse(old.sessionId);
   const resumes = old.hasConversation && session.success;
   if (how === 'resume' && (!old.exit || !resumes)) {
-    throw new FlightError('only an exited flight with a conversation can resume');
+    throw new FlightError(
+      'Only a flight that has exited, with a conversation to go back to, can resume.',
+    );
   }
-  if (!old.exit) throw new FlightError('only an exited flight can start again');
+  if (!old.exit) throw new FlightError('Only a flight that has exited can start again.');
   if (old.worktreeRemoved) throw new FlightError(worktreeGone(old));
   // Checked again after the folder.
   const signingIn = () => old.signIn === true && registry.list().some((f) => f.signIn && !f.exit);

@@ -184,7 +184,7 @@ export class WorktreeService {
     chosen?: WorktreeRoot,
   ): Promise<EnsuredWorktree> {
     const repo = await this.#git.root(repoPath);
-    if (!repo) throw new GitError(`not in a git repo: ${repoPath}`);
+    if (!repo) throw new GitError(`${repoPath} is not in a git repository.`);
     // One at a time in each repo: two git worktree adds at once (two missions started together,
     // or a Director starting two members) write the same .git and can fail on Windows.
     const key = pathKey(repo);
@@ -217,7 +217,7 @@ export class WorktreeService {
     const sub = await subfolder(repo, repoPath);
     let target = worktreePath(repo, flight, root);
     await this.#run(repo, ['check-ref-format', '--branch', spec.branch]).catch(() => {
-      throw new GitError(`not a valid branch name: ${spec.branch}`);
+      throw new GitError(`${spec.branch} is not a valid branch name.`);
     });
 
     const listed = parseWorktreeList(await this.#run(repo, ['worktree', 'list', '--porcelain']));
@@ -248,7 +248,7 @@ export class WorktreeService {
         );
       }
     } else {
-      if (await exists(target)) throw new RequestError(`folder already exists: ${target}`);
+      if (await exists(target)) throw new RequestError(`The folder ${target} already exists.`);
       // git worktree add makes the folders above it: the daemon writes none itself (#389).
       const hasBranch = await this.#run(repo, [
         'rev-parse',
@@ -374,7 +374,7 @@ export class WorktreeService {
     );
     // Only a path git lists as a worktree of this repo (never the main worktree) is removed.
     const known = listed.slice(1).find((w) => samePath(w.path, worktree.path));
-    if (!known) throw new GitError(`not a worktree of ${worktree.repo}: ${worktree.path}`);
+    if (!known) throw new GitError(`${worktree.path} is not a worktree of ${worktree.repo}.`);
     // Git refuses a locked one, and only the user unlocks it (#585): said plainly.
     if (known.locked !== undefined) {
       throw new GitError(
@@ -435,7 +435,7 @@ export class WorktreeService {
         if (!(await exists(worktree.path))) return;
       }
     }
-    throw last instanceof Error ? last : new GitError(`could not remove ${worktree.path}`);
+    throw last instanceof Error ? last : new GitError(`${worktree.path} could not be removed.`);
   }
 }
 

@@ -132,7 +132,7 @@ export const ACT_INPUTS = {
     })
     // An issue goes to one flight.
     .refine((i) => i.issue === undefined || i.flights.length === 1, {
-      message: 'issue is for one flight; prompt each flight on its own issue',
+      message: 'An issue is for one flight: prompt each flight on its own issue.',
     }),
   waiting_questions: z.object({}),
   relay_answer: z
@@ -2039,7 +2039,9 @@ const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
     } catch (err) {
       if (!(err instanceof FlightError)) throw err;
       await s.log({ tool, text: `Resume ${input.id}`, outcome: `failed: ${err.message}` });
-      return error(`It was not resumed: ${err.message}. list_previous shows what can be.`);
+      return error(
+        `It was not resumed: ${err.message.replace(/\.$/, '')}. list_previous shows what can be.`,
+      );
     }
   },
   rename_flight: async (c, input) => {

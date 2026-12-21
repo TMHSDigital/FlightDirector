@@ -24,6 +24,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - **A mission's name shows whole in the sidebar.** Its heading cut the name first, as "Add refu...", to fit the phase, the count, and **Close mission**. The name now has the room: with a long one, the rest goes to a second line, and **Close mission** is in the heading's **...** menu, with its Undo as before (#668).
 - **A resumed flight keeps its activity record.** Resuming a flight after an update, Quit, or crash started its record over in a new file and left the old one behind until it was 14 days old. The record now goes on in one file (#663).
 - **The detailed trace follows a question on the board.** At Debug, or while **Record a bug** runs, the trace now says when the ask window was held by another dialog, waited for a pause in typing, opened, was put away, or reopened, and when a question card came and went under **Waiting on you**. `pnpm logs --card <id>` shows a question's whole life, in the daemon and on the board (#680).
+- **Refusals read as sentences.** The short messages the app gave when it refused something, such as "not a file: x", "this mission is over", or "no mission with id ...", are now full sentences, such as "x is not a file." and "That mission is no longer there.", in the Files view, the Git view, missions, worktrees, and what the Assistant is told (#655).
 
 ## 1.22.0 (2026-12-19)
 

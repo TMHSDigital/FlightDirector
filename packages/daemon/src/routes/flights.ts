@@ -111,7 +111,7 @@ export const FLIGHT_ROUTES: Route[] = [
       if (!body) return;
       const now = Date.now();
       if (body.at < now - 60_000 || body.at > now + CONTINUE_WITHIN_MS) {
-        throw new RequestError('pick a time within the next two days');
+        throw new RequestError('Pick a time within the next two days.');
       }
       services.registry.continueAt(id, body.at);
       sendJson(res, 200, services.registry.info(id));
@@ -171,7 +171,7 @@ export const FLIGHT_PATHS: Record<string, FixedRoute> = {
       const q = searchParams.get('q') ?? '';
       if (q.length < SEARCH_QUERY.min || q.length > SEARCH_QUERY.max) {
         sendJson(res, 400, {
-          error: `search for ${SEARCH_QUERY.min} to ${SEARCH_QUERY.max} characters`,
+          error: `Search for ${SEARCH_QUERY.min} to ${SEARCH_QUERY.max} characters.`,
         });
         return;
       }
@@ -184,7 +184,7 @@ export const FLIGHT_PATHS: Record<string, FixedRoute> = {
     DELETE: async ({ res, services, searchParams }) => {
       const folder = searchParams.get('path');
       if (!folder) {
-        sendJson(res, 400, { error: 'path is required' });
+        sendJson(res, 400, { error: 'Give a path.' });
         return;
       }
       await services.recent.remove(folder);

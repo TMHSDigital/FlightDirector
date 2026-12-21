@@ -1767,7 +1767,7 @@ describe('hooks API', () => {
       body: '{not json',
     });
     expect(res.status).toBe(400);
-    expect(await res.json()).toEqual({ error: 'invalid JSON' });
+    expect(await res.json()).toEqual({ error: 'The request is not valid JSON.' });
   });
 
   it('notes the Director when a member turn leaves a shell write to a file another owns (#195)', async () => {
@@ -2159,7 +2159,7 @@ describe('hooks API', () => {
       abandonedAt: 2,
     });
     const approve = await call('POST', `/missions/${id}/approve`, { plan });
-    expect([approve.status, (await approve.json()).error]).toEqual([409, 'this mission is over']);
+    expect([approve.status, (await approve.json()).error]).toEqual([409, 'This mission is over.']);
     expect((await call('POST', `/missions/${id}/change`, { text: 'Fewer.' })).status).toBe(409);
     expect(missions.get(id)?.approved).toBe(false);
     expect(await missions.readLog(id)).toEqual([]);
@@ -2853,7 +2853,7 @@ describe('hooks API', () => {
     await vi.waitFor(() => expect(registry.info(member.id).exit).not.toBeNull());
     const res = await call('POST', `/mcp/${member.id}`, post, own);
     expect(res.status).toBe(409);
-    expect(await res.json()).toEqual({ error: 'this flight has ended' });
+    expect(await res.json()).toEqual({ error: 'This flight has ended.' });
   });
 });
 
@@ -3141,7 +3141,7 @@ describe('worktree launch and removal', () => {
 
     const kept = await call('DELETE', `/flights/${flight.id}/worktree`);
     expect(kept.status).toBe(409);
-    expect(await kept.json()).toEqual({ error: 'uncommitted changes', changes: 1 });
+    expect(await kept.json()).toEqual({ error: 'It has uncommitted changes.', changes: 1 });
     expect(existsSync(flight.cwd)).toBe(true);
 
     expect((await call('DELETE', `/flights/${flight.id}/worktree?force=1`)).status).toBe(200);
@@ -3162,7 +3162,7 @@ describe('worktree launch and removal', () => {
     ] as const) {
       const res = await call(method, `/flights/${flight.id}/${route}`);
       expect(res.status).toBe(404);
-      expect((await res.json()).error).toBe("this flight's worktree was removed");
+      expect((await res.json()).error).toBe("This flight's worktree was removed.");
     }
     const saved = await call('PUT', `/flights/${flight.id}/file?path=a.txt`, {
       text: 'x',
@@ -3318,7 +3318,7 @@ describe('worktree launch and removal', () => {
     expect(existsSync(elsewhere)).toBe(true);
     const kept = await remove({ repo, path: flight.cwd });
     expect(kept.status).toBe(409);
-    expect(await kept.json()).toEqual({ error: 'uncommitted changes', changes: 1 });
+    expect(await kept.json()).toEqual({ error: 'It has uncommitted changes.', changes: 1 });
     expect((await remove({ repo, path: flight.cwd, force: true })).status).toBe(200);
     expect(existsSync(flight.cwd)).toBe(false);
     expect(git(repo, 'branch', '--list', 'flight/api')).toContain('flight/api');
@@ -4143,7 +4143,7 @@ describe('HTTP limits', () => {
       };
       const res = await call('POST', `/flights/${flight.id}/stop`);
       expect(res.status).toBe(409);
-      expect((await res.json()).error).toBe('could not stop the flight: Access is denied.');
+      expect((await res.json()).error).toBe('The flight could not be stopped: Access is denied.');
       expect(registry.info(flight.id).stopped).toBe(false);
       // The same refusals have the same status on every route: a folder that is not there is the
       // request's (400), an unknown flight a 404.

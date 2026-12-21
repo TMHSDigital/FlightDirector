@@ -586,12 +586,12 @@ export function checkRelative(p: string): void {
     /^[A-Za-z]:/.test(p) ||
     p.split(/[\\/]/).includes('..')
   ) {
-    throw new RequestError(`not a path inside the repo: ${p}`);
+    throw new RequestError(`${p} is not a path inside the repo.`);
   }
 }
 
 function checkSha(sha: string): void {
-  if (!/^[0-9a-f]{7,40}$/i.test(sha)) throw new GitError(`not a commit id: ${sha}`);
+  if (!/^[0-9a-f]{7,40}$/i.test(sha)) throw new GitError(`${sha} is not a commit id.`);
 }
 
 /**
@@ -601,7 +601,7 @@ function checkSha(sha: string): void {
  */
 export async function resolveInside(root: string, rel: string): Promise<string | null> {
   const rootReal = await realpath(root).catch(() => {
-    throw new RequestError(`the folder no longer exists: ${root}`);
+    throw new RequestError(`The folder ${root} is no longer there.`);
   });
   let real: string;
   try {
@@ -609,7 +609,7 @@ export async function resolveInside(root: string, rel: string): Promise<string |
   } catch {
     return null;
   }
-  if (!isInside(real, rootReal)) throw new RequestError(`outside the folder: ${rel}`);
+  if (!isInside(real, rootReal)) throw new RequestError(`${rel} is outside the flight's folder.`);
   return real;
 }
 

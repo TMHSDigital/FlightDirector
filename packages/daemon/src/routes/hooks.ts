@@ -622,7 +622,7 @@ export async function handleBoard(
   const assistant = me?.role === 'assistant';
   if (!me || (!assistant && !me.constellation)) {
     logHookTrouble(id, 'mcp-flight', 'was refused: the flight is in no mission');
-    sendJson(res, 404, { error: 'not a constellation member' });
+    sendJson(res, 404, { error: 'This flight is not a member of a constellation.' });
     return;
   }
   // The token is in the environment of everything the flight ran, and a program can outlive
@@ -630,7 +630,7 @@ export async function handleBoard(
   // an ended Director must not go on starting or steering members.
   if (me.exit) {
     logHookTrouble(id, 'mcp-flight', 'was refused: the flight has ended');
-    sendJson(res, 409, { error: 'this flight has ended' });
+    sendJson(res, 409, { error: 'This flight has ended.' });
     return;
   }
   // No server-to-client stream: everything is a plain JSON answer to a POST.

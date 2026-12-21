@@ -940,7 +940,7 @@ export class FlightRegistry {
    */
   continueAt(flightId: string, at: number, prompt = 'continue'): void {
     const flight = this.#get(flightId);
-    if (flight.info.exit) throw new FlightError('the flight has exited');
+    if (flight.info.exit) throw new FlightError('The flight has exited.');
     const token = Symbol('continue');
     flight.continueToken = token;
     flight.info.continueAt = at;
@@ -1321,14 +1321,14 @@ export class FlightRegistry {
       this.#pushList(flight);
       // Logged with its stack, and answered as a refusal rather than a 500 (#399).
       console.error(`daemon: could not stop flight ${flightId}:`, err);
-      throw new FlightError(`could not stop the flight: ${errorText(err)}`);
+      throw new FlightError(`The flight could not be stopped: ${errorText(err)}`);
     }
   }
 
   /** Forget an exited flight: it leaves the list and is no longer offered for resume. */
   remove(flightId: string): void {
     const flight = this.#get(flightId);
-    if (!flight.info.exit) throw new FlightError('stop the flight before closing it');
+    if (!flight.info.exit) throw new FlightError('Stop the flight before closing it.');
     trace.info('flights', 'closed', { flightId });
     this.#flights.delete(flightId);
     this.#tokens?.forget(flightId);

@@ -84,7 +84,7 @@ export async function startMission(
   create: (cwd: string, options: CreateOptions) => Promise<FlightInfo>,
 ): Promise<{ mission: MissionInfo; director: FlightInfo }> {
   const repo = await s.git.root(body.repo);
-  if (!repo) throw new RequestError(`not in a git repo: ${body.repo}`);
+  if (!repo) throw new RequestError(`${body.repo} is not in a git repository.`);
   const problem = body.crew ? planProblem(body.crew) : null;
   if (problem) throw new RequestError(problem);
   const asked = body.name ?? missionName(body.goal);

@@ -12,7 +12,7 @@ export const PHONE_ROUTES: Route[] = [
     handle: async ({ res, services }, match) => {
       const id = decodeURIComponent(match[1] as string);
       if (!(await services.phone.remove(id))) {
-        sendJson(res, 404, { error: 'that phone is not paired' });
+        sendJson(res, 404, { error: 'That phone is not paired.' });
         return;
       }
       sendJson(res, 200, services.phone.state());
@@ -46,7 +46,7 @@ export const PHONE_PATHS: Record<string, FixedRoute> = {
       const body = await readJson(req, res, PhoneConfirmRequest);
       if (!body) return;
       if (!services.phone.confirm(body.allow)) {
-        sendJson(res, 404, { error: 'no phone is waiting to be confirmed' });
+        sendJson(res, 404, { error: 'No phone is waiting to be confirmed.' });
         return;
       }
       sendJson(res, 200, services.phone.state());

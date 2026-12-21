@@ -46,7 +46,7 @@ async function handleAssistantAsk(
   if (!body) return;
   const id = decodeURIComponent(match[1] as string);
   if (!services.asks.answer(id, body.allow)) {
-    sendJson(res, 404, { error: 'that card is no longer waiting' });
+    sendJson(res, 404, { error: 'That card is no longer waiting.' });
     return;
   }
   sendJson(res, 200, {});
@@ -210,7 +210,7 @@ export const APP_PATHS: Record<string, FixedRoute> = {
     // With before, tools, or outcome (#442): the matching lines, older ones paged back.
     GET: async ({ res, services, searchParams }) => {
       const query = AssistantLogQuery.safeParse(Object.fromEntries(searchParams));
-      if (!query.success) return sendJson(res, 400, { error: 'invalid log query' });
+      if (!query.success) return sendJson(res, 400, { error: 'That log query is not valid.' });
       const { before, tools, outcome } = query.data;
       sendJson(
         res,
@@ -281,7 +281,7 @@ export const APP_PATHS: Record<string, FixedRoute> = {
   '/logs/trace': {
     GET: async ({ res, searchParams }) => {
       const query = TraceQuery.safeParse(Object.fromEntries(searchParams));
-      if (!query.success) return sendJson(res, 400, { error: 'invalid trace query' });
+      if (!query.success) return sendJson(res, 400, { error: 'That trace query is not valid.' });
       // What is still queued is written first, so the newest events are there.
       await trace.flush();
       sendJson(res, 200, (await readTrace(trace.directory(), query.data)) satisfies TraceView);
@@ -334,14 +334,14 @@ export const APP_PATHS: Record<string, FixedRoute> = {
       const body = await readJson(req, res, SetRepoDefaultsRequest);
       if (!body) return;
       const repo = await canonicalRepo(services.git, body.repo);
-      if (!repo) throw new RequestError(`not in a git repo: ${body.repo}`);
+      if (!repo) throw new RequestError(`${body.repo} is not in a git repository.`);
       const repos = await services.repoDefaults.set(repo, body.defaults);
       sendJson(res, 200, { repos } satisfies RepoDefaultsState);
     },
     // One repo at a time, by the root its entry was saved under.
     DELETE: async ({ res, services, searchParams }) => {
       const repo = searchParams.get('repo') ?? '';
-      if (!ABSOLUTE_PATH.test(repo)) throw new RequestError('repo must be an absolute path');
+      if (!ABSOLUTE_PATH.test(repo)) throw new RequestError('The repo must be a full path.');
       const repos = await services.repoDefaults.remove(repo);
       sendJson(res, 200, { repos } satisfies RepoDefaultsState);
     },
@@ -351,7 +351,7 @@ export const APP_PATHS: Record<string, FixedRoute> = {
   '/repo-defaults/for': {
     GET: async ({ res, services, searchParams }) => {
       const folder = searchParams.get('folder') ?? '';
-      if (!ABSOLUTE_PATH.test(folder)) throw new RequestError('folder must be an absolute path');
+      if (!ABSOLUTE_PATH.test(folder)) throw new RequestError('The folder must be a full path.');
       const repo = await canonicalRepo(services.git, folder);
       const found = repo ? await services.repoDefaults.forRepo(repo) : null;
       sendJson(res, 200, (found ?? {}) satisfies RepoDefaults);

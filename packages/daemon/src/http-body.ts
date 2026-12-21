@@ -36,7 +36,7 @@ export async function readJson<T>(
 ): Promise<T | null> {
   const raw = await readBody(req, limit);
   if (raw === null) {
-    sendJson(res, 413, { error: 'request body too large' });
+    sendJson(res, 413, { error: 'The request is too large.' });
     return null;
   }
   return parseJson(res, raw, schema);
@@ -57,7 +57,7 @@ export function parseJson<T>(
     json = JSON.parse(raw);
   } catch {
     refused?.('invalid JSON');
-    sendJson(res, 400, { error: 'invalid JSON' });
+    sendJson(res, 400, { error: 'The request is not valid JSON.' });
     return null;
   }
   const parsed = schema.safeParse(json);

@@ -392,7 +392,7 @@ export class FileService {
   async #resolve(root: string, rel: string): Promise<string> {
     if (rel !== '') checkRelative(rel);
     const real = await resolveInside(root, rel);
-    if (!real) throw new RequestError(`not found: ${rel}`);
+    if (!real) throw new RequestError(`${rel} is not there.`);
     return real;
   }
 
@@ -405,7 +405,7 @@ export class FileService {
     try {
       dirents = await readdir(dir, { withFileTypes: true });
     } catch {
-      throw new RequestError(`not a folder: ${rel}`);
+      throw new RequestError(`${rel} is not a folder.`);
     }
 
     const entries: DirEntry[] = [];
@@ -502,7 +502,7 @@ export class FileService {
     const { root } = await this.#root(cwd);
     const real = await this.#resolve(root, rel);
     const info = await refused(stat(real));
-    if (!info.isFile()) throw new RequestError(`not a file: ${rel}`);
+    if (!info.isFile()) throw new RequestError(`${rel} is not a file.`);
     if (info.size > MAX_DIFF_BYTES) return { tooLarge: true };
     const seen = this.#hashes.get(real);
     if (
@@ -534,11 +534,11 @@ export class FileService {
   async image(cwd: string, rel: string): Promise<{ type: string; bytes: Buffer }> {
     checkRelative(rel);
     const type = imageType(rel);
-    if (!type) throw new RequestError(`not a picture the Files view shows: ${rel}`);
+    if (!type) throw new RequestError(`The Files view does not show this kind of picture: ${rel}.`);
     const { root } = await this.#root(cwd);
     const real = await this.#resolve(root, rel);
     const info = await refused(stat(real));
-    if (!info.isFile()) throw new RequestError(`not a file: ${rel}`);
+    if (!info.isFile()) throw new RequestError(`${rel} is not a file.`);
     if (info.size > MAX_IMAGE_BYTES) {
       throw new RequestError(
         `picture too large to show (over ${MAX_IMAGE_BYTES / 1024 / 1024} MB): ${rel}`,
@@ -561,28 +561,31 @@ export class FileService {
   ): Promise<{ hash: string } | { conflict: true }> {
     checkRelative(rel);
     if (isGitPath(rel)) {
-      throw new RequestError(`cannot write inside .git: ${rel}`);
+      throw new RequestError(`A file inside .git is not saved from here: ${rel}.`);
     }
-    if (text.includes('\0')) throw new RequestError('cannot save binary content');
+    if (text.includes('\0'))
+      throw new RequestError('This holds binary content, which the editor does not save.');
     const bytes = Buffer.from(text, 'utf8');
-    if (bytes.length > MAX_DIFF_BYTES) throw new RequestError('file too large to save (over 2 MB)');
+    if (bytes.length > MAX_DIFF_BYTES)
+      throw new RequestError('This is too large to save from here (over 2 MB).');
     const { root } = await this.#root(cwd);
     const real = await this.#resolve(root, rel);
     // The same check on the whole real path, so a link, a short (8.3) name, or a stream name
     // cannot lead a save into .git, and neither can a flight whose own folder is inside one.
     if (isGitPath(real)) {
-      throw new RequestError(`cannot write inside .git: ${rel}`);
+      throw new RequestError(`A file inside .git is not saved from here: ${rel}.`);
     }
     const info = await refused(stat(real));
-    if (!info.isFile()) throw new RequestError(`not a file: ${rel}`);
+    if (!info.isFile()) throw new RequestError(`${rel} is not a file.`);
     // Never read a file that grew past what the editor opens: it was not the one read (#500).
     if (info.size > MAX_DIFF_BYTES) {
-      throw new RequestError(`the file on disk is too large to save over (over 2 MB): ${rel}`);
+      throw new RequestError(`${rel} is too large on disk to save over (over 2 MB).`);
     }
     const current = await refused(readFile(real));
     if (sha256(current) !== baseHash) return { conflict: true };
     // Saving is UTF-8 text, so it would replace every byte of another encoding.
-    if (!isUtf8(current)) throw new RequestError(`cannot save a file that is not UTF-8: ${rel}`);
+    if (!isUtf8(current))
+      throw new RequestError(`${rel} is not UTF-8 text, so the editor does not save it.`);
     // Whatever happens next, the hash kept from the last read no longer describes the file.
     this.#hashes.delete(real);
     this.#statuses.delete(root);

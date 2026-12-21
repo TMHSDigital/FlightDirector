@@ -35,11 +35,11 @@ export async function handleWorktree(
   const info = flightOr404(res, services.registry, id);
   if (!info) return;
   if (!info.worktree) {
-    sendJson(res, 404, { error: 'this flight has no worktree' });
+    sendJson(res, 404, { error: 'This flight has no worktree.' });
     return;
   }
   if (!info.exit) {
-    sendJson(res, 409, { error: 'the flight is still running' });
+    sendJson(res, 409, { error: 'The flight is still running.' });
     return;
   }
   await removeWorktree(res, services, info.worktree, searchParams.get('force') === '1');
@@ -54,7 +54,7 @@ export async function handleCloneJob(
   const status =
     req.method === 'DELETE' ? await services.clones.cancel(id) : services.clones.status(id);
   if (status) sendJson(res, 200, status satisfies CloneStatus);
-  else sendJson(res, 404, { error: `no clone with id ${id}` });
+  else sendJson(res, 404, { error: 'That clone is no longer there.' });
 }
 
 /** Find in files (#347): the query is one fixed string, of FIND_QUERY's length. */
@@ -65,7 +65,7 @@ async function findIn(
 ): Promise<FileHits> {
   const q = searchParams.get('q') ?? '';
   if (q.length < FIND_QUERY.min || q.length > FIND_QUERY.max) {
-    throw new RequestError(`search for ${FIND_QUERY.min} to ${FIND_QUERY.max} characters`);
+    throw new RequestError(`Search for ${FIND_QUERY.min} to ${FIND_QUERY.max} characters.`);
   }
   return files.find(cwd, q, searchParams.get('case') === '1');
 }
@@ -84,7 +84,7 @@ export async function handleFiles(
   if (!flight) return;
   // As for the Git view: its folder is gone, or is a later launch's new worktree at the same path.
   if (flight.worktreeRemoved) {
-    sendJson(res, 404, { error: "this flight's worktree was removed" });
+    sendJson(res, 404, { error: "This flight's worktree was removed." });
     return;
   }
   const { cwd } = flight;
@@ -196,7 +196,7 @@ export async function removeLaunchWorktree(
     (w) => w.repo === body.repo && w.path === body.path,
   );
   if (!target) {
-    sendJson(res, 404, { error: `not a launch worktree: ${body.path}` });
+    sendJson(res, 404, { error: `${body.path} is not a worktree a launch made.` });
     return;
   }
   await removeWorktree(res, services, target, body.force ?? false);
@@ -242,7 +242,8 @@ export async function takeWorktreeOut(
   const before = runningHere();
   if (before) return before;
   const changes = force ? 0 : await worktrees.changes(target);
-  if (changes > 0) return { error: 'uncommitted changes', changes } satisfies WorktreeChanges;
+  if (changes > 0)
+    return { error: 'It has uncommitted changes.', changes } satisfies WorktreeChanges;
   // A flight may have started in it while git status ran (#502).
   const after = runningHere();
   if (after) return after;
@@ -267,7 +268,7 @@ export async function handleGit(
   // repo) is not the flight's.
   if (flight.worktreeRemoved) {
     if (!sub && req.method === 'GET') sendJson(res, 200, null);
-    else sendJson(res, 404, { error: "this flight's worktree was removed" });
+    else sendJson(res, 404, { error: "This flight's worktree was removed." });
     return;
   }
   if (!sub && req.method === 'GET') {
@@ -276,7 +277,7 @@ export async function handleGit(
   }
   const root = await git.cachedRoot(cwd);
   if (!root) {
-    sendJson(res, 404, { error: 'not a git repository' });
+    sendJson(res, 404, { error: 'This folder is not in a git repository.' });
     return;
   }
   if (sub === '/diff' && req.method === 'POST') {

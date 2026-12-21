@@ -225,7 +225,9 @@ describe('FileService', () => {
     const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]);
     writeFileSync(path.join(repo, 'shot.PNG'), png);
     expect(await files.image(repo, 'shot.PNG')).toEqual({ type: 'image/png', bytes: png });
-    await expect(files.image(repo, 'logo.bin')).rejects.toThrow(/not a picture/);
+    await expect(files.image(repo, 'logo.bin')).rejects.toThrow(
+      /does not show this kind of picture/,
+    );
     await expect(files.image(repo, 'src/app.ts')).rejects.toThrow(RequestError);
     await expect(files.image(repo, '../outside/x.png')).rejects.toThrow(RequestError);
     writeFileSync(path.join(repo, 'huge.png'), Buffer.alloc(MAX_IMAGE_BYTES + 1));
@@ -474,7 +476,7 @@ describe('FileService.write', () => {
     if (!('text' in read) || !read.hash) throw new Error('expected text with a hash');
     writeFileSync(grown, Buffer.alloc(3 * 1024 * 1024, 0x61));
     await expect(files.write(repo, 'grown.log', 'edited\n', read.hash)).rejects.toThrow(
-      /too large to save over/,
+      /too large on disk to save over/,
     );
     rmSync(grown);
   });

@@ -346,6 +346,24 @@ describe('redact: tokens', () => {
     }
   });
 
+  it('keeps paths and dated file names, and still takes out tokens (#679)', () => {
+    for (const text of [
+      'docs/superpowers/specs/2026-12-20-phase2a-millbrook-web-design.md',
+      'E:\\Spackle\\.claude-reports\\ui\\2026-12-20-pages-redesign.html',
+      '.private/phase2a-millbrook-catalogue.md',
+      'src/components/CartDrawerEmptyState.tsx',
+    ]) {
+      expect(scrubSecrets(text)).toBe(text);
+    }
+    for (const token of [
+      'aB3dX9-Ef9hQ2Kl_Kl2mZ7No5p-No5pRt8Qr8s',
+      'Xk3f9QpLm2Z8aBYt7wE0r1sDvNhQ',
+      'eyJhbGciOiJIUzI1NiJ9/eyJzdWIiOiIxMjM0NTY3ODkwIn0',
+    ]) {
+      expect(scrubSecrets(`key ${token} here`)).toBe('key <token> here');
+    }
+  });
+
   it('removes a known token however short the text around it', () => {
     expect(clean(`x${DAEMON_TOKEN}y`)).toBe('x<token>y');
     expect(redact('key zzzzzzzz9 here', { tokens: ['zzzzzzzz9'], names: {} })).toBe(

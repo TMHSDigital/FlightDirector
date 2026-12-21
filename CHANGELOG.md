@@ -10,6 +10,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - **The logs say why an Assistant action failed.** The detailed trace now carries the reason with a failed tool call, not only that it failed, and the Assistant log writes a line with the reason for a call that failed without one, such as typing to a flight that was just closed (#671).
 - **A stall in `daemon.log` says more of what it was.** A permission or question waiting on you is no longer named as the work in progress during a stall; the line counts it apart, as requests held waiting on you. The line now also names garbage collection pauses within the stall, the CPU time and page faults of the stall, and any process start or terminal call that held it (#568).
 - **Stopping a flight no longer counts as an error when a child had already exited.** taskkill could not end a child process that had exited on its own, and that miss was logged as a daemon error at almost every stop, Quit, and update. It is now an ordinary line; a root or a child still running after taskkill is still an error, and the log keeps taskkill's reason (#662).
+- **Dated file names stay readable in the Assistant log and activity records.** A path or file name with a date in it, such as `2026-12-20-pages-redesign.html`, was taken for a secret and written as `<token>`. Paths and slugs are kept now; random tokens are still taken out (#679).
 
 ## 1.22.0 (2026-12-19)
 

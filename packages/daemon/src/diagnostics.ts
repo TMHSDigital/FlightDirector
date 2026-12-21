@@ -99,6 +99,19 @@ function looksRandom(run: string): boolean {
   return changes * 3 >= run.length;
 }
 
+/**
+ * Whether a run is a path or a file name's slug, not a token (#679): split at `/`, `+`, `_`, and
+ * `-` into three pieces or more, of which at least two thirds are words or numbers (`docs`,
+ * `Spackle`, `2026`), and any other piece is short (`phase2a`). A token's pieces are long and mixed.
+ */
+function looksLikeSlug(run: string): boolean {
+  const pieces = run.split(/[/+_-]+/).filter(Boolean);
+  if (pieces.length < 3) return false;
+  const word = (p: string) => /^(?:[a-z]+|[A-Z][a-z]*|[A-Z]+|\d+)$/.test(p);
+  const words = pieces.filter(word).length;
+  return words * 3 >= pieces.length * 2 && pieces.every((p) => word(p) || p.length <= 8);
+}
+
 /** A name that holds a secret: the word may end a longer name (`DB_PASSWORD`, `PGPASSWORD`,
  * `GITHUB_TOKEN`, `_authToken`, `--password`, `MYSQL_PWD`; not `$PWD`, the current folder). */
 const SECRET_NAME = String.raw`(?:[A-Za-z0-9_-]*?(?:token|secret|password|passwd|(?:api|access|private)[_-]?key)|[A-Za-z0-9]+_pwd)`;
@@ -153,9 +166,10 @@ export function scrubSecrets(text: string, known: readonly string[] = []): strin
       .replace(/\b(?:gh[pousr]_|github_pat_|sk-|xox[a-z]-)[A-Za-z0-9_-]{8,}/g, '<token>')
       // From 48: a git commit's 40 stay, a 64-character token goes.
       .replace(/\b[0-9a-f]{48,}\b/gi, '<token>')
-      // A commit (hex, at most 40) stays; other random runs go.
+      // A commit (hex, at most 40) stays, and so do a path and a dated file name (#679); other
+      // random runs go.
       .replace(/[A-Za-z0-9+/_-]{24,}={0,2}/g, (run) =>
-        /^[0-9a-f]{24,40}$/i.test(run) || !looksRandom(run) ? run : '<token>',
+        /^[0-9a-f]{24,40}$/i.test(run) || looksLikeSlug(run) || !looksRandom(run) ? run : '<token>',
       )
   );
 }

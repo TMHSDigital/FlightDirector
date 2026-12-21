@@ -247,7 +247,8 @@ export async function answerPermission(
 
 /**
  * A flight's later hooks show a held permission was answered in its tile: its tool ran (that
- * call's card), or its turn ended or a new one began (all its cards).
+ * call's card), its turn ended or a new one began (the main agent's cards; a subagent's outlives
+ * the turn, #681), its subagent stopped (that agent's cards), or the session ended (all its cards).
  */
 export function settlePermissions(
   desk: PermissionDesk,
@@ -260,13 +261,18 @@ export function settlePermissions(
       tool: payload.tool_name,
       input: payload.tool_input as Record<string, unknown> | undefined,
     });
+  } else if (event === 'SessionEnd') {
+    desk.clear(flightId);
   } else if (
     event === 'Stop' ||
+    event === 'StopFailure' ||
     event === 'Interrupt' ||
-    event === 'UserPromptSubmit' ||
-    event === 'SessionEnd'
+    event === 'UserPromptSubmit'
   ) {
-    desk.clear(flightId);
+    // The main agent's cards only: a background agent's prompt outlives the turn (#681).
+    desk.clearTurn(flightId);
+  } else if (event === 'SubagentStop' && payload.agent_id) {
+    desk.clearAgent(flightId, payload.agent_id);
   }
 }
 

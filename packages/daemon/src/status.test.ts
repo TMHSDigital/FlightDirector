@@ -5,6 +5,7 @@ import {
   automatedTurn,
   callOf,
   MAX_WAITING,
+  nextResting,
   nextStatus,
   nextWaiting,
   type StatusEvent,
@@ -457,5 +458,93 @@ describe('stopped flights', () => {
   it('end as exited, not error, whatever the exit code', () => {
     expect(nextStatus('working', { type: 'exit', exitCode: 1, stopped: true })).toBe('exited');
     expect(nextStatus('working', { type: 'exit', exitCode: 1 })).toBe('error');
+  });
+});
+
+describe("a subagent's call that outlives the main agent's turn (#681)", () => {
+  const payload = (hook_event_name: string, extra: Record<string, unknown> = {}): HookPayload => ({
+    hook_event_name,
+    ...extra,
+  });
+  const bash = (command: string) => ({ tool_name: 'Bash', tool_input: { command } });
+  const agent = { agent_id: 'bg-1', agent_type: 'general-purpose' };
+  const asks = payload('PermissionRequest', { ...bash('rg -n Invoke-SAWsl core'), ...agent });
+  const stop = payload('Stop', { background_tasks: RUNNING });
+  /** Feed hook events in turn, as the registry does: the calls, the status, then the resting one. */
+  function run(events: HookPayload[], from: FlightStatus = 'working') {
+    let status = from;
+    let waiting: readonly WaitingCall[] = [];
+    let resting: FlightStatus | null = null;
+    for (const e of events) {
+      waiting = nextWaiting(waiting, e);
+      const asking = waiting.some((w) => w.tool === ASK_TOOL);
+      const event: StatusEvent = { type: 'hook', payload: e };
+      const next = nextStatus(status, event, waiting.length, asking, resting);
+      if (next !== 'needs-you') waiting = [];
+      resting = waiting.length === 0 ? null : nextResting(resting, status, e, waiting.length);
+      status = next;
+    }
+    return { status, waiting: waiting.length, resting };
+  }
+
+  it('stays needs-you past the Stop, and goes to background once the call runs', () => {
+    expect(run([asks, stop])).toEqual({ status: 'needs-you', waiting: 1, resting: 'background' });
+    const ran = payload('PostToolUse', { ...bash('rg -n Invoke-SAWsl core'), ...agent });
+    expect(run([asks, stop, ran])).toEqual({ status: 'background', waiting: 0, resting: null });
+    // Denied in the tile: its agent's batch ends it.
+    expect(run([asks, stop, payload('PostToolBatch', agent)]).status).toBe('background');
+  });
+
+  it('goes back to the status the turn ended in: done, scheduled, or idle after an Esc', () => {
+    const ran = payload('PostToolUse', { ...bash('rg -n Invoke-SAWsl core'), ...agent });
+    expect(run([asks, payload('Stop'), ran]).status).toBe('done');
+    expect(run([asks, payload('Stop', { session_crons: [{}] }), ran]).status).toBe('scheduled');
+    expect(run([asks, payload('Interrupt', { source: 'user' }), ran]).status).toBe('idle');
+    expect(run([asks, payload('StopFailure'), ran]).status).toBe('done');
+  });
+
+  it("stays needs-you through a turn the agent's report starts, and works while it runs", () => {
+    const turn = payload('UserPromptSubmit');
+    expect(run([asks, stop, turn])).toEqual({ status: 'needs-you', waiting: 1, resting: null });
+    // That turn still runs when the call is answered: working, not the old turn's background.
+    const ran = payload('PostToolUse', { ...bash('rg -n Invoke-SAWsl core'), ...agent });
+    expect(run([asks, stop, turn, ran]).status).toBe('working');
+  });
+
+  it("drops the main agent's calls at the turn's end and keeps the agent's", () => {
+    const main = payload('PermissionRequest', bash('git push'));
+    expect(run([main, asks, stop])).toEqual({
+      status: 'needs-you',
+      waiting: 1,
+      resting: 'background',
+    });
+    // With no agent's call waiting, a turn's end is as before.
+    expect(run([main, stop])).toEqual({ status: 'background', waiting: 0, resting: null });
+  });
+
+  it("ends when its agent stops or the session ends, and only that agent's calls", () => {
+    expect(run([asks, stop, payload('SubagentStop', agent)]).status).toBe('background');
+    const other = payload('SubagentStop', { agent_id: 'bg-2' });
+    expect(run([asks, stop, other]).status).toBe('needs-you');
+    // A SubagentStop that names no agent ends nothing.
+    expect(run([asks, stop, payload('SubagentStop')]).status).toBe('needs-you');
+    expect(run([asks, stop, payload('SessionEnd')]).waiting).toBe(0);
+  });
+
+  it('is not ended by the idle reminder once the turn is over', () => {
+    const idle = payload('Notification', { notification_type: 'idle_prompt' });
+    expect(run([asks, stop, idle]).status).toBe('needs-you');
+    // In a running turn the reminder ends a main agent's call as before (an Esc leaves only it).
+    expect(run([payload('PermissionRequest', bash('git push')), idle]).status).toBe('done');
+  });
+
+  it('reads the agent from the payload, and drops one that is not text', () => {
+    expect(HookPayload.parse({ hook_event_name: 'Stop', ...agent })).toMatchObject(agent);
+    const odd = HookPayload.parse({ hook_event_name: 'Stop', agent_id: 7, agent_type: {} });
+    expect(odd.agent_id).toBeUndefined();
+    expect(odd.agent_type).toBeUndefined();
+    expect(
+      HookPayload.parse({ hook_event_name: 'Stop', agent_type: 'x'.repeat(500) }).agent_type,
+    ).toHaveLength(64);
   });
 });

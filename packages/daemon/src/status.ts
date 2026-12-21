@@ -23,6 +23,12 @@ export function nextStatus(
   waiting = 0,
   /** Whether a question (AskUserQuestion) is among the calls still waiting. */
   asking = false,
+  /**
+   * The status the main agent's turn ended in while a subagent's call still waited on the user
+   * (nextResting), or null while the turn runs: once that call is answered the flight goes back to
+   * it, not to working (#681).
+   */
+  resting: FlightStatus | null = null,
 ): FlightStatus {
   if (current === 'exited' || current === 'error') return current;
 
@@ -32,9 +38,9 @@ export function nextStatus(
     case 'seen':
       return current === 'done' ? 'idle' : current;
     case 'answered':
-      return answered(current, waiting);
+      return answered(current, waiting, resting);
     case 'hook':
-      return fromHook(current, event.payload, waiting, asking);
+      return fromHook(current, event.payload, waiting, asking, resting);
     case 'continue':
       // Paused until the continue is typed. Dropped (cancelled, typed, or Claude Code's own
       // auto-resume took over) it is idle, not done: the user has heard of that turn already.
@@ -78,22 +84,38 @@ export const AUTO_RESUME_NOTIFICATION = 'quota_auto_resume_fired';
 /** The tool Claude uses to ask the user a question; it waits for the answer. */
 export const ASK_TOOL = 'AskUserQuestion';
 
-/** A needs-you flight goes back to work once none of its calls waits on the user. */
-const answered = (current: FlightStatus, waiting: number): FlightStatus =>
-  current === 'needs-you' && waiting === 0 ? 'working' : current;
+/**
+ * A needs-you flight goes back to work once none of its calls waits on the user; or, when the
+ * main agent's turn ended while a subagent's call waited, to the status that turn ended in (#681).
+ */
+const answered = (
+  current: FlightStatus,
+  waiting: number,
+  resting: FlightStatus | null = null,
+): FlightStatus => (current === 'needs-you' && waiting === 0 ? (resting ?? 'working') : current);
+
+/**
+ * The status a turn's end gives a flight, unless a subagent's call still waits on the user: then
+ * it stays needs-you (#681). Such a call outlives the turn (nextWaiting), so `waiting` counts only
+ * subagents' calls here.
+ */
+const turnEnded = (ended: FlightStatus, waiting: number): FlightStatus =>
+  waiting > 0 ? 'needs-you' : ended;
 
 function fromHook(
   current: FlightStatus,
   payload: HookPayload,
   waiting: number,
   asking: boolean,
+  resting: FlightStatus | null,
 ): FlightStatus {
   switch (payload.hook_event_name) {
     case 'SessionStart':
       // Also fires on /clear, resume, and auto-compaction, which can happen mid-run.
       return current === 'starting' ? 'idle' : current;
     case 'UserPromptSubmit':
-      return 'working';
+      // A background agent's prompt still open needs the user, whatever the main agent does (#681).
+      return turnEnded('working', waiting);
     case 'Notification':
       // Claude's prompt has waited about a minute for input. A turn the user interrupted with Esc
       // (or a permission prompt declined with Esc) sends no Stop; Claude Code before 2.1.335
@@ -102,6 +124,8 @@ function fromHook(
         // A question still open is still the user's to answer (#573): the flight stays needs-you,
         // so nothing is typed into it, and its answer's PostToolUse takes it back to working.
         if (current === 'needs-you' && asking) return current;
+        // Nor is a subagent's call that outlived the main agent's turn (#681).
+        if (current === 'needs-you' && resting !== null) return current;
         return current === 'working' || current === 'needs-you' ? 'done' : current;
       }
       if (payload.notification_type === AGENT_INPUT_NOTIFICATION) {
@@ -120,23 +144,58 @@ function fromHook(
     case 'PostToolUse':
     case 'PostToolUseFailure':
     case 'PostToolBatch':
-      // The call that waited ran, or its batch is over. While another call still waits (a
-      // parallel call, a subagent's), the flight stays needs-you.
-      return answered(current, waiting);
+    case 'SubagentStop':
+      // The call that waited ran, or its batch is over, or its agent stopped. While another call
+      // still waits (a parallel call, a subagent's), the flight stays needs-you.
+      return answered(current, waiting, resting);
     case 'Interrupt':
       // The turn ended without a Stop (#547): Esc, a permission declined, a rewind. One the user
       // stopped is no news to them, so idle; one stopped some other way is done.
       if (current !== 'working' && current !== 'needs-you') return current;
-      return payload.source === 'user' ? 'idle' : 'done';
+      return turnEnded(interrupted(payload), waiting);
     case 'Stop':
     case 'StopFailure':
-      // Background work it started still runs, and Claude Code starts a turn by itself when that
-      // work finishes (#544); the Stop that ends with none running is done, or scheduled.
-      if (payload.background_tasks?.length) return 'background';
-      // A schedule it set will start a turn in it later (#546).
-      return payload.session_crons ? 'scheduled' : 'done';
+      return turnEnded(stopped(payload), waiting);
     default:
       return current;
+  }
+}
+
+/** The status an Interrupt ends a turn in. */
+const interrupted = (payload: HookPayload): FlightStatus =>
+  payload.source === 'user' ? 'idle' : 'done';
+
+/** The status a Stop (or StopFailure) ends a turn in. */
+function stopped(payload: HookPayload): FlightStatus {
+  // Background work it started still runs, and Claude Code starts a turn by itself when that
+  // work finishes (#544); the Stop that ends with none running is done, or scheduled.
+  if (payload.background_tasks?.length) return 'background';
+  // A schedule it set will start a turn in it later (#546).
+  return payload.session_crons ? 'scheduled' : 'done';
+}
+
+/**
+ * The status the main agent's turn ended in, kept while a subagent's call still waits on the user
+ * after it (#681), for nextStatus to go back to once that call is answered. A new turn clears it.
+ * Pure; `waiting` counts the calls still waiting once this event is counted (nextWaiting).
+ */
+export function nextResting(
+  resting: FlightStatus | null,
+  current: FlightStatus,
+  payload: HookPayload,
+  waiting: number,
+): FlightStatus | null {
+  switch (payload.hook_event_name) {
+    case 'UserPromptSubmit':
+      return null;
+    case 'Stop':
+    case 'StopFailure':
+      return waiting > 0 ? stopped(payload) : null;
+    case 'Interrupt':
+      if (current !== 'working' && current !== 'needs-you') return resting;
+      return waiting > 0 ? interrupted(payload) : null;
+    default:
+      return waiting > 0 ? resting : null;
   }
 }
 
@@ -202,6 +261,20 @@ export function nextWaiting(
       const { agent } = callOf(payload);
       return keep(waiting, (w) => w.agent !== agent);
     }
+    // The main agent's turn ended, or a new one began: its own calls no longer wait, but a
+    // subagent's can, as a background agent goes on after the turn (#681).
+    case 'Stop':
+    case 'StopFailure':
+    case 'Interrupt':
+    case 'UserPromptSubmit':
+      return keep(waiting, (w) => w.agent !== '');
+    // The agent stopped: none of its calls waits any longer.
+    case 'SubagentStop': {
+      const { agent } = callOf(payload);
+      return agent === '' ? waiting : keep(waiting, (w) => w.agent !== agent);
+    }
+    case 'SessionEnd':
+      return waiting.length ? [] : waiting;
     default:
       return waiting;
   }

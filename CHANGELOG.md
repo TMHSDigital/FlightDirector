@@ -4,6 +4,10 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+### Fixed
+
+- **A background agent's permission prompt stays a card until it is answered.** When a flight's background agent asked to run something (for example after a project's hook asked for a person to confirm it), its card went as soon as the main agent finished its turn, while the prompt stayed open in the tile, and the flight showed as running in the background. The card now stays, on the board, in the Assistant's `list_cards`, and in its count of waiting cards, until the call is answered, its agent stops, or the session ends. The flight stays red meanwhile, says which agent is asking ("The general-purpose agent needs your permission to use Bash"), and has nothing typed into it on top of the prompt (#681).
+
 ## 1.23.0 (2026-12-20)
 
 ### Added

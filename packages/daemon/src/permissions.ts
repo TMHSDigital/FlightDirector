@@ -598,6 +598,8 @@ interface Pending {
   input: Input;
   /** The rule "Allow like this" would add, worked out when the card was made. */
   rule: PermissionRule | null;
+  /** The subagent that asked, or '' for the main agent: its card can outlive the turn (#681). */
+  agent: string;
   resolve: (answer: HookAnswer) => void;
   timer: ReturnType<typeof setTimeout>;
 }
@@ -681,6 +683,7 @@ export class PermissionDesk {
       return { id: null, auto: true, answer: Promise.resolve(allowAnswer()) };
     }
     const id = randomUUID();
+    const agent = typeof payload.agent_id === 'string' ? payload.agent_id : '';
     // With the mission's rules full, a call is allowed one at a time.
     const rule =
       missionId !== null && rules.length < MAX_RULES ? ruleFor(tool, input, root, inside) : null;
@@ -701,7 +704,7 @@ export class PermissionDesk {
     };
     const answer = new Promise<HookAnswer>((resolve) => {
       const timer = setTimeout(() => this.#settle(id, {}, 'timeout'), this.#holdMs);
-      this.#pending.set(id, { card, missionId, input, rule, resolve, timer });
+      this.#pending.set(id, { card, missionId, input, rule, agent, resolve, timer });
     });
     trace.info(
       'cards',
@@ -754,6 +757,29 @@ export class PermissionDesk {
       if (p.card.flightId !== flightId) continue;
       if (call && (p.card.tool !== call.tool || !sameInput(p.input, call.input))) continue;
       this.#settle(id, {}, call ? 'answered in the tile' : 'flight moved on');
+    }
+  }
+
+  /**
+   * The main agent's turn ended, or a new one began: its own cards end with no decision. A
+   * subagent's card stays, since a background agent goes on waiting after the turn (#681); its
+   * call, its agent's stop, or the session's end ends it.
+   */
+  clearTurn(flightId: string): void {
+    for (const [id, p] of this.#pending) {
+      if (p.card.flightId !== flightId) continue;
+      if (p.agent !== '') {
+        trace.info('cards', 'kept past the turn', { cardId: id, flightId }, { agent: p.agent });
+        continue;
+      }
+      this.#settle(id, {}, 'flight moved on');
+    }
+  }
+
+  /** A subagent stopped: its cards end with no decision (#681). */
+  clearAgent(flightId: string, agent: string): void {
+    for (const [id, p] of this.#pending) {
+      if (p.card.flightId === flightId && p.agent === agent) this.#settle(id, {}, 'agent stopped');
     }
   }
 

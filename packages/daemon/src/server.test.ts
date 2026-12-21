@@ -1044,6 +1044,76 @@ describe('Assistant asks (#393)', () => {
     expect((await call('GET', '/assistant/log', undefined, own)).status).toBe(401);
   });
 
+  it("keeps a background agent's card past the main agent's turn, for the board and the Assistant (#681)", async () => {
+    const assistant = await (await call('POST', '/assistant/start')).json();
+    const own = hookTokens.get(assistant.id) as string;
+    const tool = (name: string, args: object) =>
+      call(
+        'POST',
+        `/mcp/${assistant.id}`,
+        { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } },
+        own,
+      ).then(async (res) => JSON.parse((await res.json()).result.content[0].text));
+    const api = registry.create(previous.cwd, { name: 'api' });
+    const token = hookTokens.get(api.id) as string;
+    const hook = (body: object) => call('POST', `/hooks/${api.id}`, body, token);
+    const agent = { agent_id: 'bg-1', agent_type: 'general-purpose' };
+    const command = 'rg -n "Invoke-SAWsl" core | cut -c1-160';
+    const cards = async () =>
+      (await (await call('GET', '/permissions')).json()) as { id: string; summary: string }[];
+    await hook({ hook_event_name: 'SessionStart' });
+    await hook({ hook_event_name: 'UserPromptSubmit' });
+    // The main agent asks too: its card ends with its turn, as before.
+    const mainHeld = hook({
+      hook_event_name: 'PermissionRequest',
+      tool_name: 'Bash',
+      tool_input: { command: 'git push' },
+    }).then((r) => r.json());
+    const agentHeld = hook({
+      hook_event_name: 'PermissionRequest',
+      tool_name: 'Bash',
+      tool_input: { command },
+      ...agent,
+    }).then((r) => r.json());
+    await vi.waitFor(async () => expect(await cards()).toHaveLength(2));
+    // The main agent's turn ends while the background agent still waits on the user.
+    const running = [{ id: 't1', type: 'subagent', status: 'running', description: 'Search' }];
+    await hook({ hook_event_name: 'Stop', background_tasks: running });
+    expect(await mainHeld).toEqual({});
+    const [card] = await cards();
+    expect(card).toMatchObject({ summary: command });
+    expect(registry.info(api.id).status).toBe('needs-you');
+    // A turn the agent's report starts does not end it either.
+    await hook({ hook_event_name: 'UserPromptSubmit' });
+    expect(await cards()).toHaveLength(1);
+    // The Assistant sees it, and counts it.
+    const listed = (await tool('list_cards', {})) as { cards: { id: string; flight: string }[] };
+    expect(listed.cards.map((c) => [c.id, c.flight])).toEqual([[card?.id, api.id]]);
+    expect(((await tool('app_status', {})) as { cardsWaiting: number }).cardsWaiting).toBe(1);
+    // The user allows it in the app: the agent's call goes ahead.
+    expect((await call('POST', `/permissions/${card?.id}`, { decision: 'allow' })).status).toBe(
+      200,
+    );
+    expect((await agentHeld).hookSpecificOutput.decision.behavior).toBe('allow');
+    expect(registry.info(api.id).status).toBe('working');
+    // Another one, ended by its agent stopping: no decision, and the flight goes back to rest.
+    const stopped = hook({
+      hook_event_name: 'PermissionRequest',
+      tool_name: 'Bash',
+      tool_input: { command: 'ls' },
+      ...agent,
+    }).then((r) => r.json());
+    await vi.waitFor(async () => expect(await cards()).toHaveLength(1));
+    await hook({ hook_event_name: 'Stop' });
+    expect(await cards()).toHaveLength(1);
+    await hook({ hook_event_name: 'SubagentStop', agent_id: 'bg-2' });
+    expect(await cards()).toHaveLength(1);
+    await hook({ hook_event_name: 'SubagentStop', ...agent });
+    expect(await stopped).toEqual({});
+    expect(await cards()).toEqual([]);
+    expect(registry.info(api.id).status).toBe('done');
+  });
+
   it('go when the flight that asked has ended', async () => {
     const flight = await (await call('POST', '/assistant/start')).json();
     const asked = asks.ask('Remove a worktree', 'It is merged.');

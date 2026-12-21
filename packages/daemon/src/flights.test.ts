@@ -1572,6 +1572,68 @@ describe('launch options', () => {
     expect(timers).toHaveLength(0);
   });
 
+  it("keeps a background agent's prompt needs-you past the turn, and types nothing into it (#681)", () => {
+    const pty = new FakePty();
+    const registry = new FlightRegistry(() => pty, {
+      isDirectory: () => true,
+      now: Date.now,
+      later: () => {},
+      noSessionStart: false,
+      soon: (fn) => fn(),
+    });
+    const pastes = () => pty.writes.filter((w) => w.startsWith('\u001b[200~'));
+    const id = registry.create(CWD).id;
+    const agent = { agent_id: 'bg-1', agent_type: 'general-purpose' };
+    const call = { tool_name: 'Bash', tool_input: { command: 'rg -n Invoke-SAWsl core' } };
+    registry.hook(id, { hook_event_name: 'SessionStart' });
+    registry.hook(id, { hook_event_name: 'UserPromptSubmit' });
+    registry.hook(id, { hook_event_name: 'PermissionRequest', ...call, ...agent });
+    expect(registry.info(id)).toMatchObject({
+      status: 'needs-you',
+      notice: 'The general-purpose agent needs your permission to use Bash',
+    });
+    registry.promptFlights([id], 'then open a PR', true);
+    // The main agent's turn ends with the agent still running and still asking.
+    const running = [{ id: 't1', type: 'subagent', status: 'running', description: 'Search' }];
+    registry.hook(id, { hook_event_name: 'Stop', background_tasks: running });
+    registry.hook(id, {
+      hook_event_name: 'Notification',
+      notification_type: 'permission_prompt',
+      message: 'Claude needs your permission to use Bash',
+    });
+    expect(registry.info(id)).toMatchObject({
+      status: 'needs-you',
+      notice: 'The general-purpose agent needs your permission to use Bash',
+    });
+    expect(registry.waitingTools(id)).toEqual(['Bash']);
+    // Nothing is typed on top of the open prompt: an Enter would answer it.
+    expect(pastes()).toEqual([]);
+    expect(registry.promptFlights([id], 'go on').skipped).toEqual([{ id, status: 'needs-you' }]);
+    // Allowed in the tile: it runs, and the flight is back to its background work.
+    registry.hook(id, { hook_event_name: 'PostToolUse', ...call, ...agent });
+    expect(registry.info(id)).toMatchObject({ status: 'background', notice: null });
+    expect(registry.waitingTools(id)).toEqual([]);
+  });
+
+  it("goes back to the turn's end when a card answers a background agent's call (#681)", () => {
+    const { registry } = setup();
+    const id = registry.create(CWD).id;
+    const ask = {
+      hook_event_name: 'PermissionRequest',
+      tool_name: 'Bash',
+      tool_input: { command: 'ls' },
+      agent_id: 'bg-1',
+    } as const;
+    registry.hook(id, { hook_event_name: 'SessionStart' });
+    registry.hook(id, { hook_event_name: 'UserPromptSubmit' });
+    registry.hook(id, ask);
+    registry.hook(id, { hook_event_name: 'Stop' });
+    expect(registry.info(id).status).toBe('needs-you');
+    expect(registry.info(id).notice).toBe('A subagent needs your permission to use Bash');
+    registry.permissionAnswered(id, ask);
+    expect(registry.info(id).status).toBe('done');
+  });
+
   it('types a queued prompt when a turn ends with no Stop, never into a waiting question (#416)', () => {
     const pty = new FakePty();
     const registry = new FlightRegistry(() => pty, {

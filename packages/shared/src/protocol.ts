@@ -917,6 +917,10 @@ export function promptable(f: Pick<FlightInfo, 'exit' | 'status' | 'background'>
 /** The most characters of a tool's name a hook payload and a flight carry. */
 export const MAX_TOOL_NAME = 128;
 
+/** The most characters of a subagent's id, and of its kind, a hook payload carries (#681). */
+export const MAX_AGENT_ID = 128;
+export const MAX_AGENT_TYPE = 64;
+
 const tokenCount = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
 
 /** Tokens a flight's replies used (#611), as Claude Code's transcript counts them. */
@@ -1146,6 +1150,13 @@ export const HookPayload = z.looseObject({
   message: clipped(4096).catch(undefined),
   /** PreToolUse and PostToolUse: the tool, e.g. AskUserQuestion. */
   tool_name: clipped(MAX_TOOL_NAME),
+  /**
+   * A tool event inside a subagent: the agent's id, and its kind (e.g. general-purpose). A call of
+   * a background agent can wait on the user after the main agent's turn has ended (#681). Anything
+   * but text is dropped, never the hook.
+   */
+  agent_id: clipped(MAX_AGENT_ID).catch(undefined),
+  agent_type: clipped(MAX_AGENT_TYPE).catch(undefined),
   /**
    * PostToolUse: the tool's input, read only for the file an edit tool wrote. Anything else, or a
    * malformed value, is dropped rather than failing the hook.

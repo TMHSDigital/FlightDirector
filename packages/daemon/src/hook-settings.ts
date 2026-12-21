@@ -21,6 +21,8 @@ export const HTTP_HOOK_EVENTS = [
   // A turn ended by Esc, a declined permission, or a rewind, which sends no Stop (Claude Code
   // 2.1.335 and later; an older one ignores it, with a warning when the session opens) (#547).
   'Interrupt',
+  // A subagent stopped: a call of its that waited on the user no longer does (#681).
+  'SubagentStop',
   'SessionEnd',
 ] as const;
 

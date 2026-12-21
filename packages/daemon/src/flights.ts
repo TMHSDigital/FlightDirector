@@ -41,6 +41,7 @@ import {
   AUTO_RESUME_NOTIFICATION,
   automatedTurn,
   BLOCKING_NOTIFICATIONS,
+  nextResting,
   nextStatus,
   nextWaiting,
   type StatusEvent,
@@ -235,9 +236,21 @@ export function assignChanged(info: FlightInfo, next: Partial<FlightInfo>): bool
 
 const QUESTION_NOTICE = 'Claude is asking you a question';
 
+/** What an agent's permission notice says after its name (#681), so a later notification keeps it. */
+const AGENT_NOTICE = ' needs your permission to use ';
+
+/** A subagent, by its kind when Claude Code gives one: "The general-purpose agent" (#681). */
+export const agentName = (type: string | undefined): string =>
+  type ? `The ${type} agent` : 'A subagent';
+
+/** Whether a notice is an agent's permission notice, not the main agent's ("Claude needs ..."). */
+const agentNotice = (notice: string | null): boolean =>
+  notice !== null && notice.includes(AGENT_NOTICE) && !notice.startsWith('Claude ');
+
 /**
  * What a needs-you flight shows: that Claude is asking a question, the tool a permission is asked
- * for, or the prompt's own message once its notification arrives.
+ * for (and the agent asking, when it is a subagent), or the prompt's own message once its
+ * notification arrives.
  */
 export function needsYouNotice(payload: HookPayload, current: string | null): string | null {
   // A question's own PermissionRequest keeps saying it is a question.
@@ -246,7 +259,14 @@ export function needsYouNotice(payload: HookPayload, current: string | null): st
     return asking ? QUESTION_NOTICE : current;
   }
   if (payload.hook_event_name === 'PermissionRequest') {
-    return `Claude needs your permission to use ${payload.tool_name ?? 'a tool'}`;
+    const tool = payload.tool_name ?? 'a tool';
+    // A subagent's call, which can wait after the main agent's turn has ended (#681).
+    if (payload.agent_id) return `${agentName(payload.agent_type)}${AGENT_NOTICE}${tool}`;
+    return `Claude needs your permission to use ${tool}`;
+  }
+  // Claude Code's own notification for an agent's prompt names no agent: the agent's notice stays.
+  if (payload.notification_type === 'permission_prompt' && agentNotice(current)) {
+    return current;
   }
   if (BLOCKING_NOTIFICATIONS.includes(payload.notification_type ?? '')) {
     // Claude Code's notification for an open question menu says only "Claude needs your
@@ -387,6 +407,11 @@ interface Flight {
   continueToken?: symbol;
   /** Its calls waiting on the user (status.ts, nextWaiting); needs-you lasts while any does. */
   waiting: readonly WaitingCall[];
+  /**
+   * The status the main agent's turn ended in while a subagent's call still waited on the user
+   * (status.ts, nextResting), or null: needs-you goes back to it once that call is answered (#681).
+   */
+  resting: FlightStatus | null;
   /** The edited files still being placed, one after another in the order of their hooks (#432). */
   touching?: Promise<void>;
   pty: PtyLike;
@@ -580,6 +605,7 @@ export class FlightRegistry {
       promptUntil: 0,
       draftAt: 0,
       waiting: [],
+      resting: null,
       pty,
       term,
       serializer,
@@ -1450,9 +1476,17 @@ export class FlightRegistry {
       event,
       flight.waiting.length,
       flight.waiting.some((w) => w.tool === ASK_TOOL),
+      flight.resting,
     );
     // Whatever ended needs-you (the turn, a new prompt, the exit) ended its waiting calls too.
     if (next !== 'needs-you') flight.waiting = [];
+    // What it goes back to once a subagent's call that outlived the turn is answered (#681).
+    flight.resting =
+      flight.waiting.length === 0
+        ? null
+        : event.type === 'hook'
+          ? nextResting(flight.resting, flight.info.status, event.payload, flight.waiting.length)
+          : flight.resting;
     if (next === flight.info.status) return false;
     trace.info('flights', 'status', { flightId: flight.info.id }, () => ({
       from: flight.info.status,

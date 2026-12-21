@@ -54,6 +54,28 @@ describe('AssistantLevelSettings', () => {
     expect(onLevel).not.toHaveBeenCalled();
   });
 
+  it("offers the switch for an agent's cards, protected, and off unless saved on (#681)", () => {
+    const onAgentCards = vi.fn();
+    const { host } = render(
+      <AssistantLevelSettings
+        level="full"
+        onLevel={() => {}}
+        readLog={async () => []}
+        onAgentCards={onAgentCards}
+      />,
+    );
+    const box = [...host.querySelectorAll<HTMLInputElement>('input[type=checkbox]')].find((b) =>
+      b.closest('label')?.textContent?.includes("answer cards from a flight's agents"),
+    ) as HTMLInputElement;
+    expect(box.checked).toBe(false);
+    expect(box.hasAttribute('data-assistant-protected')).toBe(true);
+    click(box);
+    expect(onAgentCards).toHaveBeenCalledExactlyOnceWith(true);
+    // Without a handler (no settings to save to), there is no switch.
+    const bare = show('full');
+    expect(bare.host.textContent).not.toContain("cards from a flight's agents");
+  });
+
   it('says Full is on, and goes back to Limited in one click', () => {
     const { host, onLevel, radios } = show('full');
     expect(radios().map((r) => r.checked)).toEqual([false, true]);

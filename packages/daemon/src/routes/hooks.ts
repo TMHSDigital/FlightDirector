@@ -10,6 +10,7 @@ import {
   type AssistantActServices,
   callAssistantAct,
   newActState,
+  noteCardsRead,
 } from '../assistant-acts.js';
 import { guardedCallReal } from '../assistant-guard.js';
 import {
@@ -490,6 +491,9 @@ function assistantTools(services: Services): AssistantToolServices {
       });
     },
     signIn: () => services.signIn.state(),
+    // Keyed by the turn as answer_card reads it (assistantTurn below).
+    cardsShown: (ids) =>
+      noteCardsRead(actStateOf(services), services.repeat.assistantTurn()?.at ?? null, ids),
     update: async () => {
       const out = await services.window.request('app_update');
       try {
@@ -504,6 +508,16 @@ function assistantTools(services: Services): AssistantToolServices {
 /** The Assistant's ActState of each daemon, by its services (one per daemon). */
 const actStates = new WeakMap<Services, ActState>();
 
+/** The daemon's ActState, made on first use: what the tools keep between calls (#633). */
+function actStateOf(services: Services): ActState {
+  let state = actStates.get(services);
+  if (!state) {
+    state = newActState();
+    actStates.set(services, state);
+  }
+  return state;
+}
+
 /**
  * What the Assistant's act tools use (assistant-acts.ts): the services the app's routes use.
  * `gone` is aborted when the MCP call that asked went away before its answer (Claude Code stopped
@@ -512,13 +526,8 @@ const actStates = new WeakMap<Services, ActState>();
 function assistantActs(services: Services, gone?: AbortSignal): AssistantActServices {
   const { registry } = services;
   // Built anew for each call, so what the tools keep between calls is held per daemon (#633).
-  let state = actStates.get(services);
-  if (!state) {
-    state = newActState();
-    actStates.set(services, state);
-  }
   return {
-    state,
+    state: actStateOf(services),
     flights: () => registry.list(),
     settings: () => services.settings.get(),
     home: os.homedir(),

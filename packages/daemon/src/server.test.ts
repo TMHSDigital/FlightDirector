@@ -1119,6 +1119,101 @@ describe('Assistant asks (#393)', () => {
     expect(registry.info(api.id).status).toBe('done');
   });
 
+  it("answers an agent's card only when the user let it, in Full, after listing it (#681)", async () => {
+    const assistant = await (await call('POST', '/assistant/start')).json();
+    const own = hookTokens.get(assistant.id) as string;
+    const tool = (name: string, args: object) =>
+      call(
+        'POST',
+        `/mcp/${assistant.id}`,
+        { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } },
+        own,
+      ).then(
+        async (res) =>
+          (await res.json()).result as { isError?: boolean; content: { text: string }[] },
+      );
+    const api = registry.create(previous.cwd, { name: 'api' });
+    const asking = (command: string) =>
+      call(
+        'POST',
+        `/hooks/${api.id}`,
+        {
+          hook_event_name: 'PermissionRequest',
+          tool_name: 'Bash',
+          tool_input: { command },
+          agent_id: 'bg-1',
+          agent_type: 'general-purpose',
+        },
+        hookTokens.get(api.id) as string,
+      ).then((res) => res.json());
+    const cardFor = async (summary: string) => {
+      let id = '';
+      await vi.waitFor(async () => {
+        const cards = (await (await call('GET', '/permissions')).json()) as {
+          id: string;
+          summary: string;
+        }[];
+        id = cards.find((c) => c.summary === summary)?.id ?? '';
+        expect(id).not.toBe('');
+      });
+      return id;
+    };
+    const held = asking('rg -n Invoke-SAWsl core');
+    const card = await cardFor('rg -n Invoke-SAWsl core');
+    const answer = () => tool('answer_card', { card, decision: 'allow' });
+    // Limited: no card is its to answer.
+    expect((await answer()).content[0]?.text).toMatch(/needs Full/);
+    expect((await call('POST', '/assistant/level', { level: 'full' })).status).toBe(200);
+    // Full alone is not enough: the switch is off by default.
+    const off = await answer();
+    expect(off.isError).toBe(true);
+    expect(off.content[0]?.text).toMatch(
+      /not let the Assistant answer cards from a flight's agents/,
+    );
+    // It can never turn the switch on itself.
+    expect(
+      (await tool('set_settings', { settings: { assistant: { agentCards: true } } })).isError,
+    ).toBe(true);
+    // The user turns it on in Settings.
+    expect((await call('PUT', '/settings', { assistant: { agentCards: true } })).status).toBe(200);
+    // Still only a card list_cards showed in this turn.
+    const unseen = await answer();
+    expect(unseen.isError).toBe(true);
+    expect(unseen.content[0]?.text).toMatch(/list_cards has not shown that card/);
+    await tool('list_cards', {});
+    const done = await answer();
+    expect(done.isError).toBeUndefined();
+    expect(done.content[0]?.text).toBe(
+      "Allowed api's general-purpose agent's Bash (rg -n Invoke-SAWsl core).",
+    );
+    expect((await held).hookSpecificOutput.decision.behavior).toBe('allow');
+    // Back to Limited, the switch does nothing.
+    const next = asking('ls');
+    const nextCard = await cardFor('ls');
+    await call('POST', '/assistant/level', { level: 'limited' });
+    await tool('list_cards', {});
+    expect((await tool('answer_card', { card: nextCard, decision: 'allow' })).isError).toBe(true);
+    expect((await call('POST', `/permissions/${nextCard}`, { decision: 'deny' })).status).toBe(200);
+    await next;
+    // Every try is in the log, the answer naming the agent.
+    const log = (await (await call('GET', '/assistant/log')).json()) as {
+      tool: string;
+      text: string;
+      outcome?: string;
+    }[];
+    const cardLines = log.filter((l) => l.tool === 'answer_card');
+    expect(cardLines.map((l) => l.outcome)).toEqual([
+      'refused',
+      "refused: the user has not let the Assistant answer cards from a flight's agents (Settings, Assistant)",
+      'refused: list_cards has not shown that card in this turn: read it, tell the user, and answer only as they say',
+      undefined,
+      'refused',
+    ]);
+    expect(cardLines[3]?.text).toBe(
+      "Allowed api's general-purpose agent's Bash (rg -n Invoke-SAWsl core), for the user",
+    );
+  });
+
   it('go when the flight that asked has ended', async () => {
     const flight = await (await call('POST', '/assistant/start')).json();
     const asked = asks.ask('Remove a worktree', 'It is merged.');

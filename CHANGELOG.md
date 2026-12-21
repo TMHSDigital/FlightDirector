@@ -4,6 +4,10 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+### Added
+
+- **You can let the Assistant answer cards from a flight's agents.** In Settings, Assistant, under What it may do, **In Full, let it answer cards from a flight's agents** is off by default. With it off, a card one of a flight's agents asked for (often because a project's hook wants a person to confirm a command) is yours alone, in Full too. With it on and Full on, the Assistant answers one when you tell it to, and only a card it listed for you in that turn. Every answer, and every refusal, is in the Assistant log with the agent named (#681).
+
 ### Changed
 
 - **A permission card waits as long as its prompt does.** A permission card closed after 10 minutes, though the prompt stayed open in the flight's tile. It now waits for up to a day, as a question card does, and still goes at once when the prompt is answered in the tile, the call goes ahead, or the flight stops. A card one of the flight's agents asked for says so, "Asked by its general-purpose agent", and the Assistant's `list_cards` names the agent (#681).

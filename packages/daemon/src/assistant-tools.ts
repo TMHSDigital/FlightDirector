@@ -226,6 +226,8 @@ export interface AssistantToolServices {
   signIn: () => SignInState;
   /** The app's update state, from Electron main; null when it cannot be asked. */
   update: () => Promise<unknown>;
+  /** list_cards showed these cards (#681): answer_card answers an agent's card only among them. */
+  cardsShown?: (ids: string[]) => void;
 }
 
 const ENDED = MISSION_OVER_PHASES;
@@ -385,6 +387,7 @@ export async function callAssistantTool(
         : error(`No mission has the id ${id}. app_status lists them.`);
     }
     case 'list_cards':
+      s.cardsShown?.(cards().map((c) => c.id));
       return ok({
         // The id is what answer_card takes; a mission's card says which mission.
         cards: cards().map((c) => ({

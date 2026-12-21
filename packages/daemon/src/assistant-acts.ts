@@ -633,7 +633,7 @@ export const ACT_TOOLS = [
   },
   {
     name: 'answer_card',
-    description: `${FULL_ONLY} Answer a permission card for the user: allow or deny the one call, or allow-mission for a mission flight's card (that call and calls like it for the mission). card is an id from list_cards. Never one of your own cards. reason is told to the flight when you deny.`,
+    description: `${FULL_ONLY} Answer a permission card for the user: allow or deny the one call, or allow-mission for a mission flight's card (that call and calls like it for the mission). card is an id from list_cards. Never one of your own cards. reason is told to the flight when you deny. A card with an agent (one of the flight's agents asked, often because a project's hook wants a person to confirm) is refused unless the user turned that on in Settings, and then only one list_cards showed in this turn: tell the user what it asks, and answer only as they say.`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -927,6 +927,17 @@ export interface ActState {
    * one of them.
    */
   questionsRead: { turn: number | null | undefined; flights: Set<string> };
+  /**
+   * The cards list_cards showed in the Assistant's current turn (#681), keyed as questionsRead
+   * is: answer_card answers a card one of a flight's agents asked for only among them.
+   */
+  cardsRead: { turn: number | null | undefined; cards: Set<string> };
+}
+
+/** list_cards showed these cards in the Assistant's turn that began at `turn` (#681). */
+export function noteCardsRead(state: ActState, turn: number | null, ids: readonly string[]): void {
+  if (state.cardsRead.turn !== turn) state.cardsRead = { turn, cards: new Set() };
+  for (const id of ids) state.cardsRead.cards.add(id);
 }
 /** A daemon's ActState, made once and passed in AssistantActServices.state on every call. */
 export function newActState(): ActState {
@@ -936,6 +947,7 @@ export function newActState(): ActState {
     lastStart: 0,
     turnActs: { turn: undefined, calls: 0, flights: 0, allowed: false },
     questionsRead: { turn: undefined, flights: new Set() },
+    cardsRead: { turn: undefined, cards: new Set() },
   };
 }
 
@@ -1933,9 +1945,14 @@ const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
       mission?.permissions.find((c) => c.id === input.card) ??
       s.flightCards().find((c) => c.id === input.card);
     if (!card) return error(`No card with the id ${input.card} is waiting. list_cards shows them.`);
-    const about = `${card.member}'s ${card.tool} (${clip(card.summary, 300)})`;
-    const asker = s.flights().find((f) => f.id === card.flightId);
-    const off = (asker && handsOff(asker)) ?? (mission ? missionHandsOff(mission) : null);
+    // A card one of the flight's agents asked for says so, in the log too (#681).
+    const asker =
+      card.agent === undefined
+        ? card.member
+        : `${card.member}'s ${card.agent ? `${card.agent} agent` : 'subagent'}`;
+    const about = `${asker}'s ${card.tool} (${clip(card.summary, 300)})`;
+    const flight = s.flights().find((f) => f.id === card.flightId);
+    const off = (flight && handsOff(flight)) ?? (mission ? missionHandsOff(mission) : null);
     if (off) return refused(`Answer ${about}`, off);
     // Its own prompts are the user's to answer, in either level.
     if (card.flightId === me.id)
@@ -1943,6 +1960,23 @@ const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
         `Answer its own card: ${about}`,
         'the Assistant never answers its own permission cards',
       );
+    // An agent's card (#681): only when the user let it, in Settings, and only one list_cards
+    // showed in this turn, so it answers what it told the user of, as they say.
+    if (card.agent !== undefined) {
+      if ((await s.settings()).assistant?.agentCards !== true) {
+        return refused(
+          `Answer ${about}`,
+          "the user has not let the Assistant answer cards from a flight's agents (Settings, Assistant)",
+        );
+      }
+      const read = actState(s).cardsRead;
+      if (read.turn !== turnNow(s, me) || !read.cards.has(card.id)) {
+        return refused(
+          `Answer ${about}`,
+          'list_cards has not shown that card in this turn: read it, tell the user, and answer only as they say',
+        );
+      }
+    }
     if (input.decision === 'allow-mission' && !mission) {
       return error("allow-mission is only for a mission flight's card. Use allow.");
     }

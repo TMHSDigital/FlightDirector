@@ -68,6 +68,11 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { page: 'assistant', label: 'What it may do', words: 'level limited full' },
   { page: 'assistant', label: 'Limited: it asks me first', words: 'level' },
   { page: 'assistant', label: 'Full: let the Assistant act as me', words: 'level' },
+  {
+    page: 'assistant',
+    label: "In Full, let it answer cards from a flight's agents",
+    words: 'permission background agent subagent hook confirm',
+  },
   { page: 'assistant', label: 'The Assistant log', words: 'history what it did' },
   { page: 'assistant', label: 'Show', words: 'assistant log filter' },
   { page: 'assistant', label: 'Quick actions', words: 'buttons repeat' },

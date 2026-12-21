@@ -12,6 +12,8 @@ export function AssistantLevelSettings({
   level,
   onLevel,
   readLog,
+  agentCards = false,
+  onAgentCards,
 }: {
   /** The level the daemon holds, which is what the Assistant goes by. */
   level: 'limited' | 'full';
@@ -19,6 +21,9 @@ export function AssistantLevelSettings({
   onLevel: (level: 'limited' | 'full') => void;
   /** The newest lines of the Assistant log that match, oldest first. */
   readLog: (query?: LogQuery) => Promise<AssistantLogEntry[]>;
+  /** Whether, in Full, it may answer cards one of a flight's agents asked for (#681). */
+  agentCards?: boolean;
+  onAgentCards?: (on: boolean) => void;
 }) {
   const full = level === 'full';
   const [confirming, setConfirming] = useState(false);
@@ -118,6 +123,28 @@ export function AssistantLevelSettings({
             </button>
           </div>
         </div>
+      )}
+      {onAgentCards && (
+        <>
+          <label
+            className="row"
+            title="Off by default. Only in Full, only in a turn you started, and only for a card it listed in that turn. Every answer is in the Assistant log."
+          >
+            <input
+              type="checkbox"
+              checked={agentCards}
+              onChange={(e) => onAgentCards(e.target.checked)}
+              data-assistant-protected
+            />
+            In Full, let it answer cards from a flight's agents
+          </label>
+          <p className="muted">
+            A flight's agents (a background agent, for example) can ask for a permission long after
+            the flight's own turn, often because a project's hook wants a person to confirm the
+            command. With this off, those cards are yours alone, in Full too. With it on, the
+            Assistant answers one when you tell it to, after showing it to you.
+          </p>
+        </>
       )}
       <AssistantLogView readLog={readLog} />
     </div>

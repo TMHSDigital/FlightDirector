@@ -712,6 +712,8 @@ export function SettingsDialog({
                 level={level}
                 onLevel={onAssistantLevel}
                 readLog={readAssistantLog}
+                agentCards={settings.assistant?.agentCards === true}
+                onAgentCards={(on) => saveAssistant({ agentCards: on || undefined })}
               />
               <QuickActionsSettings settings={settings} onSaveSettings={onSaveSettings} />
             </section>

@@ -109,6 +109,11 @@ export function startHouston(win: BrowserWindow, tray: AppTray): void {
     const now = parsed.data.blocked;
     const nowCrashed = parsed.data.crashed;
     const nowDone = parsed.data.done;
+    // News that is told once each: a mission's, and a pull request whose checks failed (#643).
+    const nowNews = [
+      ...parsed.data.missions.map((m) => ({ ...m, flightId: m.directorId })),
+      ...parsed.data.prs,
+    ];
 
     if (!win.isFocused() && Notification.isSupported()) {
       for (const flight of newlyBlocked(blocked, now)) {
@@ -136,10 +141,10 @@ export function startHouston(win: BrowserWindow, tray: AppTray): void {
           `Claude exited with code ${flight.exitCode}.`,
         );
       }
-      // A mission's plan waiting for approval, or its landing: one plain toast each.
-      for (const news of parsed.data.missions) {
+      // A mission's plan waiting for approval, or its landing, or failed checks: one plain toast each.
+      for (const news of nowNews) {
         if (missionNews.has(news.key)) continue;
-        toast(missionToast(news.key), news.directorId, news.title, news.body);
+        toast(missionToast(news.key), news.flightId, news.title, news.body);
       }
       // A turn that ended on an API error (a usage limit) always, since the flight waits until
       // the user acts; a finished run only when opted in (Settings). Never red.
@@ -182,7 +187,7 @@ export function startHouston(win: BrowserWindow, tray: AppTray): void {
     }
     usageKey = parsed.data.usage?.key ?? usageKey;
     const flightIds = [...now, ...nowCrashed, ...nowDone].map((f) => f.id);
-    const newsKeys = parsed.data.missions.map((m) => m.key);
+    const newsKeys = nowNews.map((n) => n.key);
     for (const key of staleToasts(toasts.keys(), flightIds, newsKeys)) {
       toasts.get(key)?.close();
       toasts.delete(key);
@@ -191,7 +196,7 @@ export function startHouston(win: BrowserWindow, tray: AppTray): void {
     reminded = new Set(now.filter((f) => f.remind).map((f) => f.id));
     crashed = new Set(nowCrashed.map((f) => f.id));
     finished = new Set(nowDone.map((f) => f.id));
-    missionNews = new Set(parsed.data.missions.map((m) => m.key));
+    missionNews = new Set(newsKeys);
 
     const count = now.length;
     const { done } = parsed.data;

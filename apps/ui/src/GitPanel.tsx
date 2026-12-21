@@ -6,7 +6,7 @@ import {
   type GitSummary,
   type PrInfo,
 } from '@fd/shared';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLiveTick } from './liveTick';
 import { Resizable } from './SectionResize';
 import { useBoard } from './store';
@@ -253,7 +253,10 @@ function PrSection({
     setPr(null);
   }
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: branch and tick only trigger a refetch (the daemon caches gh for 30 seconds)
+  // What its row says of it (#643): when that changes, this is out of date.
+  const onRow = useBoard((s) => JSON.stringify(s.flights.find((f) => f.id === flightId)?.pr));
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: branch, tick, and onRow only trigger a refetch (the daemon caches gh for 30 seconds)
   useEffect(() => {
     let cancelled = false;
     git.pr(flightId).then(
@@ -263,7 +266,17 @@ function PrSection({
     return () => {
       cancelled = true;
     };
-  }, [flightId, git, branch, tick]);
+  }, [flightId, git, branch, tick, onRow]);
+
+  // Its row's chip was clicked: open at it, once.
+  const asked = useBoard((s) => s.prShown === flightId);
+  const section = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    if (!asked || !pr || !section.current) return;
+    section.current.open = true;
+    section.current.scrollIntoView?.({ block: 'nearest' });
+    useBoard.setState({ prShown: null });
+  }, [asked, pr]);
 
   if (!pr) return null;
   const counts = { pass: 0, fail: 0, pending: 0, skipped: 0 };
@@ -271,7 +284,7 @@ function PrSection({
   const state = pr.isDraft && pr.state === 'OPEN' ? 'draft' : pr.state.toLowerCase();
 
   return (
-    <details open>
+    <details open ref={section}>
       <summary title="The open pull request for this branch, from GitHub">
         Pull request <span className="count">#{pr.number}</span>
       </summary>

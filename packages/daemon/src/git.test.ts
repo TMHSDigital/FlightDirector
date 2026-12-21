@@ -734,6 +734,38 @@ describe('branches (#246)', () => {
   });
 });
 
+describe('GitService.prBranch (#643)', () => {
+  it('says which branch and commit a folder is on, and whether it is the default one', async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'fd pr branch '));
+    const run = (...args: string[]) =>
+      execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=test@example.com', ...args], {
+        cwd: dir,
+        encoding: 'utf8',
+      }).trim();
+    const svc = new GitService();
+    try {
+      run('init', '-q', '-b', 'main');
+      // No commit yet: nothing to have a pull request.
+      expect(await svc.prBranch(dir)).toBeNull();
+      run('commit', '-q', '--allow-empty', '-m', 'first');
+      const commit = run('rev-parse', 'HEAD');
+      const root = await svc.root(dir);
+      expect(await svc.prBranch(dir)).toEqual({ root, branch: 'main', commit, isDefault: true });
+      run('checkout', '-q', '-b', 'feat/main');
+      expect(await svc.prBranch(dir)).toEqual({
+        root,
+        branch: 'feat/main',
+        commit,
+        isDefault: false,
+      });
+      run('checkout', '-q', '--detach');
+      expect(await svc.prBranch(dir)).toBeNull();
+    } finally {
+      await rm(dir, { recursive: true, force: true, maxRetries: 5 });
+    }
+  });
+});
+
 describe('GitService.pr (#490)', () => {
   it('asks gh again once another branch is checked out', async () => {
     let branch = 'feature-a';
@@ -746,7 +778,7 @@ describe('GitService.pr (#490)', () => {
       run,
       new PrCache(async () => {
         asked.push(branch);
-        return null;
+        return { pr: null };
       }),
     );
     await svc.pr('C:\\repo');

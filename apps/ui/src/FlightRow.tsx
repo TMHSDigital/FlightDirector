@@ -12,6 +12,7 @@ import { InlineConfirm } from './InlineConfirm';
 import { flightLabel, flightTitle } from './layout';
 import { Menu, useMenu } from './Menu';
 import type { MenuItem } from './menuMath';
+import { PR_CHIP_TITLE, prChipClass, prText } from './PrChip';
 import { onPhone } from './phone';
 import { RemoteMark } from './RemoteMark';
 import { popOut, revealFlight } from './reveal';
@@ -60,6 +61,8 @@ export interface RowHandlers {
   onSaveAsLaunch: (flight: FlightInfo) => void;
   /** Open the dialog that hands its work to a fresh flight (#508). */
   onHandOff: (flight: FlightInfo) => void;
+  /** Open the Git view at its pull request (#643). */
+  onShowPr: (flight: FlightInfo) => void;
   onResume: (flight: FlightInfo) => void;
   onRestart: (flight: FlightInfo) => void;
   onClose: (flight: FlightInfo) => void;
@@ -147,6 +150,7 @@ export function FlightRow({
     overlap?.text,
     conflict?.text,
     flight.merged && MERGED_NOTE,
+    flight.pr && `pull request ${prText(flight.pr)}`,
   ].filter((note): note is string => Boolean(note));
   return (
     <li
@@ -221,6 +225,10 @@ export function FlightRow({
         onClick={(e) => {
           if (onSelect && (e.ctrlKey || e.metaKey)) return onSelect(flight, 'toggle');
           if (onSelect && e.shiftKey) return onSelect(flight, 'range');
+          // Its pull request's chip is not a button of its own: the row is one (#643).
+          if (e.target instanceof Element && e.target.closest('.pr-chip')) {
+            return actions.run('showPr');
+          }
           onSelect?.(flight, 'anchor');
           revealFlight(api, flight);
         }}
@@ -255,6 +263,11 @@ export function FlightRow({
             {flight.muted && !flight.exit ? ' · muted' : ''}
             {flight.handsOff ? ' · hands off' : ''}
           </span>
+          {flight.pr && (
+            <span className={prChipClass(flight.pr)} title={PR_CHIP_TITLE}>
+              {prText(flight.pr)}
+            </span>
+          )}
           {flight.startedBy === 'assistant' && (
             <span className="started-by" title="The Assistant started this flight for you">
               by Assistant
@@ -463,6 +476,7 @@ function useFlightActions(flight: FlightInfo, api: DockviewApi | null, client: D
     onPlace,
     onSaveAsLaunch,
     onHandOff,
+    onShowPr,
     onResume,
     onRestart,
     onClose,
@@ -503,6 +517,8 @@ function useFlightActions(flight: FlightInfo, api: DockviewApi | null, client: D
         return onSaveAsLaunch(flight);
       case 'handOff':
         return onHandOff(flight);
+      case 'showPr':
+        return onShowPr(flight);
       case 'mute':
         return client.setMuted(flight.id, !flight.muted);
       case 'handsOff':

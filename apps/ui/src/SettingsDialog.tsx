@@ -385,6 +385,21 @@ export function SettingsDialog({
                 A flight that needs you raises a toast while FlightDirector is not in front, unless
                 it is muted. This adds one for each finished run.
               </p>
+              <label className="row">
+                <input
+                  type="checkbox"
+                  checked={settings.toastOnPrFail === true}
+                  onChange={(e) => {
+                    const { toastOnPrFail: _old, ...rest } = settings;
+                    void save(e.target.checked ? { ...rest, toastOnPrFail: true } : rest);
+                  }}
+                />
+                Toast when a flight's pull request checks fail
+              </label>
+              <p className="muted">
+                Once, when checks that were running end in a failure, while FlightDirector is not in
+                front. It needs the GitHub CLI (gh), signed in.
+              </p>
               <label className="row" {...PROTECTED_MARK}>
                 <input
                   type="checkbox"

@@ -23,6 +23,8 @@ export interface SidePanelState {
   toggle: () => void;
   /** Show it on `view`, or hide it if it is already showing that view. */
   showView: (view: 'files' | 'git') => void;
+  /** Show a flight's Git view, without moving focus to its tile (#643). */
+  showGit: (flightId: string) => void;
 }
 
 /** With no flight there is nothing to show, so the panel stays out of the way (#254). */
@@ -63,6 +65,12 @@ export function useSidePanel(patchLayouts: (patch: Partial<LayoutsState>) => voi
       const now = current();
       const showing = panelShown(now) && (now.view ?? 'git') === view;
       setState({ ...now, open: !showing, view });
+    },
+    showGit: (flightId) => {
+      setFollowed(flightId);
+      // One pinned to another flight is pinned to this one instead.
+      if (pinnedLive) setPinnedFlight(flightId);
+      setState({ ...current(), open: true, view: 'git' });
     },
   };
 }

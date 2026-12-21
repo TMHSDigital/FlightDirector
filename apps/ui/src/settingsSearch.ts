@@ -41,6 +41,11 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   },
   {
     page: 'notifications',
+    label: "Toast when a flight's pull request checks fail",
+    words: 'notification pr github ci alert',
+  },
+  {
+    page: 'notifications',
     label: 'Open a window when a flight or the Assistant asks you something',
     words: 'popup pop-up dialog question ask asks modal blur',
   },

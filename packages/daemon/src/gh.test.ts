@@ -76,7 +76,7 @@ describe('the gh the daemon runs', () => {
       'number,title,state,labels,assignees,body',
     ]);
     const pr = fakeGh('', Object.assign(new Error('no pr'), { code: 1 }));
-    expect(await readPr('C:\\repo', pr.run)).toBeNull();
+    expect(await readPr('C:\\repo', pr.run)).toEqual({ failed: 'other' });
     expect(pr.calls[0]?.args.slice(0, 3)).toEqual(['pr', 'view', '--json']);
   });
 

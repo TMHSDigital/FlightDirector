@@ -14,6 +14,7 @@ export type FlightActionId =
   | 'restart'
   | 'sendPrompt'
   | 'popOut'
+  | 'showPr'
   | 'place'
   | 'rename'
   | 'saveAsLaunch'
@@ -114,6 +115,14 @@ export function flightActionGroups(
       id: 'place',
       label: 'Show in tile...',
       title: 'Pick the tile to show this flight in, by click or number, instead of dragging it',
+    });
+  }
+  // The chip on its row, for the keyboard (#643).
+  if (flight.pr) {
+    run.push({
+      id: 'showPr',
+      label: `Show pull request #${flight.pr.number}`,
+      title: "Open the Git view at this branch's pull request and its checks",
     });
   }
   if (!at.inMission) {

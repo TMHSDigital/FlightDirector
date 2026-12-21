@@ -127,6 +127,8 @@ interface BoardState extends CloseState {
   usage: PlanUsage | null;
   /** Flight ids the user focused, most recent first (fuzzy.ts focusedNow, #606). */
   recentFlights: string[];
+  /** The flight whose pull request the Git view should scroll to, once it has it (#643). */
+  prShown: string | null;
 }
 
 /** The phone page's screens: the flight list, one terminal, and the Files and Git panel. */
@@ -167,6 +169,7 @@ export const useBoard = create<BoardState>()(() => ({
   assistantLevel: { level: 'limited', pending: false },
   assistantDriving: false,
   phoneView: 'list',
+  prShown: null,
   assistantRepeat: { repeat: null, pending: null, paused: null, nextAt: null, lastAt: null },
   repeatApi: null,
   daemonErrors: 0,

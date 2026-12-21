@@ -2,7 +2,7 @@
 // read-only `gh pr view` query; docs/SPEC.md, Git panel).
 import { type CheckState, PrInfo } from '@fd/shared';
 import { z } from 'zod';
-import { type RunGh, runGh } from './gh.js';
+import { type GhResult, type RunGh, runGh } from './gh.js';
 
 const FIELDS = 'number,title,url,state,isDraft,reviewDecision,statusCheckRollup';
 const TTL_MS = 30_000;
@@ -59,17 +59,36 @@ export function parsePr(json: string): PrInfo {
   });
 }
 
-/** The PR for the branch checked out in `root`, or null (no PR, no gh, not signed in, offline). */
-export async function readPr(root: string, run: RunGh = runGh): Promise<PrInfo | null> {
-  const { err, stdout } = await run(['pr', 'view', '--json', FIELDS], {
+/**
+ * What gh said of a branch: its pull request, or null when there is none, or why it could not
+ * tell. `gh`: it is missing or not signed in; `limit`: GitHub's rate limit; `other`: offline, a
+ * repo that is not on GitHub, and the rest.
+ */
+export type PrAnswer = { at: number } & PrRead;
+export type PrRead = { pr: PrInfo | null } | { failed: 'gh' | 'limit' | 'other' };
+
+/** Why `gh pr view` failed, from how it ended and what it printed. */
+export function prFailure({ err, stderr }: Pick<GhResult, 'err' | 'stderr'>): PrRead {
+  if (/no pull requests found/i.test(stderr)) return { pr: null };
+  if (/rate limit/i.test(stderr)) return { failed: 'limit' };
+  // gh exits 4 when it needs a sign-in.
+  if (err?.code === 'ENOENT' || err?.code === 4 || /gh auth login/i.test(stderr)) {
+    return { failed: 'gh' };
+  }
+  return { failed: 'other' };
+}
+
+/** The PR for the branch checked out in `root`. */
+export async function readPr(root: string, run: RunGh = runGh): Promise<PrRead> {
+  const { err, stdout, stderr } = await run(['pr', 'view', '--json', FIELDS], {
     cwd: root,
     timeout: 15_000,
   });
-  if (err) return null;
+  if (err) return prFailure({ err, stderr });
   try {
-    return parsePr(stdout);
+    return { pr: parsePr(stdout) };
   } catch {
-    return null;
+    return { failed: 'other' };
   }
 }
 
@@ -78,19 +97,17 @@ export async function readPr(root: string, run: RunGh = runGh): Promise<PrInfo |
  * branch checked out there is another pull request (#490).
  */
 export class PrCache {
-  readonly #read: (root: string) => Promise<PrInfo | null>;
+  readonly #read: (root: string) => Promise<PrRead>;
   readonly #now: () => number;
-  readonly #entries = new Map<string, { at: number; value: Promise<PrInfo | null> }>();
+  readonly #entries = new Map<string, { at: number; value: Promise<PrAnswer> }>();
 
-  constructor(
-    read: (root: string) => Promise<PrInfo | null> = readPr,
-    now: () => number = Date.now,
-  ) {
+  constructor(read: (root: string) => Promise<PrRead> = readPr, now: () => number = Date.now) {
     this.#read = read;
     this.#now = now;
   }
 
-  get(root: string, branch = ''): Promise<PrInfo | null> {
+  /** The answer, with when it was asked for. */
+  get(root: string, branch = ''): Promise<PrAnswer> {
     const now = this.#now();
     // Old answers go, so the map holds only what is still reused.
     for (const [key, entry] of this.#entries) {
@@ -99,7 +116,7 @@ export class PrCache {
     const key = `${root}\0${branch}`;
     const hit = this.#entries.get(key);
     if (hit) return hit.value;
-    const value = this.#read(root);
+    const value = this.#read(root).then((read) => ({ at: now, ...read }));
     this.#entries.set(key, { at: now, value });
     return value;
   }

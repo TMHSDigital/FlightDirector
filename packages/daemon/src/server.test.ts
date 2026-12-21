@@ -238,7 +238,7 @@ beforeEach(async () => {
     clones: cloneService,
     layouts: new LayoutStore(null),
     resume,
-    git: new GitService(fakeGit, new PrCache(async () => PR)),
+    git: new GitService(fakeGit, new PrCache(async () => ({ pr: PR }))),
     settings,
     files: new FileService(
       new GitService(fakeGit),

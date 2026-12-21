@@ -139,6 +139,8 @@ export const Settings = z.object({
   worktreeRoot: z.string().max(1024).regex(ABSOLUTE_PATH, 'must be an absolute path').optional(),
   /** Opt-in: a toast when a flight finishes while the board is not in front. */
   toastOnDone: z.boolean().optional(),
+  /** Opt-in: a toast when a flight's pull request checks go from pending to failing (#643). */
+  toastOnPrFail: z.boolean().optional(),
   /**
    * Open a window over the board when a flight asks a question or the Assistant asks the user's
    * OK (docs/SPEC.md, The ask window): on unless false. It decides how plainly the Assistant's own

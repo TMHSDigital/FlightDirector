@@ -14,6 +14,7 @@ import {
   houstonState,
   missionNews,
   nextFlight,
+  prNews,
   signInNews,
   unseen,
 } from './attention';
@@ -161,6 +162,7 @@ describe('houstonState', () => {
       missions: [],
       signIn: null,
       usage: null,
+      prs: [],
     });
   });
 
@@ -171,6 +173,49 @@ describe('houstonState', () => {
       toastDone: true,
       done: [{ id: 'done', name: 'done', summary: 'Fixed the tests.' }],
     });
+  });
+});
+
+describe('prNews (#643)', () => {
+  const pr = { number: 12, state: 'open', checks: 'failing', failedAt: 1_000 } as const;
+  const on = (id: string, more: Partial<FlightInfo> = {}) =>
+    ({
+      id,
+      cwd: 'C:\\work\\shop',
+      name: id,
+      muted: false,
+      worktree: null,
+      pr,
+      ...more,
+    }) as FlightInfo;
+
+  it('tells once of checks that just failed, however many flights are on the branch', () => {
+    expect(prNews([on('api'), on('web')], 2_000)).toEqual([
+      {
+        key: 'api:12:1000',
+        flightId: 'api',
+        title: 'api: checks failed on #12',
+        body: 'Its Git view names the checks that fail.',
+      },
+    ]);
+  });
+
+  it('says nothing of a muted flight, old news, or checks not seen to fail', () => {
+    expect(prNews([on('api', { muted: true })], 2_000)).toEqual([]);
+    expect(prNews([on('api')], 1_000 + 10 * 60_000)).toEqual([]);
+    expect(prNews([on('api', { pr: { ...pr, failedAt: undefined } })], 2_000)).toEqual([]);
+    expect(prNews([on('api', { pr: null })], 2_000)).toEqual([]);
+  });
+
+  it('is sent only when the user asked for it', () => {
+    const now = Date.now();
+    const flights = [
+      { ...on('api'), status: 'idle', exit: null, pr: { ...pr, failedAt: now } },
+    ] as FlightInfo[];
+    const prs = (asked: boolean) =>
+      houstonState(flights, false, [], now, undefined, [], [], null, asked).prs;
+    expect(prs(false)).toEqual([]);
+    expect(prs(true)).toHaveLength(1);
   });
 });
 

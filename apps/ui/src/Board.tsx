@@ -795,6 +795,13 @@ export function Board({
     onPlace: startPlacing,
     onSaveAsLaunch: (flight) => saveFlightsAsLaunch([flight]),
     onHandOff: setHandingOff,
+    onShowPr: (flight) => {
+      side.showGit(flight.id);
+      useBoard.setState({
+        prShown: flight.id,
+        ...(onPhone ? { phoneView: 'panel' as const } : {}),
+      });
+    },
     onResume: onResumeExited,
     onRestart: onRestartExited,
     onClose: onCloseFlight,
@@ -811,6 +818,7 @@ export function Board({
       onPlace: call('onPlace'),
       onSaveAsLaunch: call('onSaveAsLaunch'),
       onHandOff: call('onHandOff'),
+      onShowPr: call('onShowPr'),
       onResume: call('onResume'),
       onRestart: call('onRestart'),
       onClose: call('onClose'),

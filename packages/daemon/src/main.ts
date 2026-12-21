@@ -29,6 +29,7 @@ import { MissionService } from './missions.js';
 import { PermissionDesk } from './permissions.js';
 import { PhoneService } from './phone.js';
 import { listenLocal } from './port.js';
+import { PrWatch, wirePrWatch } from './pr-watch.js';
 import { runPreflight } from './preflight.js';
 import { createClaudeSpawner } from './pty.js';
 import { QuestionDesk } from './questions.js';
@@ -118,6 +119,15 @@ const conflictWatch = new ConflictWatch({
   branchStart: branchStartWith(runGit),
 });
 wireConflictWatch(registry, conflictWatch);
+// Each flight's pull request and checks, for its row (#643).
+const prWatch = new PrWatch({
+  flights: () => registry.list(),
+  head: (folder) => git.prBranch(folder),
+  ask: (root, branch) => git.prAnswer(root, branch),
+  publish: (flightId, pr) => registry.setPr(flightId, pr),
+});
+wirePrWatch(registry, prWatch);
+prWatch.start();
 const settings = new SettingsStore(dataDir ? path.join(dataDir, 'settings.json') : null);
 // Detailed logging (docs/SPEC.md, Detailed logging): in logs\, at the level the user set.
 trace.configure(dataDir ? path.join(dataDir, 'logs') : null);
@@ -285,6 +295,7 @@ wireStop(
   async (why) => {
     const stopping = Date.now();
     conflictWatch.dispose();
+    prWatch.dispose();
     assistant.dispose();
     asks.dispose();
     windowBridge.dispose();

@@ -11,6 +11,7 @@ import {
   type FlightExit,
   type FlightInfo,
   FlightInfo as FlightInfoSchema,
+  type FlightPr,
   type FlightRole,
   type FlightStatus,
   type FlightWorktree,
@@ -1220,6 +1221,17 @@ export class FlightRegistry {
     else flight.info.conflicts = undefined;
     if (merged) flight.info.merged = true;
     else flight.info.merged = undefined;
+    this.#pushList(flight);
+  }
+
+  /**
+   * A flight's pull request (pr-watch.ts, #643): null when its branch has none yet, undefined when
+   * there is nothing to say. Unknown flights are ignored.
+   */
+  setPr(flightId: string, pr: FlightPr | null | undefined): void {
+    const flight = this.#flights.get(flightId);
+    if (!flight || JSON.stringify(flight.info.pr) === JSON.stringify(pr)) return;
+    flight.info.pr = pr;
     this.#pushList(flight);
   }
 

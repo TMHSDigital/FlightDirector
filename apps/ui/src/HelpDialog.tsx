@@ -526,7 +526,8 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                 <p>Pick a page from the list on the left:</p>
                 <ul>
                   <li>
-                    <strong>Notifications</strong>: a toast for each finished run.
+                    <strong>Notifications</strong>: a toast for each finished run, and one when a
+                    pull request's checks fail.
                   </li>
                   <li>
                     <strong>Font size</strong>: the terminals' text.

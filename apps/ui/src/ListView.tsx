@@ -8,15 +8,24 @@ import {
   tokenTotal,
 } from '@fd/shared';
 import type { DockviewApi } from 'dockview-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useContext, useEffect, useMemo, useState } from 'react';
 import { type AssistantInList, AssistantListPanel } from './AssistantListPanel';
 import { withoutAssistant } from './assistant';
+import { RowHandlersContext } from './boardContext';
 import type { DaemonClient } from './client';
 import { conflictNote, overlapNote, overlapsBesideConflicts } from './constellation';
 import { FlightRowActions, MERGED_NOTE } from './FlightRow';
 import { filledWith } from './flightPrompts';
 import { rankFlights } from './fuzzy';
 import { flightLabel } from './layout';
+import {
+  PR_CHIP_TITLE,
+  PR_FILTERS,
+  type PrFilter,
+  PrFilterChips,
+  prChipClass,
+  prText,
+} from './PrChip';
 import { PromptChips } from './PromptChips';
 import { SetupNotes } from './SetupNotes';
 import {
@@ -220,7 +229,11 @@ export function ListView({
   const everyFlight = useBoard((s) => s.flights);
   const flights = useMemo(() => withoutAssistant(everyFlight), [everyFlight]);
   const hasEditor = useHasEditor();
-  const rows = rankFlights(flights, '');
+  const onShowPr = useContext(RowHandlersContext)?.onShowPr;
+  const every = rankFlights(flights, '');
+  const [prFilter, setPrFilter] = useState<PrFilter | null>(null);
+  // The table, and so the ticks and the prompt, hold only what the filter shows.
+  const rows = prFilter ? every.filter(PR_FILTERS[prFilter].has) : every;
   // The same constellation warnings as the sidebar rows, so a merge here is never blind.
   const [overlapsOf] = useState(overlapsMemo);
   const overlaps = overlapsOf(flights);
@@ -232,7 +245,7 @@ export function ListView({
   const now = useNow(30_000);
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
 
-  if (rows.length === 0) {
+  if (every.length === 0) {
     return (
       <div className="list-view">
         <AssistantListPanel assistant={assistant} />
@@ -258,6 +271,7 @@ export function ListView({
     <div className="list-view">
       <AssistantListPanel assistant={assistant} />
       <PromptBox flightIds={selected} which="ticked" onPrompt={onPrompt} />
+      <PrFilterChips flights={every} on={prFilter} onChange={setPrFilter} />
       <table>
         <thead>
           <tr>
@@ -303,6 +317,16 @@ export function ListView({
                   <div className="list-constellation" title="The mission this flight is part of">
                     {f.constellation.name}
                   </div>
+                )}
+                {f.pr && (
+                  <button
+                    type="button"
+                    className={prChipClass(f.pr)}
+                    title={PR_CHIP_TITLE}
+                    onClick={() => onShowPr?.(f)}
+                  >
+                    {prText(f.pr)}
+                  </button>
                 )}
                 <SetupNotes flight={f} />
                 <MemberNotes flight={f} overlaps={overlaps.get(f.id)} nameOf={nameOf} />

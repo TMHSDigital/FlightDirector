@@ -957,6 +957,20 @@ export function promptable(f: Pick<FlightInfo, 'exit' | 'status' | 'background'>
 /** The most characters of a tool's name a hook payload and a flight carry. */
 export const MAX_TOOL_NAME = 128;
 
+/**
+ * A flight's branch's pull request in short, for its row and the list view (#643). GET
+ * /flights/<id>/git/pr has all of it.
+ */
+export const FlightPr = z.object({
+  number: z.number().int(),
+  state: z.enum(['open', 'draft', 'merged', 'closed']),
+  /** Its checks in one word, the worst first; null with none, or once merged or closed. */
+  checks: z.enum(['passing', 'pending', 'failing']).nullable(),
+  /** When its checks went from pending to failing, while they fail: Houston's news. */
+  failedAt: z.number().optional(),
+});
+export type FlightPr = z.infer<typeof FlightPr>;
+
 const tokenCount = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
 
 /** Tokens a flight's replies used (#611), as Claude Code's transcript counts them. */
@@ -1125,6 +1139,11 @@ export const FlightInfo = z.object({
    * memory only, like turns. Unset before its first counted reply.
    */
   tokens: FlightTokens.optional(),
+  /**
+   * Its branch's pull request (#643), or null when GitHub has none for that branch yet. Unset when
+   * that is not known: no gh, no repo on GitHub, the default branch. Memory only.
+   */
+  pr: FlightPr.nullable().optional(),
 });
 export type FlightInfo = z.infer<typeof FlightInfo>;
 
@@ -1634,6 +1653,18 @@ export const HoustonState = z.object({
     })
     .nullable()
     .default(null),
+  /** Pull requests whose checks just failed (#643), when the user asked for that: a toast per key. */
+  prs: z
+    .array(
+      z.object({
+        key: z.string().max(200),
+        flightId: FlightId,
+        title: z.string().max(400),
+        body: z.string().max(1024),
+      }),
+    )
+    .max(256)
+    .default([]),
   /** A window of the plan's usage past USAGE_TOAST_PCT (#640): one plain toast per key. */
   usage: z
     .object({

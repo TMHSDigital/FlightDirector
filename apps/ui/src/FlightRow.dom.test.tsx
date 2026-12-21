@@ -57,6 +57,7 @@ function List({
   onStop = nothing,
   onRemoveWorktree = nothing,
   onSaveAsLaunch = nothing,
+  onShowPr = nothing,
 }: {
   flights?: FlightInfo[];
   sort?: 'start' | 'status';
@@ -64,6 +65,7 @@ function List({
   onStop?: (flight: FlightInfo) => void;
   onRemoveWorktree?: (flight: FlightInfo) => void;
   onSaveAsLaunch?: (flight: FlightInfo) => void;
+  onShowPr?: (flight: FlightInfo) => void;
 }) {
   const [endedOpen, setEndedOpen] = useState(true);
   const [order, setOrder] = useState<string[]>();
@@ -95,6 +97,7 @@ function List({
     onPlace: () => undefined,
     onSaveAsLaunch,
     onHandOff: nothing,
+    onShowPr,
     onResume: nothing,
     onRestart: nothing,
     onClose,
@@ -141,6 +144,27 @@ const tabStops = () =>
     .filter((el) => el.tabIndex === 0)
     .map((el) => el.dataset.row);
 const key = (name: string) => press(document.activeElement as HTMLElement, name);
+
+describe("a flight's pull request (#643)", () => {
+  const pr = { number: 123, state: 'open', checks: 'failing' } as const;
+
+  it('shows on its row, and a click on it opens the Git view instead of the tile', () => {
+    vi.mocked(revealFlight).mockClear();
+    const onShowPr = vi.fn();
+    render(
+      <List flights={[flight('api', { pr }), flight('web', { pr: null })]} onShowPr={onShowPr} />,
+    );
+    const chip = find('[data-row="flight:api"] .pr-chip');
+    expect(chip.textContent).toBe('#123 checks failing');
+    expect(rowOf('api').getAttribute('aria-label')).toContain('pull request #123 checks failing');
+    expect(rowOf('web').querySelector('.pr-chip')).toBeNull();
+    click(chip);
+    expect(onShowPr).toHaveBeenCalledWith(expect.objectContaining({ id: 'api' }));
+    expect(revealFlight).not.toHaveBeenCalled();
+    click(rowOf('api'));
+    expect(revealFlight).toHaveBeenCalledTimes(1);
+  });
+});
 
 describe('the flight list by keyboard', () => {
   it('is one tab stop: the first row, and none of the buttons on the rows', () => {

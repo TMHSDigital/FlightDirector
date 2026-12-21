@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkState, PrCache, parsePr } from './pr.js';
+import { checkState, PrCache, parsePr, prFailure } from './pr.js';
 
 const sample = {
   number: 42,
@@ -52,6 +52,21 @@ describe('checkState', () => {
   });
 });
 
+describe('prFailure (#643)', () => {
+  const failed = (stderr: string, code: string | number = 1) =>
+    prFailure({ err: Object.assign(new Error('gh'), { code }) as never, stderr });
+  it('tells a branch with no pull request from a gh that could not say', () => {
+    expect(failed('no pull requests found for branch "feat/x"')).toEqual({ pr: null });
+    expect(failed('', 'ENOENT')).toEqual({ failed: 'gh' });
+    expect(failed('To get started with GitHub CLI, please run:  gh auth login', 4)).toEqual({
+      failed: 'gh',
+    });
+    expect(failed('GraphQL: API rate limit exceeded for user ID 1.')).toEqual({ failed: 'limit' });
+    expect(failed('no git remotes found')).toEqual({ failed: 'other' });
+    expect(failed('error connecting to api.github.com')).toEqual({ failed: 'other' });
+  });
+});
+
 describe('PrCache', () => {
   it('reuses a result for 30 seconds per repo', async () => {
     let now = 0;
@@ -59,7 +74,7 @@ describe('PrCache', () => {
     const cache = new PrCache(
       async () => {
         calls++;
-        return null;
+        return { pr: null };
       },
       () => now,
     );
@@ -77,7 +92,7 @@ describe('PrCache', () => {
     const cache = new PrCache(
       async (root) => {
         asked.push(root);
-        return null;
+        return { pr: null };
       },
       () => now,
     );

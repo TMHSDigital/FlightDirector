@@ -1022,3 +1022,40 @@
 .ask-window-later {
   margin-left: auto;
 }
+
+/* A flight's pull request (#643): amber when its checks fail, dimmed once it is over. */
+.pr-chip {
+  flex: none;
+  padding: 0 5px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 11px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.pr-chip:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+.pr-chip-failing {
+  border-color: var(--amber);
+  color: var(--amber);
+}
+
+.pr-chip-over {
+  border-color: var(--line);
+  color: var(--text-3);
+}
+
+.list-view td .pr-chip {
+  margin: 2px 0 0 22px;
+}
+
+.list-view .pr-filters {
+  padding: 6px 0;
+}

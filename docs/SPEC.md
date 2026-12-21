@@ -207,6 +207,17 @@ States: `starting`, `working`, `needs-you`, `background`, `scheduled`, `paused`,
 - Read-only. Data from `git` and `gh` CLIs run by the daemon. `git` runs with `GIT_OPTIONAL_LOCKS=0`, so the panel never holds the index lock while Claude uses git. Untracked files use `--untracked-files=normal`, so a new folder is one entry and very large trees stay fast. Each change list shows its first 500 files and says how many more there are. At most one summary runs at a time per repo; requests that arrive meanwhile share the next one.
 - Refresh on file changes (Node's recursive `fs.watch`, which on Windows is the OS change feed with no up-front scan of the tree; debounced 500ms; ignores `.git/objects`, `.git/logs`, `node_modules`, build output) and on every `Stop` hook. One watcher per repo, shared by its flights. A linked worktree keeps its git folder outside its own folder (under the main repo's `.git\worktrees`), so that folder is watched too, and a commit in a worktree refreshes the panel without waiting for a `Stop`.
 
+## Pull requests on the board (#643)
+
+Each flight's row, and the list view, show its branch's pull request without the flight being focused: "#123 checks failing" in amber, "#123 checks pending" or "passing", "#123 draft", and "#123 merged" or "closed" dimmed. A click (or **Show pull request #123** in the row's menu) opens the Git view at that flight's **Pull request** section, which names the failing checks.
+
+- `pr-watch.ts` keeps it as `pr` on the flight, with the Git panel's own `gh pr view` query and 30 second cache. `null` means GitHub has none for that branch yet; it is left out when that is not known, and nothing shows: no `gh` or not signed in, a repo that is not on GitHub, the repo's default branch, no branch checked out. None of these writes to `daemon.log`.
+- **Pace.** Every 30 seconds while checks run, for 10 minutes after the branch moves, and for 2 after a turn ends (when a flight pushes); every 2 minutes otherwise; every 10 once merged or closed. At most two queries at once and 24 a minute for the whole board, the longest waiting first, so with many flights moving at once each is looked at less often. A flight that is `starting` is not looked at.
+- **Backing off.** No `gh`, or signed out: nothing is asked for 10 minutes. GitHub's rate limit: 15 minutes, and what was known stays. Any other failure doubles that flight's own wait, from 1 minute to 10.
+- **List view filters.** **PR checks failing** and **No PR yet**, each with its count, above the table; shown only when they would show a flight. Ticks and the prompt box reach only the flights shown.
+- **Houston.** **Toast when a flight's pull request checks fail** in Settings, Notifications (`Settings.toastOnPrFail`, off by default): one toast when checks go from pending to failing while the window is not in front, not for a muted flight, and one for a branch however many flights are on it. No red: that is for needs you.
+- The Assistant's `app_status` gives each flight's `pullRequest` (number, state, checks).
+
 ## Launches
 
 - Managed in the UI. Stored as JSON in Electron `userData` (`%APPDATA%\FlightDirector`).

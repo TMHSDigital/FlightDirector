@@ -71,6 +71,7 @@ export function useHoustonSync(flights: FlightInfo[]): string {
   const heard = useRef({ blocked: new Set<string>(), done: new Set<string>() });
   const [said, setSaid] = useState('');
   const toastDone = useBoard((s) => s.settings.toastOnDone === true);
+  const toastPrFail = useBoard((s) => s.settings.toastOnPrFail === true);
   const missions = useBoard((s) => s.missions);
   const signIn = useBoard((s) => s.signIn);
   const asks = useBoard((s) => s.assistantAsks);
@@ -94,6 +95,7 @@ export function useHoustonSync(flights: FlightInfo[]): string {
       asks,
       cards,
       usage,
+      toastPrFail,
     );
     const key = JSON.stringify(state);
     if (key === sent.current) return;
@@ -105,7 +107,7 @@ export function useHoustonSync(flights: FlightInfo[]): string {
       done: new Set(state.done.map((f) => f.id)),
     };
     if (text) setSaid(text);
-  }, [flights, toastDone, missions, signIn, asks, cards, usage, minute]);
+  }, [flights, toastDone, missions, signIn, asks, cards, usage, toastPrFail, minute]);
   return said;
 }
 

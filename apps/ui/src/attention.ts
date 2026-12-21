@@ -105,6 +105,8 @@ export function houstonState(
   cards: readonly PermissionCard[] = [],
   /** The plan's usage windows, as flights last reported them (#640). */
   usage: PlanUsage | null = null,
+  /** Whether the user asked for a toast when a pull request's checks fail (#643). */
+  toastPrFail = false,
 ): HoustonState {
   // A card closes PERMISSION_HOLD_MS after it was asked; in its last minutes, one reminder (#349).
   const closing = new Set(
@@ -142,6 +144,7 @@ export function houstonState(
     missions: missionNews(missions, now),
     signIn: signInNews(signIn, active, now),
     usage: usageNews(usage, now),
+    prs: toastPrFail ? prNews(own, now) : [],
   };
 }
 
@@ -185,6 +188,30 @@ export function usageNews(usage: PlanUsage | null, now: number): HoustonState['u
     title: `${label} plan usage at ${pctText(top.window.usedPct)}`,
     body: `It resets in ${timeLeft(top.window.resetsAt - now)}. Flights stop when it runs out: hold new launches, or stop flights you can wait on.`,
   };
+}
+
+/** How long after its checks failed a pull request still gets its toast. */
+const PR_NEWS_MS = 10 * 60_000;
+
+/**
+ * Pull requests whose checks went from pending to failing in the last minutes (#643), one for each
+ * however many flights are on its branch.
+ */
+export function prNews(flights: readonly FlightInfo[], now: number): HoustonState['prs'] {
+  const news = new Map<string, HoustonState['prs'][number]>();
+  for (const f of flights) {
+    if (f.muted || !f.pr || f.pr.failedAt === undefined || now - f.pr.failedAt >= PR_NEWS_MS)
+      continue;
+    const pull = `${f.worktree?.repo ?? f.cwd}\0${f.pr.number}`;
+    if (news.has(pull)) continue;
+    news.set(pull, {
+      key: `${f.id}:${f.pr.number}:${f.pr.failedAt}`,
+      flightId: f.id,
+      title: `${flightLabel(f)}: checks failed on #${f.pr.number}`,
+      body: 'Its Git view names the checks that fail.',
+    });
+  }
+  return [...news.values()];
 }
 
 /** How long after landing a mission still gets its "landed" toast (so a restart does not repeat old ones). */

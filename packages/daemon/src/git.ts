@@ -20,7 +20,8 @@ import { RequestError } from './errors.js';
 import { flightEnv } from './flight-env.js';
 import { LOG_FORMAT, parseLog, parseNameStatus, parseStatus } from './git-parse.js';
 import { isInside } from './path-list.js';
-import { PrCache } from './pr.js';
+import { type PrAnswer, PrCache } from './pr.js';
+import type { PrBranch } from './pr-watch.js';
 import { loopTime } from './stall-watch.js';
 import { trace } from './trace.js';
 
@@ -344,7 +345,29 @@ export class GitService {
       (out) => out.trim(),
       () => '',
     );
+    const answer = await this.#prs.get(root, branch);
+    return 'pr' in answer ? answer.pr : null;
+  }
+
+  /** The same query for the board's rows (#643), through the same cache, with why it failed. */
+  prAnswer(root: string, branch: string): Promise<PrAnswer> {
     return this.#prs.get(root, branch);
+  }
+
+  /** The branch and commit a folder is on, or null outside a repo, on no branch, or with no commit. */
+  async prBranch(cwd: string): Promise<PrBranch | null> {
+    const out = await this.#run(cwd, [
+      'rev-parse',
+      '--show-toplevel',
+      'HEAD',
+      '--abbrev-ref',
+      'HEAD',
+    ]).catch(() => '');
+    const [top, commit, branch] = out.trim().split(/\r?\n/);
+    if (!top || !commit || !branch || branch === 'HEAD') return null;
+    const root = path.normalize(top);
+    const base = await this.#baseRef(root);
+    return { root, branch, commit, isDefault: base?.replace(/^origin\//, '') === branch };
   }
 
   /** The repo root containing `cwd`, or null if `cwd` is not in a git repo. */

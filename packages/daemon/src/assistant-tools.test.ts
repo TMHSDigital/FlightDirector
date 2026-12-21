@@ -135,6 +135,21 @@ describe('the Assistant tools', () => {
     expect(json.claudeCodeSignedIn).toBe(true);
   });
 
+  it("app_status gives each flight's pull request, none yet, or nothing when not known (#643)", async () => {
+    const s = services({
+      flights: () => [
+        ME,
+        flight('a', { pr: { number: 12, state: 'open', checks: 'failing', failedAt: 5 } }),
+        flight('b', { pr: null }),
+        flight('c'),
+      ],
+    });
+    const { json } = await run('app_status', {}, s);
+    expect(json.flights[0].pullRequest).toEqual({ number: 12, state: 'open', checks: 'failing' });
+    expect(json.flights[1].pullRequest).toBeNull();
+    expect(json.flights[2]).not.toHaveProperty('pullRequest');
+  });
+
   it('app_status lists the missions not over, and only counts the ended ones unless asked (#537)', async () => {
     const ended = { ...mission(), id: 'old', phase: 'landed' } as MissionInfo;
     const s = services({ missions: () => [mission(), ended] });

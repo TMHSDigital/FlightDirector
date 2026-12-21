@@ -323,7 +323,7 @@
 /* Paged dialogs (the guide and Settings): a list of pages down the left and one page beside it.
    The dialog is as tall as its tallest page (or its list of pages), up to min(700px, 86vh), so
    short pages sit in a shorter box and moving between pages does not jump (#285); a page scrolls
-   only when it is longer than the dialog. */
+   only when it is itself longer than the dialog, and opens at its top (#673). */
 .settings.paged {
   display: flex;
   flex-direction: column;
@@ -421,18 +421,24 @@
   box-shadow: inset 2px 0 0 var(--fd-select);
 }
 
+/* The box does not scroll: each page scrolls itself, so a short page has no scrollbar and none
+   is left scrolled by the page before it (#673). Its one row is the box's height, which the
+   tallest page sets (up to the dialog's limit). */
 .page {
   display: grid;
+  grid-template-rows: minmax(0, 1fr);
   flex: 1;
   min-width: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  overflow: hidden;
 }
 
 /* Every page in one cell: the box is as tall as the tallest, and the hidden ones are not seen. */
 .page > section {
   grid-area: 1 / 1;
   min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .page > section[hidden] {

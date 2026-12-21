@@ -7,7 +7,7 @@ import {
 } from '@fd/shared';
 import { createContext, type ReactNode, useContext, useState } from 'react';
 import { useDialogFocus } from './dialogFocus';
-import { PageNav } from './PageNav';
+import { PageNav, usePageTop } from './PageNav';
 import { STATUS_LABEL, StatusDot } from './StatusDot';
 import { useBoard } from './store';
 
@@ -94,6 +94,7 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
   const hotkeys = resolveHotkeys(settings);
   const dialog = useDialogFocus<HTMLDivElement>();
   const [page, setPage] = useState<HelpTopic>(topic ?? 'basics');
+  const pageBox = usePageTop(page);
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: clicking the dimmed backdrop closes the dialog; the Close button does the same
     // biome-ignore lint/a11y/useKeyWithClickEvents: the Close button is the keyboard path
@@ -125,7 +126,7 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
             onPick={setPage}
           />
           <PageContext.Provider value={page}>
-            <div className="page help-body">
+            <div className="page help-body" ref={pageBox}>
               <Topic id="basics" title="The basics">
                 <p>
                   A <strong>flight</strong> is one Claude Code session in a folder. FlightDirector

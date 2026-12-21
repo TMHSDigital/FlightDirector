@@ -31,7 +31,7 @@ import { PROTECTED_MARK } from './handsOff';
 import { LoggingSettings } from './LoggingSettings';
 import { MODES } from './launchForm';
 import { MissionTemplatesSettings } from './MissionTemplatesSettings';
-import { PageNav } from './PageNav';
+import { PageNav, usePageTop } from './PageNav';
 import { PhoneSettings } from './PhoneSettings';
 import { QuickActionsSettings } from './QuickActionsSettings';
 import { RemoteControlSettings } from './RemoteControlSettings';
@@ -130,6 +130,7 @@ export function SettingsDialog({
   const [busy, setBusy] = useState(false);
   // Each section is a page of its own, picked from the list on the left.
   const [page, setPage] = useState<SettingsPage>(initialPage);
+  const pageBox = usePageTop(page);
   // The search over every setting (#526), and the setting it last opened, to show it.
   const [search, setSearch] = useState('');
   const hits = useMemo(() => searchSettings(search), [search]);
@@ -365,7 +366,7 @@ export function SettingsDialog({
               />
             )}
           </div>
-          <div className="page">
+          <div className="page" ref={pageBox}>
             <section id="settings-notifications" role="tabpanel" hidden={page !== 'notifications'}>
               <h3>Notifications</h3>
               <label className="row">

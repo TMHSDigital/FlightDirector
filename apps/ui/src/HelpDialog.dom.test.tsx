@@ -37,6 +37,21 @@ describe('HelpDialog', () => {
     expect(document.activeElement).toBe(tab('files-git'));
   });
 
+  it('opens each topic at its top, not where it was left (#673)', () => {
+    const scrolled: string[] = [];
+    const before = Element.prototype.scrollTo;
+    Element.prototype.scrollTo = function (this: Element) {
+      scrolled.push(this.id);
+    } as typeof Element.prototype.scrollTo;
+    try {
+      render(<HelpDialog onClose={() => undefined} topic="missions" />);
+      click(find('.page-tab[data-page="tiles"]'));
+      expect(scrolled).toEqual(['help-missions', 'help-tiles']);
+    } finally {
+      Element.prototype.scrollTo = before;
+    }
+  });
+
   it("names every Settings page in Settings' own order", () => {
     render(<HelpDialog onClose={() => undefined} topic="settings" />);
     const pages = [...find('#help-settings').querySelectorAll('li > strong:first-child')].map(

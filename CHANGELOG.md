@@ -12,6 +12,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - **Stopping a flight no longer counts as an error when a child had already exited.** taskkill could not end a child process that had exited on its own, and that miss was logged as a daemon error at almost every stop, Quit, and update. It is now an ordinary line; a root or a child still running after taskkill is still an error, and the log keeps taskkill's reason (#662).
 - **Dated file names stay readable in the Assistant log and activity records.** A path or file name with a date in it, such as `2026-12-20-pages-redesign.html`, was taken for a secret and written as `<token>`. Paths and slugs are kept now; random tokens are still taken out (#679).
 - **Settings no longer shows Full as chosen before you confirm it.** Picking **Full** in Settings, Assistant selected it at once, while its warning was still open and the Assistant was still Limited. Limited now stays selected until you press **Let the Assistant act as me** (#669).
+- **Settings and the guide open each page at its top.** Every page scrolled as far as the longest one, so a short page showed a scrollbar over blank space, and a page opened where the last one was left, Hotkeys showing only its last keys. Each page now scrolls only through its own content and opens at its top; the dialog keeps one size (#673).
 
 ## 1.22.0 (2026-12-19)
 

@@ -1,4 +1,17 @@
-import type { KeyboardEvent } from 'react';
+import { type KeyboardEvent, useLayoutEffect, useRef } from 'react';
+
+/**
+ * For a paged dialog's box of pages: each page that comes to show opens at its top (#673), not
+ * where it was last left. Give the result to the box as its ref.
+ */
+export function usePageTop<Id extends string>(page: Id) {
+  const box = useRef<HTMLDivElement>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs again each time the page changes
+  useLayoutEffect(() => {
+    box.current?.querySelector<HTMLElement>(':scope > section:not([hidden])')?.scrollTo?.(0, 0);
+  }, [page]);
+  return box;
+}
 
 /**
  * The pages of a paged dialog (the guide, Settings) as a list down its left side: one page shows

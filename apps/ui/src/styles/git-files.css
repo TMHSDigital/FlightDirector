@@ -226,7 +226,11 @@
   flex: none;
 }
 
+/* Each as wide as its label: a sidebar switch shares its width evenly, which here clipped "Side by
+   side" once it stopped wrapping (#676). */
 .editor-bar .seg button {
+  flex: none;
+  min-width: auto;
   padding: 3px 10px;
 }
 

@@ -176,7 +176,7 @@
 }
 
 .constellation-base {
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-width: 6ch;
   color: var(--text-3);
   font-family: var(--font-mono);
@@ -222,7 +222,9 @@
 }
 
 .constellation-head .collapsed-phase {
-  flex: 1 1 auto;
+  /* Placed at its least (6ch), so it shrinks to keep the count and menu on the name's line, and
+     goes to the second line only when the name leaves it less (#668). */
+  flex: 1 1 0;
   min-width: 6ch;
   overflow: hidden;
   text-overflow: ellipsis;

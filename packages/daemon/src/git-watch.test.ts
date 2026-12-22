@@ -2,7 +2,14 @@ import { EventEmitter } from 'node:events';
 import path from 'node:path';
 import type { FlightInfo, HookPayload } from '@fd/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { GitWatch, isIgnored, linkedGitDir, type WatchFn, wireGitWatch } from './git-watch.js';
+import {
+  GitWatch,
+  gitIgnoresWith,
+  isIgnored,
+  linkedGitDir,
+  type WatchFn,
+  wireGitWatch,
+} from './git-watch.js';
 
 describe('isIgnored', () => {
   it('ignores object storage, logs, dependencies, and build output', () => {
@@ -140,9 +147,9 @@ describe('GitWatch', () => {
         watch,
         skip: [],
         gitDir: async () => null,
-        gitIgnores: async (_root, dir) => {
-          asked.push(dir);
-          return ignored.has(dir);
+        gitIgnores: async (_root, dirs) => {
+          asked.push(...dirs);
+          return new Set(dirs.filter((dir) => ignored.has(dir)));
         },
       },
     );
@@ -169,6 +176,77 @@ describe('GitWatch', () => {
     await settle();
     expect(asked.filter((d) => d === '.cache/')).toHaveLength(2);
     expect(changed).toEqual(['f1', 'f1', 'f1']);
+  });
+
+  it('asks about many changed folders in one go, one ask at a time (#568)', async () => {
+    const watcher = new FakeWatcher();
+    const asks: string[][] = [];
+    const answer: ((ignored: string[]) => void)[] = [];
+    const changed: string[] = [];
+    const gw = new GitWatch(
+      async () => 'C:\\r',
+      (id) => changed.push(id),
+      {
+        watch: (_dir, listener) => {
+          watcher.on('change', (name: string) => listener('change', name));
+          return watcher;
+        },
+        gitDir: async () => null,
+        gitIgnores: (_root, dirs) => {
+          asks.push([...dirs]);
+          return new Promise((resolve) => answer.push((ignored) => resolve(new Set(ignored))));
+        },
+      },
+    );
+    await gw.track('f1', 'C:\\r');
+    // A package cache unpacked in the repo: the first folder is asked about, the rest wait for it.
+    for (let i = 0; i < 300; i++) watcher.emit('change', `cache\\p${i}\\index.js`);
+    watcher.emit('change', 'cache\\p0\\more.js');
+    expect(asks).toEqual([['cache/p0/']]);
+    answer[0]?.(['cache/p0/']);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(asks).toHaveLength(2);
+    expect(asks[1]).toHaveLength(299);
+    expect(changed).toEqual([]);
+
+    // One folder of the batch is not ignored: the panel refreshes, once.
+    answer[1]?.((asks[1] ?? []).slice(1));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(changed).toEqual(['f1']);
+    // Nothing is asked twice, and a folder inside an ignored one is not asked about at all.
+    watcher.emit('change', 'cache\\p7\\again.js');
+    watcher.emit('change', 'cache\\p7\\lib\\deep\\x.js');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(asks).toHaveLength(2);
+    expect(changed).toEqual(['f1']);
+  });
+
+  it('keeps no answer that an ignore file changed under (#568)', async () => {
+    const watcher = new FakeWatcher();
+    const asks: string[][] = [];
+    const answer: ((ignored: string[]) => void)[] = [];
+    const gw = new GitWatch(
+      async () => 'C:\\r',
+      () => {},
+      {
+        watch: (_dir, listener) => {
+          watcher.on('change', (name: string) => listener('change', name));
+          return watcher;
+        },
+        gitDir: async () => null,
+        gitIgnores: (_root, dirs) => {
+          asks.push([...dirs]);
+          return new Promise((resolve) => answer.push((ignored) => resolve(new Set(ignored))));
+        },
+      },
+    );
+    await gw.track('f1', 'C:\\r');
+    watcher.emit('change', 'logs\\a.log');
+    watcher.emit('change', '.gitignore');
+    answer[0]?.([]);
+    await vi.advanceTimersByTimeAsync(1000);
+    watcher.emit('change', 'logs\\b.log');
+    expect(asks).toEqual([['logs/'], ['logs/']]);
   });
 
   it('ignores changes only in ignored paths', async () => {
@@ -401,5 +479,60 @@ describe('wireGitWatch', () => {
     flights = [{ id: 'a', cwd, exit: { exitCode: 0 } }];
     changed();
     expect(calls).toEqual([`track a ${cwd}`, 'poke a', 'untrack a']);
+  });
+});
+
+describe('gitIgnoresWith', () => {
+  const failed = (message: string) => Promise.reject(new Error(message));
+
+  it('asks about many folders with few runs, one at a time, each within the command line (#568)', async () => {
+    let running = 0;
+    let most = 0;
+    const runs: string[][] = [];
+    const ignores = gitIgnoresWith(async (_cwd, args) => {
+      most = Math.max(most, ++running);
+      await Promise.resolve();
+      running--;
+      const dirs = args.slice(args.indexOf('--') + 1);
+      runs.push(dirs);
+      const ignored = dirs.filter((d) => d.includes('cache'));
+      return ignored.length ? `${ignored.join('\n')}\n` : failed('exit 1');
+    });
+    const dirs = Array.from({ length: 1000 }, (_, i) => `${i % 2 ? 'cache' : 'src'}/package ${i}/`);
+    const out = await ignores('C:\\r', dirs);
+    expect(out.size).toBe(500);
+    expect(runs.flat()).toEqual(dirs);
+    expect(runs.length).toBeLessThan(4);
+    expect(most).toBe(1);
+    for (const run of runs) expect(run.join('" "').length).toBeLessThan(30_000);
+  });
+
+  it('still answers for the rest when folders are inside a submodule or past a link', async () => {
+    let runs = 0;
+    const ignores = gitIgnoresWith((_cwd, args) => {
+      runs++;
+      const dirs = args.slice(args.indexOf('--') + 1);
+      const inside = dirs.find((d) => d.startsWith('sub/'));
+      if (inside) return failed(`fatal: Pathspec '${inside}' is in submodule 'sub'`);
+      const past = dirs.find((d) => d.startsWith('link/'));
+      if (past) return failed(`fatal: pathspec '${past}' is beyond a symbolic link`);
+      const ignored = dirs.filter((d) => d.startsWith('out'));
+      return ignored.length ? Promise.resolve(`${ignored.join('\n')}\n`) : failed('exit 1');
+    });
+    const inside = Array.from({ length: 200 }, (_, i) => `sub/p${i}/`);
+    const dirs = ['out1/', ...inside, 'subway/', 'link/x/', 'out2/'];
+    expect([...(await ignores('C:\\r', dirs))]).toEqual(['out1/', 'out2/']);
+    // One more run for the submodule, however many of its folders changed, and one for the link.
+    expect(runs).toBe(3);
+  });
+
+  it('runs git once when it cannot answer at all', async () => {
+    let runs = 0;
+    const ignores = gitIgnoresWith(() => {
+      runs++;
+      return failed('fatal: not a git repository');
+    });
+    expect((await ignores('C:\\r', ['a/', 'b/', 'c/'])).size).toBe(0);
+    expect(runs).toBe(1);
   });
 });

@@ -72,16 +72,57 @@ export async function linkedGitDir(
   }
 }
 
-/** Whether git ignores this repo-relative folder (`dir/`) in `root`. */
-export type GitIgnores = (root: string, dir: string) => Promise<boolean>;
+/** Which of these repo-relative folders (`dir/`) git ignores in `root`. */
+export type GitIgnores = (root: string, dirs: readonly string[]) => Promise<ReadonlySet<string>>;
 
-/** `git check-ignore -q` through a git runner: exit 0 is ignored, anything else is not. */
+/** Git's refusal of a folder: 1 is the folder, 2 the submodule it is in, if it is in one. */
+const BAD_FOLDER = /pathspec '(.+?)' is (?:in submodule '(.+?)'|beyond a symbolic link)/i;
+/** How many times one batch is asked about again without the folders git refused. */
+const MAX_ASK_AGAIN = 10;
+/** Whether `dir` is the folder `top` or inside it; both with forward slashes. */
+const isBelow = (top: string, dir: string) => `${dir}/`.startsWith(`${top.replace(/\/+$/, '')}/`);
+
+/** The most characters of folders one `git check-ignore` run is given: Windows caps a command line. */
+const MAX_ASK_CHARS = 20_000;
+
+/**
+ * `git check-ignore` through a git runner, many folders to a run and one run at a time (#568).
+ * Starting git holds the daemon's loop for about 15 ms, and a package cache or a clone in a watched
+ * repo changes hundreds of folders at once. A folder git cannot tell of is not ignored.
+ */
 export function gitIgnoresWith(run: (cwd: string, args: string[]) => Promise<string>): GitIgnores {
-  return (root, dir) =>
-    run(root, ['check-ignore', '-q', '--', dir]).then(
-      () => true,
-      () => false,
-    );
+  const ask = async (root: string, dirs: readonly string[]): Promise<string[]> => {
+    let left = dirs;
+    for (let i = 0; i < MAX_ASK_AGAIN && left.length > 0; i++) {
+      try {
+        const out = await run(root, ['-c', 'core.quotepath=off', 'check-ignore', '--', ...left]);
+        return out.split(/\r?\n/).filter(Boolean);
+      } catch (err) {
+        // Exit 1: none is ignored. A folder inside a submodule or past a link fails the whole
+        // run, so the rest are asked about again without it and what else is there.
+        const at = err instanceof Error ? BAD_FOLDER.exec(err.message) : null;
+        const bad = at?.[2] ?? at?.[1];
+        const rest = bad ? left.filter((dir) => !isBelow(bad, dir)) : left;
+        if (rest.length === left.length) return [];
+        left = rest;
+      }
+    }
+    return [];
+  };
+  return async (root, dirs) => {
+    const ignored = new Set<string>();
+    for (let i = 0; i < dirs.length; ) {
+      const batch: string[] = [];
+      for (let chars = 0; i < dirs.length; i++) {
+        const dir = dirs[i] as string;
+        chars += dir.length + 3;
+        if (batch.length > 0 && chars > MAX_ASK_CHARS) break;
+        batch.push(dir);
+      }
+      for (const dir of await ask(root, batch)) ignored.add(dir);
+    }
+    return ignored;
+  };
 }
 
 /** Folders whose ignore answer is kept per repo, until an ignore file changes. */
@@ -93,7 +134,11 @@ interface Repo {
    * Whether git ignores each folder that changed (#291): a folder .gitignore names (a cache, a
    * temp folder, a log folder) can change all the time, and every change would run git status.
    */
-  ignores: Map<string, boolean | Promise<boolean>>;
+  ignores: Map<string, boolean>;
+  /** Folders that changed and wait for the next ask: one git runs at a time for a repo (#568). */
+  unasked: Set<string>;
+  /** The folders git is being asked about now, or null. */
+  asking: ReadonlySet<string> | null;
   flights: Set<string>;
   timer: ReturnType<typeof setTimeout> | null;
   /** When the first change of the refresh now waiting arrived. */
@@ -148,30 +193,43 @@ export class GitWatch {
   #changedAt(root: string, repo: Repo, rel: string): void {
     const parts = rel.split(/[\\/]/);
     const name = parts.at(-1) ?? '';
-    if (name === '.gitignore' || (parts[0] === '.git' && parts[1] === 'info')) repo.ignores.clear();
+    if (name === '.gitignore' || (parts[0] === '.git' && parts[1] === 'info'))
+      repo.ignores = new Map();
     const dir = parts.slice(0, -1).join('/');
     if (!this.#gitIgnores || dir === '' || parts[0] === '.git') {
       this.#changed(repo);
       return;
     }
-    let known = repo.ignores.get(dir);
-    if (known === undefined) {
-      if (repo.ignores.size >= MAX_IGNORE_ANSWERS) repo.ignores.clear();
-      const asked = this.#gitIgnores(root, `${dir}/`).catch(() => false);
-      known = asked;
-      repo.ignores.set(dir, asked);
-      void asked.then((ignored) => {
-        if (repo.ignores.get(dir) === asked) repo.ignores.set(dir, ignored);
-      });
-    }
-    if (known === true) return;
-    if (known === false) {
+    // Git never takes back a folder inside one it ignores, so an ignored parent answers for it.
+    const above = parts.slice(0, -1).map((_, i) => parts.slice(0, i + 1).join('/'));
+    if (above.some((folder) => repo.ignores.get(folder) === true)) return;
+    if (repo.ignores.get(dir) === false) {
       this.#changed(repo);
       return;
     }
-    void known.then((ignored) => {
-      if (!ignored && this.#repos.get(root) === repo) this.#changed(repo);
-    });
+    if (repo.asking?.has(dir)) return;
+    repo.unasked.add(dir);
+    if (!repo.asking) void this.#askIgnores(root, repo, this.#gitIgnores);
+  }
+
+  /** Asks git about the folders that wait, all in one go, until none is left. */
+  async #askIgnores(root: string, repo: Repo, gitIgnores: GitIgnores): Promise<void> {
+    while (repo.unasked.size > 0 && this.#repos.get(root) === repo) {
+      const dirs = repo.unasked;
+      const answers = repo.ignores;
+      repo.unasked = new Set();
+      repo.asking = dirs;
+      const ignored = await gitIgnores(
+        root,
+        [...dirs].map((dir) => `${dir}/`),
+      ).catch(() => new Set<string>());
+      if (this.#repos.get(root) !== repo) break;
+      if (answers.size + dirs.size > MAX_IGNORE_ANSWERS) answers.clear();
+      // An ignore file that changed meanwhile started a new set: these answers are not for it.
+      for (const dir of dirs) answers.set(dir, ignored.has(`${dir}/`));
+      if (ignored.size < dirs.size) this.#changed(repo);
+    }
+    repo.asking = null;
   }
 
   #skipped(root: string, rel: string): boolean {
@@ -221,6 +279,8 @@ export class GitWatch {
     const repo: Repo = {
       watchers: [],
       ignores: new Map(),
+      unasked: new Set(),
+      asking: null,
       flights: new Set(),
       timer: null,
       since: 0,

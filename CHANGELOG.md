@@ -4,6 +4,10 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+### Fixed
+
+- **Fewer freezes when many folders change at once.** In a repo where a package cache or a clone was being written (a home folder kept in git, for example), FlightDirector started a git process for every folder that changed, hundreds within seconds, and nothing was answered meanwhile: cards, rules, and the board waited for a second or two. It now asks git about them together, one process at a time (#568).
+
 ## 1.25.0 (2026-12-21)
 
 ### Added

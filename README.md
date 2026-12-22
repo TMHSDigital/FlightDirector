@@ -85,7 +85,7 @@ The screenshots use demo projects, with Claude Code's account line removed.
 
 ## Also in the box
 
-- **Launches** with a first prompt, permission mode, model, and extra folders; **Recent** folders; and an **Issue** picker that starts a flight on an open GitHub issue.
+- **Launches** with a first prompt, permission mode, model, and extra folders; **Recent** folders; **Continue** a conversation started in a terminal or VS Code; and an **Issue** picker that starts a flight on an open GitHub issue.
 - **Houston**: a toast, taskbar badge, and tray dot when a flight needs you, a plan is ready, or a mission lands or stalls.
 - **One prompt, many flights** from the list view, now or when each one's turn ends, and **Continue at...** for a flight stopped by the usage limit.
 - **Phone access** (usable but unstable): the board, cards, and the Assistant from a phone paired over your own Tailscale network. Off by default.

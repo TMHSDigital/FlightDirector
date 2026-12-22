@@ -209,6 +209,13 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                     <strong>Recent</strong> in the sidebar lists the folders you used last; click
                     one to start a flight there.
                   </li>
+                  <li>
+                    To go on with a conversation you had with Claude Code in a terminal or VS Code,
+                    choose <strong>Past conversation...</strong> on its launch row, or run{' '}
+                    <strong>Continue a past conversation...</strong> from the command palette.
+                    Claude Code lists the folder's conversations in the flight's tile, and you
+                    choose one there. From then on it is a flight like any other.
+                  </li>
                 </ul>
               </Topic>
 

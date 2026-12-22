@@ -25,6 +25,7 @@ import {
   rowsFromFlights,
   rowsFromLaunch,
   samePath,
+  startsFrom,
   templatesFrom,
   toggleOwnPrompt,
   typedText,
@@ -46,6 +47,9 @@ import { useBoard } from './store';
 import { UsageNote } from './UsageMeter';
 
 let nextKey = 1;
+
+/** Whether a row's own first prompt shows: never one that continues a conversation (#645). */
+const ownPrompt = (r: Row) => r.prompt !== null && !r.conversation;
 
 /**
  * Start flights in several folders at once, with an optional first prompt and Claude options,
@@ -329,7 +333,7 @@ export function LaunchDialog({
     }
     setBusy(true);
     try {
-      const { started, failed } = await launches.start(t);
+      const { started, failed } = await launches.start(startsFrom(chosen, t));
       onLaunched(started);
       if (failed.length === 0) {
         onClose();
@@ -601,10 +605,33 @@ export function LaunchDialog({
                   <span className="launch-path" title={r.repoPath}>
                     {r.repoPath}
                   </span>
-                  <label className="launch-wt" title="Run this flight in its own git worktree">
+                  <select
+                    className="launch-conversation"
+                    value={r.conversation ?? ''}
+                    aria-label={`Conversation for ${r.name}`}
+                    title="Start a new conversation, or continue one Claude Code already has in this folder, from a terminal or VS Code too. A saved launch always starts new ones."
+                    onChange={(e) =>
+                      update(r.key, {
+                        conversation: (e.target.value || undefined) as Row['conversation'],
+                      })
+                    }
+                  >
+                    <option value="">New conversation</option>
+                    <option value="pick">Past conversation...</option>
+                    <option value="latest">Most recent one</option>
+                  </select>
+                  <label
+                    className="launch-wt"
+                    title={
+                      r.conversation
+                        ? 'A new worktree has no past conversation to continue'
+                        : 'Run this flight in its own git worktree'
+                    }
+                  >
                     <input
                       type="checkbox"
-                      checked={r.worktree}
+                      checked={r.worktree && !r.conversation}
+                      disabled={r.conversation !== undefined}
                       onChange={(e) =>
                         update(r.key, {
                           worktree: e.target.checked,
@@ -616,14 +643,19 @@ export function LaunchDialog({
                   </label>
                   <button
                     type="button"
-                    className={`launch-own ${r.prompt !== null ? 'on' : ''}`}
-                    aria-pressed={r.prompt !== null}
-                    title="Give this flight its own first prompt instead of the shared one"
+                    className={`launch-own ${ownPrompt(r) ? 'on' : ''}`}
+                    aria-pressed={ownPrompt(r)}
+                    disabled={r.conversation !== undefined}
+                    title={
+                      r.conversation
+                        ? 'A flight that continues a conversation takes no first prompt'
+                        : 'Give this flight its own first prompt instead of the shared one'
+                    }
                     onClick={() => update(r.key, toggleOwnPrompt(r))}
                   >
                     Prompt
                   </button>
-                  {(issues[r.repoPath] ?? []).length > 0 && (
+                  {!r.conversation && (issues[r.repoPath] ?? []).length > 0 && (
                     <select
                       className="launch-issue"
                       value=""
@@ -653,7 +685,14 @@ export function LaunchDialog({
                   >
                     Remove
                   </button>
-                  {r.worktree && (
+                  {r.conversation && (
+                    <p className="muted launch-conversation-note">
+                      {r.conversation === 'pick'
+                        ? "Claude Code lists this folder's past conversations in the flight's tile: choose one there. It gets no first prompt."
+                        : 'Goes on with the newest conversation in this folder, even one another flight has open. It gets no first prompt.'}
+                    </p>
+                  )}
+                  {r.worktree && !r.conversation && (
                     <div className="launch-wt-fields">
                       <label title="The worktree's branch: a new one is created, an existing one is checked out">
                         Branch
@@ -683,17 +722,17 @@ export function LaunchDialog({
                       </span>
                     </div>
                   )}
-                  {r.prompt !== null && (
+                  {ownPrompt(r) && (
                     <PromptChips
                       onPick={(text) => update(r.key, { prompt: filledWith(r.prompt ?? '', text) })}
                     />
                   )}
-                  {r.prompt !== null && (
+                  {ownPrompt(r) && (
                     <label className="launch-own-prompt">
                       <span>{r.name}'s first prompt (instead of the shared one)</span>
                       <textarea
                         rows={2}
-                        value={r.prompt}
+                        value={r.prompt ?? ''}
                         onChange={(e) => update(r.key, { prompt: e.target.value })}
                       />
                     </label>

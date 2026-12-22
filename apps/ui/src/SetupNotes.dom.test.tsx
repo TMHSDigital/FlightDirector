@@ -21,3 +21,8 @@ it('says a flight is setting up, and names what its worktree did not get (#639)'
   // Nothing to say of a flight that has ended.
   expect(text({ settingUp: true, exit: { exitCode: 0 } }).textContent).toBe('');
 });
+
+it('says to choose a past conversation while Claude Code lists them (#645)', () => {
+  expect(text({ choosing: true }).textContent).toBe('choose a conversation in its tile');
+  expect(text({ choosing: true, exit: { exitCode: 1 } }).textContent).toBe('');
+});

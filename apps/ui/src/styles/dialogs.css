@@ -177,6 +177,19 @@
   color: var(--fd-select);
 }
 
+.launch .launch-conversation {
+  flex: none;
+  max-width: 150px;
+  font-size: 12px;
+}
+
+.launch-conversation-note {
+  flex-basis: 100%;
+  margin: 0;
+  padding: 2px 0 4px 44px;
+  font-size: 12px;
+}
+
 .launch .launch-issue {
   flex: none;
   max-width: 160px;

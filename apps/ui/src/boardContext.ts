@@ -26,9 +26,10 @@ export const TilesCoveredContext = createContext(false);
 export const BoardHiddenContext = createContext(false);
 /** What a mission view does (docs/SPEC.md, Flight Director, step 5). */
 export const MissionContext = createContext<MissionActions | null>(null);
-/** Ways to start: + Flight, Launch, and a new mission, for the empty board's buttons (#244). */
+/** Ways to start: + Flight, a past conversation, Launch, and a new mission, for the empty board's buttons (#244). */
 export const StartContext = createContext<{
   addFlight: () => void;
+  continuePast: () => void;
   launch: () => void;
   mission: () => void;
 } | null>(null);

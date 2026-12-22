@@ -263,10 +263,13 @@ export function TileStatus({ activePanel }: IDockviewHeaderActionsProps) {
   const signingIn = useBoard((s) =>
     s.flights.some((f) => f.id === flightId && f.signIn && !f.exit),
   );
+  const choosing = useBoard((s) =>
+    s.flights.some((f) => f.id === flightId && f.choosing && !f.exit),
+  );
   if (!status) return null;
   return (
     <span className={`tile-status tile-status-${status} ${QUIET.has(status) ? 'quiet' : ''}`}>
-      {signingIn ? 'signing in' : STATUS_LABEL[status]}
+      {signingIn ? 'signing in' : choosing ? 'choose a conversation' : STATUS_LABEL[status]}
     </span>
   );
 }
@@ -303,6 +306,12 @@ export function Watermark() {
               Flight
             </button>
             <span>Claude in one folder</span>
+          </li>
+          <li>
+            <button type="button" onClick={start.continuePast}>
+              Continue
+            </button>
+            <span>A past Claude Code conversation in a folder, from a terminal or VS Code too</span>
           </li>
           <li>
             <button type="button" onClick={start.launch}>

@@ -232,6 +232,7 @@ interface StartAgainSource {
   task?: string;
   issue?: number | undefined;
   signIn?: boolean;
+  choosing?: boolean | undefined;
 }
 
 /**
@@ -254,6 +255,8 @@ export function restartOptions(src: StartAgainSource): CreateOptions {
     ...(src.issue ? { issue: src.issue } : {}),
     // Started again, the sign-in flight signs in again.
     ...(src.signIn ? { signIn: true } : {}),
+    // It ended with no conversation chosen: Claude Code's list opens again (#645).
+    ...(src.choosing ? { conversation: 'pick' as const } : {}),
   };
 }
 

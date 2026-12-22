@@ -9,10 +9,12 @@ import {
   FlightTemplate,
   flagValue,
   flagValues,
+  type PastConversation,
   PERMISSION_MODES,
   type SavedLaunch,
   usesChrome,
 } from '@fd/shared';
+import type { FlightStart } from './daemon';
 import { flightLabel } from './layout';
 
 /**
@@ -70,6 +72,8 @@ export interface Row {
   prompt: string | null;
   /** The own prompt's text while it is switched off, so switching it back on restores it. */
   draft?: string;
+  /** Continue a past conversation in the folder instead of starting a new one (#645). */
+  conversation?: PastConversation | undefined;
 }
 
 /**
@@ -313,6 +317,23 @@ export function templatesFrom(rows: readonly Row[], shared: Shared): FlightTempl
     out.push(parsed.data);
   }
   return out;
+}
+
+/**
+ * What to start for these rows: their templates, but a row that continues a past conversation has
+ * no worktree or first prompt, which only a new conversation takes (#645). Kept out of
+ * templatesFrom: a saved launch always starts new conversations, with what the row had.
+ */
+export function startsFrom(
+  rows: readonly Row[],
+  templates: readonly FlightTemplate[],
+): FlightStart[] {
+  return templates.map((t, i) => {
+    const conversation = rows[i]?.conversation;
+    if (!conversation) return t;
+    const { prompt: _p, worktree: _w, ...rest } = t;
+    return { ...rest, conversation };
+  });
 }
 
 /**

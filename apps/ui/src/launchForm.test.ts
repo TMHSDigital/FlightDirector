@@ -15,6 +15,7 @@ import {
   rowsFromLaunch,
   samePath,
   savableAsLaunch,
+  startsFrom,
   templatesFrom,
   toggleOwnPrompt,
   typedText,
@@ -132,6 +133,25 @@ describe('launch form helpers', () => {
     expect(rowsFromLaunch(saved, () => 1).shared.chrome).toBe(true);
     expect(flagValue(args, '--model')).toBe('opus');
     expect(flagValue(undefined, '--model')).toBe('');
+  });
+});
+
+describe('startsFrom', () => {
+  it('gives a row that continues a conversation no worktree or first prompt (#645)', () => {
+    const rows = [
+      row({ name: 'a', worktree: true, branch: 'x', conversation: 'pick' }),
+      row({ name: 'b', worktree: true, branch: 'y' }),
+    ];
+    const templates = templatesFrom(rows, { ...shared, prompt: 'Go', model: 'opus' });
+    if (typeof templates === 'string') throw new Error(templates);
+    const [a, b] = startsFrom(rows, templates);
+    expect(a).toMatchObject({ name: 'a', conversation: 'pick', claudeArgs: ['--model', 'opus'] });
+    expect(a).not.toHaveProperty('prompt');
+    expect(a).not.toHaveProperty('worktree');
+    expect(b).toEqual(templates[1]);
+    // What a saved launch keeps is untouched, and never the choice.
+    expect(templates[0]).toMatchObject({ prompt: 'Go', worktree: { branch: 'x' } });
+    expect(templates[0]).not.toHaveProperty('conversation');
   });
 });
 

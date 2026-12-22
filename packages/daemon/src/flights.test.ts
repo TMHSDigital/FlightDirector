@@ -28,6 +28,7 @@ import {
   type Subscriber,
   summarize,
 } from './flights.js';
+import { restartOptions } from './resume.js';
 
 class FakePty implements PtyLike {
   pid = 1234;
@@ -1297,6 +1298,55 @@ describe('launch options', () => {
     warn.mockRestore();
     registry.hook(quiet.id, { hook_event_name: 'SessionStart' });
     expect(registry.info(quiet.id)).toMatchObject({ hooksMissing: false, status: 'idle' });
+  });
+
+  it("opens Claude Code's list of past conversations, then is a flight like any other (#645)", async () => {
+    const timers: (() => void)[] = [];
+    const spawned: string[][] = [];
+    const ptys: FakePty[] = [];
+    const registry = new FlightRegistry(
+      ({ args }) => {
+        spawned.push(args);
+        ptys.push(new FakePty());
+        return ptys.at(-1) as FakePty;
+      },
+      { isDirectory: () => true, later: (fn) => void timers.push(fn) },
+    );
+    const args = ['--model', 'opus'];
+    const SID = 'deadbeef-0000-4000-8000-000000000009';
+    const { id } = registry.create(CWD, { args, conversation: 'pick' });
+    // Last, so no flag's value can be taken for a session id.
+    expect(spawned[0]).toEqual(['--model', 'opus', '--resume']);
+    for (const fn of timers.splice(0)) fn();
+    expect(registry.info(id)).toMatchObject({ args, choosing: true, hooksMissing: false });
+
+    registry.hook(
+      id,
+      HookPayload.parse({ hook_event_name: 'SessionStart', source: 'resume', session_id: SID }),
+    );
+    expect(registry.info(id)).toMatchObject({
+      status: 'idle',
+      sessionId: SID,
+      hasConversation: true,
+    });
+    expect(registry.info(id).choosing).toBeUndefined();
+
+    registry.create(CWD, { conversation: 'latest' });
+    expect(spawned[1]).toEqual(['--continue']);
+
+    // Esc in the list exits with code 1: not a crash, and Start again opens the list again.
+    const left = registry.create(CWD, { conversation: 'pick' });
+    ptys[2]?.emitExit(1);
+    await vi.waitFor(() => expect(registry.info(left.id).status).toBe('exited'));
+    const info = registry.info(left.id);
+    expect(info).toMatchObject({ stopped: false, choosing: true });
+    expect(restartOptions(info)).toMatchObject({ conversation: 'pick' });
+    expect(() => registry.create(CWD, { conversation: 'pick', prompt: 'Hi' })).toThrow(
+      'first prompt',
+    );
+    expect(() => registry.create(CWD, { conversation: 'pick', resumeSessionId: 'abc' })).toThrow(
+      'plain flight',
+    );
   });
 
   it('starts the sign-in flight with no flags or hooks, and never flags its hooks missing (#335)', () => {

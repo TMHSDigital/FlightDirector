@@ -42,6 +42,7 @@ import {
   MissionLogEntry,
   type MissionPlan,
   type PageError,
+  type PastConversation,
   PauseMissionRequest,
   type PermissionAnswer,
   PhoneState,
@@ -405,6 +406,9 @@ export interface LaunchResult {
 }
 
 /** Saved launches, and starting flights from templates (docs/SPEC.md, Launches). */
+/** A flight to start: a launch's row, or one that continues a past conversation (#645). */
+export type FlightStart = FlightTemplate & { conversation?: PastConversation };
+
 export interface LaunchApi {
   get(): Promise<LaunchesState>;
   put(state: LaunchesState): Promise<void>;
@@ -414,7 +418,7 @@ export interface LaunchApi {
    * Start one flight per template, in order. One failure (a worktree folder in the way, a folder
    * gone) does not stop the rest; it is reported by flight name.
    */
-  start(templates: readonly FlightTemplate[]): Promise<LaunchResult>;
+  start(templates: readonly FlightStart[]): Promise<LaunchResult>;
   /**
    * Remove an exited flight's worktree. Without `force`, resolves to the number of files with
    * uncommitted changes when there are any (and removes nothing); 0 means it was removed.
@@ -500,6 +504,7 @@ export function launchApi(conn: DaemonConnection): LaunchApi {
           ...(t.color ? { color: t.color } : {}),
           ...(t.claudeArgs?.length ? { args: t.claudeArgs } : {}),
           ...(t.worktree ? { worktree: t.worktree } : {}),
+          ...(t.conversation ? { conversation: t.conversation } : {}),
         };
         try {
           result.started.push(FlightInfo.parse(await request(conn, 'POST', '/flights', body)));
@@ -594,8 +599,13 @@ export function launchApi(conn: DaemonConnection): LaunchApi {
   };
 }
 
-async function startFlight(conn: DaemonConnection, cwd: string): Promise<FlightInfo> {
-  return FlightInfo.parse(await request(conn, 'POST', '/flights', { cwd }));
+async function startFlight(
+  conn: DaemonConnection,
+  cwd: string,
+  conversation?: PastConversation,
+): Promise<FlightInfo> {
+  const body: CreateFlightRequest = { cwd, ...(conversation ? { conversation } : {}) };
+  return FlightInfo.parse(await request(conn, 'POST', '/flights', body));
 }
 
 /**
@@ -611,14 +621,17 @@ function removal(body: unknown): number {
 }
 
 /** Ask the user for a folder and start a flight there. Resolves to null if they cancel. */
-export async function addFlight(conn: DaemonConnection): Promise<FlightInfo | null> {
+export async function addFlight(
+  conn: DaemonConnection,
+  conversation?: PastConversation,
+): Promise<FlightInfo | null> {
   const cwd = await window.fd.pickFolder();
   if (cwd === null) return null;
   if (typeof cwd !== 'string')
     throw new Error(
       'The folder picker gave back a folder FlightDirector cannot use. Pick it again.',
     );
-  return startFlight(conn, cwd);
+  return startFlight(conn, cwd, conversation);
 }
 
 /** Flights from the previous run that can be resumed (docs/SPEC.md, Lifecycle). */

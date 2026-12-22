@@ -831,7 +831,28 @@ export const MissionLogEntry = z.object({
 });
 export type MissionLogEntry = z.infer<typeof MissionLogEntry>;
 
-export const CreateFlightRequest = z.object({
+/**
+ * Continue a Claude Code conversation the app did not start (#645): `pick` opens Claude Code's own
+ * picker in the tile, `latest` goes on with the folder's newest. Never one the caller names.
+ */
+export const PastConversation = z.enum(['pick', 'latest']);
+export type PastConversation = z.infer<typeof PastConversation>;
+
+/** Why a flight that continues a past conversation cannot also have one of these, or null. */
+export function pastConversationError(o: {
+  conversation?: PastConversation | undefined;
+  prompt?: unknown;
+  worktree?: unknown;
+  constellation?: unknown;
+}): string | null {
+  if (!o.conversation) return null;
+  if (o.prompt !== undefined) return 'a flight that continues a conversation takes no first prompt';
+  if (o.worktree) return 'a new worktree has no past conversation to continue';
+  if (o.constellation) return 'a mission member cannot continue a past conversation';
+  return null;
+}
+
+const CreateFlightFields = z.object({
   cwd: z.string().max(1024).regex(ABSOLUTE_PATH, 'must be an absolute path'),
   name: FlightName.optional(),
   prompt: FirstPrompt.optional(),
@@ -843,6 +864,12 @@ export const CreateFlightRequest = z.object({
   task: MemberTask.optional(),
   /** The GitHub issue it works on; from a worktree branch `issue-<n>` when not given. */
   issue: IssueNumber.optional(),
+  /** Continue a conversation started outside the app; not with a prompt, worktree, or mission. */
+  conversation: PastConversation.optional(),
+});
+export const CreateFlightRequest = CreateFlightFields.superRefine((body, ctx) => {
+  const message = pastConversationError(body);
+  if (message) ctx.addIssue({ code: 'custom', path: ['conversation'], message });
 });
 export type CreateFlightRequest = z.infer<typeof CreateFlightRequest>;
 
@@ -1067,6 +1094,11 @@ export const FlightInfo = z.object({
    * move past starting. A flag, not a status; cleared by the first hook that arrives.
    */
   hooksMissing: z.boolean(),
+  /**
+   * Claude Code's own list of past conversations is open in its tile (#645): nothing has started
+   * yet, so no hook has come. Gone with the first hook; kept if it exits without one.
+   */
+  choosing: z.boolean().optional(),
   /** A launch's first prompt is still waiting for SessionStart, so it has not been typed yet. */
   promptPending: z.boolean(),
   /**
@@ -1201,7 +1233,7 @@ export const HookPayload = z.looseObject({
   /**
    * Interrupt: who ended the turn (`user`, `session`, `system`), and why (`stop`,
    * `permission_denied`, `rewind`, `other`) (#547). SessionStart's `source` (startup, resume,
-   * clear, compact) is not read. Anything but text is dropped, never the hook.
+   * clear, compact) says only whether it goes on with a past conversation (#645). Anything but text is dropped, never the hook.
    */
   source: clipped(32).catch(undefined),
   reason: clipped(32).catch(undefined),

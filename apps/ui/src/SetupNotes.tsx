@@ -1,10 +1,21 @@
 import type { FlightInfo } from '@fd/shared';
 
-/** What a flight's new worktree is missing, or still doing (#639), on its row and in the list view. */
+/**
+ * What a flight waits on before it starts: a past conversation to choose (#645); and what its new
+ * worktree is missing, or still doing (#639). On its row and in the list view.
+ */
 export function SetupNotes({ flight }: { flight: FlightInfo }) {
   const left = flight.exit ? [] : (flight.notCopied ?? []);
   return (
     <>
+      {flight.choosing && !flight.exit && (
+        <span
+          className="merged"
+          title="Claude Code lists this folder's past conversations in the flight's tile: choose one there. Esc there ends the flight."
+        >
+          choose a conversation in its tile
+        </span>
+      )}
       {flight.settingUp && !flight.exit && (
         <span
           className="merged"

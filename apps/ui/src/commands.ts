@@ -96,6 +96,8 @@ export interface PaletteInput {
   openSettings: (page: 'notifications' | 'hotkeys') => void;
   openFeedback: () => void;
   openActivity: () => void;
+  /** Pick a folder, then a past conversation in it (#645); absent on a phone. */
+  continuePast: (() => void) | undefined;
   /** How many flights Clear finished would clear, and asking it. */
   finished: number;
   askFinished: () => void;
@@ -134,6 +136,7 @@ function allPaletteCommands({
   openSettings,
   openFeedback,
   openActivity,
+  continuePast,
   finished,
   askFinished,
   exited,
@@ -176,6 +179,9 @@ function allPaletteCommands({
             run: () => assistant.runQuickAction(action),
           })),
         ]
+      : []),
+    ...(continuePast
+      ? [{ id: 'app:continuePast', label: 'Continue a past conversation...', run: continuePast }]
       : []),
     { id: 'app:settings', label: 'Settings', run: () => openSettings('notifications') },
     { id: 'app:hotkeys', label: 'Change hotkeys', run: () => openSettings('hotkeys') },

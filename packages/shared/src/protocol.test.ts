@@ -51,6 +51,20 @@ describe('CreateFlightRequest', () => {
     const args = ['--settings', 'C:\\evil.json'];
     expect(CreateFlightRequest.safeParse({ cwd: 'C:\\x', args }).success).toBe(false);
   });
+
+  it('continues a past conversation, but never one the caller names (#645)', () => {
+    const ok = (more: object) => CreateFlightRequest.safeParse({ cwd: 'C:\\x', ...more }).success;
+    expect(ok({ conversation: 'pick' })).toBe(true);
+    expect(ok({ conversation: 'latest', args: ['--model', 'opus'] })).toBe(true);
+    expect(ok({ conversation: '5b0a6f0e-0000-4000-8000-000000000000' })).toBe(false);
+    for (const args of [['--resume'], ['--resume', 'abc'], ['--continue'], ['-r', 'abc'], ['-c']]) {
+      expect(ok({ args })).toBe(false);
+    }
+    expect(ok({ conversation: 'pick', prompt: 'Go on' })).toBe(false);
+    expect(ok({ conversation: 'latest', worktree: { branch: 'x' } })).toBe(false);
+    const constellation = { id: '5b0a6f0e-0000-4000-8000-000000000000', name: 'm' };
+    expect(ok({ conversation: 'pick', constellation })).toBe(false);
+  });
 });
 
 describe('SessionId', () => {

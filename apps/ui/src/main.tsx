@@ -11,6 +11,7 @@ import {
   HotkeyAction,
   type LayoutsState,
   MAX_FLIGHT_CARDS,
+  type PastConversation,
   PERMISSION_HOLD_MS,
   QUESTION_HOLD_MS,
   resolveHotkeys,
@@ -65,7 +66,7 @@ type State =
       kind: 'ready';
       client: DaemonClient;
       saveLayouts: (state: LayoutsState) => void;
-      addFlight: () => Promise<FlightInfo | null>;
+      addFlight: (conversation?: PastConversation) => Promise<FlightInfo | null>;
       launches: LaunchApi;
       actions: FlightActions;
       resume: Resume;
@@ -256,7 +257,7 @@ function App() {
         kind: 'ready',
         client,
         saveLayouts,
-        addFlight: () => addFlight(conn),
+        addFlight: (conversation) => addFlight(conn, conversation),
         launches: launchApi(conn),
         actions,
         resume,

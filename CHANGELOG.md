@@ -4,6 +4,10 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+### Added
+
+- **Continue a conversation you started outside the app.** Pick up a Claude Code conversation from a terminal or VS Code as a flight: **Continue a past conversation...** in the command palette, **Continue** on the empty board, or **Past conversation...** on a row in Launch. Claude Code lists the folder's conversations in the tile and you choose there; FlightDirector does not read them. A launch row can also continue the most recent one directly. After that it is a normal flight, and can be resumed after Quit (#645).
+
 ### Fixed
 
 - **Fewer freezes when many folders change at once.** In a repo where a package cache or a clone was being written (a home folder kept in git, for example), FlightDirector started a git process for every folder that changed, hundreds within seconds, and nothing was answered meanwhile: cards, rules, and the board waited for a second or two. It now asks git about them together, one process at a time (#568).

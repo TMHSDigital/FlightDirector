@@ -7,6 +7,7 @@ import {
   type LayoutsState,
   type MissionPlan,
   overlapsMemo,
+  type PastConversation,
   quickActions,
   resolveHotkeys,
   type SectionKey,
@@ -171,7 +172,7 @@ export function Board({
 }: {
   client: DaemonClient;
   saveLayouts: (state: LayoutsState) => void;
-  addFlight: () => Promise<FlightInfo | null>;
+  addFlight: (conversation?: PastConversation) => Promise<FlightInfo | null>;
   launches: LaunchApi;
   actions: FlightActions;
   resume: Resume;
@@ -569,10 +570,10 @@ export function Board({
     });
   }, [git, onOpenFile]);
 
-  const onAddFlight = async () => {
+  const onAddFlight = async (conversation?: PastConversation) => {
     setAddError(null);
     try {
-      const flight = await addFlight();
+      const flight = await addFlight(conversation);
       if (flight) onFlightStarted(flight);
     } catch (err) {
       setAddError(errorText(err));
@@ -888,6 +889,8 @@ export function Board({
       openSettings: setSettingsOpen,
       openFeedback: () => setFeedbackOpen(true),
       openActivity: () => setActivityOpen(true),
+      // Its folder comes from the PC's own picker, which a phone does not have.
+      continuePast: onPhone ? undefined : () => void onAddFlight('pick'),
       finished: finishedFlights.length,
       askFinished: () => setAskingFinished(true),
       exited: exited.length,
@@ -1119,6 +1122,7 @@ export function Board({
                       <StartContext.Provider
                         value={{
                           addFlight: () => void onAddFlight(),
+                          continuePast: () => void onAddFlight('pick'),
                           launch: () => openLaunch('flights'),
                           mission: () => openLaunch('mission'),
                         }}

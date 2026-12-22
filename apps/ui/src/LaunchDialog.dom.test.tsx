@@ -79,6 +79,23 @@ describe('LaunchDialog', () => {
     expect((host.querySelector('.launch-pick select') as HTMLSelectElement).value).toBe('');
   });
 
+  it('continues a past conversation from a row, with no prompt or worktree (#645)', async () => {
+    const { host, button, launches } = await open();
+    launches.start = vi.fn(async () => ({ started: [], failed: [] }));
+    choose(host.querySelector('.launch-pick select') as HTMLSelectElement, 'Daily');
+    choose(host.querySelector('.launch-conversation') as HTMLSelectElement, 'pick');
+    expect((button('Prompt') as HTMLButtonElement).disabled).toBe(true);
+    expect((host.querySelector('.launch-rows .launch-wt input') as HTMLInputElement).disabled).toBe(
+      true,
+    );
+    expect(host.querySelector('.launch-conversation-note')?.textContent).toContain('choose one');
+    click(button('Launch 1') as HTMLElement);
+    await act(async () => {});
+    expect(launches.start).toHaveBeenCalledWith([
+      expect.objectContaining({ name: 'api', conversation: 'pick' }),
+    ]);
+  });
+
   it('clears Claude in Chrome on New launch after a launch that used it (#613)', async () => {
     const browser = {
       name: 'Browser',
@@ -131,7 +148,9 @@ describe('LaunchDialog', () => {
     expect(
       host.querySelector<HTMLInputElement>('input[placeholder="opus, sonnet, ..."]')?.value,
     ).toBe('opus');
-    expect(host.querySelectorAll('select')[1]?.value).toBe('plan');
+    expect([...host.querySelectorAll<HTMLSelectElement>('.launch-field select')][0]?.value).toBe(
+      'plan',
+    );
     const saveName = host.querySelector<HTMLInputElement>('.launch-save-name') as HTMLInputElement;
     act(() => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(

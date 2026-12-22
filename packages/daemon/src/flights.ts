@@ -21,6 +21,8 @@ import {
   MAX_CONFLICTS,
   MAX_QUEUED_PROMPT,
   type NotCopied,
+  type PastConversation,
+  pastConversationError,
   type SearchHit,
   type ServerMessage,
   SessionId,
@@ -309,6 +311,11 @@ export interface CreateOptions {
   args?: string[];
   /** The daemon itself adds `--resume <id>`; callers never pass --resume through args. */
   resumeSessionId?: string;
+  /**
+   * Continue a conversation the app did not start (#645): the daemon adds `--resume` with no id,
+   * or `--continue`. Never through args, so no caller can name a session.
+   */
+  conversation?: PastConversation;
   muted?: boolean;
   /** Kept hands off for the Assistant (#538), as the flight it resumes was. */
   handsOff?: boolean;
@@ -531,6 +538,13 @@ export class FlightRegistry {
       throw cannotStart('the sign-in flight takes no flags, prompt, session, or mission');
     }
 
+    const { conversation } = options;
+    if (conversation && (signIn || resumeSessionId || options.role)) {
+      throw cannotStart('only a plain flight can continue a past conversation');
+    }
+    const conversationError = pastConversationError(options);
+    if (conversationError) throw cannotStart(conversationError);
+
     const id = randomUUID();
     const hookToken = generateToken();
     // Remote Control (#637): the daemon adds it, as it adds --resume, never a caller's args.
@@ -542,6 +556,9 @@ export class FlightRegistry {
       ...(remote ? ['--remote-control', remote] : []),
       ...(resumeSessionId ? ['--resume', resumeSessionId] : []),
       ...args,
+      // Last, so nothing after `--resume` can be read as the id it may take.
+      ...(conversation === 'pick' ? ['--resume'] : []),
+      ...(conversation === 'latest' ? ['--continue'] : []),
     ];
     let pty: PtyLike;
     try {
@@ -609,6 +626,7 @@ export class FlightRegistry {
         stopped: false,
         crashSeen: false,
         hooksMissing: false,
+        ...(conversation === 'pick' ? { choosing: true } : {}),
         promptPending: options.prompt !== undefined,
         // Known at once, so a first prompt can be sent by hand without the HOOKS_MISSING_MS wait.
         ...(this.#noSessionStart && !signIn ? { sessionStartMissing: true } : {}),
@@ -685,7 +703,9 @@ export class FlightRegistry {
         broadcast(flight, { type: 'exited', flightId: id, exit });
         this.#dropQueued(flight);
         this.#dropContinue(flight);
-        this.#transition(flight, { type: 'exit', exitCode, stopped: flight.info.stopped });
+        // Esc in Claude Code's list of past conversations ends it with code 1: no crash (#645).
+        const stopped = flight.info.stopped || flight.info.choosing === true;
+        this.#transition(flight, { type: 'exit', exitCode, stopped });
         setActivity(flight.info, turnEnded(flight.info, this.#now()));
         this.#pushList(flight);
       });
@@ -696,6 +716,8 @@ export class FlightRegistry {
     // The sign-in flight has no hooks to miss.
     this.#later(() => {
       if (signIn || flight.hooked || flight.info.exit || !this.#flights.has(id)) return;
+      // Claude Code's list waits for the user to choose, with no hook until then (#645).
+      if (flight.info.choosing) return;
       flight.info.hooksMissing = true;
       console.warn(
         `daemon: no hook has reached flight ${id} in ${cwd} after ${HOOKS_MISSING_MS / 1000}s (hooks off or not delivered${this.#noSessionStart ? ', and curl was not found for SessionStart' : ''}, or it waits at Claude's folder trust prompt); its status will not change until one does`,
@@ -767,7 +789,16 @@ export class FlightRegistry {
       flight.info.hooksMissing = false;
       changed = true;
     }
+    if (flight.info.choosing) {
+      delete flight.info.choosing;
+      changed = true;
+    }
     if (payload.hook_event_name === 'SessionStart') {
+      // A past conversation, chosen or continued, can be resumed before its next prompt (#645).
+      if (payload.source === 'resume' && !flight.info.hasConversation) {
+        flight.info.hasConversation = true;
+        changed = true;
+      }
       // It arrived after all (a curl the preflight did not see).
       if (flight.info.sessionStartMissing) {
         flight.info.sessionStartMissing = undefined;

@@ -91,6 +91,7 @@ for (const required of [
   'assets/icon.ico',
   'node_modules/node-pty',
   'node_modules/@fd/daemon/dist/main.js',
+  'node_modules/@fd/daemon/dist/watch-worker.js',
 ]) {
   if (!existsSync(path.join(stage, required))) {
     console.error(`staging is missing ${required}`);

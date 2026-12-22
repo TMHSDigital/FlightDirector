@@ -1,11 +1,11 @@
 // Tells the UI when a flight's repo changed, so the git panel refreshes (docs/SPEC.md, Git
 // panel). Uses Node's recursive fs.watch: on Windows it is the OS change feed, with no scan of
-// the tree up front, which matters for big repos.
-import { watch as fsWatch } from 'node:fs';
+// the tree up front, which matters for big repos. It runs in a thread of its own (watch-thread.ts).
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { FlightRegistry } from './flights.js';
 import { isInside } from './path-list.js';
+import { threadWatch } from './watch-thread.js';
 
 export interface WatcherLike {
   close(): void;
@@ -16,11 +16,6 @@ export type WatchFn = (
   dir: string,
   listener: (event: string, filename: string | null) => void,
 ) => WatcherLike;
-
-const defaultWatch: WatchFn = (dir, listener) =>
-  fsWatch(dir, { recursive: true, persistent: false }, (event, filename) =>
-    listener(event, filename === null ? null : filename.toString()),
-  );
 
 const DEBOUNCE_MS = 500;
 /**
@@ -167,7 +162,7 @@ export class GitWatch {
     root: (cwd: string) => Promise<string | null>,
     announce: (flightId: string) => void,
     {
-      watch = defaultWatch,
+      watch = threadWatch(),
       skip = [],
       gitDir = linkedGitDir,
       gitIgnores = null,

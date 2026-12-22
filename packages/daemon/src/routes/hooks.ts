@@ -682,8 +682,14 @@ function assistantActs(services: Services, gone?: AbortSignal): AssistantActServ
       ),
     prompt: (flightId, text) => {
       const { sent, skipped } = registry.typeFor(flightId, text);
-      return { sent: sent.length > 0, status: skipped[0]?.status ?? null };
+      const why = skipped[0]?.why;
+      return {
+        sent: sent.length > 0,
+        status: skipped[0]?.status ?? null,
+        ...(why ? { why } : {}),
+      };
     },
+    promptSettled: (flightId) => registry.promptSettled(flightId),
     stop: (flightId) => registry.stop(flightId),
     setIssue: (flightId, issue) => registry.setIssue(flightId, issue),
     issueHolder: (folder, issue, except) =>

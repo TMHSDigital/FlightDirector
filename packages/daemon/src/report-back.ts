@@ -54,9 +54,12 @@ export function flightOutcome(
   f: FlightInfo | undefined,
   turnsBefore: number,
   timedOut: boolean,
+  /** When it was prompted: a prompt known not to be taken since then is said at once (#682). */
+  since = 0,
 ): string | null {
   if (!f) return 'was closed';
   if (f.exit) return f.status === 'error' ? 'ended on an error' : 'ended';
+  if (f.notTaken && f.notTaken.at >= since) return `did not take the prompt: ${f.notTaken.why}`;
   if (f.status === 'needs-you')
     return `needs the user: ${clip(f.notice ?? 'a permission or a question')}`;
   const took = (f.turns ?? 0) > turnsBefore;
@@ -116,7 +119,7 @@ export class ReportBack {
       const lines: string[] = [];
       for (const [id, turns] of p.flights) {
         const f = all.get(id);
-        const outcome = flightOutcome(f, turns, timedOut);
+        const outcome = flightOutcome(f, turns, timedOut, p.since);
         if (outcome === null) return true;
         lines.push(`- ${f ? nameOf(f) : 'a flight'} (${id}): ${outcome}`);
       }

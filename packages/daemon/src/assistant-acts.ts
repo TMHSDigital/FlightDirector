@@ -711,7 +711,12 @@ export interface AssistantActServices {
     body: CreateMissionRequest,
   ) => Promise<{ mission: MissionInfo; director: FlightInfo }>;
   /** Types a prompt as the app does; answers whether it was sent, or the status that refused it. */
-  prompt: (flightId: string, text: string) => { sent: boolean; status: FlightStatus | null };
+  prompt: (
+    flightId: string,
+    text: string,
+  ) => { sent: boolean; status: FlightStatus | null; why?: string };
+  /** Whether Claude took the prompt just typed: null when it did, else why not (#682). */
+  promptSettled?: (flightId: string) => Promise<string | null>;
   stop: (flightId: string) => void;
   close: (flightId: string) => void;
   /**
@@ -1419,6 +1424,10 @@ const windowAct =
     return out.ok ? ok(out.text) : error(out.text);
   };
 
+/** What a prompt tool answers for a prompt that was typed and not taken (#682). */
+const notTakenText = (name: string, why: string): string =>
+  `${name} did not take the prompt: ${why}. Its text may still be in its prompt box; tell the user rather than type it again.`;
+
 /** Ask for a report on these flights (#534): why there will be none, or null when one comes. */
 const reportOn = (s: AssistantActServices, ids: string[], what: string): string | null =>
   s.reportBack ? s.reportBack(ids, what) : 'reports are off';
@@ -1593,16 +1602,24 @@ const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
     // a command is never typed for them.
     const no = promptRefusal(input.text, flight.status, flight.exit !== null, flight);
     if (no) return refused(typed, no);
-    const { sent, status } = s.prompt(flight.id, input.text);
-    // Its status changed between the look and the typing: the registry's own rule held.
-    if (!sent) return refused(typed, `that flight is ${status ?? 'gone'} now`);
+    const { sent, status, why } = s.prompt(flight.id, input.text);
+    // Its status changed between the look and the typing, or its screen says what its status does
+    // not yet: the registry's own rule held.
+    if (!sent) return refused(typed, why ?? `that flight is ${status ?? 'gone'} now`);
     moved(flight.id, input.issue);
     await s.log({ tool, text: `Typed to ${label(flight)}: ${input.text}` });
+    const noReport = input.report
+      ? reportOn(s, [flight.id], `your prompt to ${label(flight)}`)
+      : null;
+    const lost = await s.promptSettled?.(flight.id);
+    if (lost) {
+      await s.log({ tool, text: typed, outcome: `not taken: ${lost}` });
+      return error(notTakenText(label(flight), lost));
+    }
     if (input.report) {
-      const no = reportOn(s, [flight.id], `your prompt to ${label(flight)}`);
       return ok(
-        no
-          ? `Typed to ${label(flight)}. No report: ${no}.`
+        noReport
+          ? `Typed to ${label(flight)}. No report: ${noReport}.`
           : `Typed to ${label(flight)}. A note comes when it has finished; end your turn now.`,
       );
     }
@@ -1633,12 +1650,12 @@ const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
         would.push({ id, name: label(flight) });
         continue;
       }
-      const { sent: ok1, status } = s.prompt(flight.id, input.text);
+      const { sent: ok1, status, why } = s.prompt(flight.id, input.text);
       if (!ok1) {
         skipped.push({
           id,
           name: label(flight),
-          why: `that flight is ${status ?? 'gone'} now`,
+          why: why ?? `that flight is ${status ?? 'gone'} now`,
         });
         continue;
       }
@@ -1661,8 +1678,14 @@ const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
             `your prompt to ${sent.length} flight${sent.length === 1 ? '' : 's'} (${input.why})`,
           )
         : null;
+    // Each has about ten seconds to be taken, all at once.
+    const lost = await Promise.all(
+      sent.map(async (f) => ({ ...f, why: (await s.promptSettled?.(f.id)) ?? null })),
+    );
+    const notTaken = lost.filter((f) => f.why !== null);
     const out = {
       sent,
+      ...(notTaken.length > 0 ? { notTaken } : {}),
       skipped,
       ...(input.report && sent.length > 0
         ? { report: report ?? 'a note comes when they have finished; end your turn now' }
@@ -2257,11 +2280,20 @@ const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
       `Type the waiting first prompt of ${label(flight)} now`,
       input.why,
       [
-        'If Claude Code is asking whether to trust that folder, the prompt goes into that question instead. Answer it in the tile first.',
+        'If Claude Code is asking whether to trust that folder, nothing is typed. Answer it in the tile first.',
       ],
     );
     if (stop) return stop;
-    s.sendFirstPrompt(flight.id);
+    try {
+      s.sendFirstPrompt(flight.id);
+    } catch (err) {
+      await s.log({
+        tool,
+        text: `Type the waiting first prompt of ${label(flight)}`,
+        outcome: `failed: ${errorText(err)}`,
+      });
+      return error(errorText(err));
+    }
     await s.log({
       tool,
       text: `Typed the waiting first prompt of ${label(flight)}. ${input.why}`,

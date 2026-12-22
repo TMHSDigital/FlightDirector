@@ -70,6 +70,14 @@ describe('what one flight came to (#534)', () => {
     ).toBe('finished; its last message: "All 40 pass."');
   });
 
+  it('says at once that a prompt was not taken, but not one from before (#682)', () => {
+    const lost = { notTaken: { at: 50, why: 'a menu is open' } };
+    expect(flightOutcome(flight('a', lost), 0, false, 40)).toBe(
+      'did not take the prompt: a menu is open',
+    );
+    expect(flightOutcome(flight('a', lost), 0, false, 60)).toBeNull();
+  });
+
   it('says when it needs the user, ended, was closed, or the time ran out', () => {
     expect(
       flightOutcome(flight('a', { status: 'needs-you', notice: 'Allow\nBash?' }), 0, false),

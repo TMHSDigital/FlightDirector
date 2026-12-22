@@ -309,7 +309,8 @@ export function resumableRecords(flights: readonly FlightInfo[], now: number): F
       ...(f.issue ? { issue: f.issue } : {}),
       // A member resumed after a cut-off turn and not sent on since is still cut off: a second
       // Quit before then must not lose that (#553).
-      ...(IN_A_TURN.includes(f.status) || f.interrupted ? { busy: true } : {}),
+      // An open menu or a local command is no turn (#682).
+      ...((IN_A_TURN.includes(f.status) && !f.local) || f.interrupted ? { busy: true } : {}),
       savedAt: now,
     }));
 }

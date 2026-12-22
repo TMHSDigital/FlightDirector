@@ -238,6 +238,9 @@ export class ChangeJournal {
       if (f.sessionId) this.#sessions.set(f.id, f.sessionId);
       const last = this.#status.get(f.id);
       const name = flightName(f);
+      // A menu open or a local command running (#682) is the user at work in its tile: no news,
+      // and neither is the end of it.
+      if (f.local && last !== undefined) continue;
       if (last === undefined) this.#add('flight-started', f.id, null, f.status, { name });
       // Done becoming idle (or back) is the user looking at it: no news, and what they decided holds.
       else if (last !== f.status && !(IDLE.includes(last) && IDLE.includes(f.status))) {

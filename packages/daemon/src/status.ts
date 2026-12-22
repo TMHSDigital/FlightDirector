@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { FlightStatus, HookPayload } from '@fd/shared';
+import type { FlightInfo, FlightStatus, HookPayload } from '@fd/shared';
 
 export type StatusEvent =
   | { type: 'hook'; payload: HookPayload }
@@ -10,7 +10,17 @@ export type StatusEvent =
   /** The PTY ended; `stopped` when the user stopped the flight, so the kill is not an error. */
   | { type: 'exit'; exitCode: number; stopped?: boolean }
   /** A continue was scheduled for the flight (Continue at, #363), or it was dropped (#545). */
-  | { type: 'continue'; scheduled: boolean };
+  | { type: 'continue'; scheduled: boolean }
+  /**
+   * What the terminal of a flight between turns shows (prompt-box.ts, #682): a menu of Claude
+   * Code's own, a local command still running, or its prompt box again, with the status it had
+   * before. Claude Code sends no hook for any of them.
+   */
+  | { type: 'screen'; shows: LocalKind }
+  | { type: 'screen'; shows: 'prompt'; back: FlightStatus };
+
+/** What a flight between turns does that sends no hook: a menu is open, or a command runs. */
+export type LocalKind = NonNullable<FlightInfo['local']>;
 
 /**
  * The one place flight status changes (see docs/SPEC.md, Status model). Pure: the registry
@@ -46,6 +56,9 @@ export function nextStatus(
       // auto-resume took over) it is idle, not done: the user has heard of that turn already.
       if (event.scheduled) return current === 'done' || current === 'idle' ? 'paused' : current;
       return current === 'paused' ? 'idle' : current;
+    case 'screen':
+      if (event.shows === 'prompt') return event.back;
+      return event.shows === 'menu' ? 'needs-you' : 'working';
   }
 }
 
@@ -202,8 +215,35 @@ export function nextResting(
   }
 }
 
+/**
+ * Whether a hook event says itself what the flight does, so it ends what the screen said (#682).
+ * Any other (a background agent's tool call, the idle reminder) leaves an open menu open.
+ */
+export function endsLocal(payload: HookPayload): boolean {
+  switch (payload.hook_event_name) {
+    case 'UserPromptSubmit':
+    case 'Stop':
+    case 'StopFailure':
+    case 'Interrupt':
+    case 'PermissionRequest':
+      return true;
+    case 'PreToolUse':
+      return payload.tool_name === ASK_TOOL;
+    case 'Notification':
+      return BLOCKING_NOTIFICATIONS.includes(payload.notification_type ?? '');
+    default:
+      return false;
+  }
+}
+
 /** The statuses of a flight whose main agent is not running a turn. */
-const AT_REST: readonly FlightStatus[] = ['background', 'done', 'idle', 'scheduled', 'paused'];
+export const AT_REST: readonly FlightStatus[] = [
+  'background',
+  'done',
+  'idle',
+  'scheduled',
+  'paused',
+];
 
 /** A tool call waiting on the user: a permission prompt, or a question Claude asked. */
 export interface WaitingCall {

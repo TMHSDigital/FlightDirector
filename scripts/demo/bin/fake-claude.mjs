@@ -152,9 +152,29 @@ function banner() {
   out(c.gray(`  ${shown}\r\n\r\n`));
 }
 
-function promptLine() {
-  out(`${c.gray('─'.repeat(48))}\r\n${c.bold('>')} `);
+/** How many rows of the prompt box are above the cursor's. */
+let above = 0;
+
+/**
+ * The prompt box as Claude Code draws it, a rule above and one below with the cursor after the
+ * text: FlightDirector looks for it before it types (#682).
+ */
+function promptLine(shown = '') {
+  out(`${c.gray('─'.repeat(48))}\r\n`);
+  above = 0;
+  drawInput(shown);
 }
+
+function drawInput(shown) {
+  const cols = process.stdout.columns || 80;
+  const at = 2 + shown.length;
+  out(`${above ? `\x1b[${above}A` : ''}\r\x1b[J${c.bold('>')} ${shown}\r\n`);
+  out(`${c.gray('─'.repeat(Math.min(48, cols - 1)))}\x1b[1A\x1b[${(at % cols) + 1}G`);
+  above = Math.floor(at / cols);
+}
+
+/** The line as the box shows it: a long paste as one short line, not the whole text. */
+const shownLine = () => (line.length > 240 ? `[Pasted text: ${line.length} characters]` : line);
 
 function toolLine(name, target) {
   out(`${c.green('●')} ${c.bold(name)}${c.gray(`(${target})`)}\r\n`);
@@ -496,20 +516,23 @@ function keys(text) {
     if (ch === '\r') {
       const prompt = line.trim();
       line = '';
+      // The box goes; the prompt stays above what follows.
+      out('\r\n\x1b[J');
       if (prompt) void run(prompt);
+      else promptLine();
       return false;
     }
     if (ch === '\x03') process.exit(0);
     if (ch === '\x7f' || ch === '\b') {
       if (line) {
         line = line.slice(0, -1);
-        out('\b \b');
+        drawInput(shownLine());
       }
       continue;
     }
     if (ch >= ' ') {
       line += ch;
-      out(ch);
+      drawInput(shownLine());
     }
   }
   return true;
@@ -532,13 +555,19 @@ process.stdin.on('data', (d) => {
     pasted += [...text].filter((ch) => ch >= ' ').join('');
     if (at < 0) continue;
     line += pasted;
-    out(pasted.length > 240 ? c.gray(`[Pasted text: ${pasted.length} characters]`) : pasted);
+    drawInput(shownLine());
     pasted = null;
   }
 });
 
 banner();
 promptLine();
+// Claude Code draws its box again when its tile changes size, as each one does when it opens.
+process.stdout.on('resize', () => {
+  if (busy || runs > 0) return;
+  banner();
+  promptLine(shownLine());
+});
 await sleep(400);
 await hook({ hook_event_name: 'SessionStart', source: 'startup' });
 setInterval(() => {}, 1 << 30);

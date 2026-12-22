@@ -1131,6 +1131,16 @@ export const FlightInfo = z.object({
    * finishing; gone once a new prompt is sent or a turn finishes (#300).
    */
   turnError: z.string().max(400).optional(),
+  /**
+   * What it does between turns that sends no hook (#682): a menu of Claude Code's own is open in
+   * its terminal (it shows needs-you), or a local command such as /compact runs (working).
+   */
+  local: z.enum(['menu', 'command']).optional(),
+  /**
+   * The last prompt FlightDirector typed was not taken by Claude (#682): when that was known, and
+   * why. Gone with the next prompt.
+   */
+  notTaken: z.object({ at: z.number(), why: z.string().max(300) }).optional(),
   /** A prompt waits to be typed when its turn ends (#344); in the daemon's memory only. */
   queued: z.literal(true).optional(),
   /**
@@ -1838,7 +1848,14 @@ export const PromptFlightsResponse = z.object({
   sent: z.array(FlightId),
   /** Held for the end of their turn, when the request asked for that. */
   queued: z.array(FlightId).optional(),
-  skipped: z.array(z.object({ id: FlightId, status: FlightStatus.nullable() })),
+  skipped: z.array(
+    z.object({
+      id: FlightId,
+      status: FlightStatus.nullable(),
+      /** Why, when its status does not say it: a menu is open in its terminal (#682). */
+      why: z.string().max(300).optional(),
+    }),
+  ),
 });
 export type PromptFlightsResponse = z.infer<typeof PromptFlightsResponse>;
 

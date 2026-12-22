@@ -712,6 +712,41 @@ describe('the Assistant act tools', () => {
     expect(out.text).toMatch(/working now/);
   });
 
+  it('never types at an open menu or a local command, and says why (#682)', async () => {
+    const { done, run, services } = setup({
+      flights: [
+        ME,
+        flight('menu', { status: 'needs-you', local: 'menu' }),
+        flight('compacts', { status: 'working', local: 'command' }),
+      ],
+    });
+    expect((await run('prompt_flight', { flight: 'menu', text: 'go' })).text).toMatch(
+      /menu is open/,
+    );
+    expect((await run('prompt_flight', { flight: 'compacts', text: 'go' })).text).toMatch(
+      /slash command still runs/,
+    );
+    expect(done.typed).toEqual([]);
+    // Nor when only its screen says so yet.
+    services.prompt = () => ({ sent: false, status: 'working', why: 'a menu is open' });
+    const out = await run('prompt_flight', { flight: 'menu', text: 'go' });
+    expect([out.isError, /menu is open/.test(out.text)]).toEqual([true, true]);
+  });
+
+  it('says in its answer that Claude did not take a prompt (#682)', async () => {
+    const { done, run, services } = setup({ flights: [ME, flight('api'), flight('web')] });
+    services.promptSettled = async (id) => (id === 'api' ? 'Claude did not start on it' : null);
+    const lost = await run('prompt_flight', { flight: 'api', text: 'go' });
+    expect(lost.isError).toBe(true);
+    expect(lost.text).toMatch(/api did not take the prompt: Claude did not start on it/);
+    expect(done.log.at(-1)?.outcome).toMatch(/not taken/);
+    expect((await run('prompt_flight', { flight: 'web', text: 'go' })).isError).toBeUndefined();
+    const many = JSON.parse(
+      (await run('prompt_flights', { flights: ['api', 'web'], text: 'go', why: 'Next step' })).text,
+    );
+    expect(many.notTaken).toEqual([{ id: 'api', name: 'api', why: 'Claude did not start on it' }]);
+  });
+
   it('stops a running flight, never itself', async () => {
     const { done, run } = setup({ flights: [ME, flight('api'), flight('old', EXITED)] });
     expect((await run('stop_flight', { flight: 'api' })).isError).toBeUndefined();

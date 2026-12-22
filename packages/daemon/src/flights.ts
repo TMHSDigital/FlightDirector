@@ -40,12 +40,16 @@ import { limitResetAt } from './limit-reset.js';
 import { guarded } from './listeners.js';
 import { samePath } from './path-list.js';
 import { SHELL_TOOLS } from './permissions.js';
+import { lookAtPrompt, type PromptLook } from './prompt-box.js';
 import { loopTime } from './stall-watch.js';
 import {
   ASK_TOOL,
+  AT_REST,
   AUTO_RESUME_NOTIFICATION,
   automatedTurn,
   BLOCKING_NOTIFICATIONS,
+  endsLocal,
+  type LocalKind,
   nextResting,
   nextStatus,
   nextWaiting,
@@ -376,6 +380,33 @@ export const PROMPT_ENTER_DELAY_MS = 300;
  */
 export const PROMPT_IN_FLIGHT_MS = 5000;
 
+/** How often, and how many times, a pasted prompt is looked for before its Enter (#682): 6 s. */
+const ENTER_RETRY_MS = 100;
+export const ENTER_TRIES = 60;
+/** How many seconds more its Enter can still come, once it was said not to have shown. */
+const LATE_TRIES = 120;
+/** How long after its Enter a prompt with no UserPromptSubmit counts as not taken (#682). */
+export const PROMPT_TAKEN_MS = 4000;
+/** How many seconds more it is given when the box is empty again, so its Enter did arrive. */
+const SENT_TRIES = 4;
+/** How many seconds more it is given while something still runs in the flight. */
+const TAKEN_TRIES = 60;
+/** How long after input or output a flight's screen is looked at (#682). */
+export const LOOK_MS = 300;
+/** How many lines above the screen are read with it. */
+const ABOVE_SCREEN = 50;
+/** After this many looks (10 s) a dialog in the way of a first prompt needs the user. */
+const FIRST_TRIES = 33;
+
+/** Why nothing is typed while Claude's prompt box is not on the screen (#682). */
+export const MENU_OPEN = "a menu or a question is open in its terminal, not Claude's prompt";
+const COMMAND_RUNS = 'a command still runs in its terminal';
+/** What a flight with a menu open shows it waits on. */
+export const MENU_NOTICE = 'A menu is open in its terminal';
+
+/** A flight a prompt was not typed into: its status, and why when that does not say it. */
+type SkippedFlight = { id: string; status: FlightStatus | null; why?: string };
+
 /**
  * How long after a prompt is typed the same text sent again with "Send when it finishes" counts
  * as a resend after a lost answer, not as a second prompt to hold (#620). Longer than the page's
@@ -395,6 +426,22 @@ export const HOOKS_MISSING_MS = 20_000;
 /** How much of Claude's last message a handoff may quote. */
 const MAX_LAST_MESSAGE = 6000;
 
+/** A prompt being typed: pasted, then sent once it shows in Claude's prompt box (#682). */
+interface Typing {
+  /** What the box held before the paste. */
+  before: string;
+  /** Starts a command (`/`, `!`, `#`), for which Claude Code may send no UserPromptSubmit. */
+  command: boolean;
+  /** How often the box, and then the hook, has been looked for. */
+  tries: number;
+  /** Enter was pressed. */
+  entered: boolean;
+  /** The user typed in its tile since, so a late Enter would send what is theirs. */
+  usersToo?: boolean;
+  /** Told once: why it was not taken, or null. */
+  settled: ((why: string | null) => void)[];
+}
+
 interface Flight {
   info: FlightInfo;
   /** Accepted only on this flight's /hooks/<id>, never as the API token. */
@@ -413,6 +460,25 @@ interface Flight {
    * whichever is first. A flag beside the status, not a status. 0 when there is none.
    */
   promptUntil: number;
+  /** The prompt FlightDirector typed last, until Claude has taken it or it is given up (#682). */
+  typing?: Typing;
+  /** Whether its terminal has shown anything yet; before that there is no screen to read. */
+  drawn: boolean;
+  /** Claude's prompt box was seen on its screen, so a screen without one says something (#682). */
+  boxSeen: boolean;
+  /**
+   * What was typed in its tile since the last turn began (#682): keys, or an Enter while it was at
+   * rest. Only then can a menu be open or a local command run, so only then is its screen watched.
+   */
+  touched?: 'keys' | 'sent';
+  /** How often its first prompt has waited for the prompt box (#682). */
+  firstTries?: number;
+  /** A look at its screen is waiting on a timer. */
+  looking?: boolean;
+  /** What the last look saw that is not its status yet: it counts once a second look agrees. */
+  odd?: LocalKind | 'prompt';
+  /** The menu or local command it shows (`info.local`), and the status it goes back to after. */
+  local?: { from: FlightStatus };
   /** When text was last typed into the tile and not yet sent; 0 for none. */
   draftAt: number;
   /** A prompt the user queued for the end of its turn (#344), in memory only. */
@@ -636,6 +702,8 @@ export class FlightRegistry {
       typedByHand: false,
       hooked: false,
       promptUntil: 0,
+      drawn: false,
+      boxSeen: false,
       draftAt: 0,
       waiting: [],
       resting: null,
@@ -672,6 +740,7 @@ export class FlightRegistry {
     // synchronous point, the serialized snapshot holds exactly the chunks already broadcast,
     // so a newly attached subscriber neither misses nor repeats output.
     pty.onData((data) => {
+      flight.drawn = true;
       const parsed = loopTime.terminalWrite(id, data.length);
       loopTime.time('terminal output', () =>
         term.write(data, () => {
@@ -679,6 +748,7 @@ export class FlightRegistry {
           loopTime.time('terminal output', () =>
             broadcast(flight, { type: 'output', flightId: id, data }),
           );
+          if (flight.touched) this.#lookSoon(flight);
         }),
       );
     });
@@ -703,6 +773,8 @@ export class FlightRegistry {
         broadcast(flight, { type: 'exited', flightId: id, exit });
         this.#dropQueued(flight);
         this.#dropContinue(flight);
+        this.#settle(flight, 'the flight ended');
+        delete flight.info.notTaken;
         // Esc in Claude Code's list of past conversations ends it with code 1: no crash (#645).
         const stopped = flight.info.stopped || flight.info.choosing === true;
         this.#transition(flight, { type: 'exit', exitCode, stopped });
@@ -850,6 +922,13 @@ export class FlightRegistry {
     let changed = false;
     flight.waiting = nextWaiting(flight.waiting, payload);
     if (this.#transition(flight, { type: 'hook', payload })) changed = true;
+    const event = payload.hook_event_name;
+    if (event === 'UserPromptSubmit') delete flight.touched;
+    // A menu opened while the turn ran is still open after it; and the first look at a new
+    // session finds its prompt box.
+    else if (event === 'SessionStart') flight.touched ??= 'keys';
+    else if (event === 'Stop' && flight.touched) flight.touched = 'keys';
+    if (flight.touched) this.#lookSoon(flight);
     // The turn, its tool, and the count of turns, for the list view.
     if (
       setActivity(flight.info, nextActivity(flight.info, payload, flight.info.status, this.#now()))
@@ -865,6 +944,12 @@ export class FlightRegistry {
     let changed = false;
     flight.promptUntil = 0;
     flight.draftAt = 0;
+    // One that came between the paste and its Enter is another prompt (a background agent's).
+    if (flight.typing?.entered) this.#settle(flight, null);
+    if (flight.info.notTaken) {
+      delete flight.info.notTaken;
+      changed = true;
+    }
     // Sent on again: the turn the last run cut off is no longer what it waits on (#553).
     if (flight.info.interrupted) {
       delete flight.info.interrupted;
@@ -1000,6 +1085,12 @@ export class FlightRegistry {
   sendPrompt(flightId: string): void {
     const flight = this.#get(flightId);
     if (flight.info.exit || flight.prompt === null || flight.typedByHand) return;
+    // Claude's folder trust question, most of the time: an Enter would answer it (#682).
+    const closed = this.#closed(flight);
+    if (closed) {
+      this.#notTaken(flight, closed);
+      throw new FlightError(`The prompt was not typed: ${closed}.`);
+    }
     flight.typedByHand = true;
     flight.info.promptPending = false;
     this.#paste(flight.info.id, flight.prompt);
@@ -1011,10 +1102,7 @@ export class FlightRegistry {
    * promptFlights with nothing held and the draft and first-prompt guards on, so no caller can
    * swap the two flags and drop the guard (#632).
    */
-  typeFor(
-    flightId: string,
-    text: string,
-  ): { sent: string[]; skipped: { id: string; status: FlightStatus | null }[] } {
+  typeFor(flightId: string, text: string): { sent: string[]; skipped: SkippedFlight[] } {
     return this.promptFlights([flightId], text, false, true);
   }
 
@@ -1034,10 +1122,10 @@ export class FlightRegistry {
      * skipped too (see #readiness).
      */
     auto = false,
-  ): { sent: string[]; skipped: { id: string; status: FlightStatus | null }[]; queued?: string[] } {
+  ): { sent: string[]; skipped: SkippedFlight[]; queued?: string[] } {
     const sent: string[] = [];
     const queued: string[] = [];
-    const skipped: { id: string; status: FlightStatus | null }[] = [];
+    const skipped: SkippedFlight[] = [];
     for (const id of new Set(flightIds)) {
       const flight = this.#flights.get(id);
       const promptable = flight && !flight.info.exit && takesPrompt(flight.info);
@@ -1059,8 +1147,15 @@ export class FlightRegistry {
         sent.push(id);
       } else if (hold && flight && !flight.info.exit && this.#queue(flight, prompt)) {
         queued.push(id);
+        // At rest behind a menu that is not its status yet: no turn's end will type it.
+        if (promptable && this.#closed(flight)) this.#flushQueued(flight);
       } else {
-        skipped.push({ id, status: flight ? (promptable ? 'working' : flight.info.status) : null });
+        const why = flight && !flight.info.exit ? this.#closed(flight) : null;
+        skipped.push({
+          id,
+          status: flight ? (promptable ? 'working' : flight.info.status) : null,
+          ...(why ? { why } : {}),
+        });
       }
     }
     // A queue a typed prompt took along changed too, though nothing is held for it now.
@@ -1101,7 +1196,11 @@ export class FlightRegistry {
         return;
       }
       const ready = this.#readiness(flight, true);
-      if (ready === 'wait' && this.hasDraft(flightId)) {
+      // Nor over an open menu or a local command (#682): once the prompt box is back.
+      if (
+        flight.info.local ||
+        (ready === 'wait' && (this.hasDraft(flightId) || this.#closed(flight)))
+      ) {
         this.#later(fire, 1000);
         return;
       }
@@ -1383,7 +1482,107 @@ export class FlightRegistry {
     } else if (hasPrintable(data)) {
       flight.draftAt = this.#now();
     }
+    const typing = flight.typing;
+    if (typing && !typing.entered && data !== '\r') typing.usersToo = true;
+    if (data === '\r' && typing && !typing.entered && flight.drawn) {
+      typing.entered = true;
+      typing.tries = 0;
+      this.#later(() => this.#checkTaken(flightId, typing), PROMPT_TAKEN_MS);
+    }
     loopTime.time('terminal input', () => ignoreIfExited(() => flight.pty.write(data)));
+    const resting = flight.local !== undefined || AT_REST.includes(flight.info.status);
+    if (data === '\r' && resting) flight.touched = 'sent';
+    else flight.touched ??= 'keys';
+    this.#lookSoon(flight);
+  }
+
+  /** What the flight's screen shows where Claude's prompt box belongs (prompt-box.ts). */
+  #screen(flight: Flight): PromptLook {
+    const buffer = flight.term.buffer.active;
+    const lines: string[] = [];
+    // With some lines above it: in a small tile the top of a long prompt's box scrolls off.
+    const from = Math.max(0, buffer.baseY - ABOVE_SCREEN);
+    for (let i = from; i < buffer.baseY + flight.term.rows; i++) {
+      lines.push(buffer.getLine(i)?.translateToString(true) ?? '');
+    }
+    const look = lookAtPrompt(lines, {
+      x: buffer.cursorX,
+      y: buffer.baseY - from + buffer.cursorY,
+    });
+    if (look.shows !== 'blank' && look.shows !== 'other') flight.boxSeen = true;
+    return look;
+  }
+
+  /**
+   * Why nothing may be typed into the flight's terminal now, whatever its status says, or null
+   * (#682): Claude's prompt box is not there to take it, and an Enter could choose an option.
+   */
+  #closed(flight: Flight): string | null {
+    if (flight.info.local === 'menu') return MENU_OPEN;
+    if (flight.info.local === 'command') return COMMAND_RUNS;
+    if (!flight.drawn) return null;
+    const { shows } = this.#screen(flight);
+    if (shows === 'other') return MENU_OPEN;
+    if (shows === 'shell') return 'its prompt is in shell mode, where it would run as a command';
+    // Just after a turn its own Stop hooks can still run: Claude Code holds a prompt until then.
+    if (shows === 'busy' && flight.touched === 'sent') return COMMAND_RUNS;
+    return null;
+  }
+
+  /** Look at the screen of a flight at rest a moment from now, once however often it is asked. */
+  #lookSoon(flight: Flight): void {
+    if (flight.looking || !flight.drawn || flight.info.signIn) return;
+    if (!flight.local && !AT_REST.includes(flight.info.status)) return;
+    flight.looking = true;
+    const id = flight.info.id;
+    this.#later(() => {
+      const again = this.#flights.get(id);
+      if (!again) return;
+      again.looking = false;
+      this.#lookNow(again);
+    }, LOOK_MS);
+  }
+
+  /**
+   * A menu open, or a local command running, in a flight at rest is its status until the prompt
+   * box is back (#682). Two looks must agree, so a screen caught half drawn changes nothing.
+   */
+  #lookNow(flight: Flight): void {
+    if (flight.info.exit || (!flight.local && !AT_REST.includes(flight.info.status))) return;
+    const known = flight.boxSeen;
+    const { shows } = this.#screen(flight);
+    if (shows === 'blank' || (shows === 'other' && !known)) return;
+    // A prompt FlightDirector typed is not a command: its hook is on its way.
+    const prompting = flight.typing?.entered === true && !flight.typing.command;
+    const running = shows === 'busy' && flight.touched === 'sent' && !prompting;
+    const now = shows === 'other' ? 'menu' : running ? 'command' : 'prompt';
+    if (now === (flight.info.local ?? 'prompt')) {
+      delete flight.odd;
+      return;
+    }
+    if (flight.odd !== now) {
+      flight.odd = now;
+      this.#lookSoon(flight);
+      return;
+    }
+    delete flight.odd;
+    if (now === 'prompt') {
+      const back = flight.local?.from ?? 'idle';
+      delete flight.local;
+      delete flight.info.local;
+      flight.touched = 'keys';
+      this.#transition(flight, { type: 'screen', shows: 'prompt', back });
+      // Held while it could not be typed.
+      this.#flushQueued(flight);
+    } else {
+      // The user is at its tile: a finished turn is no news once they are done there.
+      const status = flight.info.status === 'done' ? 'idle' : flight.info.status;
+      flight.local ??= { from: status };
+      flight.info.local = now;
+      this.#transition(flight, { type: 'screen', shows: now });
+      if (now === 'menu') flight.info.notice = MENU_NOTICE;
+    }
+    this.#pushList(flight);
   }
 
   /** The tools of the flight's calls waiting on the user (a permission prompt, a question). */
@@ -1518,6 +1717,22 @@ export class FlightRegistry {
    */
   #typePrompt(flight: Flight): boolean {
     if (flight.prompt === null) return false;
+    // Claude draws its prompt box a moment after SessionStart, or a dialog of its own first: the
+    // prompt stays pending until the box is there (#682).
+    if (this.#closed(flight)) {
+      const id = flight.info.id;
+      // A dialog that stays needs the user: the next looks make it the flight's status.
+      flight.firstTries = (flight.firstTries ?? 0) + 1;
+      if (flight.firstTries > FIRST_TRIES) {
+        flight.boxSeen = true;
+        this.#lookSoon(flight);
+      }
+      this.#later(() => {
+        const again = this.#flights.get(id);
+        if (again && !again.info.exit && this.#typePrompt(again)) this.#pushList(again);
+      }, LOOK_MS);
+      return false;
+    }
     const prompt = flight.prompt;
     flight.prompt = null;
     flight.info.promptPending = false;
@@ -1538,23 +1753,135 @@ export class FlightRegistry {
     if (auto && flight.info.promptPending) return 'never';
     if (flight.promptUntil > this.#now()) return 'wait';
     if (auto && this.hasDraft(flight.info.id)) return 'wait';
+    // Its status can lag behind its screen, or miss a menu altogether (#682).
+    if (this.#closed(flight)) return 'wait';
     return 'now';
   }
 
-  /** Type a prompt as one paste, then Enter a moment later so Claude has taken the paste in. */
+  /**
+   * Type a prompt as one paste, then Enter once Claude's prompt box shows it (#682), so no Enter
+   * ever reaches a menu that opened meanwhile.
+   */
   #paste(id: string, prompt: string): void {
     const flight = this.#flights.get(id);
-    if (flight) flight.promptUntil = this.#now() + PROMPT_IN_FLIGHT_MS;
+    if (!flight) return;
+    this.#settle(flight, null);
+    flight.promptUntil = this.#now() + PROMPT_IN_FLIGHT_MS;
+    delete flight.info.notTaken;
+    const typing: Typing = {
+      before: flight.drawn ? this.#screen(flight).text : '',
+      command: /^\s*[/!#]/.test(prompt),
+      tries: 0,
+      entered: false,
+      settled: [],
+    };
     this.input(id, promptPaste(prompt));
-    this.#later(() => {
-      if (this.#flights.has(id)) this.input(id, '\r');
-    }, PROMPT_ENTER_DELAY_MS);
+    flight.typing = typing;
+    this.#later(() => this.#pressEnter(id, typing), PROMPT_ENTER_DELAY_MS);
+  }
+
+  #pressEnter(id: string, typing: Typing): void {
+    const flight = this.#flights.get(id);
+    if (!flight || flight.typing !== typing || typing.entered) return;
+    if (flight.drawn) {
+      const { shows, text } = this.#screen(flight);
+      const there =
+        (shows === 'prompt' || shows === 'busy') && text !== '' && text !== typing.before;
+      if (!there) {
+        typing.tries++;
+        if (typing.tries === ENTER_TRIES) {
+          this.#notTaken(
+            flight,
+            shows === 'other' ? MENU_OPEN : "it never showed in Claude's prompt box",
+          );
+        }
+        if (typing.tries < ENTER_TRIES) {
+          flight.promptUntil = this.#now() + PROMPT_IN_FLIGHT_MS;
+          this.#later(() => this.#pressEnter(id, typing), ENTER_RETRY_MS);
+        } else if (typing.tries < ENTER_TRIES + LATE_TRIES && !typing.usersToo) {
+          // Said by now, but a PC at its limit can take longer to show it.
+          flight.typing = typing;
+          this.#later(() => this.#pressEnter(id, typing), 1000);
+        }
+        return;
+      }
+      if (typing.tries >= ENTER_TRIES) {
+        if (typing.usersToo) return;
+        delete flight.info.notTaken;
+        this.#pushList(flight);
+      }
+    }
+    this.input(id, '\r');
+    // No screen to tell by, or no UserPromptSubmit to wait for.
+    if (!flight.drawn || typing.command || !flight.hooked) this.#settle(flight, null);
+  }
+
+  /** The time Claude has to take a prompt is up: its UserPromptSubmit would have settled it. */
+  #checkTaken(id: string, typing: Typing): void {
+    const flight = this.#flights.get(id);
+    if (!flight || flight.typing !== typing) return;
+    // Claude Code holds it until what runs now is over; or its hook is slow to come.
+    const { shows, text } = this.#screen(flight);
+    typing.tries++;
+    // Gone from the box with nothing running yet: on a busy PC its hook takes a few seconds more.
+    const maybe = shows === 'prompt' && text === '' && typing.tries <= SENT_TRIES;
+    if (maybe || (shows === 'busy' && typing.tries < TAKEN_TRIES)) {
+      this.#later(() => this.#checkTaken(id, typing), 1000);
+      return;
+    }
+    if (shows === 'busy' || (!flight.local && !AT_REST.includes(flight.info.status))) {
+      this.#settle(flight, null);
+      return;
+    }
+    this.#notTaken(flight, shows === 'other' ? MENU_OPEN : 'Claude did not start on it');
+  }
+
+  /** A typed prompt Claude did not take (#682): said on the flight's row, in seconds. */
+  #notTaken(flight: Flight, why: string): void {
+    console.warn(`daemon: flight ${flight.info.id} did not take the prompt typed into it: ${why}`);
+    flight.promptUntil = 0;
+    flight.info.notTaken = { at: this.#now(), why };
+    this.#settle(flight, why);
+    this.#pushList(flight);
+  }
+
+  #settle(flight: Flight, why: string | null): void {
+    const typing = flight.typing;
+    delete flight.typing;
+    for (const told of typing?.settled.splice(0) ?? []) told(why);
+  }
+
+  /**
+   * Resolves once it is known whether Claude took the prompt typed last (#682): null when it did,
+   * or nothing says otherwise, else why not. Within about ten seconds; longer only while
+   * something still runs in the flight.
+   */
+  promptSettled(flightId: string): Promise<string | null> {
+    const typing = this.#flights.get(flightId)?.typing;
+    if (!typing) return Promise.resolve(null);
+    return new Promise((resolve) => typing.settled.push(resolve));
   }
 
   /** Apply the status reducer; returns whether the status changed. */
   #transition(flight: Flight, event: StatusEvent): boolean {
+    let current = flight.info.status;
+    let ended = false;
+    if (flight.local && event.type !== 'screen') {
+      // A menu is open or a local command runs (#682): what it goes back to can change, but only
+      // a hook that says itself what the flight does, or its exit, ends that.
+      if (event.type === 'continue') {
+        flight.local.from = nextStatus(flight.local.from, event);
+        return false;
+      }
+      if (event.type === 'seen' || event.type === 'answered') return false;
+      if (event.type === 'hook' && !endsLocal(event.payload)) return false;
+      current = flight.local.from;
+      delete flight.local;
+      delete flight.info.local;
+      ended = true;
+    }
     const next = nextStatus(
-      flight.info.status,
+      current,
       event,
       flight.waiting.length,
       flight.waiting.some((w) => w.tool === ASK_TOOL),
@@ -1567,9 +1894,9 @@ export class FlightRegistry {
       flight.waiting.length === 0
         ? null
         : event.type === 'hook'
-          ? nextResting(flight.resting, flight.info.status, event.payload, flight.waiting.length)
+          ? nextResting(flight.resting, current, event.payload, flight.waiting.length)
           : flight.resting;
-    if (next === flight.info.status) return false;
+    if (next === flight.info.status) return ended;
     trace.info('flights', 'status', { flightId: flight.info.id }, () => ({
       from: flight.info.status,
       to: next,

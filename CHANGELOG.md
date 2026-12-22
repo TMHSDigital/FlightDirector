@@ -10,6 +10,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ### Fixed
 
+- **A prompt is never typed into an open menu.** With a slash command's menu open (`/model`, `/permissions`), a flight showed as done or idle, and a prompt typed by the app was lost in the menu, where its Enter could have chosen an option. The flight now shows that it needs you while a menu is open, and as working while a command such as `/compact` runs. No prompt goes in until Claude's prompt box is back, whoever sends it, and Enter is pressed only once the text shows there. A prompt Claude does not take is reported within about 10 seconds, on the flight's row and to the Assistant, instead of after 30 minutes (#682).
 - **Fewer freezes when many folders change at once.** In a repo where a package cache or a clone was being written (a home folder kept in git, for example), FlightDirector started a git process for every folder that changed, hundreds within seconds, and nothing was answered meanwhile: cards, rules, and the board waited for a second or two. It now asks git about them together, one process at a time (#568).
 - **A busy disk no longer freezes FlightDirector.** While files changed in a flight's repo on a busy hard disk (a build, a clone), Windows could take seconds to answer FlightDirector's file watching, and cards, rules, and terminals waited with it. The watching now runs in a thread of its own, so only it waits (#568).
 

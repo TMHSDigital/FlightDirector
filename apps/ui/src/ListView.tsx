@@ -54,7 +54,7 @@ export function promptReport(
   const sent = `Sent to ${n} flight${n === 1 ? '' : 's'}.${q ? ` Queued for ${q} when ${q === 1 ? 'its turn ends' : 'their turns end'}.` : ''}`;
   if (result.skipped.length === 0) return sent;
   const skipped = result.skipped
-    .map((s) => `${name(s.id)} (${s.status ? STATUS_LABEL[s.status] : 'closed'})`)
+    .map((s) => `${name(s.id)} (${s.why ?? (s.status ? STATUS_LABEL[s.status] : 'closed')})`)
     .join(', ');
   return `${sent} Skipped, not idle or done: ${skipped}.`;
 }

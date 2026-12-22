@@ -189,10 +189,17 @@ export function promptRefusal(
   text: string,
   status: FlightStatus,
   exited: boolean,
-  wait: Pick<FlightInfo, 'continueAt' | 'limit' | 'background'> = {},
+  wait: Pick<FlightInfo, 'continueAt' | 'limit' | 'background' | 'local'> = {},
   now = Date.now(),
 ): string | null {
   if (exited) return 'that flight has ended';
+  // Its status says needs-you or working, but no card or turn is behind it (#682).
+  if (wait.local === 'menu') {
+    return 'a menu is open in its terminal, where a prompt could choose an option; only the user answers it, in its tile';
+  }
+  if (wait.local === 'command') {
+    return 'a slash command still runs in its terminal; a prompt can be typed once it is done';
+  }
   if (!takesPrompt({ status, background: wait.background })) {
     return status === 'needs-you'
       ? 'that flight is waiting on the user (a permission or a question), and only they answer it'

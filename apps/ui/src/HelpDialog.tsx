@@ -155,11 +155,14 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                 <p>
                   When a flight asks for a permission, a card under <strong>Waiting on you</strong>{' '}
                   at the top of the flight list shows the whole command, with <strong>Allow</strong>{' '}
-                  and <strong>Deny</strong>, so you can answer every flight in one place. Each
-                  answer is for that one call. Claude's own prompt stays in the flight's tile, and
-                  answering there works too. With the flight list collapsed, a red count on the rail
-                  says how many wait. Only you can answer (here or from a paired phone), or the
-                  Assistant once you turn on Full; a mission's flights ask under their mission.
+                  and <strong>Deny</strong>, so you can answer every flight in one place. Each is
+                  for that one call. <strong>Allow like this</strong> also allows calls like it from
+                  that flight until it ends: the card says how much that covers, and calls that
+                  should always ask do not offer it. The flight's row counts them; click the count
+                  to take them back. Claude's own prompt stays in the flight's tile, and answering
+                  there works too. With the flight list collapsed, a red count on the rail says how
+                  many wait. Only you can answer (here or from a paired phone), or the Assistant
+                  once you turn on Full; a mission's flights ask under their mission.
                 </p>
                 <p>
                   When Claude asks a question with options, a <strong>question card</strong> shows

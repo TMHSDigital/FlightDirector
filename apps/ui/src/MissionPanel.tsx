@@ -198,6 +198,7 @@ export function MissionPanel({
 
       {/* What waits on the user comes first; the mission's own controls (Abandon) after (#277). */}
       <PermissionCards
+        mission
         name={mission.name}
         cards={mission.permissions}
         onAnswer={(cardId, answer) => actions.answerPermission(mission.id, cardId, answer)}

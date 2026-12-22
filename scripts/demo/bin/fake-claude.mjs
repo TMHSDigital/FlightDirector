@@ -293,7 +293,9 @@ async function ask(step) {
     tool_input: { command: step.command ?? step.ask, description: step.ask },
   };
   const key = waitKey().then(() => ({ via: 'tile' }));
-  const card = hook({ hook_event_name: 'PermissionRequest', ...call }).then((a) =>
+  // As Claude Code's own prompts do, unlike one a project's hook asks for (#609).
+  const suggested = { permission_suggestions: [{ type: 'setMode', mode: 'acceptEdits' }] };
+  const card = hook({ hook_event_name: 'PermissionRequest', ...call, ...suggested }).then((a) =>
     a.hookSpecificOutput?.decision ? { via: 'card', decision: a.hookSpecificOutput.decision } : key,
   );
   const first = await Promise.race([card, key]);

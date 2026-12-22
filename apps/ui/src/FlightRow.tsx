@@ -14,6 +14,7 @@ import { Menu, useMenu } from './Menu';
 import type { MenuItem } from './menuMath';
 import { PR_CHIP_TITLE, prChipClass, prText } from './PrChip';
 import { onPhone } from './phone';
+import { REMEMBERED_TITLE, rememberedText } from './RememberedDialog';
 import { RemoteMark } from './RemoteMark';
 import { popOut, revealFlight } from './reveal';
 import {
@@ -63,6 +64,8 @@ export interface RowHandlers {
   onHandOff: (flight: FlightInfo) => void;
   /** Open the Git view at its pull request (#643). */
   onShowPr: (flight: FlightInfo) => void;
+  /** Show its Allow like this answers, to take them back (#609). */
+  onRemembered: (flight: FlightInfo) => void;
   onResume: (flight: FlightInfo) => void;
   onRestart: (flight: FlightInfo) => void;
   onClose: (flight: FlightInfo) => void;
@@ -229,6 +232,9 @@ export function FlightRow({
           if (e.target instanceof Element && e.target.closest('.pr-chip')) {
             return actions.run('showPr');
           }
+          if (!onPhone && e.target instanceof Element && e.target.closest('.remembered-chip')) {
+            return actions.run('remembered');
+          }
           onSelect?.(flight, 'anchor');
           revealFlight(api, flight);
         }}
@@ -266,6 +272,11 @@ export function FlightRow({
           {flight.pr && (
             <span className={prChipClass(flight.pr)} title={PR_CHIP_TITLE}>
               {prText(flight.pr)}
+            </span>
+          )}
+          {flight.remembered && (
+            <span className="remembered-chip" title={REMEMBERED_TITLE}>
+              {rememberedText(flight.remembered)}
             </span>
           )}
           {flight.startedBy === 'assistant' && (
@@ -485,6 +496,7 @@ function useFlightActions(flight: FlightInfo, api: DockviewApi | null, client: D
     onSaveAsLaunch,
     onHandOff,
     onShowPr,
+    onRemembered,
     onResume,
     onRestart,
     onClose,
@@ -527,6 +539,8 @@ function useFlightActions(flight: FlightInfo, api: DockviewApi | null, client: D
         return onHandOff(flight);
       case 'showPr':
         return onShowPr(flight);
+      case 'remembered':
+        return onRemembered(flight);
       case 'mute':
         return client.setMuted(flight.id, !flight.muted);
       case 'handsOff':

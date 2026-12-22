@@ -20,6 +20,7 @@ import {
   MAX_ASSISTANT_REPLY,
   MAX_CONFLICTS,
   MAX_QUEUED_PROMPT,
+  MAX_REMEMBERED,
   type NotCopied,
   type PastConversation,
   pastConversationError,
@@ -39,8 +40,9 @@ import { isDirectoryWithin } from './folder-check.js';
 import { limitResetAt } from './limit-reset.js';
 import { guarded } from './listeners.js';
 import { samePath } from './path-list.js';
-import { SHELL_TOOLS } from './permissions.js';
+import { type PermissionRule, SHELL_TOOLS, sameRule } from './permissions.js';
 import { lookAtPrompt, type PromptLook } from './prompt-box.js';
+import { rememberText } from './remember.js';
 import { loopTime } from './stall-watch.js';
 import {
   ASK_TOOL,
@@ -444,6 +446,8 @@ interface Typing {
 
 interface Flight {
   info: FlightInfo;
+  /** The user's "Allow like this" answers for it (#609); `info.remembered` says them in words. */
+  remembered: { id: string; rule: PermissionRule }[];
   /** Accepted only on this flight's /hooks/<id>, never as the API token. */
   hookToken: string;
   /**
@@ -700,6 +704,7 @@ export class FlightRegistry {
       hookToken,
       prompt: options.prompt ?? null,
       typedByHand: false,
+      remembered: [],
       hooked: false,
       promptUntil: 0,
       drawn: false,
@@ -773,6 +778,7 @@ export class FlightRegistry {
         broadcast(flight, { type: 'exited', flightId: id, exit });
         this.#dropQueued(flight);
         this.#dropContinue(flight);
+        this.#setRemembered(flight, []);
         this.#settle(flight, 'the flight ended');
         delete flight.info.notTaken;
         // Esc in Claude Code's list of past conversations ends it with code 1: no crash (#645).
@@ -1325,6 +1331,37 @@ export class FlightRegistry {
     if (handsOff) flight.info.handsOff = true;
     else flight.info.handsOff = undefined;
     this.#pushList(flight);
+  }
+
+  /** What the user's "Allow like this" answers cover for a flight (#609); none once it has ended. */
+  rememberedRules(flightId: string): PermissionRule[] {
+    const flight = this.#flights.get(flightId);
+    return !flight || flight.info.exit ? [] : flight.remembered.map((r) => r.rule);
+  }
+
+  /** Keep an "Allow like this" answer until the flight ends (#609). Only the app's route calls it. */
+  remember(flightId: string, rule: PermissionRule): void {
+    const flight = this.#flights.get(flightId);
+    if (!flight || flight.info.exit || flight.remembered.length >= MAX_REMEMBERED) return;
+    if (flight.remembered.some((r) => sameRule(r.rule, rule))) return;
+    this.#setRemembered(flight, [...flight.remembered, { id: randomUUID(), rule }]);
+    this.#pushList(flight);
+  }
+
+  /** Forget one remembered answer, or all of them: the next call like it asks again (#609). */
+  forgetRemembered(flightId: string, id: string | null): void {
+    const flight = this.#get(flightId);
+    const left = id === null ? [] : flight.remembered.filter((r) => r.id !== id);
+    if (left.length === flight.remembered.length) return;
+    this.#setRemembered(flight, left);
+    this.#pushList(flight);
+  }
+
+  #setRemembered(flight: Flight, list: Flight['remembered']): void {
+    flight.remembered = list;
+    flight.info.remembered = list.length
+      ? list.map(({ id, rule }) => ({ id, covers: rememberText(rule) }))
+      : undefined;
   }
 
   /** Rename a flight, or with null go back to its folder name. Saved for resume like any name. */

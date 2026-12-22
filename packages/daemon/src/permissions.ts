@@ -23,6 +23,7 @@ import type { PermissionOutcome } from './flight-record.js';
 import { flightRoot } from './flights.js';
 import { guarded } from './listeners.js';
 import { isClaudeConfigPath, isGitPath } from './path-list.js';
+import { rememberText } from './remember.js';
 import { EDIT_TOOLS, insideRoot, insideRootWithin, RealPathTimeout, readings } from './touched.js';
 import { trace } from './trace.js';
 
@@ -72,7 +73,7 @@ export function canonicalRule(rule: { tool: string; words?: string[]; scope?: st
   return EDIT_TOOLS.has(rule.tool) ? rule.scope === 'worktree' : rule.scope === undefined;
 }
 
-const sameRule = (a: PermissionRule, b: PermissionRule) =>
+export const sameRule = (a: PermissionRule, b: PermissionRule) =>
   a.tool === b.tool && a.scope === b.scope && a.words?.join(' ') === b.words?.join(' ');
 
 /** `rules` with `rule` added, or `rules` itself when it is already there or the list is full. */
@@ -608,8 +609,8 @@ const sameInput = (a: Input, b: Input) => JSON.stringify(a ?? {}) === JSON.strin
 
 /**
  * The permission cards of every mission and of every flight in no mission, and the answers
- * waiting on them. It keeps no rules: the caller hands in the mission's and stores the one an
- * answer adds. A flight in no mission has no rules: each of its calls is answered by itself.
+ * waiting on them. It keeps no rules: the caller hands in the mission's, or the flight's own
+ * remembered answers (#609), and stores the one an answer adds.
  */
 export class PermissionDesk {
   readonly #pending = new Map<string, Pending>();
@@ -650,10 +651,11 @@ export class PermissionDesk {
 
   /**
    * A flight's permission request; `missionId` is null for a flight in no mission. `rules` are
-   * the mission's "Allow like this" rules (kept in its record, not here). Resolves to allow at
+   * the "Allow like this" rules in force: the mission's (kept in its record), or for a flight in
+   * no mission its own (kept by the registry while it runs, #609). Resolves to allow at
    * once when one covers the call (`auto` is true then); otherwise shows a card and resolves when
    * the user answers it, or with no decision once the request ends some other way or HOLD_MS
-   * passes. A flight in no mission is never allowed by a rule and its card offers none.
+   * passes.
    */
   ask(
     missionId: string | null,
@@ -668,33 +670,47 @@ export class PermissionDesk {
     inside?: boolean,
     /** The user's own rule that sends this call to them (#519): no "Allow like this" covers it. */
     byRule?: string,
+    /**
+     * For a flight in no mission: the one rule this call may be remembered as (`rememberable`,
+     * #609). Null, the default, for a call that is never remembered: no earlier answer covers it
+     * and its card offers none.
+     */
+    own: PermissionRule | null = null,
   ): { id: string | null; auto: boolean; answer: Promise<HookAnswer> } {
     const input = payload.tool_input as Input;
     const { tool, summary, description, change } = permissionSummary(payload);
     const root = flightRoot(flight);
     if (EDIT_TOOLS.has(tool)) inside ??= false;
-    if (
-      byRule === undefined &&
-      missionId !== null &&
-      rules.some((r) => matchesRule(r, tool, input, root, inside))
-    ) {
-      trace.info('cards', 'allowed by a rule', { flightId: flight.id, missionId }, { tool });
+    const covered =
+      missionId === null
+        ? own !== null && rules.some((r) => sameRule(r, own))
+        : rules.some((r) => matchesRule(r, tool, input, root, inside));
+    if (byRule === undefined && covered) {
+      trace.info(
+        'cards',
+        'allowed by a rule',
+        { flightId: flight.id, ...(missionId ? { missionId } : {}) },
+        { tool },
+      );
       this.#outcome({
         flightId: flight.id,
         tool,
         summary,
         decision: 'allow',
-        how: 'by an Allow like this rule',
+        how: missionId === null ? 'by an Allow like this answer' : 'by an Allow like this rule',
       });
       return { id: null, auto: true, answer: Promise.resolve(allowAnswer()) };
     }
     const id = randomUUID();
     const agent = typeof payload.agent_id === 'string' ? payload.agent_id : '';
-    // With the mission's rules full, a call is allowed one at a time.
+    // With the rules full, a call is allowed one at a time.
     const rule =
-      byRule === undefined && missionId !== null && rules.length < MAX_RULES
-        ? ruleFor(tool, input, root, inside)
-        : null;
+      byRule !== undefined || rules.length >= MAX_RULES
+        ? null
+        : missionId === null
+          ? own
+          : ruleFor(tool, input, root, inside);
+    const like = rule && (missionId === null ? rememberText(rule) : ruleText(rule));
     // What a shell command may do beyond reading in its own folder, as tags (#505).
     const command = SHELL_TOOLS.has(tool) ? text(input?.command) : '';
     const signals = command ? bashSignals(command, root) : [];
@@ -707,7 +723,7 @@ export class PermissionDesk {
       ...(description ? { description } : {}),
       ...(change ? { change } : {}),
       ...(signals.length ? { signals } : {}),
-      ...(rule ? { like: ruleText(rule) } : {}),
+      ...(like ? { like } : {}),
       ...(byRule !== undefined ? { rule: byRule } : {}),
       // A subagent's call says which agent asked (#681).
       ...(agent ? { agent: payload.agent_type ?? '' } : {}),
@@ -724,7 +740,7 @@ export class PermissionDesk {
       () => ({
         tool,
         summary,
-        like: rule ? ruleText(rule) : null,
+        like,
         ...(agent ? { agent: payload.agent_type ?? '' } : {}),
       }),
     );
@@ -734,8 +750,9 @@ export class PermissionDesk {
 
   /**
    * The user's answer on a card. Null when the card is gone (answered or ended already).
-   * `rule` is what an "Allow like this" answer adds to the mission's rules, for the caller to
-   * keep: null for any other answer, and for a call no rule can cover (allowed this once).
+   * `rule` is what an "Allow like this" answer adds to the mission's rules (or the flight's, #609),
+   * for the caller to keep: null for any other answer, and for a mission's call no rule can cover
+   * (allowed this once). An `allow-flight` on a card that does not offer it answers nothing.
    */
   answer(
     id: string,
@@ -743,7 +760,11 @@ export class PermissionDesk {
   ): { missionId: string | null; card: PermissionCard; rule: PermissionRule | null } | null {
     const p = this.#pending.get(id);
     if (!p) return null;
-    const rule = a.decision === 'allow-mission' ? p.rule : null;
+    if (a.decision === 'allow-flight' && (p.missionId !== null || !p.rule)) return null;
+    const rule =
+      a.decision === 'allow-flight' || (a.decision === 'allow-mission' && p.missionId !== null)
+        ? p.rule
+        : null;
     trace.info('cards', 'answered', { cardId: id, flightId: p.card.flightId }, () => ({
       decision: a.decision,
       waitedMs: this.#now() - p.card.askedAt,

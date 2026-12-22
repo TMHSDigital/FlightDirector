@@ -27,6 +27,8 @@ import {
   prText,
 } from './PrChip';
 import { PromptChips } from './PromptChips';
+import { onPhone } from './phone';
+import { REMEMBERED_TITLE, rememberedText } from './RememberedDialog';
 import { SetupNotes } from './SetupNotes';
 import {
   HOOKS_MISSING_HELP,
@@ -229,7 +231,8 @@ export function ListView({
   const everyFlight = useBoard((s) => s.flights);
   const flights = useMemo(() => withoutAssistant(everyFlight), [everyFlight]);
   const hasEditor = useHasEditor();
-  const onShowPr = useContext(RowHandlersContext)?.onShowPr;
+  const rowHandlers = useContext(RowHandlersContext);
+  const onShowPr = rowHandlers?.onShowPr;
   const every = rankFlights(flights, '');
   const [prFilter, setPrFilter] = useState<PrFilter | null>(null);
   // The table, and so the ticks and the prompt, hold only what the filter shows.
@@ -326,6 +329,17 @@ export function ListView({
                     onClick={() => onShowPr?.(f)}
                   >
                     {prText(f.pr)}
+                  </button>
+                )}
+                {f.remembered && (
+                  <button
+                    type="button"
+                    className="remembered-chip"
+                    title={REMEMBERED_TITLE}
+                    disabled={onPhone}
+                    onClick={() => rowHandlers?.onRemembered(f)}
+                  >
+                    {rememberedText(f.remembered)}
                   </button>
                 )}
                 <SetupNotes flight={f} />

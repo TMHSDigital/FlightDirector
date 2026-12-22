@@ -15,6 +15,7 @@ export type FlightActionId =
   | 'sendPrompt'
   | 'popOut'
   | 'showPr'
+  | 'remembered'
   | 'place'
   | 'rename'
   | 'saveAsLaunch'
@@ -164,6 +165,14 @@ export function flightActionGroups(
       id: 'cancelContinue',
       label: 'Cancel continue',
       title: 'Forget the "continue" scheduled for this flight',
+    });
+  }
+  // The chip on its row, for the keyboard (#609). Taken back at the PC, where they are given.
+  if (flight.remembered?.length && !onPhone) {
+    own.push({
+      id: 'remembered',
+      label: `Remembered answers (${flight.remembered.length})...`,
+      title: 'See what this flight may do without asking, from your Allow like this answers',
     });
   }
   if (flight.queued && !flight.exit) {

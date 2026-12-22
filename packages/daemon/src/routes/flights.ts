@@ -130,6 +130,17 @@ export const FLIGHT_ROUTES: Route[] = [
     },
   },
   {
+    // Forget one of a flight's "Allow like this" answers, or all of them (#609). At the PC only
+    // (PHONE_ALLOWED).
+    pattern: /^\/flights\/([^/]+)\/remembered(?:\/([^/]+))?$/,
+    takes: (method) => method === 'DELETE',
+    handle: async ({ res, services }, match) => {
+      const id = decodeURIComponent(match[1] as string);
+      services.registry.forgetRemembered(id, match[2] ? decodeURIComponent(match[2]) : null);
+      sendJson(res, 200, services.registry.info(id));
+    },
+  },
+  {
     // A fresh flight on this one's work (#508): the prompt to start from, then the start. Not on
     // the phone (PHONE_ALLOWED).
     pattern: /^\/flights\/([^/]+)\/handoff$/,

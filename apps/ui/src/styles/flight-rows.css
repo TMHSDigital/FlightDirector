@@ -1059,3 +1059,49 @@
 .list-view .pr-filters {
   padding: 6px 0;
 }
+
+/* A flight's Allow like this answers (#609): the count on its row, and the list of them. */
+.remembered-chip {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  font: inherit;
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.remembered-chip:hover {
+  color: var(--text);
+}
+
+.remembered-list {
+  margin: 0;
+  padding: 0;
+  max-height: 50vh;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.remembered-list li {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 8px 0;
+  overflow-wrap: anywhere;
+}
+
+.permission-remember {
+  flex-basis: 100%;
+}
+
+.permission-remember span {
+  display: block;
+  color: var(--text-2);
+  font-weight: normal;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}

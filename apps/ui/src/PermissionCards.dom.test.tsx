@@ -27,7 +27,7 @@ describe('PermissionCards', () => {
     expect(host.innerHTML).toBe('');
   });
 
-  it("answers a flight's card with Allow or Deny, and offers no Allow like this (#193)", async () => {
+  it("answers a flight's card with Allow or Deny, and no Allow like this where none can cover it (#193)", async () => {
     const answers: [string, PermissionAnswer][] = [];
     const shown: string[] = [];
     render(
@@ -135,6 +135,7 @@ describe('PermissionCards', () => {
     render(
       <PermissionCards
         name="Refunds"
+        mission
         cards={[card({ like: 'every plain npm install command' })]}
         onAnswer={async (_id, answer) => {
           answers.push(answer);
@@ -146,6 +147,30 @@ describe('PermissionCards', () => {
     const like = button('Allow like this');
     await act(async () => like?.click());
     expect(answers).toEqual([{ decision: 'allow-mission' }]);
+    expect(like?.hasAttribute('data-assistant-protected')).toBe(false);
+  });
+
+  it("offers it on another flight's card until the flight ends, never to window control (#609)", async () => {
+    const answers: PermissionAnswer[] = [];
+    render(
+      <PermissionCards
+        name="Flights"
+        cards={[card({ tool: 'WebFetch', like: 'the whole WebFetch tool (all)' })]}
+        onAnswer={async (_id, answer) => {
+          answers.push(answer);
+        }}
+        onShow={() => {}}
+      />,
+    );
+    expect(find('.permission-like').textContent).toBe(
+      'Allow like this covers the whole WebFetch tool (all). It lasts until this flight ends.',
+    );
+    // The button says what it covers, so it is read before the choice.
+    const like = find<HTMLButtonElement>('.permission-remember');
+    expect(like.textContent).toBe('Allow like thisthe whole WebFetch tool');
+    expect(like?.hasAttribute('data-assistant-protected')).toBe(true);
+    await act(async () => like?.click());
+    expect(answers).toEqual([{ decision: 'allow-flight' }]);
   });
 });
 

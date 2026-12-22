@@ -263,6 +263,18 @@ const ROUTES: {
     path: '/flights/f1/queued',
   },
   {
+    name: 'forgetRemembered',
+    act: (a) => a.forgetRemembered('f1', 'r 1'),
+    method: 'DELETE',
+    path: '/flights/f1/remembered/r%201',
+  },
+  {
+    name: 'forgetRemembered, all',
+    act: (a) => a.forgetRemembered('f1', null),
+    method: 'DELETE',
+    path: '/flights/f1/remembered',
+  },
+  {
     name: 'continueAt',
     act: (a) => a.continueAt('f1', 1_800_000_000_000),
     method: 'POST',

@@ -8,6 +8,7 @@ import { FlightRegistry, type PtyLike } from './flights.js';
 import { GitService } from './git.js';
 import { LaunchStore, LayoutStore, SettingsStore } from './layouts.js';
 import { MissionService } from './missions.js';
+import { PermissionDesk } from './permissions.js';
 import { PhoneService } from './phone.js';
 import { phoneAsset, phoneIndex, phoneMay } from './phone-server.js';
 import { listenLocal } from './port.js';
@@ -88,6 +89,9 @@ describe('what a phone may ask', () => {
       // Pausing and resuming a mission: only at the PC (#510).
       ['POST', '/missions/m1/pause'],
       ['POST', '/missions/m1/resume'],
+      // A flight's remembered answers: given and taken back only at the PC (#609).
+      ['DELETE', '/flights/abc/remembered'],
+      ['DELETE', '/flights/abc/remembered/r1'],
       ['POST', '/hooks/abc'],
       ['POST', '/mcp/abc'],
       ['GET', '/mcp/abc'],
@@ -158,6 +162,8 @@ describe('the phone listener', () => {
   let close: () => Promise<void>;
   /** What was typed into the flights' terminals. */
   let typed: string[];
+  let registry: FlightRegistry;
+  let permissions: PermissionDesk;
 
   const appCall = (method: string, route: string, body?: unknown) =>
     fetch(`${app}${route}`, {
@@ -206,12 +212,14 @@ describe('the phone listener', () => {
     phone = new PhoneService({ file: path.join(dataDir, 'devices.json') });
     await phone.load();
     typed = [];
-    const registry = new FlightRegistry(
+    permissions = new PermissionDesk();
+    registry = new FlightRegistry(
       () => ({ ...idlePty, write: (data) => void typed.push(String(data)) }),
       { isDirectory: () => true },
     );
     const server = createDaemonServer(TOKEN, {
       registry,
+      permissions,
       layouts: new LayoutStore(null),
       resume: await ResumeLog.open(path.join(dataDir, 'flights.json')),
       git: new GitService(),
@@ -296,6 +304,32 @@ describe('the phone listener', () => {
     } finally {
       written.mockRestore();
     }
+  });
+
+  it("answers a flight's card, but never has the answer remembered (#609)", async () => {
+    const token = await pair();
+    const flight = registry.create(dataDir);
+    const asked = permissions.ask(
+      null,
+      registry.info(flight.id),
+      { hook_event_name: 'PermissionRequest', tool_name: 'WebSearch', tool_input: {} },
+      [],
+      undefined,
+      undefined,
+      { tool: 'WebSearch' },
+    );
+    const answer = (decision: string) =>
+      phoneCall('POST', `/permissions/${asked.id}`, { token, body: { decision } });
+    expect(permissions.flightCards()[0]?.like).toBeDefined();
+    expect((await answer('allow-flight')).status).toBe(403);
+    expect(permissions.flightCards()).toHaveLength(1);
+    expect((await answer('allow')).status).toBe(200);
+    expect(registry.info(flight.id).remembered).toBeUndefined();
+    // Nor does it take one back.
+    registry.remember(flight.id, { tool: 'WebSearch' });
+    const list = `/flights/${flight.id}/remembered`;
+    expect((await phoneCall('DELETE', list, { token })).status).toBe(403);
+    expect(registry.info(flight.id).remembered).toHaveLength(1);
   });
 
   it('lets a paired phone use the allowed routes, and only those', async () => {

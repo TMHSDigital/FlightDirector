@@ -2793,7 +2793,7 @@ describe('hooks API', () => {
       const held = ask('npm install');
       const card = await cardFor('npm install');
       expect(card).toMatchObject({ flightId: flight.id, member: 'billing' });
-      // Never "Allow like this" for a flight in no mission.
+      // No suggestion of Claude Code's came with it (a project's hook asked): no Allow like this.
       expect(card.like).toBeUndefined();
       expect(await pushed()).toEqual([card]);
       expect(registry.info(flight.id).status).toBe('needs-you');
@@ -2841,6 +2841,96 @@ describe('hooks API', () => {
       await call('POST', `/permissions/${third.id}`, { decision: 'deny' });
       await again;
       socket.ws.close();
+    });
+
+    it('remembers an Allow like this for that flight only, until it is taken back or ends (#609)', async () => {
+      const { flight, own, hook } = plain();
+      const request = (command: string, over: object = {}) => ({
+        hook_event_name: 'PermissionRequest',
+        tool_name: 'Bash',
+        tool_input: { command },
+        permission_suggestions: [{ type: 'addRules' }],
+        cwd: previous.cwd,
+        ...over,
+      });
+      const ask = (command: string, over?: object) =>
+        hook(request(command, over)).then((r) => r.json());
+      const allowed = {
+        hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'allow' } },
+      };
+      const answer = (id: string, decision: string, token = TOKEN) =>
+        call('POST', `/permissions/${id}`, { decision }, token);
+      /** Asks, and is answered by the user: what a call that is not covered does. */
+      const asks = async (command: string, over?: object) => {
+        const held = ask(command, over);
+        const card = await cardFor(command);
+        expect((await answer(card.id, 'deny')).status).toBe(200);
+        await held;
+        return card;
+      };
+      const remembered = () => registry.info(flight.id).remembered;
+
+      const held = ask('npm install a');
+      const card = await cardFor('npm install a');
+      expect(card.like).toContain('every npm install command');
+      // Not with the flight's own token, nor as a mission's answer.
+      expect((await answer(card.id, 'allow-flight', own)).status).toBe(401);
+      expect((await answer(card.id, 'allow-mission')).status).toBe(400);
+      expect(remembered()).toBeUndefined();
+      expect((await answer(card.id, 'allow-flight')).status).toBe(200);
+      expect(await held).toEqual(allowed);
+      expect(remembered()).toEqual([{ id: expect.any(String), covers: card.like }]);
+
+      // The next one like it is allowed at once; the rest ask.
+      expect(await ask('npm install b')).toEqual(allowed);
+      expect(await cards()).toEqual([]);
+      await asks('npm publish');
+      expect((await asks('npm install b && npm publish')).like).toBeUndefined();
+      expect((await asks('npm install c', { permission_suggestions: undefined })).like).toBe(
+        undefined,
+      );
+      expect((await asks('npm install d', { agent_id: 'a1' })).like).toBeUndefined();
+      // Another flight asks.
+      const other = registry.create(previous.cwd);
+      const theirs = call(
+        'POST',
+        `/hooks/${other.id}`,
+        request('npm install e'),
+        hookTokens.get(other.id) as string,
+      );
+      await answer((await cardFor('npm install e')).id, 'deny');
+      await theirs;
+
+      // The user's own ask rule wins over it, and a card that offers none refuses it.
+      const rules = [{ tool: 'Bash', match: 'npm install', action: 'ask' }];
+      expect((await call('PUT', '/settings', { rules })).status).toBe(200);
+      const ruled = ask('npm install f');
+      const asked = await cardFor('npm install f');
+      expect(asked.like).toBeUndefined();
+      expect((await answer(asked.id, 'allow-flight')).status).toBe(400);
+      expect((await answer(asked.id, 'deny')).status).toBe(200);
+      await ruled;
+      expect((await call('PUT', '/settings', {})).status).toBe(200);
+      expect(await ask('npm install g')).toEqual(allowed);
+
+      // Taken back: only with the app's token, and from the next call.
+      const list = `/flights/${flight.id}/remembered`;
+      expect((await call('DELETE', list, undefined, own)).status).toBe(401);
+      expect((await call('DELETE', `${list}/nope`)).status).toBe(200);
+      expect(remembered()).toHaveLength(1);
+      expect((await call('DELETE', `${list}/${remembered()?.[0]?.id}`)).status).toBe(200);
+      expect(remembered()).toBeUndefined();
+      await asks('npm install h');
+
+      // Gone when the flight ends, and nothing adds one after.
+      registry.remember(flight.id, { tool: 'WebFetch' });
+      expect(remembered()).toHaveLength(1);
+      registry.stop(flight.id);
+      await vi.waitFor(() => expect(registry.info(flight.id).exit).not.toBeNull());
+      expect(remembered()).toBeUndefined();
+      registry.remember(flight.id, { tool: 'WebFetch' });
+      expect(remembered()).toBeUndefined();
+      expect(registry.rememberedRules(flight.id)).toEqual([]);
     });
 
     it('drops the card when the tile answers first, the turn ends, or the hook goes away', async () => {

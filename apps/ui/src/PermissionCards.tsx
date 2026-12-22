@@ -7,6 +7,7 @@ import {
 } from '@fd/shared';
 import { type KeyboardEvent, type ReactNode, useRef, useState } from 'react';
 import { PROTECTED_MARK, useHandsOff } from './handsOff';
+import { onPhone } from './phone';
 import { shortcutKey } from './terminalKeys';
 
 /**
@@ -36,7 +37,8 @@ export function neighbour(card: HTMLElement, by: 1 | -1): HTMLElement | undefine
 
 /**
  * The permissions flights are waiting on, one card each: who, what, and Allow, Allow like this
- * (a mission's flights only, for the rest of the mission), or Deny with an optional reason. A
+ * (for the rest of the mission, or for a flight in none until it ends, #609), or Deny with an
+ * optional reason. A
  * mission's cards are under the mission (docs/SPEC.md, Flight Director, step 4), `name` being the
  * mission's; those of flights in no mission are together at the top of the flight list (Hook
  * wiring), where `onShow` goes to the flight that asks. The flight's own tile asks too; whichever
@@ -67,12 +69,15 @@ export const agentText = (agent: string): string =>
 export function PermissionCards({
   name,
   cards,
+  mission = false,
   onAnswer,
   onShow,
 }: {
   /** Whose cards these are, for the list's label: a mission's name, or "Flights". */
   name: string;
   cards: readonly PermissionCard[];
+  /** They are a mission's: Allow like this holds for the mission. */
+  mission?: boolean;
   onAnswer: (cardId: string, answer: PermissionAnswer) => Promise<void>;
   onShow?: (flightId: string) => void;
 }) {
@@ -83,6 +88,7 @@ export function PermissionCards({
         <PermissionItem
           key={card.id}
           card={card}
+          mission={mission}
           onAnswer={(a) => onAnswer(card.id, a)}
           onShow={onShow}
         />
@@ -93,16 +99,20 @@ export function PermissionCards({
 
 function PermissionItem({
   card,
+  mission,
   onAnswer,
   onShow,
 }: {
   card: PermissionCard;
+  mission: boolean;
   onAnswer: (answer: PermissionAnswer) => Promise<void>;
   onShow: ((flightId: string) => void) | undefined;
 }) {
   // A hands-off flight's card is the user's alone (#538): window control refuses it, as
   // answer_card does.
   const handsOff = useHandsOff(card.flightId);
+  // What Allow like this would cover. For a flight in no mission it is for the PC only (#609).
+  const like = mission || !onPhone ? card.like : undefined;
   const [denying, setDenying] = useState(false);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
@@ -227,11 +237,11 @@ function PermissionItem({
           >
             Allow
           </button>
-          {card.like && (
+          {like && mission && (
             <button
               type="button"
               disabled={busy}
-              title={`Allow this, and ${card.like} from this mission's flights, until the mission ends. Never saved to your Claude settings.`}
+              title={`Allow this, and ${like} from this mission's flights, until the mission ends. Never saved to your Claude settings.`}
               onClick={() => void send({ decision: 'allow-mission' })}
             >
               Allow like this
@@ -245,10 +255,28 @@ function PermissionItem({
           >
             Deny...
           </button>
+          {like && !mission && (
+            <button
+              type="button"
+              className="permission-remember"
+              disabled={busy}
+              // Only the user has an answer remembered for a flight, never window control (#609).
+              {...PROTECTED_MARK}
+              title={`Allow this, and without asking ${like}, for this flight only, until it ends. Take it back from the flight's row. Never saved to your Claude settings.`}
+              onClick={() => void send({ decision: 'allow-flight' })}
+            >
+              Allow like this
+              {/* On the button itself, so it is read before the choice, however small the window. */}
+              <span>{like.replace(/ \(.*$/, '')}</span>
+            </button>
+          )}
         </div>
       )}
-      {card.like && !denying && (
-        <p className="permission-like">Allow like this covers {card.like}.</p>
+      {like && !denying && (
+        <p className="permission-like">
+          Allow like this covers {like}
+          {mission ? '.' : '. It lasts until this flight ends.'}
+        </p>
       )}
       {error && <p className="error">{error}</p>}
     </li>

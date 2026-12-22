@@ -650,9 +650,10 @@ export const MAX_MISSION_CARDS = 100;
 export const PermissionAnswer = z.object({
   /**
    * allow-mission: allow this and calls like it for the rest of the mission. Only for a mission
-   * flight's card: a flight in no mission is allowed one call at a time.
+   * flight's card. allow-flight: the same until the flight ends, only for the card of a flight in
+   * no mission, and only from the app at the PC (#609).
    */
-  decision: z.enum(['allow', 'allow-mission', 'deny']),
+  decision: z.enum(['allow', 'allow-mission', 'allow-flight', 'deny']),
   /** For a deny: told to the flight. */
   reason: z.string().trim().max(1000).optional(),
 });
@@ -1015,6 +1016,16 @@ export type FlightTokens = z.infer<typeof FlightTokens>;
 export const tokenTotal = (t: FlightTokens): number =>
   t.input + t.output + t.cacheRead + t.cacheWrite;
 
+/** The most "Allow like this" answers one flight keeps (#609). */
+export const MAX_REMEMBERED = 100;
+
+/** An "Allow like this" answer in force for one flight (#609): its id, and what it covers in words. */
+export const RememberedAnswer = z.object({
+  id: z.string().min(1).max(64),
+  covers: z.string().max(300),
+});
+export type RememberedAnswer = z.infer<typeof RememberedAnswer>;
+
 export const FlightInfo = z.object({
   id: FlightId,
   cwd: z.string(),
@@ -1141,6 +1152,11 @@ export const FlightInfo = z.object({
    * why. Gone with the next prompt.
    */
   notTaken: z.object({ at: z.number(), why: z.string().max(300) }).optional(),
+  /**
+   * The user's "Allow like this" answers in force for this flight (#609), oldest first; in the
+   * daemon's memory only, and gone when the flight ends. A mission's are in its own record.
+   */
+  remembered: z.array(RememberedAnswer).max(MAX_REMEMBERED).optional(),
   /** A prompt waits to be typed when its turn ends (#344); in the daemon's memory only. */
   queued: z.literal(true).optional(),
   /**

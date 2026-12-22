@@ -949,6 +949,10 @@ describe('the Assistant act tools', () => {
         true,
       );
       expect((await t.run('answer_card', { card: 'nope', decision: 'allow' })).isError).toBe(true);
+      // Nor may it have an answer remembered for a flight, in Full either (#609).
+      expect((await t.run('answer_card', { card: 'f1', decision: 'allow-flight' })).isError).toBe(
+        true,
+      );
       expect(t.done.answered).toHaveLength(2);
     });
 

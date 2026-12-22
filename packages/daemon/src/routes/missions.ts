@@ -220,6 +220,10 @@ export async function handlePermission(
 ): Promise<void> {
   const body = await readJson(req, res, PermissionAnswer);
   if (!body) return;
+  if (body.decision === 'allow-flight') {
+    sendJson(res, 400, { error: 'This flight is in a mission.' });
+    return;
+  }
   const missionId = decodeURIComponent(match[1] as string);
   const cardId = decodeURIComponent(match[2] as string);
   if (!(await answerMissionCard(services, missionId, cardId, body, 'user'))) {
@@ -233,20 +237,40 @@ export const GONE_PERMISSION = 'that permission was already answered, or is no l
 
 /**
  * The answer on the card of a flight in no mission (docs/SPEC.md, Hook wiring). The app's token
- * only, as for a mission's card. Allow or Deny for this one call: no rule is ever kept for a
- * flight in no mission, so "Allow like this" is refused.
+ * only, as for a mission's card. "Allow like this" (`allow-flight`, #609) is remembered until the
+ * flight ends: only from the app at the PC, never a phone, and only on a card that offers it.
  */
 export async function handleFlightPermission(
-  { req, res, services }: Call,
+  { req, res, services, viaPhone }: Call,
   match: RegExpExecArray,
 ): Promise<void> {
   const body = await readJson(req, res, PermissionAnswer);
   if (!body) return;
+  const cardId = decodeURIComponent(match[1] as string);
   if (body.decision === 'allow-mission') {
-    sendJson(res, 400, { error: "Allow like this is only for a mission's flights." });
+    sendJson(res, 400, { error: 'This flight is in no mission.' });
     return;
   }
-  if (!answerFlightCard(services, decodeURIComponent(match[1] as string), body)) {
+  if (body.decision === 'allow-flight') {
+    if (viaPhone) {
+      sendJson(res, 403, { error: 'Allow like this is only for the app at the PC.' });
+      return;
+    }
+    const card = services.permissions.flightCards().find((c) => c.id === cardId);
+    if (card && card.like === undefined) {
+      sendJson(res, 400, { error: 'This call cannot be remembered: allow or deny it.' });
+      return;
+    }
+    const done = card ? services.permissions.answer(cardId, body) : null;
+    if (!done?.rule) {
+      sendJson(res, 404, { error: GONE_PERMISSION });
+      return;
+    }
+    services.registry.remember(done.card.flightId, done.rule);
+    sendJson(res, 200, {});
+    return;
+  }
+  if (!answerFlightCard(services, cardId, body)) {
     sendJson(res, 404, { error: GONE_PERMISSION });
     return;
   }
@@ -263,7 +287,7 @@ export function answerFlightCard(
   cardId: string,
   answer: PermissionAnswer,
 ): boolean {
-  if (answer.decision === 'allow-mission') return false;
+  if (answer.decision === 'allow-mission' || answer.decision === 'allow-flight') return false;
   const mine = services.permissions.flightCards().some((c) => c.id === cardId);
   return mine && services.permissions.answer(cardId, answer) !== null;
 }

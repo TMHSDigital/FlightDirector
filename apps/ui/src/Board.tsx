@@ -100,6 +100,7 @@ import { focusFirstCard } from './PermissionCards';
 import { PhoneKeys, PhoneNav } from './PhoneNav';
 import { acceptsFlight, components, FlightTab, TileStatus, Watermark } from './panels';
 import { onPhone } from './phone';
+import { RememberedDialog } from './RememberedDialog';
 import { ResumeBanner } from './ResumeBanner';
 import { restoreBoard, saveLayout } from './restore';
 import { layOutApprovedPlan, onBoardOnly, revealFlight, showPhoneTerminal } from './reveal';
@@ -293,6 +294,8 @@ export function Board({
   const [activityOpen, setActivityOpen] = useState(false);
   /** The flight whose hand off dialog is open (#508). */
   const [handingOff, setHandingOff] = useState<FlightInfo | null>(null);
+  // The flight whose Allow like this answers show (#609).
+  const [rememberedOf, setRememberedOf] = useState<FlightInfo | null>(null);
   // What a row's action could not do (ListFoot, #207).
   const [listError, setListError] = useState<string | null>(null);
   // The side panel: Files or Git, and the flight it follows or is pinned to (#261).
@@ -461,6 +464,7 @@ export function Board({
     help !== null ||
     feedbackOpen ||
     activityOpen ||
+    rememberedOf !== null ||
     handingOff !== null;
   const askWindow = useAskWindow(waiting, askWindowOn, dialogOpen);
 
@@ -803,6 +807,7 @@ export function Board({
         ...(onPhone ? { phoneView: 'panel' as const } : {}),
       });
     },
+    onRemembered: setRememberedOf,
     onResume: onResumeExited,
     onRestart: onRestartExited,
     onClose: onCloseFlight,
@@ -820,6 +825,7 @@ export function Board({
       onSaveAsLaunch: call('onSaveAsLaunch'),
       onHandOff: call('onHandOff'),
       onShowPr: call('onShowPr'),
+      onRemembered: call('onRemembered'),
       onResume: call('onResume'),
       onRestart: call('onRestart'),
       onClose: call('onClose'),
@@ -1231,6 +1237,13 @@ export function Board({
                     )}
                     {help && <HelpDialog topic={help.topic} onClose={() => setHelp(null)} />}
                   </Suspense>
+                  {rememberedOf && (
+                    <RememberedDialog
+                      flight={rememberedOf}
+                      forget={actions.forgetRemembered}
+                      onClose={() => setRememberedOf(null)}
+                    />
+                  )}
                   {handingOff && (
                     <HandoffDialog
                       flight={handingOff}

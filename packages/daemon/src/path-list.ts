@@ -105,8 +105,8 @@ export function partName(part: string): string {
 }
 
 /**
- * Whether a path is one of Claude Code's own project files, at any depth: a `.claude` folder (its
- * settings, with permission rules and hooks; commands; agents), `.mcp.json`, `CLAUDE.md`, or
+ * Whether a path is one of Claude Code's own files, at any depth: a `.claude` folder (its
+ * settings, with permission rules and hooks; commands; agents), `.claude.json`, `.mcp.json`, `CLAUDE.md`, or
  * `CLAUDE.local.md`. Writing one changes what Claude may run, so like `.git` no standing rule
  * covers it. Trailing dots and spaces, stream suffixes, and short names (`CLAUDE~1`, `MCP~1.JSO`),
  * count too.
@@ -116,6 +116,7 @@ export function isClaudeConfigPath(p: string): boolean {
     const name = partName(part);
     return (
       name === '.claude' ||
+      name === '.claude.json' ||
       name === '.mcp.json' ||
       name === 'claude.md' ||
       name === 'claude.local.md' ||

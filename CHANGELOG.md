@@ -7,6 +7,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 ### Added
 
 - **Continue a conversation you started outside the app.** Pick up a Claude Code conversation from a terminal or VS Code as a flight: **Continue a past conversation...** in the command palette, **Continue** on the empty board, or **Past conversation...** on a row in Launch. Claude Code lists the folder's conversations in the tile and you choose there; FlightDirector does not read them. A launch row can also continue the most recent one directly. After that it is a normal flight, and can be resumed after Quit (#645).
+- **Allow like this, for a single flight.** A permission card of a flight in no mission can now also allow calls like it until the flight ends, so the same harmless command does not ask twenty times. The card says exactly how much that covers, above all when it is a whole tool. The flight's row shows how many answers are remembered; click it to see them and take them back. Nothing is saved to a file or to Claude's settings. Some calls always ask: chained commands, anything outside the flight's folder, `.git`, Claude's own files, deleting, questions and plans, calls from a flight's agents or a project's hook, and calls your own rules ask about. Only you can give such an answer, at the PC (#609).
 
 ### Fixed
 

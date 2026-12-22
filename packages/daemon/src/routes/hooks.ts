@@ -55,6 +55,7 @@ import {
   permissionSummary,
 } from '../permissions.js';
 import type { QuestionDesk } from '../questions.js';
+import { rememberable } from '../remember.js';
 import { canonicalRepo, defaultsFor } from '../repo-defaults.js';
 import { busy } from '../stall-watch.js';
 import { ASK_TOOL } from '../status.js';
@@ -166,7 +167,8 @@ export async function missionHookAnswer(
  * A flight's PermissionRequest (docs/SPEC.md, Hook wiring, and Flight Director, step 4): held
  * open while the user answers on its card, then answered with their decision, or with none
  * (Claude Code's own prompt decides) if the request ends another way. A mission flight's card is
- * under its mission, with the mission's rules and log; any other flight's is on its own row.
+ * under its mission, with the mission's rules and log; any other flight's is on its own row, with
+ * that flight's own remembered answers (#609).
  */
 export async function answerPermission(
   services: {
@@ -212,7 +214,12 @@ export async function answerPermission(
       : undefined;
   // The user's rules again (#519): a call one asks about is theirs, whatever the mission's own
   // "Allow like this" rules say, and one it refuses is refused here if PreToolUse was too late.
-  const verdict = await flightRuleVerdict(services, me, payload);
+  // Which answer of the user's may cover it, for a flight in no mission (#609).
+  let own = mission ? null : await rememberable(me, payload);
+  const verdict = await flightRuleVerdict(services, me, payload, () => {
+    // Rules that could not be read may hold one that asks: nothing is allowed by itself.
+    own = null;
+  });
   res.off('close', onClose);
   if (closed || res.destroyed) return;
   const now = services.registry.find(flightId);
@@ -230,9 +237,10 @@ export async function answerPermission(
     mission?.id ?? null,
     now,
     payload,
-    mission ? missionRules(mission) : [],
+    mission ? missionRules(mission) : services.registry.rememberedRules(flightId),
     inside,
     verdict ? ruleAsk(verdict) : undefined,
+    own,
   );
   if (mission) {
     const { tool, summary } = permissionSummary(payload);
@@ -469,6 +477,7 @@ export async function flightRuleVerdict(
   services: Pick<Services, 'settings'>,
   flight: FlightInfo | undefined,
   payload: HookPayload,
+  onFail?: () => void,
 ): Promise<RuleVerdict | null> {
   try {
     if (!flight) return null;
@@ -479,6 +488,7 @@ export async function flightRuleVerdict(
       `daemon: the user's rules could not be checked for flight ${flight?.id} (the call goes ahead):`,
       err,
     );
+    onFail?.();
     return null;
   }
 }

@@ -203,6 +203,8 @@ export interface FlightActions {
   prompt(flightIds: string[], prompt: string, hold?: boolean): Promise<PromptFlightsResponse>;
   /** Cancel the prompt queued for a flight's turn end. */
   cancelQueued(flightId: string): Promise<void>;
+  /** Forget one of a flight's "Allow like this" answers, or with null all of them (#609). */
+  forgetRemembered(flightId: string, id: string | null): Promise<void>;
   /** Type "continue" into a flight at `at` (a usage limit, #363), or cancel that with null. */
   continueAt(flightId: string, at: number | null): Promise<void>;
   /**
@@ -396,6 +398,10 @@ export function flightActions(conn: DaemonConnection): FlightActions {
     },
     cancelQueued: async (flightId) => {
       await request(conn, 'DELETE', `/flights/${encodeURIComponent(flightId)}/queued`);
+    },
+    forgetRemembered: async (flightId, id) => {
+      const all = `/flights/${encodeURIComponent(flightId)}/remembered`;
+      await request(conn, 'DELETE', id === null ? all : `${all}/${encodeURIComponent(id)}`);
     },
   };
 }

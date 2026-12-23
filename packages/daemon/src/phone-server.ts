@@ -1,5 +1,5 @@
-// The phone listener (docs/SPEC.md, Phone access): a second server on 127.0.0.1, up only while
-// phone access is on, that Tailscale Serve sends a paired phone's https to. It serves the phone
+// The phone listener (docs/SPEC.md, Device access): a second server on 127.0.0.1, up only while
+// device access is on, that Tailscale Serve sends a paired phone's https to. It serves the phone
 // page, pairs phones, and passes a paired phone's requests to the app's API, for the routes in
 // PHONE_ALLOWED only. No flight's token, hook, or MCP request is answered here.
 import { readFile } from 'node:fs/promises';
@@ -8,7 +8,7 @@ import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { PhonePairRequest, TAILSCALE_LOGIN_HEADER, TailnetLogin } from '@fd/shared';
 import { requestToken } from './auth.js';
-import { readJson, sendJson } from './http-body.js';
+import { readJson, sendJson, withoutCors } from './http-body.js';
 import { loginTag, type PhoneService } from './phone.js';
 import { listenLocal } from './port.js';
 import type { Call, Services } from './routes/types.js';
@@ -20,7 +20,7 @@ import { attachWebSocket } from './ws-server.js';
  * What a paired phone may ask of the app's API: an explicit list, so a route added to the app
  * later is not reachable from a phone until it is added here. Left out on purpose: saving
  * settings, layouts, or launches; the Assistant's level; cloning; removing worktrees; signing in;
- * diagnostics; and everything about phone access itself (pairing and removing phones is done at
+ * diagnostics; and everything about device access itself (pairing and removing phones is done at
  * the PC).
  */
 export const PHONE_ALLOWED: readonly { method: string; path: RegExp }[] = [
@@ -153,6 +153,25 @@ function refusedToken(login: string, now = Date.now()): void {
   );
 }
 
+/**
+ * Whether a request comes from this listener's own page, or from no page at all. Serve says which
+ * host it was asked for; a page of another site has its own name in Origin, and one that made its
+ * name lead to 127.0.0.1 has it in Host (#689).
+ */
+export function fromOwnPage(headers: http.IncomingHttpHeaders): boolean {
+  const forwarded = headers['x-forwarded-host'];
+  const host = (typeof forwarded === 'string' ? forwarded : (headers.host ?? '')).toLowerCase();
+  if (!/^(?:[a-z0-9-]+\.)+ts\.net(?::\d+)?$|^(?:127\.0\.0\.1|localhost)(?::\d+)?$/.test(host)) {
+    return false;
+  }
+  const { origin } = headers;
+  if (origin === undefined) return true;
+  if (!URL.canParse(origin)) return false;
+  // A URL drops the port its scheme has anyway; the host header may still name it.
+  const at = new URL(origin);
+  return at.host === host || `${at.hostname}:${at.port || 443}` === host;
+}
+
 function loginOf(req: http.IncomingMessage): string | null {
   const parsed = TailnetLogin.safeParse(req.headers[TAILSCALE_LOGIN_HEADER]);
   return parsed.success ? parsed.data : null;
@@ -173,12 +192,17 @@ async function handle(
   page: { index: string | null; dir: string | null },
 ): Promise<void> {
   for (const [name, value] of Object.entries(HEADERS)) res.setHeader(name, value);
+  withoutCors(res);
   // Tailscale Serve names who is asking; Funnel (the public internet) and anything else do not.
   const login = loginOf(req);
   const { pathname, searchParams } = new URL(req.url ?? '/', 'http://127.0.0.1');
   traceRequest(req, res, pathname, 'phone');
   if (!phone.enabled() || !login) {
-    sendJson(res, 403, { error: 'Phone access works over your own tailnet only.' });
+    sendJson(res, 403, { error: 'Device access works over your own tailnet only.' });
+    return;
+  }
+  if (!fromOwnPage(req.headers)) {
+    sendJson(res, 403, { error: 'Only the page of this FlightDirector may ask that.' });
     return;
   }
   if (req.method === 'GET' || req.method === 'HEAD') {
@@ -188,7 +212,7 @@ async function handle(
       await readPage(page);
       if (page.index === null) {
         res.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8' });
-        res.end('The phone page was not found in this FlightDirector. Run pnpm build first.');
+        res.end('The page for devices was not found in this FlightDirector. Run pnpm build first.');
         return;
       }
       res.writeHead(200, {
@@ -238,7 +262,7 @@ async function handle(
     // A token that opens nothing (a removed phone's, a stolen one, one from another tailnet
     // login) is in daemon.log, once a minute per login (#591): never the token, nor the login.
     if (presented) refusedToken(login);
-    sendJson(res, 401, { error: 'This phone is not paired.' });
+    sendJson(res, 401, { error: 'This device is not paired.' });
     return;
   }
   if (!phone.mayRequest(device.id)) {
@@ -254,16 +278,19 @@ async function handle(
       { deviceId: device.id },
       { why: 'not allowed', method: req.method, path: pathname },
     );
-    sendJson(res, 403, { error: 'That is done at the PC, not from a phone.' });
+    sendJson(res, 403, { error: 'That is done at the PC, not from a paired device.' });
     return;
   }
   if (req.method !== 'GET') logAction(device, `${req.method} ${pathname}`);
+  // Removed while its request is still arriving or being answered: that ends too.
+  const done = phone.hold(device.id, () => req.socket.destroy());
+  res.on('close', done);
   const call: Call = { req, res, services, searchParams, viaPhone: true };
   await routeApi(call, pathname);
 }
 
 /**
- * Keep the phone listener up while phone access is on, and down while it is off. It listens on
+ * Keep the phone listener up while device access is on, and down while it is off. It listens on
  * 127.0.0.1 only, on the port it had last time when that is free, so Tailscale Serve keeps
  * pointing at it. Returns what stops it for good.
  */
@@ -288,7 +315,7 @@ export function servePhone(
       next,
       (req, pathname) => {
         const login = loginOf(req);
-        if (pathname !== '/ws' || !login) return null;
+        if (pathname !== '/ws' || !login || !fromOwnPage(req.headers)) return null;
         const device = phone.authenticate(requestToken(req.headers, req.url), login);
         if (!device) return null;
         return {
@@ -342,7 +369,7 @@ export function servePhone(
       .catch(async (err: unknown) => {
         console.error('daemon: the phone listener could not start:', err);
         server = null;
-        // Not tried again until phone access is turned off and on: the failure's own change
+        // Not tried again until device access is turned off and on: the failure's own change
         // notice would otherwise start the next try at once, without end (#582).
         failed = true;
         await phone

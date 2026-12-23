@@ -448,7 +448,7 @@ export interface FeatureFacts {
   quickActions: number;
 }
 
-/** "Features: Assistant on (Limited), repeat every 15 min, phone access on (2 paired), ..." */
+/** "Features: Assistant on (Limited), repeat every 15 min, device access on (2 paired), ..." */
 export function featuresLine(f: FeatureFacts): string {
   const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
   const parts = [
@@ -458,7 +458,7 @@ export function featuresLine(f: FeatureFacts): string {
     f.assistant.repeatMinutes === null
       ? 'no repeat'
       : `repeat every ${f.assistant.repeatMinutes} min`,
-    f.phone.on ? `phone access on (${f.phone.paired} paired)` : 'phone access off',
+    f.phone.on ? `device access on (${f.phone.paired} paired)` : 'device access off',
     f.logging.level === 'off'
       ? 'detailed logging off'
       : `detailed logging ${f.logging.level}${f.logging.content ? ' with content' : ''}`,

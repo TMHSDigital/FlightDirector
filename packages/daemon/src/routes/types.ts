@@ -74,7 +74,7 @@ export interface DaemonServices extends MissionBase {
   activityDir?: string | null;
   /** Asks Electron main to look at or use the window (window-bridge.ts); none above when omitted. */
   window?: WindowBridge;
-  /** Phone access (phone.ts); one that is off and kept in memory when omitted. */
+  /** Device access (phone.ts); one that is off and kept in memory when omitted. */
   phone?: PhoneService;
   /** The built UI the phone listener serves as the phone page; none when omitted. */
   phoneUiDir?: string | null;

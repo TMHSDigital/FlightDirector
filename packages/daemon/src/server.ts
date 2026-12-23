@@ -194,7 +194,7 @@ export function createDaemonServer(token: string, withoutDefaults: DaemonService
       pathname === '/ws' && tokensMatch(token, requestToken(req.headers, req.url)) ? {} : null,
     full,
   );
-  // The phone listener is a server of its own, up only while phone access is on; it goes when
+  // The phone listener is a server of its own, up only while device access is on; it goes when
   // this one closes.
   const phoneListener = servePhone(full.phone, full, given.phoneUiDir ?? null);
   server.on('close', () => {

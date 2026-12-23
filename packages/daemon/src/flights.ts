@@ -85,7 +85,7 @@ export type SpawnPty = (options: SpawnOptions) => PtyLike;
 export interface Subscriber {
   send(msg: ServerMessage): void;
   /**
-   * A paired phone's connection (docs/SPEC.md, Phone access). A flight has one terminal, whose
+   * A paired phone's connection (docs/SPEC.md, Device access). A flight has one terminal, whose
    * size every window showing it shares, so a phone never sets it while a tile at the PC shows
    * the flight: the phone is told the size and follows it.
    */

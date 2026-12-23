@@ -1,4 +1,4 @@
-// Phone access over Tailscale (docs/SPEC.md, Phone access): which phones are paired, the pairing
+// Device access over Tailscale (docs/SPEC.md, Device access): which phones are paired, the pairing
 // under way, and whether a request to the phone listener comes from one of them. The listener
 // itself is phone-server.ts.
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
@@ -69,6 +69,7 @@ export class PhoneService {
   readonly #listeners = new Set<() => void>();
   /** What each device's open connections close with, so removing a phone ends them at once. */
   readonly #connections = new Map<string, Set<() => void>>();
+  readonly #requests = new Map<string, Set<() => void>>();
   readonly #buckets = new Map<string, { tokens: number; at: number }>();
   #file: PhoneFile = EMPTY;
   #loaded = false;
@@ -86,7 +87,7 @@ export class PhoneService {
     this.#random = random;
   }
 
-  /** Read devices.json once; a read that fails leaves phone access off and says why. */
+  /** Read devices.json once; a read that fails leaves device access off and says why. */
   async load(): Promise<void> {
     if (this.#loaded) return;
     try {
@@ -182,16 +183,16 @@ export class PhoneService {
     };
   }
 
-  /** Why the last pairing ended without a phone, for Settings, Phone (#591). */
+  /** Why the last pairing ended without a phone, for Settings, Devices (#591). */
   #pairingEnded: string | null = null;
 
   // Pairing, at the PC.
 
   /** Start a pairing and show its code; one already under way is replaced. */
   startPairing(): PhoneState {
-    if (!this.#file.enabled) throw new RequestError('Turn on phone access first.');
+    if (!this.#file.enabled) throw new RequestError('Turn on device access first.');
     if (this.#file.devices.length >= MAX_PHONES) {
-      throw new RequestError(`At most ${MAX_PHONES} phones can be paired. Remove one first.`);
+      throw new RequestError(`At most ${MAX_PHONES} devices can be paired. Remove one first.`);
     }
     this.cancelPairing();
     this.#pairingEnded = null;
@@ -214,7 +215,7 @@ export class PhoneService {
     this.#pairing = null;
     clearTimeout(pairing.timer);
     pairing.waiting?.settle(false, why);
-    // Settings, Phone says why the code went away (#591); a cancel at the PC needs no telling.
+    // Settings, Devices says why the code went away (#591); a cancel at the PC needs no telling.
     this.#pairingEnded = why === 'the pairing was cancelled at the PC' ? null : why;
     if (why === 'too many wrong codes') {
       console.warn('daemon: phone pairing ended: too many wrong codes were given');
@@ -265,7 +266,7 @@ export class PhoneService {
       return Promise.reject(new PhoneRefusal(403, 'That pairing code is not right.'));
     }
     if (pairing.waiting) {
-      return Promise.reject(new PhoneRefusal(409, 'Another phone is already using this code.'));
+      return Promise.reject(new PhoneRefusal(409, 'Another device is already using this code.'));
     }
     return new Promise<PhonePairResponse>((resolve, reject) => {
       const wait = setTimeout(
@@ -287,7 +288,7 @@ export class PhoneService {
         }
         if (this.#file.devices.length >= MAX_PHONES) {
           this.#changed();
-          reject(new PhoneRefusal(409, `At most ${MAX_PHONES} phones can be paired.`));
+          reject(new PhoneRefusal(409, `At most ${MAX_PHONES} devices can be paired.`));
           return;
         }
         const token = this.#random(32).toString('hex');
@@ -317,7 +318,7 @@ export class PhoneService {
       pairing.waiting = { name, login, settle };
       // A phone that left gets no token nobody holds: the pairing ends, as if refused.
       gone?.addEventListener('abort', () => {
-        if (pairing.waiting?.settle === settle) settle(false, 'the phone stopped waiting');
+        if (pairing.waiting?.settle === settle) settle(false, 'the device stopped waiting');
       });
       this.#changed();
     });
@@ -384,14 +385,28 @@ export class PhoneService {
     };
   }
 
+  /** A request of this device's, being answered: `stop` ends it if the device is removed. */
+  hold(id: string, stop: () => void): () => void {
+    const set = this.#requests.get(id) ?? new Set();
+    this.#requests.set(id, set);
+    set.add(stop);
+    return () => {
+      set.delete(stop);
+      if (set.size === 0 && this.#requests.get(id) === set) this.#requests.delete(id);
+    };
+  }
+
   #close(id: string): void {
+    for (const stop of [...(this.#requests.get(id) ?? [])]) stop();
     for (const close of [...(this.#connections.get(id) ?? [])]) close();
     this.#connections.delete(id);
     this.#buckets.delete(id);
   }
 
   #closeAll(): void {
-    for (const id of [...this.#connections.keys()]) this.#close(id);
+    for (const id of new Set([...this.#connections.keys(), ...this.#requests.keys()])) {
+      this.#close(id);
+    }
   }
 
   /** Forget a phone: its token opens nothing from now on, and its connections close at once. */

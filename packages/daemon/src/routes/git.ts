@@ -21,7 +21,7 @@ import {
 } from '@fd/shared';
 import { RequestError } from '../errors.js';
 import type { FileService } from '../files.js';
-import { CORS, MAX_SAVE_BODY, readJson, sendJson } from '../http-body.js';
+import { corsOf, MAX_SAVE_BODY, readJson, sendJson } from '../http-body.js';
 import { lookAtPackage } from '../move-open.js';
 import { isInside, samePath } from '../path-list.js';
 import { GIT_CONCURRENCY, mapLimit } from '../worktrees.js';
@@ -107,7 +107,7 @@ export async function handleFiles(
     const { type, bytes } = await files.image(cwd, rel);
     if (res.headersSent) return;
     res.writeHead(200, {
-      ...CORS,
+      ...corsOf(res),
       'Content-Type': type,
       'Content-Length': bytes.length,
       'X-Content-Type-Options': 'nosniff',

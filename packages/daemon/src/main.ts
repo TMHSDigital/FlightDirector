@@ -207,7 +207,7 @@ createInterface({ input: process.stdin }).on('line', (line) => windowBridge.rece
 const asks = new AssistantAsks();
 // Question cards (#637): released on shutdown too, so Quit never waits on one.
 const questions = new QuestionDesk();
-// Phone access over Tailscale (docs/SPEC.md, Phone access): off unless the user turned it on.
+// Device access over Tailscale (docs/SPEC.md, Device access): off unless the user turned it on.
 const phone = new PhoneService({ file: dataDir ? path.join(dataDir, 'devices.json') : null });
 await phone.load();
 const worktrees = new WorktreeService(git);

@@ -1,4 +1,4 @@
-// Phone access, as Settings at the PC drives it (docs/SPEC.md, Phone access): turning it on and
+// Device access, as Settings at the PC drives it (docs/SPEC.md, Device access): turning it on and
 // off, pairing a phone, and removing phones. These carry the app's token like every route of the
 // app's API, and none is on the phone listener's list, so a phone can never pair or remove one.
 import { PhoneConfirmRequest, PhoneEnabledRequest } from '@fd/shared';
@@ -12,7 +12,7 @@ export const PHONE_ROUTES: Route[] = [
     handle: async ({ res, services }, match) => {
       const id = decodeURIComponent(match[1] as string);
       if (!(await services.phone.remove(id))) {
-        sendJson(res, 404, { error: 'That phone is not paired.' });
+        sendJson(res, 404, { error: 'That device is not paired.' });
         return;
       }
       sendJson(res, 200, services.phone.state());
@@ -46,7 +46,7 @@ export const PHONE_PATHS: Record<string, FixedRoute> = {
       const body = await readJson(req, res, PhoneConfirmRequest);
       if (!body) return;
       if (!services.phone.confirm(body.allow)) {
-        sendJson(res, 404, { error: 'No phone is waiting to be confirmed.' });
+        sendJson(res, 404, { error: 'No device is waiting to be confirmed.' });
         return;
       }
       sendJson(res, 200, services.phone.state());

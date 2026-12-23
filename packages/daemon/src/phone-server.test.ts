@@ -185,7 +185,7 @@ describe('the phone listener', () => {
       },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
-  /** Pair a phone as a phone does, with the user's Allow through the app's own route. */
+  /** Pair a device as a phone does, with the user's Allow through the app's own route. */
   async function pair(name = 'Pixel'): Promise<string> {
     const { pairing } = await (await appCall('POST', '/phone/pairing')).json();
     const waiting = phoneCall('POST', '/phone/pair', { body: { code: pairing.code, name } });
@@ -448,7 +448,97 @@ describe('the phone listener', () => {
     socket.close();
   });
 
-  it('goes down when phone access is turned off', async () => {
+  it('takes nothing more from a removed device, whatever it does (#689)', async () => {
+    const token = await pair();
+    const flight = await (
+      await phoneCall('POST', '/flights', { token, body: { cwd: dataDir } })
+    ).json();
+    const socket = new WebSocket(`${listener.replace('http', 'ws')}/ws?token=${token}`, {
+      headers: { 'Tailscale-User-Login': LOGIN },
+    });
+    await new Promise((resolve) => socket.on('open', resolve));
+    // A client that never answers the close, and goes on typing.
+    const raw = (socket as unknown as { _socket: import('node:net').Socket })._socket;
+    raw.removeAllListeners('data');
+    const ended = new Promise((resolve) => raw.on('close', resolve));
+    raw.on('error', () => {});
+    // And a request whose end it holds back.
+    const { request } = await import('node:http');
+    const held = request(`${listener}/flights`, {
+      method: 'POST',
+      headers: { 'Tailscale-User-Login': LOGIN, Authorization: `Bearer ${token}` },
+    });
+    const dropped = new Promise<string>((resolve) => {
+      held.on('error', () => resolve('dropped'));
+      held.on('response', (r) => resolve(String(r.statusCode)));
+    });
+    held.write('{');
+    await new Promise((r) => setTimeout(r, 200));
+    const [device] = phone.state().devices;
+    expect((await appCall('DELETE', `/phone/devices/${device?.id}`)).status).toBe(200);
+    socket.readyState === WebSocket.OPEN &&
+      socket.send(JSON.stringify({ type: 'input', flightId: flight.id, data: 'still here\r' }));
+    held.end(`"cwd":${JSON.stringify(dataDir)}}`);
+    expect(await dropped).toBe('dropped');
+    await ended;
+    expect(typed).toEqual([]);
+    expect(registry.list()).toHaveLength(1);
+  });
+
+  it('answers no page but its own (#689)', async () => {
+    const { request } = await import('node:http');
+    const ask = (headers: Record<string, string>, body = '{}') =>
+      new Promise<{ status: number; cors: unknown }>((resolve, reject) => {
+        const r = request(
+          `${listener}/phone/pair`,
+          { method: 'POST', headers: { 'Tailscale-User-Login': LOGIN, ...headers } },
+          (res) => {
+            res.resume();
+            resolve({
+              status: res.statusCode ?? 0,
+              cors: res.headers['access-control-allow-origin'],
+            });
+          },
+        );
+        r.on('error', reject);
+        r.end(body);
+      });
+    const served = { 'X-Forwarded-Host': 'pc.tail1234.ts.net:8443' };
+    // 400: let through, to a body that is no pairing.
+    expect(await ask({ ...served, Origin: 'https://pc.tail1234.ts.net:8443' })).toEqual({
+      status: 400,
+      cors: undefined,
+    });
+    const foreign: Record<string, string>[] = [
+      { ...served, Origin: 'https://evil.example' },
+      { ...served, Origin: 'https://other.tail1234.ts.net:8443' },
+      { ...served, Origin: 'null' },
+      { Host: 'evil.example:4567', Origin: 'http://evil.example:4567' },
+      { Host: 'evil.example:4567' },
+    ];
+    for (const headers of foreign) {
+      expect((await ask(headers)).status).toBe(403);
+    }
+    const token = await pair();
+    const socket = new WebSocket(`${listener.replace('http', 'ws')}/ws?token=${token}`, {
+      headers: { 'Tailscale-User-Login': LOGIN, Origin: 'https://evil.example' },
+    });
+    expect(
+      await new Promise((resolve) => {
+        socket.on('open', () => resolve('open'));
+        socket.on('error', () => resolve('refused'));
+      }),
+    ).toBe('refused');
+  });
+
+  it('refuses a name with characters nobody sees', async () => {
+    for (const name of ['PC\u202e', '\u200b', 'a\u2028b']) {
+      const res = await phoneCall('POST', '/phone/pair', { body: { code: 'a'.repeat(32), name } });
+      expect(res.status).toBe(400);
+    }
+  });
+
+  it('goes down when device access is turned off', async () => {
     expect((await appCall('POST', '/phone/enabled', { enabled: false })).status).toBe(200);
     await expect.poll(() => phone.state().port, LISTENER).toBeNull();
     await expect(phoneCall('GET', '/')).rejects.toThrow();

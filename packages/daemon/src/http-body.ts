@@ -17,6 +17,12 @@ export const CORS = {
   'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
 };
 
+const ownPageOnly = new WeakSet<http.ServerResponse>();
+/** An answer no page of another origin may read: the listener for paired devices (#689). */
+export const withoutCors = (res: http.ServerResponse): void => void ownPageOnly.add(res);
+export const corsOf = (res: http.ServerResponse): Partial<typeof CORS> =>
+  ownPageOnly.has(res) ? {} : CORS;
+
 export interface Schema<T> {
   safeParse(data: unknown):
     | { success: true; data: T }
@@ -117,6 +123,6 @@ export function hookEventInHead(head: string): string | null {
 
 export function sendJson(res: http.ServerResponse, status: number, body: unknown): void {
   if (res.headersSent) return;
-  res.writeHead(status, { ...CORS, 'Content-Type': 'application/json' });
+  res.writeHead(status, { ...corsOf(res), 'Content-Type': 'application/json' });
   res.end(JSON.stringify(body));
 }

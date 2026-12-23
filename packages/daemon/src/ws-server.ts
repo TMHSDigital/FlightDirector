@@ -117,7 +117,15 @@ export function attachWebSocket(
     wss.handleUpgrade(req, socket, head, (ws) => {
       const connId = `w${++connections}`;
       trace.info('ws', 'open', { connId }, { phone: granted.viewer === true });
-      const closed = granted.opened?.(() => ws.close(4401, 'removed'));
+      let revoked = false;
+      const closed = granted.opened?.(() => {
+        // At once (#689): a closing socket still hands over what arrives until the other side
+        // agrees, which a removed device need not do.
+        revoked = true;
+        registry.detachAll(sub);
+        ws.close(4401, 'removed');
+        setTimeout(() => ws.terminate(), 1000).unref();
+      });
       // A client that stops reading misses terminal output instead of filling the daemon's
       // memory; attaching again once it has caught up sends the snapshot that replaces it.
       const gate = outputGate(ws, (flightId) => registry.attach(flightId, sub));
@@ -126,6 +134,7 @@ export function attachWebSocket(
         ...(granted.viewer ? { viewer: true } : {}),
       };
       ws.on('message', (raw) => {
+        if (revoked) return;
         const msg = parseMessage(ClientMessage, raw.toString());
         if (!msg) {
           trace.info('ws', 'invalid message', { connId }, { size: raw.toString().length });

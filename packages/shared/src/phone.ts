@@ -1,6 +1,7 @@
 import { z } from 'zod';
+import { showHidden } from './move.js';
 
-// Phone access over Tailscale (docs/SPEC.md, Phone access): the messages between the app's
+// Device access over Tailscale (docs/SPEC.md, Device access): the messages between the app's
 // Settings and the daemon, and between a phone and the daemon's phone listener.
 
 /** The header Tailscale Serve adds to a request from the tailnet; Funnel never does. */
@@ -49,7 +50,7 @@ export const PhoneDevice = z.object({
 });
 export type PhoneDevice = z.infer<typeof PhoneDevice>;
 
-/** devices.json: whether phone access is on, the listener's port, and each phone's token hash. */
+/** devices.json: whether device access is on, the listener's port, and each phone's token hash. */
 export const PhoneFile = z.object({
   enabled: z.boolean(),
   /** The phone listener's port, kept so Tailscale Serve keeps pointing at it. */
@@ -70,12 +71,12 @@ export const PhoneFile = z.object({
 });
 export type PhoneFile = z.infer<typeof PhoneFile>;
 
-/** Phone access as Settings shows it (GET /phone, the app's token only). */
+/** Device access as Settings shows it (GET /phone, the app's token only). */
 export const PhoneState = z.object({
   enabled: z.boolean(),
   /** The phone listener's port on 127.0.0.1 while it listens. */
   port: z.number().int().nullable(),
-  /** Why the listener is not up though phone access is on. */
+  /** Why the listener is not up though device access is on. */
   error: z.string().max(500).nullable(),
   /** Whether the built phone page was found to serve. */
   page: z.boolean(),
@@ -98,7 +99,11 @@ export const PhoneEnabledRequest = z.object({ enabled: z.boolean() });
 export const PhoneConfirmRequest = z.object({ allow: z.boolean() });
 
 /** A phone trading its pairing code for a token (the phone listener's POST /phone/pair). */
-export const PhonePairRequest = z.object({ code: PairingCode, name: PhoneName });
+/** What a new device asks. A name with characters nobody sees could mislead on the card. */
+export const PhonePairRequest = z.object({
+  code: PairingCode,
+  name: PhoneName.refine((n) => showHidden(n) === n, 'has characters that cannot be seen'),
+});
 export type PhonePairRequest = z.infer<typeof PhonePairRequest>;
 
 export const PhonePairResponse = z.object({ token: DeviceToken, name: PhoneName });

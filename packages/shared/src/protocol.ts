@@ -22,7 +22,7 @@ export const DaemonConnection = z.object({
   // Dev only: one flight per folder, from FD_DEV_CWD (pnpm dev). Usually empty.
   devCwds: z.array(z.string().min(1)),
   /**
-   * On a phone only (docs/SPEC.md, Phone access): where the page came from, the PC's tailnet
+   * On a phone only (docs/SPEC.md, Device access): where the page came from, the PC's tailnet
    * name, which it talks to in place of 127.0.0.1. The token is then the phone's own.
    */
   origin: z
@@ -1937,7 +1937,7 @@ export const ServerMessage = z.discriminatedUnion('type', [
     rows: Rows,
   }),
   z.object({ type: z.literal('output'), flightId: FlightId, data: z.string() }),
-  // To a phone only (docs/SPEC.md, Phone access): the size the flight's terminal has now. With
+  // To a phone only (docs/SPEC.md, Device access): the size the flight's terminal has now. With
   // `follow`, a tile at the PC decides it, and the phone's tile shows that size, not its own.
   z.object({
     type: z.literal('size'),

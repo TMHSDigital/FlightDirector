@@ -569,7 +569,7 @@ describe('featuresLine (#523)', () => {
       quickActions: 1,
     };
     expect(featuresLine(on)).toBe(
-      'Features: Assistant on (Limited), repeat every 15 min, phone access on (2 paired), detailed logging debug, worktree folder chosen, 3 saved launches, 2 own goal templates, 1 own quick action',
+      'Features: Assistant on (Limited), repeat every 15 min, device access on (2 paired), detailed logging debug, worktree folder chosen, 3 saved launches, 2 own goal templates, 1 own quick action',
     );
     expect(
       featuresLine({
@@ -582,7 +582,7 @@ describe('featuresLine (#523)', () => {
         quickActions: 0,
       }),
     ).toBe(
-      'Features: Assistant off, no repeat, phone access off, detailed logging off, worktree folder default, 1 saved launch, 0 own goal templates, 0 own quick actions',
+      'Features: Assistant off, no repeat, device access off, detailed logging off, worktree folder default, 1 saved launch, 0 own goal templates, 0 own quick actions',
     );
   });
 });

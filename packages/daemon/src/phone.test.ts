@@ -32,12 +32,12 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe('phone access', () => {
+describe('device access', () => {
   it('is off until the user turns it on, and pairs nothing while off', async () => {
     const off = service();
     await off.load();
     expect(off.state()).toMatchObject({ enabled: false, devices: [], pairing: null });
-    expect(() => off.startPairing()).toThrow(/Turn on phone access/);
+    expect(() => off.startPairing()).toThrow(/Turn on device access/);
     await expect(off.pair('a'.repeat(32), 'Pixel', LOGIN)).rejects.toThrow(PhoneRefusal);
     expect(off.authenticate('b'.repeat(64), LOGIN)).toBeNull();
   });
@@ -90,7 +90,7 @@ describe('phone access', () => {
       expect(phone.state().pairing === null).toBe(i === PAIRING_TRIES);
     }
     await expect(phone.pair('f'.repeat(32), 'Pixel', LOGIN)).rejects.toThrow(/No pairing/);
-    // In daemon.log, never with the code or the login; and Settings, Phone says why (#591).
+    // In daemon.log, never with the code or the login; and Settings, Devices says why (#591).
     const lines = warned.mock.calls.map((c) => String(c[0]));
     expect(lines.filter((l) => /a wrong code \(try \d of \d\)/.test(l))).toHaveLength(
       PAIRING_TRIES,
@@ -155,7 +155,7 @@ describe('phone access', () => {
 
   it('pairs at most five phones', async () => {
     for (let i = 0; i < MAX_PHONES; i++) await pairOne(phone, `Phone ${i}`);
-    expect(() => phone.startPairing()).toThrow(/At most 5 phones/);
+    expect(() => phone.startPairing()).toThrow(/At most 5 devices/);
   });
 
   it('removes a phone at once: its token opens nothing and its connections close', async () => {

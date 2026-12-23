@@ -700,15 +700,26 @@ describe('a package that is not to be trusted', () => {
   });
 
   it('keeps every status short enough for the page, with a hundred stashes', async () => {
-    const index = git(repo, 'commit-tree', 'HEAD^{tree}', '-p', 'HEAD', '-m', 'index');
-    for (let i = 0; i < 70; i++) {
-      const sha = git(repo, 'commit-tree', 'HEAD^{tree}', '-p', 'HEAD', '-p', index, '-m', `s${i}`);
-      git(repo, 'stash', 'store', '-m', `s${i}`, sha);
-    }
+    await put('a.txt', 'stashed\n');
+    git(repo, 'stash', 'push', '-qm', 'idea');
     await pack();
+    // The same stash a hundred times over: as many real ones take git too long to make in a test.
+    const sha = git(repo, 'rev-parse', 'stash');
+    execFileSync('git', ['update-ref', '--stdin'], {
+      cwd: repo,
+      input: Array.from({ length: 100 }, (_, i) => `create refs/moved/stash/${i} ${sha}\n`).join(
+        '',
+      ),
+    });
+    git(repo, 'bundle', 'create', '-q', '../../b', '--branches', '--glob=refs/moved');
+    await forge(async (parts, m) => {
+      parts['repo.bundle'] = await readFile(path.join(top, 'b'));
+      m.stashes = Array.from({ length: 100 }, (_, i) => ({ sha, message: `idea ${i}` }));
+    });
     const done = await openIt();
-    expect(done.state).toBe('done');
+    expect(done.error).toBeNull();
     expect(MovedStatus.parse(done).checks.map((c) => c.ok)).not.toContain(false);
+    expect(git(there(), 'rev-parse', 'moved-stash-100')).toBe(sha);
   });
 
   it('never writes through a link the commits hold', async () => {

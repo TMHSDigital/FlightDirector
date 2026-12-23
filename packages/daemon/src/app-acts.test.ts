@@ -23,6 +23,10 @@ function setUp({ offered = true } = {}) {
     debugged: false,
     watching: true,
     outcome: { ok: true } as ActOutcome,
+    /** What was asked of Electron main, in order. */
+    asked: [] as string[],
+    /** Set to hold the look at the program. */
+    looking: null as Promise<void> | null,
     /** Set to hold the next act. */
     wait: null as Promise<void> | null,
   };
@@ -44,8 +48,15 @@ function setUp({ offered = true } = {}) {
         presses.push(on);
         return world.watching;
       },
-      press: async () => world.pressed,
-      program: async () => world.program,
+      press: async () => {
+        world.asked.push('press');
+        return world.pressed;
+      },
+      program: async () => {
+        world.asked.push('program');
+        await world.looking;
+        return world.program;
+      },
     },
     debugged: async () => world.debugged,
     run: (act, still) => {
@@ -395,6 +406,60 @@ describe('an act', () => {
     expect(await c.send(stop)).toMatchObject({ state: 'closed', why: 'press' });
     expect(ran).toEqual([]);
     expect(acts.state().note).not.toBeNull();
+  });
+
+  it('takes its press when it arrives, however long the checks after it are', async () => {
+    const { open, world, ran, settle } = setUp();
+    const c = await open();
+    let looked = () => {};
+    world.looking = new Promise((resolve) => {
+      looked = resolve;
+    });
+    world.asked = [];
+    const sent = c.send(stop);
+    await settle();
+    expect(world.asked).toEqual(['press', 'program']);
+    // The press is too old by now for one that asks only now.
+    world.pressed = false;
+    looked();
+    await sent;
+    await settle();
+    expect(ran).toHaveLength(1);
+    expect(JSON.parse(c.last().body)).toMatchObject({ ok: true });
+  });
+
+  it('is not done when the checks took so long that its press is old', async () => {
+    const { open, world, ran, settle, acts } = setUp();
+    const c = await open();
+    world.looking = new Promise((resolve) => setTimeout(resolve, 5001));
+    await c.send(stop);
+    await vi.advanceTimersByTimeAsync(5001);
+    await settle();
+    expect(ran).toEqual([]);
+    expect(JSON.parse(c.last().body)).toMatchObject({ code: 'refused' });
+    expect(acts.state().open).not.toBeNull();
+  });
+
+  it('is refused while another is under way, and leaves the press alone', async () => {
+    const { open, world, ran, settle, acts } = setUp();
+    const c = await open();
+    let done = () => {};
+    world.wait = new Promise((resolve) => {
+      done = resolve;
+    });
+    await c.send(stop);
+    world.asked = [];
+    expect(await c.send(stop)).toMatchObject({
+      code: 'busy',
+      why: expect.stringMatching(/another/),
+    });
+    expect(world.asked).toEqual([]);
+    done();
+    await settle();
+    // Nothing waited in line for it, and the next one is done as before.
+    expect(ran).toHaveLength(1);
+    expect(await c.send(stop)).toMatchObject({ ok: true });
+    expect(acts.state().note).toBeNull();
   });
 
   it('is refused over each limit, which also ends the Allow', async () => {

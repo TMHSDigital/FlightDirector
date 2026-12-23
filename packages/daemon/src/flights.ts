@@ -438,11 +438,23 @@ interface Typing {
   tries: number;
   /** Enter was pressed. */
   entered: boolean;
+  /** What the box held when FlightDirector pressed it. */
+  shown?: string;
   /** The user typed in its tile since, so a late Enter would send what is theirs. */
   usersToo?: boolean;
   /** Told once: why it was not taken, or null. */
   settled: ((why: string | null) => void)[];
 }
+
+/** A box's text without its line breaks, which change with the width of the tile. */
+const words = (text: string) => text.replace(/\s+/g, '');
+/** Whether a prompt is still in the box, whatever the user typed after it. */
+const standsThere = (box: string | null, typed: Typing) =>
+  !!box &&
+  // Without `shown` it was the user's Enter, and only what was there before is known.
+  (typed.shown === undefined ? box !== words(typed.before) : box.includes(words(typed.shown)));
+/** How long Claude may take to begin on a prompt that left its box. */
+const UNSURE_MS = 60_000;
 
 interface Flight {
   info: FlightInfo;
@@ -485,8 +497,14 @@ interface Flight {
   local?: { from: FlightStatus };
   /** When text was last typed into the tile and not yet sent; 0 for none. */
   draftAt: number;
-  /** A prompt given up on may still stand in its box: a next one would go out with it (#691). */
-  leftover?: true;
+  /**
+   * Until when a prompt given up on keeps others away (#691): one that may stand in its box, as
+   * long as it may, since a next one would go out with it; one that left it, for a minute, since
+   * Claude may still begin on it.
+   */
+  leftover?: number;
+  /** The prompt typed last, once it is settled (see giveUpTyping). */
+  typed?: Typing;
   /** A prompt the user queued for the end of its turn (#344), in memory only. */
   queued?: string;
   /** When this run of it began, and how many prompts were typed or queued for it (#691). */
@@ -1668,7 +1686,8 @@ export class FlightRegistry {
   hasDraft(flightId: string): boolean {
     const flight = this.#flights.get(flightId);
     if (!flight) return false;
-    return !!flight.leftover || (flight.draftAt > 0 && this.#now() - flight.draftAt < DRAFT_MS);
+    if (flight.leftover !== undefined && this.#now() < flight.leftover) return true;
+    return flight.draftAt > 0 && this.#now() - flight.draftAt < DRAFT_MS;
   }
 
   /**
@@ -1888,6 +1907,7 @@ export class FlightRegistry {
         delete flight.info.notTaken;
         this.#pushList(flight);
       }
+      typing.shown = text;
     }
     this.input(id, '\r');
     // No screen to tell by, or no UserPromptSubmit to wait for.
@@ -1926,6 +1946,7 @@ export class FlightRegistry {
   #settle(flight: Flight, why: string | null): void {
     const typing = flight.typing;
     delete flight.typing;
+    if (typing) flight.typed = typing;
     for (const told of typing?.settled.splice(0) ?? []) told(why);
   }
 
@@ -1940,12 +1961,22 @@ export class FlightRegistry {
     return new Promise((resolve) => typing.settled.push(resolve));
   }
 
-  /** Forget a prompt that was typed but not taken: no late Enter sends it after all (#691). */
-  giveUpTyping(flightId: string): void {
+  /**
+   * Forget a prompt that was typed but not taken: no late Enter sends it after all (#691). Returns
+   * whether it left the box: Enter was pressed, and it does not stand there now. Even one that
+   * does can still begin, when Claude is so slow that it has not read that Enter yet.
+   */
+  giveUpTyping(flightId: string): boolean {
     const flight = this.#flights.get(flightId);
-    if (!flight) return;
-    flight.leftover = true;
+    if (!flight) return false;
+    const typed = flight.typing ?? flight.typed;
+    const { shows, text } = this.#screen(flight);
+    const box = shows === 'prompt' || shows === 'busy' ? words(text) : null;
+    const sent = typed?.entered === true && !standsThere(box, typed);
+    // Unless the box is seen to be empty after Enter, something may stand there.
+    flight.leftover = sent && box === '' ? this.#now() + UNSURE_MS : Number.POSITIVE_INFINITY;
     this.#settle(flight, 'it was given up');
+    return sent;
   }
 
   /** Apply the status reducer; returns whether the status changed. */

@@ -251,6 +251,59 @@ describe('a typed prompt and its Enter (#682)', () => {
     expect(registry.info(id).notTaken?.why).toBe(MENU_OPEN);
   });
 
+  it('knows whether a prompt given up on still stands in the box (#691)', async () => {
+    const after = async (enter: (claude: Claude) => void, shows?: 'menu') => {
+      const { registry, claude, id, wait } = await setup();
+      claude.onEnter = () => enter(claude);
+      registry.promptFlights([id], 'go');
+      if (shows) claude.draw(shows);
+      const settled = registry.promptSettled(id);
+      await wait(PROMPT_TAKEN_MS + 30_000);
+      expect(await settled).not.toBeNull();
+      const left = registry.giveUpTyping(id);
+      const now = registry.hasDraft(id);
+      await wait(61_000);
+      return [left, now, registry.hasDraft(id)];
+    };
+    // Enter was pressed and the box is empty: Claude may still begin on it, for a while.
+    expect(await after(() => {})).toEqual([true, true, false]);
+    // Enter did nothing: it stands there still.
+    const stays = (claude: Claude) => {
+      claude.text = 'go';
+      claude.draw();
+    };
+    expect(await after(stays)).toEqual([false, true, true]);
+    // Nor did it when the user typed on, or the tile grew so narrow that it wraps.
+    for (const text of ['go x', 'g\r\no']) {
+      const changed = (claude: Claude) => {
+        claude.text = text;
+        claude.draw();
+      };
+      expect(await after(changed)).toEqual([false, true, true]);
+    }
+    // Something else stands there: nobody can say.
+    const other = (claude: Claude) => {
+      claude.text = 'mine';
+      claude.draw();
+    };
+    expect(await after(other)).toEqual([true, true, true]);
+    // A menu is over the box: before Enter it was never sent, after it nobody can say.
+    expect(await after(() => {}, 'menu')).toEqual([false, true, true]);
+    expect(await after((claude) => claude.draw('menu'))).toEqual([true, true, true]);
+  });
+
+  it('knows it too when the Enter was the user’s own (#691)', async () => {
+    const { registry, claude, id, wait } = await setup();
+    claude.onEnter = () => {
+      claude.text = 'go';
+      claude.draw();
+    };
+    registry.promptFlights([id], 'go');
+    registry.input(id, '\r');
+    await wait(PROMPT_TAKEN_MS + 30_000);
+    expect(registry.giveUpTyping(id)).toBe(false);
+  });
+
   it('waits for a slow box, and says so when the text never shows', async () => {
     const { registry, claude, id, wait, enters } = await setup();
     const before = enters();

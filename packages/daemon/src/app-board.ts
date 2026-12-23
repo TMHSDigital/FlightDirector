@@ -154,7 +154,7 @@ function flightOf(f: FlightInfo, facts: BoardFacts, project: (folder: string) =>
     noPrompt:
       no ??
       (facts.hasDraft(f.id)
-        ? 'the user is typing in that flight'
+        ? 'the user is typing in that flight, or an earlier prompt is not settled'
         : f.promptPending
           ? 'its first prompt is still to be typed'
           : promptRefusal('', f.status, exited, f, facts.now)),

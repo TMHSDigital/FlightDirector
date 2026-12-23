@@ -29,4 +29,8 @@ export function askToAct(
   link: Link,
   show: (digits: string) => void,
 ): Promise<(Acting & { left: number; grant: Buffer }) | null>;
-export function resumeActing(link: Link, grant: Buffer): Promise<Acting | null>;
+export function resumeActing(
+  link: Link,
+  grant: Buffer,
+  note?: (values: { bind: string }) => void,
+): Promise<Acting | null>;

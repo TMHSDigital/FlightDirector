@@ -102,6 +102,7 @@ export async function standIn({ acting = false } = {}) {
   const acted = [];
   let typed = '';
   let press = true;
+  let takes = 0;
   const apps = new AppsService({
     file: null,
     linkFile: null,
@@ -132,7 +133,7 @@ export async function standIn({ acting = false } = {}) {
   apps.run = (act) => {
     acted.push(act);
     const done = act.do === 'answer' && act.wait !== 'w-2' ? NOT_A_QUESTION : { ok: true };
-    return { text: act.do, flight: null, done: Promise.resolve(done) };
+    return { text: act.do, flight: null, done: sleep(takes, done) };
   };
   const { board, folder, next } = madeUp();
   const marks = () => ({ startedAt: 1767000000000, prompts: 0 });
@@ -157,6 +158,10 @@ export async function standIn({ acting = false } = {}) {
     /** Whether a mouse button counts as pressed. */
     pressing: (on) => {
       press = on;
+    },
+    /** How long an act takes, in milliseconds. */
+    takes: (ms) => {
+      takes = ms;
     },
     /** Type the digits of an app that asks to act, and press Allow. */
     allow: async (text) => {

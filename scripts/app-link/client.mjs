@@ -166,12 +166,13 @@ export async function askToAct(link, show, note = () => {}) {
 }
 
 /** After the connection broke off: go on with the Allow that `grant` is from. */
-export async function resumeActing(link, grant) {
+export async function resumeActing(link, grant, note = () => {}) {
   const bind = link.socket.exportKeyingMaterial(32, 'fd-app-acts-bind-1');
   link.send({ type: 'acts.resume', mac: b64(hmac(grant, 'resume', bind)) });
   const answer = await link.next('acts');
   if (answer?.state !== 'open') return null;
   if (!timingSafeEqual(unb64(answer.mac), hmac(grant, 'resumed', bind))) return null;
+  note({ bind: b64(bind) });
   return acting(link, grant, bind);
 }
 

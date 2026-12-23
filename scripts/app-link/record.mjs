@@ -4,9 +4,11 @@
 //
 //   node scripts/app-link/record.mjs <file.json>           pairing and looking
 //   node scripts/app-link/record.mjs <file.json> acting    pairing and acting, as if it were offered
+//   node scripts/app-link/record.mjs <file.json> break     the same, a break, and going on after it
 import { writeFileSync } from 'node:fs';
+import { setTimeout as sleep } from 'node:timers/promises';
 import tls from 'node:tls';
-import { askToAct, hello, pair } from './client.mjs';
+import { askToAct, hello, pair, resumeActing } from './client.mjs';
 import { standIn } from './stand-in.mjs';
 
 const file = process.argv[2];
@@ -42,7 +44,12 @@ async function recorded(act) {
   }
 }
 
-const acting = process.argv[3] === 'acting';
+const what = process.argv[3] ?? 'looking';
+if (!['looking', 'acting', 'break'].includes(what)) {
+  console.error('Record looking, acting, or break.');
+  process.exit(1);
+}
+const acting = what !== 'looking';
 const it = await standIn({ acting });
 await it.apps.startPairing();
 let values;
@@ -58,21 +65,26 @@ const pairing = await recorded(() =>
 );
 const { id, key } = pairing.result;
 let grant;
-/** One Allow, each act once, a permission's id sent as a question's, no press, and the end. */
-const acts = async () => {
+/** Say hello and get one Allow. */
+const allowed = async () => {
   const link = await hello(it.port(), id, key, 'Test client');
   const first = await link.next('board');
-  let allowed;
+  let answered;
   const may = await askToAct(
     link,
     (digits) => {
-      allowed = it.allow(digits);
+      answered = it.allow(digits);
     },
     (v) => {
       grant = v;
     },
   );
-  await allowed;
+  await answered;
+  return { link, first, may };
+};
+/** One Allow, each act once, a permission's id sent as a question's, no press, and the end. */
+const acts = async () => {
+  const { link, first, may } = await allowed();
   const { startedAt } = first.flights[0];
   const flight = 'f-1';
   await may.act({ do: 'prompt', flight, rev: first.flights[0].rev, text: 'fix the tests' });
@@ -93,6 +105,34 @@ const acts = async () => {
   await link.next('acts');
   link.socket.destroy();
 };
+/** One Allow, a prompt, and the connection breaks before its answer comes. */
+let held;
+const PROMPT = { id: 'prompt-1', do: 'prompt', flight: 'f-1', text: 'fix the tests' };
+const breaks = async () => {
+  const { link, first, may } = await allowed();
+  held = may.grant;
+  it.takes(500);
+  void may.act({ ...PROMPT, rev: first.flights[0].rev });
+  while (it.acted.length === 0) await sleep(20);
+  link.socket.destroy();
+  while (it.apps.state().apps[0].connected) await sleep(20);
+  await sleep(600);
+  it.takes(0);
+};
+/** A new connection goes on with it: what became of the prompt, one more act, and the end. */
+let again;
+const goesOn = async () => {
+  const link = await hello(it.port(), id, key, 'Test client');
+  const board = await link.next('board');
+  const may = await resumeActing(link, held, (v) => {
+    again = v;
+  });
+  await may.look(PROMPT.id);
+  await may.act({ do: 'stop', flight: 'f-1', startedAt: board.flights[0].startedAt });
+  may.end();
+  await link.next('acts');
+  link.socket.destroy();
+};
 const look = async () => {
   const link = await hello(it.port(), id, key, 'Test client');
   link.send({ type: 'ping' });
@@ -108,7 +148,8 @@ const look = async () => {
   await it.apps.remove(id);
   await link.next('closing');
 };
-const second = await recorded(acting ? acts : look);
+const second = await recorded({ looking: look, acting: acts, break: breaks }[what]);
+const third = what === 'break' ? await recorded(goesOn) : null;
 await it.apps.dispose('quit');
 writeFileSync(
   file,
@@ -119,6 +160,9 @@ writeFileSync(
       ...(acting
         ? { acting: { identity: id, key: values.key, values: grant, lines: second.lines } }
         : { looking: { identity: id, key: values.key, lines: second.lines } }),
+      ...(third && {
+        resumed: { identity: id, key: values.key, values: again, lines: third.lines },
+      }),
     },
     null,
     2,

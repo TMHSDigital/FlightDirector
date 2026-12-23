@@ -36,6 +36,14 @@ const hides = (text: string) => {
 };
 const HIDES = 'the text holds characters that do not show';
 
+/** Why a text may not be typed as a prompt, a flight's first one included. */
+const textRefusal = (text: string): string | null => {
+  if (hides(text)) return HIDES;
+  // Enter after it makes a new line, and the text would wait there for the next one.
+  if (/\\\s*$/.test(text)) return 'a prompt may not end in a backslash';
+  return null;
+};
+
 const nameOf = (f: FlightInfo) => f.name ?? f.worktree?.branch ?? 'a flight';
 
 export interface Doing {
@@ -87,15 +95,14 @@ export function appDoing(services: Needs): (act: AppAct, still: () => boolean) =
     typing: { on: boolean },
   ): Promise<ActOutcome> => {
     const text = act.text.replaceAll('\r\n', '\n');
-    if (hides(text)) return no('refused', HIDES);
-    // Enter after it makes a new line, and the text would wait there for the next one.
-    if (/\\\s*$/.test(text)) return no('refused', 'a prompt may not end in a backslash');
+    const bad = textRefusal(text);
+    if (bad) return no('refused', bad);
     const now = await allowed(act.flight);
     if (!('flight' in now)) return now;
     const { flight } = now;
     if (services.apps.rev(flight.id) !== act.rev) return changed();
     const why = registry.hasDraft(flight.id)
-      ? 'the user is typing in that flight'
+      ? 'the user is typing in that flight, or an earlier prompt is not settled'
       : flight.promptPending || flight.queued
         ? 'another prompt still waits there'
         : promptRefusal(text, flight.status, !!flight.exit, flight);
@@ -108,9 +115,13 @@ export function appDoing(services: Needs): (act: AppAct, still: () => boolean) =
     const lost = await registry.promptSettled(flight.id);
     typing.on = false;
     if (lost === null) return { ok: true };
-    // No late Enter sends it, and nothing is typed behind it.
-    registry.giveUpTyping(flight.id);
-    return no('not-taken', `${lost}; it may still stand in its prompt box`);
+    if (find(flight.id)?.exit !== null) {
+      return no('unsure', 'the flight ended before Claude said that it began on it');
+    }
+    // FlightDirector presses no Enter for it any more, and types nothing behind it.
+    return registry.giveUpTyping(flight.id)
+      ? no('unsure', `${lost}; Enter was pressed, so Claude may still begin on it`)
+      : no('not-taken', `${lost}; it may still stand in its prompt box`);
   };
 
   const stop = async (
@@ -148,7 +159,8 @@ export function appDoing(services: Needs): (act: AppAct, still: () => boolean) =
     still: () => boolean,
   ): Promise<ActOutcome> => {
     const text = act.text?.replaceAll('\r\n', '\n') ?? null;
-    if (hides(text ?? '') || hides(act.name ?? '')) return no('refused', HIDES);
+    const bad = textRefusal(text ?? '') ?? (hides(act.name ?? '') ? HIDES : null);
+    if (bad) return no('refused', bad);
     const first = text === null ? null : commandStart(text);
     if (first) return no('refused', `a prompt may not start with ${first}`);
     const { secret } = services.apps;

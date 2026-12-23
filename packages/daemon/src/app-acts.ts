@@ -33,18 +33,25 @@ const AWAY_TICKS = 20;
 const TICK_MS = MINUTE / 2;
 export const ACT_LIMITS = { minute: 6, tenMinutes: 20, starts: 5, allow: 150 } as const;
 const MAX_NO_PRESS = 5;
+/** From its arrival to its deed: later, the press says nothing of it any more. */
+const DO_WITHIN_MS = 5000;
 
 export type ActCode =
   | 'closed'
   | 'repeated'
   | 'changed'
+  /** It stood in the prompt box when FlightDirector last looked, or was never sent. */
   | 'not-taken'
+  /** Enter was pressed and Claude has not said that it began: nobody can say. */
+  | 'unsure'
   | 'pending'
   | 'hands-off'
   | 'refused'
   | 'not-a-question'
   | 'incomplete'
   | 'too-many'
+  /** Another act is still being done. */
+  | 'busy'
   | 'no-press'
   | 'unknown';
 export type ActOutcome = { ok: true } | { ok: false; code: ActCode; why: string };
@@ -132,8 +139,8 @@ interface Grant {
   running: Set<() => void>;
   timer: ReturnType<typeof setTimeout>;
   tick: ReturnType<typeof setInterval>;
-  /** The acts, one after the other. */
-  turn: Promise<void>;
+  /** An act is under way. None waits in line: it would be done long after its press. */
+  busy: boolean;
 }
 
 const digitsOf = (exported: Buffer, app: Buffer, host: Buffer) =>
@@ -355,7 +362,7 @@ export class AppActs {
       timer: setTimeout(() => this.end('time'), ALLOW_MS),
       // Counted in steps: the clock also runs while the PC sleeps, these do not.
       tick: setInterval(() => this.#tick(), TICK_MS),
-      turn: Promise.resolve(),
+      busy: false,
     };
     grant.timer.unref();
     grant.tick.unref();
@@ -532,17 +539,28 @@ export class AppActs {
       this.end('limit');
       return;
     }
-    grant.turn = grant.turn
-      .then(() => this.#do(grant, link, act))
+    if (grant.busy) {
+      const why = 'another act is still being done';
+      this.#finish(grant, act.id, no('busy', why));
+      this.#log(grant.name, `It tried to ${act.do}`, undefined, why);
+      return;
+    }
+    grant.busy = true;
+    void this.#do(grant, link, act)
       .catch((err: unknown) => {
         console.error('daemon: an act of a connected app failed:', err);
         this.#finish(grant, act.id, no('refused', 'FlightDirector could not do it.'));
+      })
+      .finally(() => {
+        grant.busy = false;
       });
   }
 
   async #do(grant: Grant, link: ActsLink, act: AppAct): Promise<void> {
-    if (this.#grant !== grant) return;
     if (this.#now() - grant.since >= ALLOW_MS) return this.end('time');
+    // Taken now, for this act alone: after the checks an honest one could be too old.
+    const arrived = this.#now();
+    const pressed = await this.#options.host.press();
     // An app that went away meanwhile is nothing to warn of: it may resume.
     const broken = () => {
       if (grant.link === link) return false;
@@ -559,8 +577,6 @@ export class AppActs {
       return;
     }
     if (!sameProgram(program, grant.program)) return this.end('program');
-    const pressed = await this.#options.host.press();
-    if (this.#grant !== grant || broken()) return;
     if (pressed === null) return this.end('press');
     if (!pressed) {
       const now = this.#now();
@@ -568,6 +584,10 @@ export class AppActs {
       this.#finish(grant, act.id, no('no-press', 'No mouse button was pressed for it.'));
       this.#log(grant.name, `It tried to ${act.do}`, undefined, 'no mouse button was pressed');
       if (grant.noPress.length >= MAX_NO_PRESS) this.end('press');
+      return;
+    }
+    if (this.#now() - arrived > DO_WITHIN_MS) {
+      this.#finish(grant, act.id, no('refused', 'The checks before it took too long.'));
       return;
     }
     const still = () => this.#grant === grant && this.#now() - grant.since < ALLOW_MS;
@@ -592,7 +612,7 @@ export class AppActs {
         this.#options.tell?.(this.#last.text);
         this.#options.changed();
       });
-    // The next act waits for this one, but no longer than the app waits for its answer.
+    // Another act is taken once this one is done, or the app has waited long enough for it.
     let timer: ReturnType<typeof setTimeout> | undefined;
     const late = new Promise<'late'>((resolve) => {
       timer = setTimeout(() => resolve('late'), RESULT_MS);

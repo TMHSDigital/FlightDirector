@@ -30,7 +30,7 @@ afterEach(async () => {
 });
 
 /** The daemon with a paired app that may act, over its real listener; only the PTY is made up. */
-async function setUp({ acting = true } = {}) {
+async function setUp({ acting = true, screen = false } = {}) {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'fd doing '));
   undo.push(() => rm(dir, { recursive: true, force: true, maxRetries: 5 }));
   const project = path.join(dir, 'project');
@@ -64,13 +64,28 @@ async function setUp({ acting = true } = {}) {
     tokens.set(flightId, hookToken);
     spawned.push(options as never);
     let exit: (e: { exitCode: number }) => void = () => {};
+    let show: (data: string) => void = () => {};
+    // Claude's prompt box: a paste shows in it, and Enter empties it.
+    const draw = (text: string) => {
+      const rule = '─'.repeat(60);
+      const box = `${rule}\r\n❯ ${text}\r\n${rule}\r\n  manual mode on`;
+      if (screen) show(`\x1b[2J\x1b[H${box}\x1b[2;${3 + text.length}H`);
+    };
     return {
-      ...{ pid: 1, onData: () => none, resize: () => {} },
+      ...{ pid: 1, resize: () => {} },
+      onData: (cb: typeof show) => {
+        show = cb;
+        setTimeout(() => draw(''), 0);
+        return none;
+      },
       onExit: (cb: typeof exit) => {
         exit = cb;
         return none;
       },
-      write: (data: string) => void typed.set(flightId, (typed.get(flightId) ?? '') + data),
+      write: (data: string) => {
+        typed.set(flightId, (typed.get(flightId) ?? '') + data);
+        draw(data === '\r' ? '' : data.replaceAll('\x1b[200~', '').replaceAll('\x1b[201~', ''));
+      },
       kill: () => exit({ exitCode: 1 }),
     };
   });
@@ -168,6 +183,24 @@ describe('a prompt', () => {
     const id = await flight();
     expect(await act({ do: 'prompt', flight: id, rev: rev(id), text })).toMatchObject({ code });
     expect(typed.get(id) ?? '').toBe('');
+  });
+
+  it('says that nobody can tell, once it left the box and Claude said nothing', async () => {
+    const { act, flight, rev, typed, registry } = await setUp({ screen: true });
+    const id = await flight();
+    await new Promise((done) => setTimeout(done, 100));
+    const prompt = { do: 'prompt', flight: id, text: 'fix it' };
+    expect(await act({ ...prompt, rev: rev(id) })).toMatchObject({ code: 'unsure' });
+    expect(typed.get(id)).toContain('\r');
+    // Sent again, it could be done twice.
+    expect(await act({ ...prompt, rev: rev(id) })).toMatchObject({ code: 'refused' });
+    // One that ended says so, whatever stood in its box.
+    const other = await flight();
+    await new Promise((done) => setTimeout(done, 100));
+    const going = act({ ...prompt, flight: other, rev: rev(other) });
+    await vi.waitFor(() => expect(typed.get(other)).toContain('fix it'));
+    registry.stop(other);
+    expect(await going).toMatchObject({ why: expect.stringMatching(/the flight ended before/) });
   });
 
   it('is not sent after End now, and nothing goes out behind it', async () => {
@@ -284,6 +317,14 @@ describe('a start', () => {
     expect(s.registry.list()).toMatchObject([
       { name: 'api', cwd: s.project, startedBy: 'app', args: ['--permission-mode', 'manual'] },
     ]);
+  });
+
+  it.each(['fix it \\', 'fix it \\\n', 'a\u202eb'])('has no first prompt like %j', async (text) => {
+    const s = await setUp();
+    const { folders } = await board(s.link, (b) => b.folders.length > 0);
+    const start = { do: 'start', folder: folders[0].id, name: null, text };
+    expect(await s.act(start)).toMatchObject({ code: 'refused' });
+    expect(s.registry.list()).toEqual([]);
   });
 
   it('is not in a folder the user keeps', async () => {

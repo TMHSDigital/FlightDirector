@@ -40,7 +40,7 @@ beforeEach(async () => {
   await mkdir(out);
   git(repo, 'init', '-q', '-b', 'main');
   git(repo, 'config', 'user.name', 'Test');
-  git(repo, 'config', 'user.email', 'test@example.invalid');
+  git(repo, 'config', 'user.email', 'test@example.com');
   git(repo, 'config', 'core.autocrlf', 'false');
   await put('.gitignore', 'node_modules/\nnotes/\n.env\n*.log\n');
   await put('a.txt', 'one\n');

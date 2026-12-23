@@ -24,7 +24,7 @@ beforeEach(async () => {
   repo = path.join(dir, 'My Repo');
   mkdirSync(repo);
   const git = (...args: string[]) =>
-    execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=t@example.invalid', ...args], {
+    execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=t@example.com', ...args], {
       cwd: repo,
     });
   git('init', '-q', '-b', 'main');

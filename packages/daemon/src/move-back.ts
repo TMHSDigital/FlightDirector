@@ -4,20 +4,8 @@
 // steps: the commits come in as new branches of their own and nothing else changes; and, only after
 // the user's yes, a folder that is exactly as it was when it was packed is moved forward.
 import { createHash, randomUUID } from 'node:crypto';
-import { constants, realpathSync, type Stats } from 'node:fs';
-import {
-  copyFile,
-  lstat,
-  mkdir,
-  mkdtemp,
-  open,
-  readdir,
-  readFile,
-  realpath,
-  rename,
-  rm,
-  writeFile,
-} from 'node:fs/promises';
+import { realpathSync } from 'node:fs';
+import { copyFile, lstat, mkdir, mkdtemp, readdir, readFile, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
@@ -34,11 +22,13 @@ import {
   PackedStates,
   showHidden,
 } from '@fd/shared';
+import { z } from 'zod';
 import { spawnClone } from './clone.js';
 import { ConflictError, RequestError } from './errors.js';
 import { fileProblem } from './files.js';
 import type { FlightRegistry } from './flights.js';
 import { GitError, repoGitEnv } from './git.js';
+import { writeFlushed } from './json-file.js';
 import { JsonStore } from './layouts.js';
 import {
   addFiles,
@@ -60,15 +50,7 @@ import {
   refused,
   setUp,
 } from './move-open.js';
-import {
-  endSwitch,
-  prepareSwitch,
-  recoverSwitch,
-  type SwitchJournal,
-  statOf,
-  switchFiles,
-  takeBack,
-} from './move-switch.js';
+import { FolderSwitch, fileMark, recoverSwitches, type SwitchStep, statOf } from './move-switch.js';
 import { BadPackage } from './move-zip.js';
 import { isInside, relativeBelow, samePath } from './path-list.js';
 import type { ResumeLog } from './resume.js';
@@ -135,6 +117,7 @@ export interface BackHooks {
   running: (root: string) => Promise<string[]> | string[];
   /** The folder holds the moved work now, packed as this file. */
   onSwitched: (root: string) => void;
+  step?: SwitchStep;
 }
 
 export class MoveBackService {
@@ -145,10 +128,10 @@ export class MoveBackService {
   readonly #hooks: BackHooks;
   #writes: Promise<unknown> = Promise.resolve();
 
-  readonly #journal: string | null;
+  readonly #dataDir: string | null;
 
   constructor(file: string | null, hooks: BackHooks) {
-    this.#journal = file && path.join(path.dirname(file), 'switching.json');
+    this.#dataDir = file && path.dirname(file);
     this.#packed = new JsonStore<PackedState[]>(file, PackedStates, []);
     this.#hooks = hooks;
   }
@@ -275,32 +258,33 @@ export class MoveBackService {
     this.#go(job, async (_signal, phase) => {
       phase('Looking at the folder');
       job.switching = true;
-      let unlock: Lock | null = null;
+      let folder: FolderSwitch | null = null;
       try {
-        unlock = await lockIndex(root);
-        const checked = await this.#check(ready, {}, unlock.path);
+        // One that was cut off here and could not be taken back yet comes first.
+        const before = await this.recover(root);
+        if (before.length > 0) throw new RequestError(before.join(' '));
+        folder = await FolderSwitch.begin(
+          { root, gitDir: (await gitFolders(root, {}))[0], index: await gitPath(root, 'index') },
+          this.#dataDir,
+          this.#hooks.step,
+        );
+        const checked = await this.#check(ready, {}, folder.lock);
         job.status = { ...job.status, plan: checked.plan };
         if (checked.plan.why !== null) throw new RequestError(checked.plan.why);
         if (checked.plan.state !== state) {
           throw new ConflictError('The folder changed since you read this. Look again.');
         }
-        const switched = await moveForward(
-          ready,
-          checked,
-          phase,
-          unlock,
-          this.#journal,
-          async () => {
-            if (this.#closed) throw new RequestError('FlightDirector is quitting.');
-            const names = await this.#hooks.running(root);
-            if (names.length > 0) {
-              throw new RequestError(`A flight started in this folder: ${some(names)}.`);
-            }
-          },
-        );
+        const switched = await moveForward(ready, checked, phase, folder, async () => {
+          if (this.#closed) throw new RequestError('FlightDirector is quitting.');
+          const names = await this.#hooks.running(root);
+          if (names.length > 0) {
+            throw new RequestError(`A flight started in this folder: ${some(names)}.`);
+          }
+        });
         job.status = { ...job.status, switched };
       } finally {
-        await unlock?.release();
+        // Nothing to do when moveForward ended it.
+        await folder?.undo({});
         job.switching = false;
       }
       await this.#update((list) => list.filter((s) => !samePath(s.root, root))).catch(
@@ -316,13 +300,36 @@ export class MoveBackService {
     return [...this.#jobs.values()].some((j) => j.switching && isInside(folder, j.status.path));
   }
 
-  /** At the start: take back a switch that was cut off. What to tell the user, or null. */
-  async recover(): Promise<string | null> {
-    if (!this.#journal) return null;
-    return recoverSwitch(this.#journal, async (root) => ({
-      base: await repoGitEnv(root),
-      env: GIT_ENV,
-    }));
+  /**
+   * Take back switches that were cut off, or complete them: all of them at the start, or one
+   * project's. What to tell the user of it is kept until they have seen it.
+   */
+  async recover(only?: string): Promise<string[]> {
+    if (!this.#dataDir) return [];
+    const options = async (root: string) => ({ base: await repoGitEnv(root), env: GIT_ENV });
+    const told = await recoverSwitches(this.#dataDir, options, inTheWay, only);
+    for (const text of told) console.warn(`daemon: ${text}`);
+    if (told.length > 0 && only === undefined) {
+      await writeFlushed(this.#noticeFile(), JSON.stringify(told));
+    }
+    return told;
+  }
+
+  #noticeFile = () => path.join(this.#dataDir ?? '', 'switching-notice.json');
+
+  /** What the last start did with a switch that was cut off, until the user has seen it. */
+  async notice(): Promise<string | null> {
+    if (!this.#dataDir) return null;
+    const text = await readFile(this.#noticeFile(), 'utf8').catch(() => null);
+    if (text === null) return null;
+    try {
+      return z.array(z.string()).parse(JSON.parse(text)).join(' ');
+    } catch {
+      return null;
+    }
+  }
+  async noticeSeen(): Promise<void> {
+    if (this.#dataDir) await rm(this.#noticeFile(), { force: true });
   }
 
   async #stateOf(root: string): Promise<PackedState | undefined> {
@@ -1101,45 +1108,12 @@ async function baseIndex(
   return mine;
 }
 
-interface Lock {
-  path: string;
-  /** Make this the folder's index. */
-  put(index: string): Promise<void>;
-  release(): Promise<void>;
-}
-
-/** Git's own lock on the index: no other git command changes it while the folder is switched. */
-async function lockIndex(root: string): Promise<Lock> {
-  const index = await gitPath(root, 'index');
-  const file = `${index}.lock`;
-  const handle = await open(file, 'wx').catch((err: NodeJS.ErrnoException) => {
-    throw err.code === 'EEXIST'
-      ? new RequestError('Another git command is at work in this folder.')
-      : err;
-  });
-  await handle.close();
-  let held = true;
-  return {
-    path: file,
-    async put(from) {
-      await writeFile(file, await readFile(from));
-      await rename(file, index);
-      held = false;
-    },
-    async release() {
-      if (held) await rm(file, { force: true, maxRetries: 10, retryDelay: 100 });
-      held = false;
-    },
-  };
-}
-
 /** Step 2, with the index locked and everything `compare` asks for holding. */
 async function moveForward(
   ready: Ready,
   { plan, changes, before, stagedTree, shared, add }: Checked,
   phase: (t: string, p?: number | null) => void,
-  lock: Lock,
-  journalFile: string | null,
+  folder: FolderSwitch,
   /** Throws when it must not start any more: a flight began here, or the app quits. */
   mayStart: () => Promise<void>,
 ): Promise<NonNullable<MovedBackStatus['switched']>> {
@@ -1148,16 +1122,15 @@ async function moveForward(
   const o: MoveGitOptions = { base: await repoGitEnv(root), env: GIT_ENV };
   const temp = await mkdtemp(path.join(tmpdir(), 'fd-move-'));
   let kept: string | null = null;
-  let journal: SwitchJournal | null = null;
   try {
     const head = line(await moveGit(root, ['rev-parse', 'HEAD'], o));
     const index = path.join(temp, 'index');
     // As they are before git reads them: one that changes from here on is seen when it is moved.
-    const old: { path: string; was: Stats }[] = [];
+    const old: { path: string; ino: string; size: string; time: string }[] = [];
     for (const c of changes.filter((x) => x.old !== null)) {
-      const was = await statOf(path.join(root, c.path));
-      if (!was?.isFile()) throw new RequestError(`${showHidden(c.path)} changed meanwhile.`);
-      old.push({ path: c.path, was });
+      const was = await fileMark(path.join(root, c.path), c.path);
+      if (!was) throw new RequestError(`${showHidden(c.path)} changed meanwhile.`);
+      old.push(was);
     }
     const mine = await baseIndex(root, shared, index, o, null);
     const git = async (...args: string[]) => line(await moveGit(root, args, mine));
@@ -1175,20 +1148,15 @@ async function moveForward(
     phase('Switching the files');
     // Only the index: git checks out nothing here.
     await git('read-tree', '-i', '-m', before, ready.tree);
-    const [gitDir] = await gitFolders(root, o);
     await mayStart();
-    journal = await prepareSwitch(
+    await folder.prepare(
       {
-        ...{ root, gitDir, lock: lock.path, branch, head, to: m.head.sha, old },
-        ...{ tree: ready.tree, stagedTree: ready.stagedTree, journal: journalFile },
+        ...{ branch, head, to: m.head.sha, tree: ready.tree, old, copy, add },
         made: changes.filter((c) => c.now !== null && !c.there).map((c) => c.path),
       },
       o,
     );
-    await switchFiles(
-      journal,
-      old.map((f) => f.was),
-    );
+    await folder.files();
     await git('add', '-u', '--', ':/');
     if ((await git('write-tree')) !== ready.tree) {
       throw new RequestError('The files did not come out as the package has them.');
@@ -1203,10 +1171,9 @@ async function moveForward(
       m.head.sha,
       head,
     );
-    await lock.put(index);
+    await folder.finish(index);
   } catch (err) {
-    const stuck = journal ? await takeBack(journal, o) : [];
-    if (journal) await endSwitch(journal, journalFile, stuck);
+    const stuck = await folder.undo(o);
     await rm(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(
       () => {},
     );
@@ -1216,18 +1183,21 @@ async function moveForward(
     throw new RequestError(
       stuck.length === 0
         ? `The folder was not switched, and its files are as they were.${also} ${what}`
-        : `The folder was not switched, and these files could not be put back: ${some(stuck)}. They are in ${journal?.aside}, where files.txt says which is which.${also} ${what}`,
+        : `The folder was not switched, and these could not be put back: ${some(stuck)}. The old files are in ${folder.aside}, where files.txt says which is which.${also} ${what}`,
     );
   }
-  await endSwitch(journal, journalFile);
   await rm(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(
     (e: unknown) => console.error('daemon: could not remove a temporary folder:', e),
   );
 
   phase('Adding the ignored files');
   const notes: string[] = [];
-  const failed: string[] = [];
-  for (const f of add) if (!(await addIgnored(root, copy, f))) failed.push(f.path);
+  const { failed, changed } = await folder.complete(inTheWay);
+  if (changed.length > 0) {
+    notes.push(
+      `Another program still wrote to these while the folder was switched: ${some(changed)}. What it wrote is in ${folder.aside}, where files.txt says which is which.`,
+    );
+  }
   if (failed.length > 0)
     notes.push(`Not added, since something is there or it could not be written: ${some(failed)}.`);
   if (plan.differ.length > 0) {
@@ -1295,33 +1265,6 @@ async function keepWork(
   for (let i = 2; names.has(kept); i++) kept = `${ready.prefix}-before-${i}`;
   await git('update-ref', `refs/heads/${kept}`, last, '0'.repeat(head.length));
   return kept;
-}
-
-/** Put one ignored file where there is nothing. False when something is there, or it failed. */
-async function addIgnored(
-  root: string,
-  copy: string,
-  f: { path: string; sha256: string },
-): Promise<boolean> {
-  const full = path.join(root, f.path);
-  const from = path.join(copy, f.path);
-  try {
-    if (await inTheWay(root, f.path)) return false;
-    if ((await hashOf(from, new AbortController().signal)) !== f.sha256) return false;
-    let dir = root;
-    for (const part of f.path.split('/').slice(0, -1)) {
-      dir = path.join(dir, part);
-      await mkdir(dir).catch((err: NodeJS.ErrnoException) => {
-        if (err.code !== 'EEXIST') throw err;
-      });
-      if (!(await lstat(dir)).isDirectory()) return false;
-    }
-    await copyFile(from, full, constants.COPYFILE_EXCL);
-    return true;
-  } catch (err) {
-    console.warn(`daemon: an ignored file was not added: ${errorText(err)}`);
-    return false;
-  }
 }
 
 /**

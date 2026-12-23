@@ -47,6 +47,7 @@ import {
   MovedBackStatus,
   MovedLook,
   type MovedOpenRequest,
+  MovedNotice,
   MovedStatus,
   type MoveRequest,
   MoveStatus,
@@ -221,6 +222,9 @@ export interface FlightActions {
   /** Bring it back into a project that is there (#690): see MovedApi. */
   bringBack(request: MovedBackRequest): Promise<MovedBackStatus>;
   backStatus(id: string): Promise<MovedBackStatus>;
+  /** What a start did with a switch to moved work that was cut off, or null. */
+  movedNotice(): Promise<string | null>;
+  movedNoticeSeen(): Promise<void>;
   backAgain(id: string): Promise<MovedBackStatus>;
   backSwitch(id: string, state: string): Promise<MovedBackStatus>;
   closeBack(id: string): Promise<MovedBackStatus>;
@@ -404,6 +408,10 @@ export function flightActions(conn: DaemonConnection): FlightActions {
     repeat: repeatApi(conn),
     answerAssistantAsk: async (askId, allow) => {
       await request(conn, 'POST', `/assistant/asks/${encodeURIComponent(askId)}`, { allow });
+    },
+    movedNotice: async () => MovedNotice.parse(await request(conn, 'GET', '/moved/notice')).text,
+    movedNoticeSeen: async () => {
+      await request(conn, 'DELETE', '/moved/notice');
     },
     // Sent after its time for Undo, which may be as the page goes: keepalive lets it finish then.
     close: async (id) => {

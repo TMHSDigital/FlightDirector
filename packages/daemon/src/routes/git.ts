@@ -15,6 +15,7 @@ import {
   type MovedBackStatus,
   type MovedLook,
   MovedLookRequest,
+  type MovedNotice,
   MovedOpenRequest,
   type MovedStatus,
   MovedSwitchRequest,
@@ -414,6 +415,15 @@ export const GIT_PATHS: Record<string, FixedRoute> = {
     POST: async ({ req, res, services }) => {
       const body = await readJson(req, res, MovedBackRequest);
       if (body) sendJson(res, 202, (await services.backs.start(body)) satisfies MovedBackStatus);
+    },
+  },
+  // What the last start did with a switch that was cut off, until the user has seen it.
+  '/moved/notice': {
+    GET: async ({ res, services }) =>
+      sendJson(res, 200, { text: await services.backs.notice() } satisfies MovedNotice),
+    DELETE: async ({ res, services }) => {
+      await services.backs.noticeSeen();
+      sendJson(res, 200, { text: null } satisfies MovedNotice);
     },
   },
   '/github/repos': {

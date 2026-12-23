@@ -7,7 +7,7 @@ const TRIES = 5;
 const DELAY_MS = 50;
 
 /** Runs `fn`, trying again a few times while the file it touches is busy. */
-async function withRetry<T>(fn: () => Promise<T>): Promise<T> {
+export async function withRetry<T>(fn: () => Promise<T>): Promise<T> {
   for (let attempt = 1; ; attempt++) {
     try {
       return await fn();

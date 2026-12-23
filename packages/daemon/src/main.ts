@@ -232,11 +232,11 @@ const opens = new MoveOpenService((folder) => recent.add(folder));
 // And moved work brought back, with the note of how each packed folder was (#690).
 const backs = backsFor(registry, dataDir ? path.join(dataDir, 'packed.json') : null, resume);
 // A switch that a crash or a power cut stopped halfway is taken back before anything starts.
-const cutOff = await backs.recover().catch((err: unknown) => {
-  console.error('daemon: a switch that was cut off could not be taken back:', err);
-  return null;
-});
-if (cutOff) console.warn(`daemon: ${cutOff}`);
+await backs
+  .recover()
+  .catch((err: unknown) =>
+    console.error('daemon: switches that were cut off could not be looked for:', err),
+  );
 // What the Assistant did, kept here so Quit waits for its last line (#617).
 const assistantLog = new AssistantLog(dataDir ? path.join(dataDir, 'assistant-log.jsonl') : null);
 const server = createDaemonServer(token, {

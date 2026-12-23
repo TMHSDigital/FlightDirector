@@ -504,5 +504,9 @@ export const MovedBackStatus = z.object({
 });
 export type MovedBackStatus = z.infer<typeof MovedBackStatus>;
 
+/** GET and DELETE /moved/notice: what a start did with a switch that was cut off. */
+export const MovedNotice = z.object({ text: z.string().nullable() });
+export type MovedNotice = z.infer<typeof MovedNotice>;
+
 /** POST /moved/back/<id>/switch: the user's yes to the plan they read. */
 export const MovedSwitchRequest = z.object({ state: z.string().max(200) });

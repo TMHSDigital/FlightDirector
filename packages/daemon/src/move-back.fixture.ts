@@ -1,14 +1,7 @@
 // Tests of bringing moved work back (#690), in groups. Each move-back.<group>.test.ts runs one, so
 // they run side by side: every one starts real git many times.
 import { execFileSync } from 'node:child_process';
-import {
-  existsSync,
-  lstatSync,
-  readdirSync,
-  readFileSync,
-  realpathSync,
-  writeFileSync,
-} from 'node:fs';
+import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { chmod, cp, mkdir, mkdtemp, open, rm, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -17,7 +10,6 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 import { MoveBackService } from './move-back.js';
 import { lookAtPackage, MoveOpenService } from './move-open.js';
 import { listMove, MovePackService } from './move-pack.js';
-import { prepareSwitch, switchFiles } from './move-switch.js';
 import { phoneMay } from './phone-server.js';
 
 // Each test starts real git many times, which a busy PC or a CI runner makes slow.
@@ -675,53 +667,37 @@ export const cutOff = () =>
       expect(readdirSync(path.join(first, '.git')).filter((n) => n.startsWith('fd-'))).toEqual([]);
     });
 
-    it('is taken back at the next start, wherever it stopped', async () => {
-      await mixed();
+    it('finishes at the next start, ignored files too, when it stopped at its end', async () => {
+      await away();
+      await put(second, '.env', 'KEY=there\n');
+      await put(second, 'b.txt', 'b\n');
       await backs.dispose();
-      const before = everything(first, { refs: false });
-      const to = git(
-        first,
-        'for-each-ref',
-        '--format=%(objectname)',
-        'refs/heads/moved-back-*/main',
-      );
-      const lock = path.join(first, '.git/index.lock');
-      const old = ['a.txt', 'gone/deep/x.txt', 'Readme.md'];
-      const made = ['a.txt', 'gone', 'README.md', 'new/dir/n.txt'];
-      for (const steps of [0, 1, 3, 5, 7]) {
-        await writeFile(lock, '');
-        const journal = await prepareSwitch(
-          {
-            ...{ root: first, gitDir: path.join(first, '.git'), lock, branch: 'main', to, made },
-            head: git(first, 'rev-parse', 'HEAD'),
-            tree: git(first, 'rev-parse', `${to}^{tree}`),
-            stagedTree: git(first, 'rev-parse', `${to}^{tree}`),
-            old: old.map((p) => ({ path: p, was: lstatSync(path.join(first, p)) })),
-            journal: path.join(top, 'switching.json'),
-          },
-          {},
-        );
-        // As far as it came: the old files first, then the new ones.
-        const cut = {
-          ...journal,
-          old: old.slice(0, steps),
-          made: made.slice(0, Math.max(0, steps - old.length)),
-        };
-        await switchFiles(
-          cut,
-          cut.old.map((p) => lstatSync(path.join(first, p))),
-        );
-        if (steps === 7) git(first, 'update-ref', 'refs/heads/main', to);
-        backs = new MoveBackService(path.join(top, 'packed.json'), {
-          running: () => running,
-          onSwitched: (root) => switched.push(root),
-        });
-        expect(await backs.recover()).toMatch(/put back as it was/);
-        expect(everything(first, { refs: false })).toEqual(before);
-        expect(existsSync(lock)).toBe(false);
-        expect(existsSync(path.join(first, 'new'))).toBe(false);
-        expect(await backs.recover()).toBeNull();
-      }
+      let stop = () => {};
+      const stopped = new Promise<void>((done) => {
+        stop = done;
+      });
+      const hooks = { running: () => running, onSwitched: (root: string) => switched.push(root) };
+      backs = new MoveBackService(path.join(top, 'packed.json'), {
+        ...hooks,
+        step: (name) => {
+          if (name !== 'finished') return Promise.resolve();
+          stop();
+          return new Promise(() => {});
+        },
+      });
+      const s = await back();
+      expect(s.plan).toMatchObject({ why: null, add: ['.env'] });
+      backs.switch(s.id, s.plan?.state as string);
+      await stopped;
+      // The app ended there: this one never goes on.
+      backs = new MoveBackService(path.join(top, 'packed.json'), hooks);
+      await backs.recover();
+      expect(await backs.notice()).toMatch(/it is complete now/);
+      expect(read(first, '.env')).toBe('KEY=there\n');
+      expect(read(first, 'b.txt')).toBe('b\n');
+      expect(existsSync(path.join(first, '.git/index.lock'))).toBe(false);
+      await backs.noticeSeen();
+      expect(await backs.notice()).toBeNull();
     });
 
     it('leaves a file alone that someone wrote meanwhile, and says where the old one is', async () => {
@@ -736,7 +712,7 @@ export const cutOff = () =>
       const failed = await yes(s);
       clearInterval(watch);
       if (read(first, 'a.txt') === 'someone else\n') {
-        expect(failed.error).toMatch(/could not be put back: a\.txt.*files\.txt/);
+        expect(failed.error).toMatch(/could not be put back: .*a\.txt.*files\.txt/);
       } else expect(read(first, 'a.txt')).toBe('one\r\nhalf\n');
     });
   });

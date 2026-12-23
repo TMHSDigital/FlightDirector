@@ -97,6 +97,7 @@ import { useListKeys } from './listKeys';
 import { useListReorder } from './listReorder';
 import type { MissionActions } from './MissionPanel';
 import { MoveDialog } from './MoveDialog';
+import { MovedCutOff } from './MovedCutOff';
 import { MovedDialog } from './MovedDialog';
 import { confirmMoved } from './moved';
 import { focusFirstCard } from './PermissionCards';
@@ -1117,6 +1118,7 @@ export function Board({
                       poppedOut={poppedOut}
                     />
                     <div className="main">
+                      <MovedCutOff api={actions} />
                       <BoardNotices
                         onReconnect={onReconnect}
                         onAssistantNoted={() => patchLayouts({ assistantNoted: true })}

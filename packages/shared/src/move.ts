@@ -372,6 +372,8 @@ export const MovedLook = z.object({
   handoff: z.string(),
   /** Files in it that can make Claude Code run commands: settings, hooks, MCP servers. */
   claudeFiles: z.array(z.string()),
+  /** Projects that were packed here, the likely one first: where it could be brought back to. */
+  backTo: z.array(z.string()),
 });
 export type MovedLook = z.infer<typeof MovedLook>;
 
@@ -406,3 +408,99 @@ export const MovedStatus = z.object({
   error: z.string().max(2000).nullable(),
 });
 export type MovedStatus = z.infer<typeof MovedStatus>;
+
+/** How a checkout was when it was packed here (#690): the folder is only switched if it still is. */
+export const PackedState = z.object({
+  root: z.string(),
+  at: z.number(),
+  file: z.string(),
+  branch: z.string(),
+  head: Sha,
+  stagedTree: Sha,
+  /** Git's id of every file git does not ignore, new ones too. */
+  tree: Sha,
+  /** Whether its uncommitted changes went into the package, or there were none. */
+  changes: z.boolean(),
+  /** The new files that went into it. */
+  files: z.array(z.string()),
+});
+export type PackedState = z.infer<typeof PackedState>;
+export const PackedStates = z.array(PackedState);
+export const MAX_PACKED_STATES = 50;
+
+/** POST /moved/back: add a package's work to a project that is already there (#690). */
+export const MovedBackRequest = z.object({
+  file: MovedLookRequest.shape.file,
+  seal: Sha256,
+  /** The project's own folder. */
+  folder: z.string().max(1024).regex(ABSOLUTE_PATH, 'must be an absolute path'),
+});
+export type MovedBackRequest = z.infer<typeof MovedBackRequest>;
+
+/** One packed branch beside the project's own of the same name. */
+export const BackBranch = z.object({
+  name: z.string(),
+  /** The branch made for it, or null when the project has all of it. */
+  made: z.string().nullable(),
+  /** ahead: the package has more; behind: the project has; apart: both have. */
+  is: z.enum(['new', 'same', 'ahead', 'behind', 'apart']),
+  ahead: z.number().int(),
+  behind: z.number().int(),
+});
+export type BackBranch = z.infer<typeof BackBranch>;
+
+/** What a switch would do, or why there is none. */
+export const BackPlan = z.object({
+  /** What the user read: a switch is refused when it is another by then. */
+  state: z.string(),
+  /** Why the folder cannot be switched, or null. */
+  why: z.string().max(2000).nullable(),
+  branch: z.string().nullable(),
+  /** Files that differ between the folder and the package, the first ones. */
+  files: z.array(z.object({ path: z.string(), how: z.enum(['new', 'changed', 'gone']) })),
+  changed: z.number().int(),
+  /** Whether uncommitted work of the folder is kept as a branch before the switch. */
+  keeps: z.boolean(),
+  /** Ignored files: added because they are missing, the same, different, or not written. */
+  add: z.array(z.string()),
+  same: z.number().int(),
+  differ: z.array(z.string()),
+  notAdded: z.array(z.string()),
+  /** Files it writes that can run commands: Claude Code's own, and git hooks in the project. */
+  runs: z.array(z.string()),
+});
+export type BackPlan = z.infer<typeof BackPlan>;
+
+/** GET /moved/back/<id>. */
+export const MovedBackStatus = z.object({
+  id: z.string(),
+  state: JobState,
+  phase: z.string().max(200).nullable(),
+  percent: z.number().min(0).max(100).nullable(),
+  path: z.string(),
+  /** Set once the branches were added. */
+  added: z
+    .object({
+      branches: z.array(BackBranch),
+      /** The uncommitted work, as a branch, or null when there was none. */
+      uncommitted: z.string().nullable(),
+      stashes: z.array(z.object({ name: z.string(), message: z.string() })),
+      /** What was left out when it was packed. */
+      leftOut: z.array(z.string()),
+    })
+    .nullable(),
+  plan: BackPlan.nullable(),
+  /** Set once the folder was switched. */
+  switched: z
+    .object({
+      kept: z.string().nullable(),
+      checks: z.array(MovedCheck),
+      notes: z.array(z.string()),
+    })
+    .nullable(),
+  error: z.string().max(2000).nullable(),
+});
+export type MovedBackStatus = z.infer<typeof MovedBackStatus>;
+
+/** POST /moved/back/<id>/switch: the user's yes to the plan they read. */
+export const MovedSwitchRequest = z.object({ state: z.string().max(200) });

@@ -26,6 +26,7 @@ import { LandingWatch, wireLandingWatch } from './landing-watch.js';
 import { LaunchStore, LayoutStore, SettingsStore } from './layouts.js';
 import { createMissionServices } from './mission-services.js';
 import { MissionService } from './missions.js';
+import { backsFor } from './move-back.js';
 import { MoveOpenService } from './move-open.js';
 import { MovePackService } from './move-pack.js';
 import { PermissionDesk } from './permissions.js';
@@ -228,12 +229,15 @@ const clones = new CloneService((folder) => recent.add(folder));
 const packs = new MovePackService();
 // And moved projects being set up, with their new folders (#688).
 const opens = new MoveOpenService((folder) => recent.add(folder));
+// And moved work brought back, with the note of how each packed folder was (#690).
+const backs = backsFor(registry, dataDir ? path.join(dataDir, 'packed.json') : null);
 // What the Assistant did, kept here so Quit waits for its last line (#617).
 const assistantLog = new AssistantLog(dataDir ? path.join(dataDir, 'assistant-log.jsonl') : null);
 const server = createDaemonServer(token, {
   clones,
   packs,
   opens,
+  backs,
   changes,
   registry,
   layouts,
@@ -317,7 +321,7 @@ wireStop(
     });
     // A clone cut off by Quit is stopped and its folder removed; Quit waits longer for that, since
     // git's helpers let go of the folder a moment after git ends (#617).
-    const cloning = clones.running() || packs.running() || opens.running();
+    const cloning = clones.running() || packs.running() || opens.running() || backs.busy();
     const pending = await shutdownDaemon(
       resume,
       registry,
@@ -328,6 +332,7 @@ wireStop(
         { name: 'clones', settled: () => clones.dispose() },
         { name: 'packages', settled: () => packs.dispose() },
         { name: 'moved projects', settled: () => opens.dispose() },
+        { name: 'work brought back', settled: () => backs.dispose() },
         // A stopped flight's taskkill still running: Quit does not leave its tree behind (#552).
         treeKills,
         named('layouts.json', layouts),

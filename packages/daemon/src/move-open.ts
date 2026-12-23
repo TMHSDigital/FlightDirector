@@ -69,7 +69,7 @@ const MAX_CLAUDE_FILES = 200;
 
 /** git for the new folder: its own config is only what git itself wrote there. */
 const BASE = NO_REPO_HOOKS;
-const GIT_ENV = {
+export const GIT_ENV = {
   // The contents of LFS files are not in a package, and its own .lfsconfig would say where from.
   GIT_LFS_SKIP_SMUDGE: '1',
   // The bundle is a file; nothing else is fetched by these runs.
@@ -113,7 +113,7 @@ export function claudeList(paths: Iterable<string>): string[] {
   return more > 0 ? [...all.slice(0, MAX_CLAUDE_FILES), `and ${more} more`] : all;
 }
 
-interface Opened {
+export interface Opened {
   handle: FileHandle;
   zip: ZipReader;
   manifest: MoveManifest;
@@ -121,7 +121,7 @@ interface Opened {
 }
 
 /** Open a package and check its list of contents. The caller closes the handle. */
-async function openPackage(file: string): Promise<Opened> {
+export async function openPackage(file: string): Promise<Opened> {
   const info = await lstat(file).catch(() => null);
   if (!info?.isFile()) throw new BadPackage('There is no such file.');
   const handle = await open(file, 'r');
@@ -180,7 +180,7 @@ async function openPackage(file: string): Promise<Opened> {
 }
 
 /** What a package holds, for the user to read before anything is written (POST /moved/look). */
-export async function lookAtPackage(file: string): Promise<MovedLook> {
+export async function lookAtPackage(file: string): Promise<Omit<MovedLook, 'backTo'>> {
   const { handle, zip, manifest, seal } = await openPackage(file).catch(refused);
   try {
     const part = manifest.parts.find((p) => p.name === MOVE_PARTS.handoff);
@@ -209,13 +209,13 @@ const changed = (name: string) =>
   `${showHidden(name)} in the package is damaged or was changed: its checksum is not the one in the manifest.`;
 
 /** A package's own fault is told to the user as it is. */
-function refused(err: unknown): never {
+export function refused(err: unknown): never {
   if (err instanceof BadPackage) throw new RequestError(err.message);
   if (err instanceof RequestError) throw err;
   throw new RequestError(fileProblem(err));
 }
 
-interface Setup {
+export interface Setup {
   opened: Opened;
   target: string;
   useOrigin: boolean;
@@ -291,7 +291,7 @@ function cloneOrigin(s: Setup, url: string): Promise<string | null> {
  * Whether `dir` holds `part` by that name. Windows opens a folder by its short name too
  * (`CLAUDE~1`, `CL59A6~1`), so a path could say one name and be written under another.
  */
-async function byItsName(dir: string, part: string): Promise<boolean> {
+export async function byItsName(dir: string, part: string): Promise<boolean> {
   if (!/~\d/.test(part)) return true;
   const key = movePathKey(part);
   return (await readdir(dir)).some((n) => movePathKey(n) === key);
@@ -318,7 +318,7 @@ async function realFolder(root: string, rel: string): Promise<string> {
   return path.join(dir, name);
 }
 
-async function hashOf(file: string, signal: AbortSignal): Promise<string> {
+export async function hashOf(file: string, signal: AbortSignal): Promise<string> {
   const sha = createHash('sha256');
   await pipeline(createReadStream(file), sha, { signal });
   return sha.digest('hex');
@@ -331,7 +331,7 @@ interface Finished {
 }
 
 /** Set the project up in `target`, a new and empty folder. Throws when anything does not fit. */
-async function setUp(s: Setup, temp: string): Promise<Finished> {
+export async function setUp(s: Setup, temp: string): Promise<Finished> {
   const { target, signal } = s;
   const { zip, manifest: m } = s.opened;
   const o: MoveGitOptions = { signal, base: BASE, env: GIT_ENV };

@@ -39,7 +39,7 @@ import { RequestError } from './errors.js';
 import { isDirectoryWithin } from './folder-check.js';
 import { limitResetAt } from './limit-reset.js';
 import { guarded } from './listeners.js';
-import { samePath } from './path-list.js';
+import { isInside, samePath } from './path-list.js';
 import { type PermissionRule, SHELL_TOOLS, sameRule } from './permissions.js';
 import { lookAtPrompt, type PromptLook } from './prompt-box.js';
 import { rememberText } from './remember.js';
@@ -1420,6 +1420,15 @@ export class FlightRegistry {
     if (!flight) return;
     flight.info.moved = { at, file };
     this.#pushList(flight);
+  }
+
+  /** Its moved work is back in this folder (#690), so it may go on here without a question. */
+  clearMoved(root: string, file: string): void {
+    for (const flight of this.#flights.values()) {
+      if (flight.info.moved?.file !== file || !isInside(flight.info.cwd, root)) continue;
+      delete flight.info.moved;
+      this.#pushList(flight);
+    }
   }
 
   /** One flight's info; throws FlightError for an unknown id. */

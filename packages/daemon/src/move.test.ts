@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { FlightRegistry, type PtyLike } from './flights.js';
 import { GitService } from './git.js';
 import { moveDraft, startMove } from './move.js';
+import { backsFor } from './move-back.js';
 import { MovePackService } from './move-pack.js';
 import { phoneMay } from './phone-server.js';
 import { resumableRecords, resumeOptions } from './resume.js';
@@ -51,7 +52,12 @@ beforeEach(async () => {
     };
     return pty;
   });
-  services = { registry, git: new GitService(), packs: new MovePackService() };
+  services = {
+    registry,
+    git: new GitService(),
+    packs: new MovePackService(),
+    backs: backsFor(registry, null),
+  };
 });
 afterEach(() => rm(dir, { recursive: true, force: true, maxRetries: 5 }));
 

@@ -41,6 +41,7 @@ import {
   movePathClash,
   movePathKey,
   movePathProblem,
+  type PackedState,
   validFolderName,
   validMoveOrigin,
   withoutPassword,
@@ -57,6 +58,7 @@ import {
   streamGit,
   treeSize,
   type WorkState,
+  wholeState,
   workState,
 } from './move-git.js';
 import { ZipWriter } from './move-zip.js';
@@ -537,7 +539,7 @@ const PATCH = [
 export async function writeMove(
   target: string,
   p: Packing,
-): Promise<{ size: number; sha256: string; leftOut: string[] }> {
+): Promise<{ size: number; sha256: string; leftOut: string[]; packed: Packed | null }> {
   const { draft, found, work } = p.listing;
   const { body, signal } = p;
   const o: MoveGitOptions = { signal };
@@ -649,6 +651,7 @@ export async function writeMove(
     }
 
     p.phase('Checking');
+    const packed = await packedState(p.listing, body, o);
     // The folder and the repo as they were when the list was made: nothing slipped in between.
     const after = await listMove(draft.root);
     if (
@@ -693,7 +696,7 @@ export async function writeMove(
     for await (const b of file.createReadStream({ start: 0, autoClose: false })) sha.update(b);
     signal.throwIfAborted();
     await file.close();
-    return { size, sha256: sha.digest('hex'), leftOut };
+    return { size, sha256: sha.digest('hex'), leftOut, packed };
   } catch (err) {
     if (file) {
       await file.close().catch(() => {});
@@ -706,6 +709,38 @@ export async function writeMove(
     await rm(temp, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }).catch(
       (err: unknown) => console.error('daemon: could not remove a temporary folder:', err),
     );
+  }
+}
+
+type Packed = Omit<PackedState, 'at' | 'file'>;
+
+/**
+ * How the folder is now, for the day its work comes back (#690). Null when it cannot be said: then
+ * the folder is never switched, only given branches.
+ */
+async function packedState(
+  { draft, found, work }: Listing,
+  body: MoveRequest,
+  o: MoveGitOptions,
+): Promise<Packed | null> {
+  if (!work || draft.branch === null) return null;
+  try {
+    const { tree, stagedTree } = await wholeState(draft.root, { ...o, timeout: 60_000 });
+    return {
+      root: draft.root,
+      branch: draft.branch,
+      head: draft.head,
+      stagedTree,
+      tree,
+      changes: body.changes || work.files.length === 0,
+      files: body.items
+        .map((i) => found.get(i))
+        .flatMap((f) => (f && !f.ignored ? f.list.map((x) => x.path) : [])),
+    };
+  } catch (err) {
+    if (o.signal?.aborted) throw err;
+    console.warn(`daemon: the state of a packed folder was not noted: ${errorText(err)}`);
+    return null;
   }
 }
 
@@ -787,7 +822,7 @@ export class MovePackService {
     cwd: string,
     name: string,
     body: MoveRequest,
-    onDone: (file: string) => void,
+    onDone: (file: string, packed: PackedState | null) => void | Promise<void>,
   ): Promise<MoveStatus> {
     const checking = this.check(cwd, body);
     this.#starting.add(checking);
@@ -823,8 +858,9 @@ export class MovePackService {
         job.status = { ...job.status, phase, percent };
       },
     }).then(
-      (made) => {
-        onDone(body.file);
+      async ({ packed, ...made }) => {
+        const at = Date.now();
+        await onDone(body.file, packed && { ...packed, at, file: body.file });
         job.status = { ...job.status, ...made, state: 'done', phase: 'Done', percent: 100 };
       },
       (err: unknown) => {

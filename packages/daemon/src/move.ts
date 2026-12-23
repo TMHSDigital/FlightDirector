@@ -78,7 +78,7 @@ export async function moveDraft(
 
 /** Stop the flight, then pack. It stays in the list, resumable, and its row says it was moved. */
 export async function startMove(
-  { registry, packs }: Pick<Services, 'registry' | 'packs'>,
+  { registry, packs, backs }: Pick<Services, 'registry' | 'packs' | 'backs'>,
   id: string,
   body: MoveRequest,
   waitMs?: number,
@@ -89,5 +89,13 @@ export async function startMove(
   // Before anything is stopped: a folder mistyped must not end a flight in the middle of its turn.
   if (!flight.exit) await packs.check(flight.cwd, body);
   await stopped(registry, id, 'nothing was packed', waitMs);
-  return packs.start(flight.cwd, label(flight), body, (file) => registry.markMoved(id, file));
+  return packs.start(flight.cwd, label(flight), body, async (file, packed) => {
+    registry.markMoved(id, file);
+    // Without it the work can still come back, as branches.
+    if (packed) {
+      await backs
+        .packed(packed)
+        .catch((e: unknown) => console.error('daemon: could not save packed.json:', e));
+    }
+  });
 }

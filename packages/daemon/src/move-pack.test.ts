@@ -469,11 +469,11 @@ describe('packing', () => {
     await put('big.dat', Buffer.alloc(30_000_000, 'abc'));
     let marked = 0;
     const service = new MovePackService();
-    const job = await service.start(repo, 'x', await request(), () => marked++);
+    const job = await service.start(repo, 'x', await request(), () => void marked++);
     expect(await service.cancel(job.id)).toMatchObject({ state: 'cancelled' });
     expect(await readdir(out)).toEqual([]);
     expect(marked).toBe(0);
-    await finished(service, await service.start(repo, 'x', await request(), () => marked++));
+    await finished(service, await service.start(repo, 'x', await request(), () => void marked++));
     expect(marked).toBe(1);
     expect((await stat(path.join(out, 'moved.zip'))).size).toBeGreaterThan(1000);
   });

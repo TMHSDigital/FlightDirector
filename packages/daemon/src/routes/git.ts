@@ -11,10 +11,13 @@ import {
   type GitHubRepoList,
   type IssueList,
   type LaunchWorktree,
+  MovedBackRequest,
+  type MovedBackStatus,
   type MovedLook,
   MovedLookRequest,
   MovedOpenRequest,
   type MovedStatus,
+  MovedSwitchRequest,
   RemoveWorktreeRequest,
   SaveFileRequest,
   type WorktreeChanges,
@@ -301,6 +304,12 @@ export async function handleGit(
   sendJson(res, 405, { error: 'method not allowed' });
 }
 
+/** A job of moved work coming back, or that it is no longer kept. */
+function backAnswer(res: http.ServerResponse, status: MovedBackStatus | null): void {
+  if (status) sendJson(res, 200, status satisfies MovedBackStatus);
+  else sendJson(res, 404, { error: 'That project is no longer being brought back.' });
+}
+
 /** Routes with a flight or clone id in their path. */
 export const GIT_ROUTES: Route[] = [
   {
@@ -322,6 +331,26 @@ export const GIT_ROUTES: Route[] = [
       const status = req.method === 'DELETE' ? await opens.cancel(id) : opens.status(id);
       if (status) sendJson(res, 200, status satisfies MovedStatus);
       else sendJson(res, 404, { error: 'That project is no longer being set up.' });
+    },
+  },
+  {
+    // Moved work being brought back (#690): how far it is, or dropping it with its copy.
+    pattern: /^\/moved\/back\/([^/]+)$/,
+    takes: (method) => method === 'GET' || method === 'DELETE',
+    handle: async ({ req, res, services: { backs } }, match) => {
+      const id = decodeURIComponent(match[1] as string);
+      backAnswer(res, req.method === 'DELETE' ? await backs.close(id) : backs.status(id));
+    },
+  },
+  {
+    // Look at the folder again, or the user's yes to the switch they read.
+    pattern: /^\/moved\/back\/([^/]+)\/(again|switch)$/,
+    takes: (method) => method === 'POST',
+    handle: async ({ req, res, services: { backs } }, match) => {
+      const id = decodeURIComponent(match[1] as string);
+      if (match[2] === 'again') return backAnswer(res, await backs.again(id));
+      const body = await readJson(req, res, MovedSwitchRequest);
+      if (body) backAnswer(res, backs.switch(id, body.state));
     },
   },
   {
@@ -366,15 +395,25 @@ export const GIT_PATHS: Record<string, FixedRoute> = {
   // Open a moved project (#688), at the PC only (PHONE_ALLOWED): what a package holds, then its
   // setup in a new folder, only if the package is still the one that was read.
   '/moved/look': {
-    POST: async ({ req, res }) => {
+    POST: async ({ req, res, services }) => {
       const body = await readJson(req, res, MovedLookRequest);
-      if (body) sendJson(res, 200, (await lookAtPackage(body.file)) satisfies MovedLook);
+      if (!body) return;
+      const look = await lookAtPackage(body.file);
+      const backTo = await services.backs.places(look.manifest.project);
+      sendJson(res, 200, { ...look, backTo } satisfies MovedLook);
     },
   },
   '/moved/open': {
     POST: async ({ req, res, services }) => {
       const body = await readJson(req, res, MovedOpenRequest);
       if (body) sendJson(res, 202, (await services.opens.start(body)) satisfies MovedStatus);
+    },
+  },
+  // Bring it back into the project it came from (#690), at the PC only as well.
+  '/moved/back': {
+    POST: async ({ req, res, services }) => {
+      const body = await readJson(req, res, MovedBackRequest);
+      if (body) sendJson(res, 202, (await services.backs.start(body)) satisfies MovedBackStatus);
     },
   },
   '/github/repos': {

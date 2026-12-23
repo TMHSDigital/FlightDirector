@@ -243,6 +243,43 @@ export async function treeSize(
  * folder, so the repo itself is only read. Two checkouts with the same ids hold the same content.
  */
 export async function workState(root: string, o: MoveGitOptions = {}): Promise<WorkState> {
+  return inspect(root, o, async (state) => state);
+}
+
+/** The same, and the id of everything git does not ignore: the new files in the folder too. */
+export async function wholeState(
+  root: string,
+  o: MoveGitOptions = {},
+): Promise<WorkState & { tree: string; fresh: string[] }> {
+  return inspect(root, o, async (state, mine) => {
+    const fresh = await newFiles(root, mine);
+    await addFiles(root, fresh, mine);
+    return { ...state, fresh, tree: (await moveGit(root, ['write-tree'], mine)).trim() };
+  });
+}
+
+/** Files git neither tracks nor ignores. A folder with a repository of its own is not one. */
+export const newFiles = async (root: string, o: MoveGitOptions): Promise<string[]> =>
+  items0(await moveGit(root, ['ls-files', '-z', '--others', '--exclude-standard'], o)).filter(
+    (p) => !p.endsWith('/'),
+  );
+
+/** Put files of the folder into the index `o` names. */
+export async function addFiles(
+  root: string,
+  files: readonly string[],
+  o: MoveGitOptions,
+): Promise<void> {
+  if (files.length === 0) return;
+  const stdin = files.map((p) => `${p}\0`).join('');
+  await moveGit(root, ['update-index', '--add', '-z', '--stdin'], { ...o, stdin });
+}
+
+async function inspect<T>(
+  root: string,
+  o: MoveGitOptions,
+  then: (state: WorkState, mine: MoveGitOptions) => Promise<T>,
+): Promise<T> {
   const temp = await mkdtemp(path.join(tmpdir(), 'fd-move-'));
   try {
     for (const [name, what] of UNDER_WAY) {
@@ -291,12 +328,13 @@ export async function workState(root: string, o: MoveGitOptions = {}): Promise<W
             : null;
       if (what) throw new CannotCarry(`${c.path} is ${what} with a change. Commit it first.`);
     }
-    return {
+    const state = {
       stagedTree,
       currentTree,
       files: changeList(staged, current),
       checkout: await treeSize(root, currentTree, mine),
     };
+    return await then(state, mine);
   } finally {
     await rm(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(
       (err: unknown) => console.error('daemon: could not remove a temporary folder:', err),

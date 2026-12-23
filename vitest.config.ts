@@ -23,7 +23,7 @@ export default defineConfig({
       include: ['packages/*/src/**', 'apps/*/src/**', 'scripts/**/*.mjs'],
       // The preload is CommonJS (.cts), which the coverage parser cannot read: it printed a parse
       // error on every run (#623). Its surface is checked against preload-api.ts by typecheck.
-      exclude: ['**/*.test.*', '**/dist/**', '**/*.cts'],
+      exclude: ['**/*.test.*', '**/*.fixture.ts', '**/dist/**', '**/*.cts'],
       reporter: ['text-summary', 'html'],
       reportsDirectory: 'coverage',
     },

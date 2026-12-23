@@ -458,6 +458,12 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                     comes back as a branch: <code>git stash apply moved-stash-1</code>.
                   </li>
                   <li>
+                    <strong>Back into a project that is already here</strong>, on the same page, is
+                    for the way home: the work is added to the old project as new branches. If the
+                    folder is as it was when you packed it, you can then switch it to the moved
+                    work. Nothing is merged, and what the files held is kept as a branch.
+                  </li>
+                  <li>
                     <strong>Activity</strong>, at the foot of the list, says what happened across
                     all flights and missions since the app started, newest first, and marks what is
                     new since you last looked. A click on a line goes to that flight or mission.

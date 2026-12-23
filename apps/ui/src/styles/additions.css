@@ -374,6 +374,27 @@
   overflow-wrap: anywhere;
 }
 
+.move-where {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.move-where > legend {
+  margin-bottom: 6px;
+  padding: 0;
+  font-weight: 600;
+}
+
+.move-where > label {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
 .move-origin {
   display: flex;
   align-items: baseline;

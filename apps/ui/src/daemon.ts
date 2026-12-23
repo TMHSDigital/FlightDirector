@@ -43,6 +43,8 @@ import {
   type MissionPlan,
   MOVED_HERE,
   MoveDraft,
+  type MovedBackRequest,
+  MovedBackStatus,
   MovedLook,
   type MovedOpenRequest,
   MovedStatus,
@@ -216,6 +218,12 @@ export interface FlightActions {
   movedStatus(id: string): Promise<MovedStatus>;
   /** Stop setting it up and remove its folder. */
   cancelMoved(id: string): Promise<MovedStatus>;
+  /** Bring it back into a project that is there (#690): see MovedApi. */
+  bringBack(request: MovedBackRequest): Promise<MovedBackStatus>;
+  backStatus(id: string): Promise<MovedBackStatus>;
+  backAgain(id: string): Promise<MovedBackStatus>;
+  backSwitch(id: string, state: string): Promise<MovedBackStatus>;
+  closeBack(id: string): Promise<MovedBackStatus>;
   /** Start a flight in it, with the handoff text the user read as its first prompt. */
   startMoved(cwd: string, prompt: string): Promise<FlightInfo>;
   close(flightId: string): Promise<void>;
@@ -361,6 +369,14 @@ export function flightActions(conn: DaemonConnection): FlightActions {
       MovedStatus.parse(await request(conn, 'GET', `/moved/open/${encodeURIComponent(id)}`)),
     cancelMoved: async (id) =>
       MovedStatus.parse(await request(conn, 'DELETE', `/moved/open/${encodeURIComponent(id)}`)),
+    bringBack: async (body) =>
+      MovedBackStatus.parse(await request(conn, 'POST', '/moved/back', body)),
+    backStatus: async (id) => MovedBackStatus.parse(await request(conn, 'GET', backPath(id))),
+    backAgain: async (id) =>
+      MovedBackStatus.parse(await request(conn, 'POST', `${backPath(id)}/again`)),
+    backSwitch: async (id, state) =>
+      MovedBackStatus.parse(await request(conn, 'POST', `${backPath(id)}/switch`, { state })),
+    closeBack: async (id) => MovedBackStatus.parse(await request(conn, 'DELETE', backPath(id))),
     startMoved: async (cwd, prompt) =>
       FlightInfo.parse(
         await request(conn, 'POST', '/flights', { cwd, prompt } satisfies CreateFlightRequest),
@@ -683,6 +699,7 @@ export async function addFlight(
   return startFlight(conn, cwd, conversation);
 }
 
+const backPath = (id: string) => `/moved/back/${encodeURIComponent(id)}`;
 /** `moved`: the flight was moved to another computer, and the user said to go on here (#687). */
 const agreed = (moved = false) => (moved ? `?${MOVED_HERE}=1` : '');
 

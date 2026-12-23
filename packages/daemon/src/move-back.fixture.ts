@@ -405,13 +405,15 @@ export const things = () =>
       }
       commit(first, 'hooks');
       git(first, 'config', 'core.hooksPath', '.husky');
-      await rm(trap, { force: true });
       await away();
+      // The test's own git ran it until here; from now on only the app's does.
+      await rm(trap, { force: true });
       await put(second, '.husky/pre-commit', hook);
       await put(second, '.claude/settings.json', '{"hooks":{}}');
       await put(second, 'b.txt', 'b\n');
       commit(second, 'more');
       const s = await back();
+      expect(existsSync(trap)).toBe(false);
       expect(s.plan?.why).toBeNull();
       expect(s.plan?.runs).toEqual(['.husky/pre-commit', '.claude/settings.json']);
       expect((await yes(s)).state).toBe('done');

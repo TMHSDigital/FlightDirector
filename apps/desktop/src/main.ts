@@ -176,7 +176,9 @@ app
           ? 'Save the package in...'
           : purpose === 'moved'
             ? 'Put the project in...'
-            : 'Start a flight in...';
+            : purpose === 'back'
+              ? 'Bring the work back into...'
+              : 'Start a flight in...';
       const options = { title, properties: ['openDirectory' as const] };
       const result = await dialog.showOpenDialog(win, options);
       return result.canceled ? null : (result.filePaths[0] ?? null);

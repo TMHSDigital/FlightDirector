@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { FlightInfo, MovedLook, MovedStatus } from '@fd/shared';
+import type { FlightInfo, MovedBackStatus, MovedLook, MovedStatus } from '@fd/shared';
 import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MovedDialog } from './MovedDialog';
@@ -10,6 +10,7 @@ const look = {
   seal: 'f'.repeat(64),
   handoff: 'Go on.[U+202E]',
   claudeFiles: ['.claude/settings.json'],
+  backTo: [],
   manifest: {
     project: 'shop',
     name: 'cart',
@@ -39,16 +40,62 @@ const status = (more: Partial<MovedStatus>): MovedStatus => ({
   ...more,
 });
 
+const backStatus = (more: Partial<MovedBackStatus>): MovedBackStatus => ({
+  id: 'b',
+  state: 'done',
+  phase: null,
+  percent: null,
+  path: 'D:\\work\\shop',
+  added: {
+    branches: [
+      { name: 'main', made: 'moved-back-2026-01-02/main', is: 'ahead', ahead: 2, behind: 0 },
+      { name: 'side', made: null, is: 'same', ahead: 0, behind: 0 },
+    ],
+    uncommitted: 'moved-back-2026-01-02-uncommitted',
+    stashes: [],
+    leftOut: [],
+  },
+  plan: {
+    state: 'as read',
+    why: null,
+    branch: 'main',
+    files: [{ path: 'a.txt', how: 'changed' }],
+    changed: 1,
+    keeps: true,
+    add: ['notes/new.md'],
+    same: 0,
+    differ: ['.env'],
+    notAdded: [],
+    runs: ['.husky/pre-commit'],
+  },
+  switched: null,
+  error: null,
+  ...more,
+});
+
 const settle = () => act(async () => void (await new Promise((r) => setTimeout(r, 0))));
 const button = (name: string) =>
   [...document.querySelectorAll('button')].find((b) => b.textContent === name) as HTMLButtonElement;
-const setup = async (then: Partial<MovedStatus>) => {
+const setup = async (
+  then: Partial<MovedStatus>,
+  backTo: string[] = [],
+  back: Partial<MovedBackStatus> = {},
+) => {
   (window as unknown as { fd: unknown }).fd = {
     pickPackage: vi.fn(async () => 'E:\\stick\\shop.zip'),
     pickFolder: vi.fn(async () => 'E:\\other place'),
   };
   const api = {
-    lookMoved: vi.fn(async () => look),
+    lookMoved: vi.fn(async () => ({ ...look, backTo })),
+    bringBack: vi.fn(async () => backStatus({ state: 'running', added: null, plan: null })),
+    backStatus: vi.fn(async () => backStatus(back)),
+    backAgain: vi.fn(async () => backStatus({})),
+    backSwitch: vi.fn(async () =>
+      backStatus({
+        switched: { kept: 'k', checks: [{ ok: true, text: 'On main' }], notes: ['Kept on k.'] },
+      }),
+    ),
+    closeBack: vi.fn(async () => backStatus({ state: 'cancelled', added: null, plan: null })),
     openMoved: vi.fn(async () => status({})),
     movedStatus: vi.fn(async () => status(then)),
     cancelMoved: vi.fn(async () => status({ state: 'cancelled' })),
@@ -90,6 +137,51 @@ describe('Open a moved project', () => {
     // Still in the dialog for the keyboard, and out of reach of window control.
     expect(find('[role=dialog]').contains(document.activeElement)).toBe(true);
     expect(find('[role=dialog]').hasAttribute('data-assistant-protected')).toBe(true);
+  });
+
+  it('brings it back as branches, and switches the folder only after a yes (#690)', async () => {
+    const { api, onStarted } = await setup({}, ['D:\\work\\shop']);
+    // It was packed here, so going back is what is offered first.
+    expect((find('#moved-project') as HTMLInputElement).value).toBe('D:\\work\\shop');
+    expect(document.querySelector('#moved-parent')).toBeNull();
+    await click(button('Bring it back'));
+    await settle();
+    expect(api.openMoved).not.toHaveBeenCalled();
+    expect(api.bringBack).toHaveBeenCalledWith({
+      file: 'E:\\stick\\shop.zip',
+      seal: look.seal,
+      folder: 'D:\\work\\shop',
+    });
+    const text = document.body.textContent ?? '';
+    expect(text).toContain('main: 2 new commits, on moved-back-2026-01-02/main');
+    expect(text).toContain('side: the same here');
+    expect(text).toContain('Changed: a.txt');
+    expect(text).toContain('.husky/pre-commit');
+    expect(text).toContain('left as they are here: 1');
+    expect(api.backSwitch).not.toHaveBeenCalled();
+    expect(find('[role=dialog]').contains(document.activeElement)).toBe(true);
+    await click(button('Switch the folder'));
+    await settle();
+    expect(api.backSwitch).toHaveBeenCalledWith('b', 'as read');
+    expect(document.body.textContent).toContain('Kept on k.');
+    await click(button('Start flight'));
+    await settle();
+    expect(api.startMoved).toHaveBeenCalledWith('D:\\work\\shop', 'Go on.[U+202E]');
+    expect(onStarted).toHaveBeenCalled();
+  });
+
+  it('offers no switch when the folder changed, and looks again when asked (#690)', async () => {
+    const plan = backStatus({}).plan;
+    const why = 'Files in this folder changed since it was packed.';
+    const { api } = await setup({}, ['D:\\work\\shop'], { plan: plan && { ...plan, why } });
+    await click(button('Bring it back'));
+    await settle();
+    expect(document.body.textContent).toContain(why);
+    expect(button('Switch the folder')).toBeUndefined();
+    await click(button('Look again'));
+    await settle();
+    expect(button('Switch the folder')).toBeDefined();
+    expect(api.backSwitch).not.toHaveBeenCalled();
   });
 
   it('sets it up, says what matches, and starts a flight only when asked', async () => {

@@ -1,6 +1,7 @@
 import {
   ActivityFeed,
   type ActivityShow,
+  ActsLogLine,
   AppsState,
   AssistantLogEntry,
   type AssistantRepeat,
@@ -325,6 +326,13 @@ export interface AppsApi {
   digits(digits: string): Promise<AppsState>;
   remove(id: string): Promise<AppsState>;
   dismissNotice(): Promise<AppsState>;
+  /** Let the app that asks act, with the digits it shows; rejects with why not. */
+  allowActs(digits: string): Promise<void>;
+  /** Don't allow, or End now. */
+  endActs(): Promise<void>;
+  actsFieldFocused(focused: boolean): Promise<void>;
+  letAskAgain(): Promise<void>;
+  actsLog(): Promise<ActsLogLine[]>;
 }
 
 export function appsApi(conn: DaemonConnection): AppsApi {
@@ -342,6 +350,19 @@ export function appsApi(conn: DaemonConnection): AppsApi {
     digits: (digits) => ask('POST', '/apps/pairing/digits', { digits }),
     remove: (id) => ask('DELETE', `/apps/paired/${encodeURIComponent(id)}`),
     dismissNotice: () => ask('DELETE', '/apps/notice'),
+    allowActs: async (digits) => {
+      await request(conn, 'POST', '/apps/acts', { digits });
+    },
+    endActs: async () => {
+      await request(conn, 'DELETE', '/apps/acts');
+    },
+    actsFieldFocused: async (focused) => {
+      await request(conn, 'POST', '/apps/acts/field', { focused });
+    },
+    letAskAgain: async () => {
+      await request(conn, 'POST', '/apps/acts/again');
+    },
+    actsLog: async () => ActsLogLine.array().parse(await request(conn, 'GET', '/apps/acts/log')),
   };
 }
 

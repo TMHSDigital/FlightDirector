@@ -2,8 +2,9 @@
 // key in Windows' protected storage (safeStorage), which only the main process has, and says which
 // digits real keys typed. The daemon asks over its stdio.
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { type AppHostAnswer, AppHostRequest } from '@fd/shared';
+import { type AppHostAnswer, AppHostRequest, type AppProgram } from '@fd/shared';
 import type { KeyWatch } from './real-keys.js';
+import type { PressWatch } from './real-press.js';
 
 /** The part of Electron's safeStorage this needs. */
 export interface Protector {
@@ -19,10 +20,17 @@ export interface AppHostOptions {
   keys: KeyWatch;
   /** Bring the board to the front, at a flight or as it is. */
   show: (flight: string | null) => void;
+  presses: PressWatch;
+  programOf: (port: number, ours: number) => AppProgram | null;
+  /** Whether a debugger is, or can be, on this process. */
+  debugged: () => boolean;
+  /** Say something without a sound, outside the window. */
+  tell: (text: string) => void;
 }
 
 /** Answers one line of the daemon's; null for a line that is not for this. */
-export function createAppHost({ file, protector, keys, show }: AppHostOptions) {
+export function createAppHost(options: AppHostOptions) {
+  const { file, protector, keys, show, presses } = options;
   const read = (): Record<string, string> => {
     let text: string;
     try {
@@ -81,6 +89,23 @@ export function createAppHost({ file, protector, keys, show }: AppHostOptions) {
         const typed = keys.take();
         return typed ? { ok: true, typed } : { ok: false };
       }
+      case 'presses':
+        if (request.on) return { ok: presses.start() };
+        presses.stop();
+        return { ok: true };
+      case 'press': {
+        const press = presses.take();
+        return press === null ? { ok: false } : { ok: true, press };
+      }
+      case 'program': {
+        const program = options.programOf(request.port, request.ours);
+        return program ? { ok: true, program } : { ok: false };
+      }
+      case 'debugged':
+        return { ok: true, debugged: options.debugged() };
+      case 'tell':
+        options.tell(request.text);
+        return { ok: true };
     }
   };
   return async (line: string): Promise<string | null> => {

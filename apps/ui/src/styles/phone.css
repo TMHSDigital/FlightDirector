@@ -425,7 +425,8 @@ html.phone .row-quick > button:not(.row-more) {
   }
 }
 
-.phone-settings .row:has(> #apps-label, > #apps-digits) {
+.phone-settings .row:has(> #apps-label, > #apps-digits),
+.feedback-form .row:has(> .apps-digits) {
   align-items: center;
 }
 
@@ -433,4 +434,35 @@ html.phone .row-quick > button:not(.row-more) {
   width: 9ch;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.2em;
+}
+
+/* What a connected app may do (#691). */
+.app-acts-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.app-acts-file {
+  overflow-wrap: anywhere;
+}
+
+.app-acts-list {
+  max-height: 260px;
+  margin: 8px 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.app-acts-list li {
+  padding: 4px 0;
+  overflow-wrap: anywhere;
+}
+
+.app-acts-list blockquote {
+  margin: 2px 0 0;
+  padding-left: 8px;
+  border-left: 2px solid var(--line-strong);
+  white-space: pre-wrap;
 }

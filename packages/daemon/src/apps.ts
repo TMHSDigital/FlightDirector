@@ -3,8 +3,11 @@
 // app-server.ts, the arithmetic app-pairing.ts, and the keys are kept by Electron main.
 import { randomBytes } from 'node:crypto';
 import { rm } from 'node:fs/promises';
+import inspector from 'node:inspector';
 import {
+  type ActsLogLine,
   APP_LINK,
+  AppActsMessage,
   type AppClosing,
   AppHello,
   AppId,
@@ -21,6 +24,8 @@ import {
   PairOpen,
 } from '@fd/shared';
 import { z } from 'zod';
+import { type ActsLink, AppActs, type AppActsOptions, no } from './app-acts.js';
+import { ActsLog } from './app-acts-log.js';
 import type { AppHost } from './app-host.js';
 import {
   type Agreed,
@@ -93,6 +98,10 @@ interface Pairing {
 export interface AppsOptions {
   /** connected-apps.json, or null to keep it in memory (tests). */
   file: string | null;
+  /** app-acts.jsonl: what apps did, or null to keep it in memory. */
+  logFile?: string | null;
+  /** For tests: the parts of the Allow that are not for them to wait on. */
+  acts?: Partial<Pick<AppActsOptions, 'offered' | 'now' | 'random' | 'debugged'>>;
   /** app-link.json: where an app finds the port. */
   linkFile: string | null;
   host: AppHost;
@@ -128,10 +137,25 @@ export class AppsService {
   /** Electron main says whether one of its windows has the focus. */
   onFront: (front: boolean) => void = () => {};
   onGone: (app: string) => void = () => {};
+  /** Do one act of an app that may. */
+  run: AppActsOptions['run'] = () => ({
+    text: 'did nothing',
+    done: Promise.resolve(no('refused', 'FlightDirector is still starting')),
+  });
+  /** The number a flight has for apps now. */
+  rev: (flight: string) => number = () => 0;
+  readonly acts: AppActs;
+  onActs: () => void = () => {};
+  readonly #log: ActsLog;
 
   /** Bring FlightDirector to the front, at a flight or as it is. */
   show(flight: string | null): void {
     void this.#options.host.show(flight);
+  }
+
+  /** What apps did lately, the newest first. */
+  actsLog(): Promise<ActsLogLine[]> {
+    return this.#log.last();
   }
 
   constructor(options: AppsOptions) {
@@ -139,6 +163,18 @@ export class AppsService {
     this.#store = new JsonStore<AppsFile>(options.file, AppsFile, EMPTY);
     this.#now = options.now ?? Date.now;
     this.#startedAt = options.startedAt ?? this.#now();
+    this.#log = new ActsLog(options.logFile ?? null);
+    const { host } = options;
+    this.acts = new AppActs({
+      host,
+      ours: () => this.#port ?? 0,
+      run: (act, still) => this.run(act, still),
+      log: (line) => this.#log.add(line),
+      tell: (text) => void host.tell(text),
+      debugged: async () => inspector.url() !== undefined || (await host.debugged()),
+      changed: () => this.onActs(),
+      ...options.acts,
+    });
   }
 
   /** Read what was kept and listen if it was on. Never rejects: what went wrong is in the state. */
@@ -212,6 +248,8 @@ export class AppsService {
   async remove(id: string): Promise<boolean> {
     if (!this.#file.apps.some((a) => a.id === id)) return false;
     this.#keys.delete(id);
+    this.acts.leave(id);
+    this.acts.forget(id);
     this.#live.get(id)?.end({ type: 'closing', why: 'removed' });
     await this.#save({ ...this.#file, apps: this.#file.apps.filter((a) => a.id !== id) });
     this.#changed();
@@ -459,7 +497,10 @@ export class AppsService {
     );
     const server = new AppServer({
       ...(this.#options.now ? { now: this.#options.now } : {}),
-      onRefused: () => this.#another(),
+      onRefused: (identity) => {
+        this.#another();
+        if (identity && this.#live.has(identity)) this.acts.second(identity);
+      },
       keyOf: (identity) =>
         identity === PAIRING_IDENTITY
           ? this.#pairing
@@ -495,6 +536,7 @@ export class AppsService {
   async #stop(why: AppClosing): Promise<void> {
     this.#listening = false;
     this.#endPairing(null);
+    this.acts.stop();
     const closed = [...this.#live.values()].map((socket) => {
       const gone = new Promise<void>((resolve) => {
         const was = socket.onClose;
@@ -531,6 +573,7 @@ export class AppsService {
     }
     if (this.#live.has(app.id)) {
       socket.end({ type: 'busy' });
+      this.acts.second(app.id);
       this.#notice = `Two programs connected as ${app.name}. Only the first was let in. If you did not start it twice, remove it and connect it again.`;
       this.#changed();
       return;
@@ -542,6 +585,11 @@ export class AppsService {
       socket.destroy();
       return;
     }
+    const link: ActsLink = {
+      ...{ app: app.id, name: app.name, port: socket.port },
+      exported: (label) => socket.exported(label),
+      send: (message) => socket.send(message),
+    };
     let unanswered = 0;
     let handle: ((message: AppMessage) => void) | null = null;
     const late = setTimeout(() => {
@@ -562,9 +610,11 @@ export class AppsService {
       clearInterval(ping);
       this.#live.delete(app.id);
       this.#seen(app.id);
+      this.acts.disconnected(link);
       if (handle) this.onGone(app.id);
       this.#changed();
     };
+    socket.onBad = () => this.acts.malformed(app.id);
     socket.onLine = (json) => {
       if (!handle) {
         const hello = AppHello.safeParse(json);
@@ -578,8 +628,8 @@ export class AppsService {
           version: this.#options.version,
           startedAt: this.#startedAt,
           computer: { id: this.#file.computer, label: this.#file.label },
-          // It can look and nothing else.
-          acts: 'none',
+          // None: it can look, and nothing it sends will let it do more.
+          acts: this.acts.offered ? 'closed' : 'none',
           front: this.front(),
         });
         handle = this.onReady({
@@ -591,12 +641,19 @@ export class AppsService {
         this.#seen(app.id);
         return;
       }
+      const acting = this.acts.offered ? AppActsMessage.safeParse(json) : null;
+      if (acting?.success) return this.acts.message(link, acting.data);
       const message = AppMessage.safeParse(json);
-      if (!message.success) return socket.destroy();
+      if (!message.success) {
+        this.acts.malformed(app.id);
+        return socket.destroy();
+      }
       if (message.data.type === 'pong') unanswered = 0;
       else if (message.data.type === 'ping') socket.send({ type: 'pong' });
-      else if (message.data.type === 'bye') socket.end();
-      else handle(message.data);
+      else if (message.data.type === 'bye') {
+        this.acts.leave(app.id);
+        socket.end();
+      } else handle(message.data);
     };
     this.#changed();
   }

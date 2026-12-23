@@ -36,6 +36,40 @@ export const APPS_PATHS: Record<string, FixedRoute> = {
       sendJson(res, 200, services.apps.state());
     },
   },
+  // Whether an app may act (#691): the user's answer, and End now.
+  '/apps/acts': {
+    POST: async ({ req, res, services }) => {
+      const body = await readJson(req, res, AppDigitsRequest);
+      if (!body) return;
+      const refused = await services.apps.acts.allow(body.digits);
+      if (refused) sendJson(res, 409, { error: refused });
+      else sendJson(res, 200, {});
+    },
+    DELETE: ({ res, services }) => {
+      services.apps.acts.refuse();
+      services.apps.acts.end('ended');
+      sendJson(res, 200, {});
+    },
+  },
+  '/apps/acts/field': {
+    POST: async ({ req, res, services }) => {
+      const body = await readJson(req, res, AppsFieldRequest);
+      if (!body) return;
+      services.apps.acts.fieldFocused(body.focused);
+      sendJson(res, 200, {});
+    },
+  },
+  '/apps/acts/again': {
+    // Counts only from a real mouse or keyboard, as the digits do.
+    POST: async ({ res, services }) => {
+      const refused = await services.apps.acts.askAgain();
+      if (refused) sendJson(res, 409, { error: refused });
+      else sendJson(res, 200, {});
+    },
+  },
+  '/apps/acts/log': {
+    GET: async ({ res, services }) => sendJson(res, 200, await services.apps.actsLog()),
+  },
   '/apps/notice': {
     DELETE: ({ res, services }) => {
       services.apps.dismissNotice();

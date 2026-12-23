@@ -20,7 +20,7 @@ import { guarded } from './listeners.js';
 import { trace } from './trace.js';
 
 /** Who answered a question card, or how it ended without an answer. */
-export type QuestionAnsweredBy = 'app' | 'phone' | 'assistant';
+export type QuestionAnsweredBy = 'app' | 'phone' | 'assistant' | 'connected-app';
 export type QuestionOutcome =
   | { kind: 'answered'; by: QuestionAnsweredBy; answers: Record<string, string> }
   | { kind: 'tile' | 'timeout' | 'ended' };

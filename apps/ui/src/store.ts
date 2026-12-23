@@ -1,4 +1,5 @@
 import type {
+  ActsState,
   AssistantAsk,
   AssistantLevelState,
   BoardNote,
@@ -84,6 +85,8 @@ interface BoardState extends CloseState {
   missingTools: ToolName[];
   /** Claude Code's sign-in as the daemon last read it (docs/SPEC.md, Signing in). */
   signIn: SignInState;
+  /** What a connected app may do (#691); null until the daemon says. */
+  appActs: ActsState | null;
   /** What the Assistant is asking the user to allow (docs/SPEC.md, Assistant). */
   assistantAsks: AssistantAsk[];
   /**
@@ -165,6 +168,7 @@ export const useBoard = create<BoardState>()(() => ({
   daemonError: null,
   missingTools: [],
   signIn: SIGN_IN_UNKNOWN,
+  appActs: null,
   assistantAsks: [],
   assistantLevel: { level: 'limited', pending: false },
   assistantDriving: false,

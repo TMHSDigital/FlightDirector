@@ -70,7 +70,8 @@ export function startDaemon(
   // Only this app's own restart says how a run before ended: never one inherited from a
   // FlightDirector this one was started inside.
   const { FD_PREVIOUS_RUN: _inherited, ...inherited } = process.env;
-  const child = spawn(process.execPath, [entry], {
+  // No program can open Node's debugger on it, which could do all the daemon can (#691).
+  const child = spawn(process.execPath, ['--disable-sigusr1', entry], {
     env: {
       ...inherited,
       ELECTRON_RUN_AS_NODE: '1',

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { AppsState } from '@fd/shared';
+import type { ActsLogLine, AppsState } from '@fd/shared';
 import { act } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { AppsSettings } from './AppsSettings';
@@ -28,7 +28,7 @@ const OFF: AppsState = {
 };
 const ON: AppsState = { ...OFF, on: true, listening: true };
 
-const show = async (state: AppsState) => {
+const show = async (state: AppsState, log: ActsLogLine[] = []) => {
   let now = state;
   const to = (next: Partial<AppsState>) =>
     vi.fn(async () => {
@@ -47,6 +47,9 @@ const show = async (state: AppsState) => {
     }),
     remove: to({ apps: [] }),
     dismissNotice: to({ notice: null }),
+    ...{ allowActs: vi.fn(async () => {}), endActs: vi.fn(async () => {}) },
+    ...{ actsFieldFocused: vi.fn(async () => {}), letAskAgain: vi.fn(async () => {}) },
+    actsLog: vi.fn(async () => log),
   };
   const { host } = render(<AppsSettings api={api} shown />);
   await act(async () => {});
@@ -62,6 +65,17 @@ describe('Settings, Connected apps (#691)', () => {
     await click(host.querySelector('input[type=checkbox]') as HTMLInputElement);
     expect(api.setOn).toHaveBeenCalledWith(true);
     expect(button('Connect an app')).toBeDefined();
+  });
+
+  it('lists what apps did or tried, with the words they sent', async () => {
+    const { host } = await show(ON, [
+      { at: 2, app: 'Helper', text: 'prompted api', said: 'fix the tests' },
+      { at: 1, app: 'Helper', text: 'stopped web', refused: 'the flight has changed since' },
+    ]);
+    expect(host.querySelector('summary')?.textContent).toBe('What apps did (2)');
+    const [first, second] = [...host.querySelectorAll('.app-acts-list li')];
+    expect(first?.textContent).toContain('Helper: prompted apifix the tests');
+    expect(second?.textContent).toContain('(not done: the flight has changed since)');
   });
 
   it('asks for the digits the app shows, and never shows any itself', async () => {

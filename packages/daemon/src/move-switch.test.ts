@@ -256,9 +256,10 @@ describe('a switch that was cut off, and what came after', () => {
     const before = all();
     await cut();
     const away = path.join(top, 'unplugged');
-    renameSync(root, away);
+    // Windows can hold a folder for a moment after git wrote in it.
+    await vi.waitFor(() => renameSync(root, away), 10_000);
     expect((await recover()).join()).toMatch(/cannot be reached now/);
-    renameSync(away, root);
+    await vi.waitFor(() => renameSync(away, root), 10_000);
     expect((await recover()).join()).toMatch(/put back as it was/);
     expect(all()).toEqual(before);
     expect(leftovers()).toEqual([]);

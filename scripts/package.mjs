@@ -123,6 +123,11 @@ run(
   `node -e "require(process.argv[1]).load('user32.dll')" ${JSON.stringify(path.join(unpacked, 'koffi'))}`,
 );
 
+// Nor may another program open a debugger on it.
+run(
+  `node scripts/debugger-check.mjs ${JSON.stringify(path.join(out, 'win-unpacked', 'FlightDirector.exe'))}`,
+);
+
 const file = `FlightDirector Setup ${pkg.version}.exe`;
 const installer = path.join(out, file);
 

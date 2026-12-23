@@ -211,6 +211,7 @@ const appHost = new AppHostBridge((line) => process.stdout.write(`${line}\n`));
 const apps = new AppsService({
   file: dataDir ? path.join(dataDir, 'connected-apps.json') : null,
   linkFile: dataDir ? path.join(dataDir, 'app-link.json') : null,
+  logFile: dataDir ? path.join(dataDir, 'app-acts.jsonl') : null,
   host: appHost,
   version: process.env.FD_APP_VERSION ?? '0.0.0',
   startedAt,

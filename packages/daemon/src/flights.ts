@@ -343,7 +343,7 @@ export interface CreateOptions {
   /** The sign-in flight: `claude auth login`, no hooks; `args` and the prompt must be absent. */
   signIn?: boolean;
   /** The Assistant started it for the user; kept through Resume and Start again. */
-  startedBy?: 'assistant';
+  startedBy?: 'assistant' | 'app';
   /** The GitHub issue it works on; from a worktree branch `issue-<n>` when not given. */
   issue?: number;
   /** Resumed after the last run cut its turn off (#553): shown so until its next prompt. */
@@ -485,6 +485,8 @@ interface Flight {
   local?: { from: FlightStatus };
   /** When text was last typed into the tile and not yet sent; 0 for none. */
   draftAt: number;
+  /** A prompt given up on may still stand in its box: a next one would go out with it (#691). */
+  leftover?: true;
   /** A prompt the user queued for the end of its turn (#344), in memory only. */
   queued?: string;
   /** When this run of it began, and how many prompts were typed or queued for it (#691). */
@@ -958,6 +960,7 @@ export class FlightRegistry {
     let changed = false;
     flight.promptUntil = 0;
     flight.draftAt = 0;
+    delete flight.leftover;
     // One that came between the paste and its Enter is another prompt (a background agent's).
     if (flight.typing?.entered) this.#settle(flight, null);
     if (flight.info.notTaken) {
@@ -1545,6 +1548,7 @@ export class FlightRegistry {
     // Text typed and not yet sent is a draft; Enter sends it, Ctrl+C, Ctrl+U, or Esc drop it.
     if (/[\r\n]/.test(data) || data === '\x03' || data === '\x15' || data === '\x1b') {
       flight.draftAt = 0;
+      if (data === '\x03' || data === '\x15') delete flight.leftover;
     } else if (hasPrintable(data)) {
       flight.draftAt = this.#now();
     }
@@ -1658,11 +1662,13 @@ export class FlightRegistry {
 
   /**
    * Whether the user seems to be writing a prompt in this flight: something was typed in its
-   * tile and not sent, within the last DRAFT_MS. Text pasted now would be sent with theirs.
+   * tile and not sent, within the last DRAFT_MS, or a prompt that was given up on stands there.
+   * Text pasted now would be sent with it.
    */
   hasDraft(flightId: string): boolean {
     const flight = this.#flights.get(flightId);
-    return flight !== undefined && flight.draftAt > 0 && this.#now() - flight.draftAt < DRAFT_MS;
+    if (!flight) return false;
+    return !!flight.leftover || (flight.draftAt > 0 && this.#now() - flight.draftAt < DRAFT_MS);
   }
 
   /**
@@ -1932,6 +1938,14 @@ export class FlightRegistry {
     const typing = this.#flights.get(flightId)?.typing;
     if (!typing) return Promise.resolve(null);
     return new Promise((resolve) => typing.settled.push(resolve));
+  }
+
+  /** Forget a prompt that was typed but not taken: no late Enter sends it after all (#691). */
+  giveUpTyping(flightId: string): void {
+    const flight = this.#flights.get(flightId);
+    if (!flight) return;
+    flight.leftover = true;
+    this.#settle(flight, 'it was given up');
   }
 
   /** Apply the status reducer; returns whether the status changed. */

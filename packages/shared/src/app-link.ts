@@ -2,7 +2,7 @@
 // say to each other, one JSON object on each line, and what Settings shows. There is on purpose no
 // message here that answers a permission, approves a plan, or answers what the Assistant asks.
 import { z } from 'zod';
-import { FlightId } from './protocol.js';
+import { FlightId, FlightName } from './protocol.js';
 
 /** The version of the link. */
 export const APP_LINK = 1;
@@ -56,6 +56,83 @@ export const AppHello = z.strictObject({
   name: AppName,
   version: z.string().min(1).max(40),
 });
+// Acting (docs/SPEC.md, Connected apps, Acting). There is no act here, on purpose, that answers a
+// permission, approves a plan, or changes a setting.
+const ActId = z.string().min(1).max(64);
+export const MAX_APP_PROMPT = 8000;
+/** Long enough for an answer to every question, short enough for one line. */
+const ActBody = z
+  .string()
+  .min(2)
+  .max(48 * 1024);
+export const AppAct = z.discriminatedUnion('do', [
+  z.strictObject({
+    id: ActId,
+    do: z.literal('prompt'),
+    flight: FlightId,
+    rev: z.number().int(),
+    text: z.string().min(1).max(MAX_APP_PROMPT),
+  }),
+  z.strictObject({ id: ActId, do: z.literal('stop'), flight: FlightId, startedAt: z.number() }),
+  z.strictObject({
+    id: ActId,
+    do: z.literal('answer'),
+    flight: FlightId,
+    rev: z.number().int(),
+    wait: z.string().min(1).max(64),
+    answers: z
+      .array(
+        z.union([
+          z.strictObject({ picks: z.array(z.number().int().min(0).max(100)).min(1).max(100) }),
+          z.strictObject({ other: z.string().min(1).max(1000) }),
+        ]),
+      )
+      .min(1)
+      .max(20),
+  }),
+  z.strictObject({
+    id: ActId,
+    do: z.literal('start'),
+    folder: z.string().min(1).max(64),
+    name: FlightName.nullable(),
+    text: z.string().min(1).max(MAX_APP_PROMPT).nullable(),
+  }),
+]);
+export type AppAct = z.infer<typeof AppAct>;
+export const AppActsMessage = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('acts.ask'), commit: Bytes32 }),
+  z.strictObject({ type: z.literal('acts.open'), nonce: Bytes32 }),
+  z.strictObject({ type: z.literal('acts.resume'), mac: Bytes32 }),
+  z.strictObject({ type: z.literal('acts.end') }),
+  z.strictObject({ type: z.literal('act'), body: ActBody, mac: Bytes32 }),
+  z.strictObject({ type: z.literal('act.look'), id: ActId }),
+]);
+export type AppActsMessage = z.infer<typeof AppActsMessage>;
+/** Why an app may not act. */
+export type ActsWhy =
+  | 'refused'
+  | 'ended'
+  | 'time'
+  | 'gone'
+  | 'second'
+  | 'wrong'
+  | 'limit'
+  | 'program'
+  | 'press'
+  | 'debugger';
+/** One line of what apps did or tried, for the user. */
+export const ActsLogLine = z.object({
+  at: z.number(),
+  app: z.string(),
+  /** What it was, in words. */
+  text: z.string(),
+  /** The words it sent, for a prompt, an answer, or a start. */
+  said: z.string().optional(),
+  /** Why it was not done; absent when it was. */
+  refused: z.string().optional(),
+});
+export type ActsLogLine = z.infer<typeof ActsLogLine>;
+
 /** What an app may send once it said hello. */
 export const AppMessage = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('ping') }),
@@ -143,14 +220,51 @@ export const AppHostRequest = z.discriminatedUnion('do', [
   }),
   /** The digits real keys typed since the last time this was asked. */
   z.object({ type: z.literal('app-host'), id: z.number().int(), do: z.literal('typed') }),
+  /** Watch for presses of a real mouse button, or stop. */
+  z.object({
+    type: z.literal('app-host'),
+    id: z.number().int(),
+    do: z.literal('presses'),
+    on: z.boolean(),
+  }),
+  /** Whether there was one just now that has not counted yet. */
+  z.object({ type: z.literal('app-host'), id: z.number().int(), do: z.literal('press') }),
+  /** The program that holds the other end of a connection: its port, and ours. */
+  z.object({
+    type: z.literal('app-host'),
+    id: z.number().int(),
+    do: z.literal('program'),
+    port: z.number().int(),
+    ours: z.number().int(),
+  }),
+  z.object({ type: z.literal('app-host'), id: z.number().int(), do: z.literal('debugged') }),
+  /** A silent Windows notification, while no window of FlightDirector's is in front. */
+  z.object({
+    type: z.literal('app-host'),
+    id: z.number().int(),
+    do: z.literal('tell'),
+    text: z.string().max(300),
+  }),
 ]);
 export type AppHostRequest = z.infer<typeof AppHostRequest>;
+/** A running program on this PC, as Windows knows it. */
+export const AppProgram = z.object({
+  pid: z.number().int(),
+  startedAt: z.number(),
+  file: z.string().min(1),
+});
+export type AppProgram = z.infer<typeof AppProgram>;
 export const AppHostAnswer = z.object({
   type: z.literal('app-host-answer'),
   id: z.number().int(),
   ok: z.boolean(),
   keys: z.record(AppId, Bytes32).optional(),
-  typed: z.object({ digits: z.string().max(64), madeUp: z.boolean() }).optional(),
+  typed: z
+    .object({ digits: z.string().max(64), madeUp: z.boolean(), confirmed: z.boolean() })
+    .optional(),
+  press: z.boolean().optional(),
+  program: AppProgram.optional(),
+  debugged: z.boolean().optional(),
 });
 export type AppHostAnswer = z.infer<typeof AppHostAnswer>;
 /** Main says whether one of FlightDirector's windows has the focus. */

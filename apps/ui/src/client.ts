@@ -1,4 +1,5 @@
 import {
+  type ActsState,
   type AssistantAsk,
   type AssistantLevelState,
   type BoardNote,
@@ -51,6 +52,7 @@ export interface ClientEvents {
   /** A new line in a mission's log. */
   onMissionLog?: (missionId: string, entry: MissionLogEntry) => void;
   onSignIn?: (state: SignInState) => void;
+  onAppActs?: (state: ActsState) => void;
   /** What the Assistant is asking the user to allow, whenever that changes. */
   onAssistantAsks?: (asks: AssistantAsk[]) => void;
   /** The Assistant's level as the daemon holds it, whenever it changes. */
@@ -178,6 +180,7 @@ export class DaemonClient {
       else if (msg.type === 'usage') events.onUsage?.(msg.usage);
       else if (msg.type === 'mission-log') events.onMissionLog?.(msg.missionId, msg.entry);
       else if (msg.type === 'sign-in') events.onSignIn?.(msg.state);
+      else if (msg.type === 'app-acts') events.onAppActs?.(msg.state);
       else if (msg.type === 'assistant-asks') events.onAssistantAsks?.(msg.asks);
       else if (msg.type === 'assistant-level') events.onAssistantLevel?.(msg.state);
       else if (msg.type === 'assistant-repeat') events.onAssistantRepeat?.(msg.state);

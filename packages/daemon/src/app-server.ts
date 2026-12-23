@@ -1,7 +1,7 @@
 // The listener for connected apps (docs/SPEC.md, Connected apps; #691): on 127.0.0.1 only, TLS with
 // a key both sides share, and one JSON object on each line. No HTTP and no WebSocket, so no web
 // page can reach it. Who a connection is follows from its key alone.
-import { constants } from 'node:crypto';
+import { constants, randomBytes } from 'node:crypto';
 import net from 'node:net';
 import tls from 'node:tls';
 import { MAX_APP_LINE, MAX_APP_REPLY } from '@fd/shared';
@@ -14,6 +14,8 @@ export const APP_TLS = {
   ecdhCurve: 'X25519',
 } as const;
 
+/** For a connection that has closed: fits nothing the other end can know. */
+const NONE = randomBytes(32);
 const MINUTE = 60_000;
 const MAX_FAILED = 10;
 const MAX_LINES = 30;
@@ -26,11 +28,17 @@ const MAX_WAITING = 4 * MAX_APP_REPLY;
 /** One connection of an app that has shown its key. */
 export interface AppSocket {
   readonly identity: string;
+  /** Its end of the connection. */
+  readonly port: number;
+  /** Key material of this one connection, the same at both ends. */
+  exported(label: string): Buffer;
   send(message: unknown): void;
   /** Send this last, and close. */
   end(message?: unknown): void;
   destroy(): void;
   onLine: (json: unknown) => void;
+  /** It sent something that is no JSON on a line, or too much; it is closed after this. */
+  onBad: () => void;
   onClose: () => void;
 }
 
@@ -38,8 +46,11 @@ export interface AppServerOptions {
   /** The key of an identity, or null for one that is not taken now. */
   keyOf(identity: string): Buffer | null;
   onConnection(socket: AppSocket): void;
-  /** A connection that showed no right key, or was not taken at all. */
-  onRefused?(): void;
+  /**
+   * A connection that showed no right key, or was not taken at all; `identity` is the one it
+   * named, if that has a key.
+   */
+  onRefused?(identity: string | null): void;
   /** Milliseconds that only go forward. */
   now?: () => number;
 }
@@ -73,7 +84,7 @@ export class AppServer {
     });
     secure.on('tlsClientError', (_err, socket) => {
       socket.destroy();
-      this.#handshakeFailed();
+      this.#handshakeFailed(identities.get(socket) ?? null);
     });
     secure.on('secureConnection', (socket) => {
       const identity = identities.get(socket);
@@ -87,9 +98,11 @@ export class AppServer {
     });
     const tcp = net.createServer((socket) => {
       socket.on('error', () => {});
-      if (this.#now() < this.#blockedUntil || unknown.size >= MAX_UNKNOWN) {
+      // From elsewhere in 127/8 it could share a port with another program, and pass for it.
+      const elsewhere = socket.remoteAddress !== '127.0.0.1';
+      if (elsewhere || this.#now() < this.#blockedUntil || unknown.size >= MAX_UNKNOWN) {
         socket.destroy();
-        this.#options.onRefused?.();
+        this.#options.onRefused?.(null);
         return;
       }
       unknown.add(socket);
@@ -120,8 +133,8 @@ export class AppServer {
     for (const socket of this.#sockets) socket.destroy();
   }
 
-  #handshakeFailed(): void {
-    this.#options.onRefused?.();
+  #handshakeFailed(identity: string | null): void {
+    this.#options.onRefused?.(identity);
     const now = this.#now();
     this.#failed = [...this.#failed.filter((at) => now - at < MINUTE), now];
     if (this.#failed.length < MAX_FAILED) return;
@@ -138,6 +151,13 @@ export class AppServer {
     socket.on('error', () => {});
     const self: AppSocket = {
       identity,
+      port: socket.remotePort ?? 0,
+      exported: (label) => {
+        if (socket.destroyed) return NONE;
+        // With no context at all: an empty one, which the types ask for, gives other bytes.
+        const material = socket.exportKeyingMaterial as (length: number, label: string) => Buffer;
+        return material.call(socket, 32, label);
+      },
       send: (message) => {
         if (!socket.writable) return;
         socket.write(`${JSON.stringify(message)}\n`);
@@ -151,6 +171,7 @@ export class AppServer {
       },
       destroy: () => socket.destroy(),
       onLine: () => {},
+      onBad: () => {},
       onClose: () => {},
     };
     const line = (bytes: Buffer) => {
@@ -176,6 +197,7 @@ export class AppServer {
         if (rest.length > 0) waiting.push(Buffer.from(rest));
       } catch {
         // Not one JSON object on a line, or too much of it: nothing more is read from it.
+        self.onBad();
         socket.destroy();
       }
     });

@@ -1,4 +1,4 @@
-import { type AppsState, errorText, MAX_APP_NAME, MAX_APPS } from '@fd/shared';
+import { type ActsLogLine, type AppsState, errorText, MAX_APP_NAME, MAX_APPS } from '@fd/shared';
 import { useEffect, useRef, useState } from 'react';
 import type { AppsApi } from './daemon';
 import { relativeTime, useNow } from './time';
@@ -157,6 +157,7 @@ export function AppsSettings({ api, shown }: { api: AppsApi; shown: boolean }) {
               ))}
             </ul>
           )}
+          <ActsList api={api} />
           {pairing ? (
             <form
               className="phone-pairing"
@@ -243,5 +244,42 @@ export function AppsSettings({ api, shown }: { api: AppsApi; shown: boolean }) {
         </p>
       )}
     </div>
+  );
+}
+
+/** What apps did or tried, the newest first; nothing shows while there is nothing. */
+function ActsList({ api }: { api: AppsApi }) {
+  const [lines, setLines] = useState<ActsLogLine[]>([]);
+  useEffect(() => {
+    let here = true;
+    const read = () =>
+      api.actsLog().then(
+        (next) => here && setLines(next),
+        () => {},
+      );
+    void read();
+    const timer = setInterval(read, 5000);
+    return () => {
+      here = false;
+      clearInterval(timer);
+    };
+  }, [api]);
+  if (lines.length === 0) return null;
+  return (
+    <details>
+      <summary>What apps did ({lines.length})</summary>
+      <ul className="app-acts-list">
+        {lines.map((line) => (
+          <li key={`${line.at} ${line.text}`}>
+            <span className="muted">
+              {new Date(line.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}
+            </span>{' '}
+            {line.app}: {line.text}
+            {line.refused && <span className="muted"> (not done: {line.refused})</span>}
+            {line.said && <blockquote>{line.said}</blockquote>}
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }

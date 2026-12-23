@@ -42,8 +42,13 @@ const fakeHost = () => {
       return true;
     },
     show: async () => true,
+    presses: async () => true,
+    press: async () => false,
+    program: async () => null,
+    debugged: async () => false,
+    tell: async () => true,
     typed: async () => {
-      const typed = host.keyboard;
+      const typed = host.keyboard && { ...host.keyboard, confirmed: true };
       if (host.keyboard) host.keyboard = { digits: '', madeUp: false };
       return typed;
     },

@@ -5,7 +5,7 @@ type Message = any;
 export interface Link {
   socket: TLSSocket;
   send(message: unknown): void;
-  next(type?: string): Promise<Message>;
+  next(type?: string | string[]): Promise<Message>;
 }
 export function connect(port: number, identity: string, key: Buffer, more?: object): Promise<Link>;
 export function pair(
@@ -20,3 +20,13 @@ export function hello(
   app: string,
   links?: number[],
 ): Promise<Link & { hello: Message }>;
+export interface Acting {
+  act(what: object): Promise<Message>;
+  look(id: string): Promise<Message>;
+  end(): void;
+}
+export function askToAct(
+  link: Link,
+  show: (digits: string) => void,
+): Promise<(Acting & { left: number; grant: Buffer }) | null>;
+export function resumeActing(link: Link, grant: Buffer): Promise<Acting | null>;

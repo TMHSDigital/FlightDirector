@@ -5,6 +5,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { assistantEnabled, SIGN_IN_UNKNOWN } from '@fd/shared';
+import { appDoing } from './app-doing.js';
 import { AppFolders } from './app-folders.js';
 import { AppHostBridge } from './app-host.js';
 import { AppLooking } from './app-looking.js';
@@ -61,6 +62,7 @@ const QUESTION_BY = {
   app: 'in the app',
   phone: 'from a phone',
   assistant: 'by the Assistant',
+  'connected-app': 'in a connected app',
 } as const;
 const QUESTION_END = {
   tile: 'answered in the tile',
@@ -323,6 +325,9 @@ function wireLooking(
   permissions.onChange(changed);
   questions.onChange(changed);
   asks.onChange(changed);
+  apps.rev = (id) => looking.rev(id);
+  apps.run = appDoing(services);
+  apps.onActs = () => registry.announce({ type: 'app-acts', state: apps.acts.state() });
   apps.front = () => looking.front;
   apps.onFront = (front) => looking.setFront(front);
   apps.onReady = (connection) => looking.ready(connection);

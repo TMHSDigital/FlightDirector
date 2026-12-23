@@ -91,11 +91,17 @@ function madeUp() {
   return { board, folder, next: () => steps[at++ % steps.length]() };
 }
 
+const NOT_A_QUESTION = {
+  ...{ ok: false, code: 'not-a-question', why: 'that is no question that waits' },
+};
+
 /** The service with a stand-in for Electron main: `typed` is what the digits count as. */
-export async function standIn() {
+export async function standIn({ acting = false } = {}) {
   const kept = {};
   const shown = [];
+  const acted = [];
   let typed = '';
+  let press = true;
   const apps = new AppsService({
     file: null,
     linkFile: null,
@@ -112,10 +118,22 @@ export async function standIn() {
         return true;
       },
       count: async () => true,
-      typed: async () => ({ digits: typed, madeUp: false }),
+      typed: async () => ({ digits: typed, madeUp: false, confirmed: true }),
+      presses: async () => true,
+      press: async () => press,
+      program: async () => ({ pid: 1, startedAt: 1, file: 'C:\\Apps\\Test client.exe' }),
+      debugged: async () => false,
+      tell: async () => true,
     },
     version: '0.0.0',
+    acts: { offered: acting },
   });
+  // Nothing is done here: what each act would do is only noted.
+  apps.run = (act) => {
+    acted.push(act);
+    const done = act.do === 'answer' && act.wait !== 'w-2' ? NOT_A_QUESTION : { ok: true };
+    return { text: act.do, flight: null, done: Promise.resolve(done) };
+  };
   const { board, folder, next } = madeUp();
   const marks = () => ({ startedAt: 1767000000000, prompts: 0 });
   const looking = new AppLooking({
@@ -135,6 +153,17 @@ export async function standIn() {
   await apps.setOn(true);
   return {
     apps,
+    acted,
+    /** Whether a mouse button counts as pressed. */
+    pressing: (on) => {
+      press = on;
+    },
+    /** Type the digits of an app that asks to act, and press Allow. */
+    allow: async (text) => {
+      for (let i = 0; i < 40 && !apps.acts.state().ask; i++) await sleep(50);
+      typed = text;
+      return apps.acts.allow(text);
+    },
     /** Flights an app asked to be shown. */
     shown,
     next: () => {

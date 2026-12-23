@@ -1074,7 +1074,7 @@ export const FlightInfo = z.object({
   /** The Flight Director of its constellation's mission, or the Assistant. */
   role: FlightRole.optional(),
   /** The Assistant started this flight for the user (docs/SPEC.md, Assistant); its row says so. */
-  startedBy: z.literal('assistant').optional(),
+  startedBy: z.enum(['assistant', 'app']).optional(),
   /** Files the flight has edited, relative to its worktree (or folder), '/'-separated. */
   touched: TouchedFiles.optional(),
   /** A constellation member's task; kept through Resume and Start again. */
@@ -1369,7 +1369,7 @@ export const FlightRecord = z.object({
   /** The Flight Director of its constellation's mission, or the Assistant. */
   role: FlightRole.optional(),
   /** The Assistant started this flight for the user (docs/SPEC.md, Assistant); its row says so. */
-  startedBy: z.literal('assistant').optional(),
+  startedBy: z.enum(['assistant', 'app']).optional(),
   /** Files it edited, kept on resume since its worktree still has them. */
   touched: TouchedFiles.optional(),
   task: MemberTask.optional(),
@@ -1922,6 +1922,31 @@ export const RecordingState = z.object({
 });
 export type RecordingState = z.infer<typeof RecordingState>;
 
+/**
+ * What a connected app may do (docs/SPEC.md, Connected apps, Acting; #691), for the board: the
+ * question it asks, the Allow that is open, and what to tell the user. Times are what is left, in
+ * milliseconds, since the daemon's clock for them is not the time of day.
+ */
+export const ActsState = z.object({
+  ask: z
+    .object({
+      name: z.string(),
+      /** The program that asks, as Windows knows it. */
+      file: z.string(),
+      runsSince: z.number(),
+      left: z.number(),
+      triesLeft: z.number(),
+      /** Another file than at its last Allow. */
+      otherFile: z.boolean(),
+    })
+    .nullable(),
+  open: z.object({ name: z.string(), left: z.number(), done: z.number() }).nullable(),
+  /** Why an Allow ended that looked wrong. It stays, and nothing is asked, until the user says so. */
+  note: z.object({ name: z.string(), text: z.string() }).nullable(),
+  last: z.object({ n: z.number(), text: z.string(), flight: FlightId.nullable() }).nullable(),
+});
+export type ActsState = z.infer<typeof ActsState>;
+
 export const ServerMessage = z.discriminatedUnion('type', [
   // The whole flight list: on subscribing, and when a flight is added or closed.
   z.object({ type: z.literal('flights'), flights: FlightList }),
@@ -1993,6 +2018,8 @@ export const ServerMessage = z.discriminatedUnion('type', [
   z.object({ type: z.literal('daemon-errors'), unseen: z.number().int().min(0) }),
   // Record a bug (#521): on subscribing, and when one starts or ends.
   z.object({ type: z.literal('recording'), state: RecordingState }),
+  // What a connected app may do (#691): on subscribing and when it changes. Never to a phone.
+  z.object({ type: z.literal('app-acts'), state: ActsState }),
   // A new line in a mission's log, as it is written (the mission view adds it live).
   z.object({
     type: z.literal('mission-log'),

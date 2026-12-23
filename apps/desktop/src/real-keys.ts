@@ -5,9 +5,8 @@
 // can put a hook of its own in front and take the mark off; it cannot name a keyboard that way.
 // Text posted straight to a window shows in neither. On only while an app is paired, and only
 // digits and Backspace typed in the digits field are looked at.
-import { createRequire } from 'node:module';
+import { library, rawWindow } from './raw-input.js';
 
-const WM_INPUT = 0xff;
 /** It is off by itself after this, in case nobody turns it off: a pairing takes 5 minutes. */
 const LONGEST_MS = 5.5 * 60_000;
 const WH_KEYBOARD_LL = 13;
@@ -15,12 +14,12 @@ const WM_KEYDOWN = 0x100;
 const WM_SYSKEYDOWN = 0x104;
 /** LLKHF_INJECTED and LLKHF_LOWER_IL_INJECTED. */
 const MADE_UP = 0x10 | 0x02;
-const HWND_MESSAGE = -3;
-const GWLP_WNDPROC = -4;
-const RIDEV_INPUTSINK = 0x100;
-const RIDEV_REMOVE = 0x1;
 const RIM_TYPEKEYBOARD = 1;
 const BACKSPACE = 8;
+const ENTER = 13;
+const SPACE = 32;
+/** A press of Allow is one of the last three seconds. */
+const CONFIRM_MS = 3000;
 const MAX_KEPT = 64;
 
 export interface Typed {
@@ -51,7 +50,7 @@ export interface KeyWatch {
   /** Whether the digits field has the focus: nothing typed anywhere else counts. */
   count(on: boolean): void;
   /** What was typed since the last time, or null while it does not watch. */
-  take(): Typed | null;
+  take(): (Typed & { confirmed: boolean }) | null;
 }
 
 export interface Native {
@@ -66,12 +65,18 @@ export interface Native {
 }
 
 /** `focused`: whether the board's window has the keyboard. */
-export function createKeyWatch(focused: () => boolean, native: Native = windowsKeys()): KeyWatch {
+export function createKeyWatch(
+  focused: () => boolean,
+  native: Native = windowsKeys(),
+  now: () => number = () => performance.now(),
+): KeyWatch {
   let end: (() => void) | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let counting = false;
   let hook = NOTHING;
   let raw = NOTHING;
+  /** When a keyboard sent Enter or Space to the board, the field's or a button's. */
+  let confirmedAt = Number.NEGATIVE_INFINITY;
   const clear = () => {
     hook = NOTHING;
     raw = NOTHING;
@@ -85,7 +90,9 @@ export function createKeyWatch(focused: () => boolean, native: Native = windowsK
           if (counting && focused()) hook = withKey(hook, vkCode, flags);
         },
         raw: (vkCode, fromKeyboard) => {
-          if (counting && focused()) raw = withKey(raw, vkCode, fromKeyboard ? 0 : MADE_UP);
+          if (!focused()) return;
+          if (fromKeyboard && (vkCode === ENTER || vkCode === SPACE)) confirmedAt = now();
+          if (counting) raw = withKey(raw, vkCode, fromKeyboard ? 0 : MADE_UP);
         },
       });
       clearTimeout(timer);
@@ -108,7 +115,11 @@ export function createKeyWatch(focused: () => boolean, native: Native = windowsK
     take() {
       if (!end) return null;
       const madeUp = hook.madeUp || raw.madeUp || hook.digits !== raw.digits;
-      const typed = { digits: hook.digits, madeUp };
+      const typed = {
+        ...{ digits: hook.digits, madeUp },
+        confirmed: now() - confirmedAt <= CONFIRM_MS,
+      };
+      confirmedAt = Number.NEGATIVE_INFINITY;
       clear();
       return typed;
     },
@@ -126,7 +137,8 @@ export function windowsKeys(): Native {
         for (const step of undo.splice(0).reverse()) step();
       };
       try {
-        const { koffi, user32, Key, Hook, Window, Device } = library();
+        const { koffi, user32 } = library();
+        const { Key, Hook } = hookTypes(koffi);
         const callNext = user32.func(
           'intptr __stdcall CallNextHookEx(void *hook, int code, uintptr w, void *l)',
         );
@@ -149,48 +161,12 @@ export function windowsKeys(): Native {
         if (!hook) throw new Error('no keyboard hook');
         undo.push(() => user32.func('bool __stdcall UnhookWindowsHookEx(void *hook)')(hook));
 
-        // Raw input goes to a window of its own, which never shows.
-        const next = user32.func(
-          'intptr __stdcall DefWindowProcW(void *window, uint32 message, uintptr w, intptr l)',
-        );
-        const read = user32.func(
-          'uint32 __stdcall GetRawInputData(intptr input, uint32 command, void *data, _Inout_ uint32 *size, uint32 header)',
-        );
-        const proc = koffi.register(
-          (window: unknown, message: number, w: number | bigint, l: number | bigint) => {
-            try {
-              if (message === WM_INPUT) {
-                const data = Buffer.alloc(64);
-                const got = read(l, 0x10000003, data, [data.length], 24);
-                const key = got > 0 && got <= data.length ? rawKey(data) : null;
-                if (key) on.raw(key.vkCode, key.fromKeyboard);
-              }
-            } catch {
-              // One key less, so the two do not match and nothing counts.
-            }
-            return next(window, message, w, l);
-          },
-          koffi.pointer(Window),
-        );
-        undo.push(() => koffi.unregister(proc));
-        const window = user32.func(
-          'void *__stdcall CreateWindowExW(uint32 ex, str16 kind, str16 name, uint32 style, int x, int y, int w, int h, intptr parent, void *menu, void *instance, void *more)',
-        )(0, 'STATIC', '', 0, 0, 0, 0, 0, HWND_MESSAGE, null, null, null);
-        if (!window) throw new Error('no window for raw input');
-        undo.push(() => user32.func('bool __stdcall DestroyWindow(void *window)')(window));
-        const setProc = user32.func(
-          'intptr __stdcall SetWindowLongPtrW(void *window, int index, FdWindowProc *proc)',
-        );
-        if (!setProc(window, GWLP_WNDPROC, proc)) throw new Error('no window for raw input');
-        const register = user32.func(
-          'bool __stdcall RegisterRawInputDevices(FdRawDevice *devices, uint32 count, uint32 size)',
-        );
-        const size = koffi.sizeof(Device);
-        const keyboard = { page: 1, usage: 6 };
-        if (!register([{ ...keyboard, flags: RIDEV_INPUTSINK, window }], 1, size)) {
-          throw new Error('no raw input');
-        }
-        undo.push(() => register([{ ...keyboard, flags: RIDEV_REMOVE, window: null }], 1, size));
+        const raw = rawWindow({ page: 1, usage: 6 }, (data) => {
+          const key = data.length >= 36 ? rawKey(data) : null;
+          if (key) on.raw(key.vkCode, key.fromKeyboard);
+        });
+        if (!raw) throw new Error('no raw input');
+        undo.push(raw.end);
         return stop;
       } catch (err) {
         console.error('main: the keyboard check could not start:', err);
@@ -209,16 +185,10 @@ export function rawKey(data: Buffer): { vkCode: number; fromKeyboard: boolean } 
   return { vkCode: data.readUInt16LE(30), fromKeyboard: data.readBigUInt64LE(8) !== 0n };
 }
 
-let loaded: ReturnType<typeof load> | null = null;
-const library = () => {
-  loaded ??= load();
-  return loaded;
-};
-function load() {
-  const koffi = createRequire(import.meta.url)('koffi') as typeof import('koffi');
-  return {
-    koffi,
-    user32: koffi.load('user32.dll'),
+let hooks: { Key: ReturnType<Koffi['struct']>; Hook: ReturnType<Koffi['proto']> } | null = null;
+type Koffi = ReturnType<typeof library>['koffi'];
+const hookTypes = (koffi: Koffi) => {
+  hooks ??= {
     Key: koffi.struct('FdKey', {
       vkCode: 'uint32',
       scanCode: 'uint32',
@@ -227,14 +197,6 @@ function load() {
       extra: 'uintptr',
     }),
     Hook: koffi.proto('intptr __stdcall FdHookProc(int code, uintptr w, void *l)'),
-    Window: koffi.proto(
-      'intptr __stdcall FdWindowProc(void *window, uint32 message, uintptr w, intptr l)',
-    ),
-    Device: koffi.struct('FdRawDevice', {
-      page: 'uint16',
-      usage: 'uint16',
-      flags: 'uint32',
-      window: 'void *',
-    }),
   };
-}
+  return hooks;
+};

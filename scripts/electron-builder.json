@@ -3,6 +3,9 @@
   "productName": "FlightDirector",
   "electronVersion": "45.7.0",
   "asar": false,
+  "electronFuses": {
+    "enableNodeCliInspectArguments": false
+  },
   "npmRebuild": false,
   "directories": {
     "output": "../dist"

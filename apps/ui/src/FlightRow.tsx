@@ -288,6 +288,11 @@ export function FlightRow({
               by Assistant
             </span>
           )}
+          {flight.startedBy === 'app' && (
+            <span className="started-by" title="A connected app started this flight for you">
+              by an app
+            </span>
+          )}
           <RemoteMark flight={flight} />
           {usesChrome(flight.args) && !flight.exit && (
             <span

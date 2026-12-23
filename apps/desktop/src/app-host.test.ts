@@ -36,11 +36,17 @@ const setup = () => {
   });
   const state = { available: true };
   const shown: (string | null)[] = [];
+  const told: string[] = [];
+  const press = true;
   const flip = (b: Buffer) => Buffer.from(b.map((x) => x ^ 0x5a));
   const host = createAppHost({
     file,
     keys,
     show: (flight) => shown.push(flight),
+    presses: { start: () => true, stop: () => {}, take: () => press },
+    programOf: (port, ours) => ({ pid: port, startedAt: ours, file: 'C:\\Apps\\Helper.exe' }),
+    debugged: () => false,
+    tell: (text) => told.push(text),
     protector: {
       isAsyncEncryptionAvailable: async () => state.available,
       encryptStringAsync: async (text) => flip(Buffer.from(text)),
@@ -49,7 +55,7 @@ const setup = () => {
   });
   const ask = async (request: object) =>
     JSON.parse((await host(JSON.stringify({ type: 'app-host', id: 3, ...request }))) ?? 'null');
-  return { file, keyboard, state, shown, host, ask };
+  return { file, keyboard, state, shown, told, host, ask };
 };
 
 describe('connected apps in Electron main (#691)', () => {
@@ -83,6 +89,16 @@ describe('connected apps in Electron main (#691)', () => {
     expect(readFileSync(file, 'utf8')).toBe('{ damaged');
   });
 
+  it('says what the acts of an app need: a press, its program, and a debugger', async () => {
+    const { told, ask } = setup();
+    expect(await ask({ do: 'presses', on: true })).toMatchObject({ ok: true });
+    expect((await ask({ do: 'press' })).press).toBe(true);
+    expect((await ask({ do: 'program', port: 7, ours: 8 })).program).toMatchObject({ pid: 7 });
+    expect((await ask({ do: 'debugged' })).debugged).toBe(false);
+    await ask({ do: 'tell', text: 'Through Helper: stopped api' });
+    expect(told).toEqual(['Through Helper: stopped api']);
+  });
+
   it('leaves other lines to window control', async () => {
     const { host } = setup();
     expect(
@@ -100,8 +116,8 @@ describe('connected apps in Electron main (#691)', () => {
     for (const vk of [0x31, 0x62, 0x41, 0x39, 8, 0x33]) keyboard.press(vk);
     keyboard.focused = false;
     keyboard.press(0x34);
-    expect((await ask({ do: 'typed' })).typed).toEqual({ digits: '123', madeUp: false });
-    expect((await ask({ do: 'typed' })).typed).toEqual(NOTHING);
+    expect((await ask({ do: 'typed' })).typed).toMatchObject({ digits: '123', madeUp: false });
+    expect((await ask({ do: 'typed' })).typed).toMatchObject(NOTHING);
     await ask({ do: 'unwatch' });
     expect(keyboard.hooked).toBe(false);
     expect((await ask({ do: 'typed' })).ok).toBe(false);
@@ -115,7 +131,7 @@ describe('connected apps in Electron main (#691)', () => {
     keyboard.press(0x32, 0, false);
     expect((await ask({ do: 'typed' })).typed.madeUp).toBe(true);
     keyboard.press(0x31);
-    expect((await ask({ do: 'typed' })).typed).toEqual({ digits: '1', madeUp: false });
+    expect((await ask({ do: 'typed' })).typed).toMatchObject({ digits: '1', madeUp: false });
   });
 
   it('says when a program made up a digit, and does not count it', () => {

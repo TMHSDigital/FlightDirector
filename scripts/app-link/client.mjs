@@ -26,6 +26,9 @@ const hmac = (key, ...parts) =>
 const b64 = (bytes) => bytes.toString('base64url');
 const unb64 = (text) => Buffer.from(text, 'base64url');
 
+/** Of the messages of these types the first; the others wait for who asks for them. */
+const fits = (type, m) => !type || (Array.isArray(type) ? type.includes(m.type) : m.type === type);
+
 /** A connection with the key of `identity`: send(object), next(type?), socket, closed. */
 export function connect(port, identity, key, more = {}) {
   return new Promise((resolve, reject) => {
@@ -46,7 +49,7 @@ export function connect(port, identity, key, more = {}) {
     let text = '';
     const settle = () => {
       for (const want of [...wanted]) {
-        const at = got.findIndex((m) => !want.type || m.type === want.type);
+        const at = got.findIndex((m) => fits(want.type, m));
         if (at === -1 && !closed) continue;
         wanted.splice(wanted.indexOf(want), 1);
         want.resolve(at === -1 ? null : got.splice(at, 1)[0]);
@@ -71,7 +74,7 @@ export function connect(port, identity, key, more = {}) {
       resolve({
         socket,
         send: (message) => socket.write(`${JSON.stringify(message)}\n`),
-        /** The next message, of `type` if given; null once the connection has closed. */
+        /** The next message, of `type` (or one of several) if given; null once the connection has closed. */
         next: (type) =>
           new Promise((done) => {
             wanted.push({ type, resolve: done });
@@ -135,6 +138,62 @@ export async function hello(port, id, key, app, links = [1]) {
   const link = await connect(port, id, key);
   link.send({ type: 'hello', links, name: app, version: '1.0.0' });
   return { ...link, hello: await link.next() };
+}
+
+/**
+ * Ask to act, once hello said that acts are "closed" (with "none" there is nothing to ask).
+ * `show` gets the six digits for the user to type in FlightDirector. Resolves to null when it was
+ * not allowed; else `act` sends one act and resolves to its result, or to why the Allow ended.
+ */
+export async function askToAct(link, show, note = () => {}) {
+  const mine = randomBytes(32);
+  link.send({ type: 'acts.ask', commit: b64(sha256('fd-app-acts-commit-1', mine)) });
+  const reply = await link.next(['acts.nonce', 'acts']);
+  if (reply?.type !== 'acts.nonce') return null;
+  link.send({ type: 'acts.open', nonce: b64(mine) });
+  // With no context argument: an empty one gives other bytes.
+  const exported = link.socket.exportKeyingMaterial(32, 'fd-app-acts-1');
+  const theirs = unb64(reply.nonce);
+  const number = sha256('fd-app-acts-digits-1', exported, mine, theirs).readUInt32BE(0) % 1_000_000;
+  const digits = String(number).padStart(6, '0');
+  show(digits);
+  const answer = await link.next('acts');
+  if (answer?.state !== 'open') return null;
+  const grant = unb64(answer.grant);
+  const bind = link.socket.exportKeyingMaterial(32, 'fd-app-acts-bind-1');
+  note({ nonce: b64(mine), exported: b64(exported), digits, bind: b64(bind) });
+  return { ...acting(link, grant, bind), left: answer.left, grant };
+}
+
+/** After the connection broke off: go on with the Allow that `grant` is from. */
+export async function resumeActing(link, grant) {
+  const bind = link.socket.exportKeyingMaterial(32, 'fd-app-acts-bind-1');
+  link.send({ type: 'acts.resume', mac: b64(hmac(grant, 'resume', bind)) });
+  const answer = await link.next('acts');
+  if (answer?.state !== 'open') return null;
+  if (!timingSafeEqual(unb64(answer.mac), hmac(grant, 'resumed', bind))) return null;
+  return acting(link, grant, bind);
+}
+
+function acting(link, grant, bind) {
+  const result = async () => {
+    const m = await link.next(['act.result', 'acts']);
+    if (!m || m.type === 'acts') return m;
+    if (!timingSafeEqual(unb64(m.mac), hmac(grant, 'result', bind, m.body))) return null;
+    return JSON.parse(m.body);
+  };
+  return {
+    act: (what) => {
+      const body = JSON.stringify({ id: b64(randomBytes(12)), ...what });
+      link.send({ type: 'act', body, mac: b64(hmac(grant, 'act', bind, body)) });
+      return result();
+    },
+    look: (id) => {
+      link.send({ type: 'act.look', id });
+      return result();
+    },
+    end: () => link.send({ type: 'acts.end' }),
+  };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

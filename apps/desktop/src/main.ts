@@ -1,10 +1,21 @@
 // Electron main: starts the daemon, opens the board, and wires the tray, Houston, hotkeys,
 // pop-outs, updates, Close vs Quit, and the daemon supervisor (docs/SPEC.md, Architecture).
+
 import { spawn } from 'node:child_process';
 import { stat } from 'node:fs/promises';
+import inspector from 'node:inspector';
 import path from 'node:path';
 import { type DaemonConnection, WindowRequest } from '@fd/shared';
-import { app, BrowserWindow, dialog, ipcMain, safeStorage, screen, shell } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  Notification,
+  safeStorage,
+  screen,
+  shell,
+} from 'electron';
 import { createAppHost } from './app-host.js';
 import { createWindowControl, type Page, type WindowControl } from './assistant-window.js';
 import {
@@ -32,7 +43,9 @@ import {
 import { MainTrace, traceSender } from './main-trace.js';
 import { flightFolder, openFlightFolder, openLegal } from './open-actions.js';
 import { startPopouts } from './popouts.js';
+import { programOf } from './program-of.js';
 import { createKeyWatch } from './real-keys.js';
+import { createPressWatch } from './real-press.js';
 import { onDaemonClosed } from './supervise.js';
 import { findTailscale, phoneServe } from './tailscale.js';
 import { createTray, startHouston } from './tray.js';
@@ -95,9 +108,11 @@ app
     // Connected apps (#691): their keys in protected storage, and which digits real keys typed.
     // Digits count only in the board's own window; its page says when the field has the focus.
     let board: BrowserWindow | null = null;
+    let appNote: Notification | null = null;
     const realKeys = createKeyWatch(
       () => board !== null && BrowserWindow.getFocusedWindow() === board,
     );
+    const realPresses = createPressWatch();
     const appHost = createAppHost({
       file: path.join(app.getPath('userData'), 'app-keys.json'),
       protector: safeStorage,
@@ -108,6 +123,23 @@ app
         // Never as a click on a toast does: that marks the flight as seen and puts the keyboard
         // in its terminal, where the next key could answer Claude's own prompt.
         board.webContents.send('fd:point-out-flight', flight);
+      },
+      presses: realPresses,
+      programOf,
+      debugged: () =>
+        inspector.url() !== undefined ||
+        app.commandLine.hasSwitch('remote-debugging-port') ||
+        app.commandLine.hasSwitch('remote-debugging-pipe'),
+      tell: (text) => {
+        // One at a time, and never in a run that keeps off the user's screen.
+        appNote?.close();
+        // The board shows it itself; a pop-out does not.
+        if (background || (board && !board.isDestroyed() && board.isFocused())) return;
+        appNote = new Notification({ title: 'FlightDirector', body: text, silent: true });
+        appNote.on('click', () => {
+          if (board && !board.isDestroyed()) showWindow(board);
+        });
+        appNote.show();
       },
     });
     const onDaemonRequest = (line: string, answer: (line: string) => void) => {
@@ -561,7 +593,10 @@ app
     // How the last daemon ended, for the restarted one's diagnostics report (#470).
     let previousRun: string | undefined;
     const supervise = (watched: typeof daemon) => {
-      watched.child.once('close', () => realKeys.stop());
+      watched.child.once('close', () => {
+        realKeys.stop();
+        realPresses.stop();
+      });
       watched.child.once('close', (code: number | null) =>
         onDaemonClosed({
           quitting: () => quitting,

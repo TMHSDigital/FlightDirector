@@ -17,3 +17,8 @@ paths = [
   '''packages/daemon/src/(landing|landing-watch|conflicts|server)\.test\.ts''',
   '''apps/ui/src/constellation\.test\.ts''',
 ]
+
+[[allowlists]]
+description = "Connected apps: the key that made-up, fixed inputs must give, in a test's snapshot"
+targetRules = ["generic-api-key"]
+paths = ['''packages/daemon/src/__snapshots__/apps\.test\.ts\.snap''']

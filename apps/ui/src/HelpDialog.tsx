@@ -603,6 +603,11 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                     <strong>Devices</strong>: Tailscale, and paired phones and PCs.
                   </li>
                   <li>
+                    <strong>Connected apps</strong>: let another app on this PC show your flights.
+                    Connect it by typing the six digits it shows; <strong>Remove</strong> ends it at
+                    once. It cannot answer a permission.
+                  </li>
+                  <li>
                     <strong>Claude Code</strong>: whether it is signed in, and{' '}
                     <strong>Sign in to Claude Code</strong>, which runs its own sign-in in a tile.
                     The line at the foot of the flight list says how long the sign-in is good for.

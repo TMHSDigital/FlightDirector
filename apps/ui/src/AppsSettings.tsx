@@ -1,0 +1,247 @@
+import { type AppsState, errorText, MAX_APP_NAME, MAX_APPS } from '@fd/shared';
+import { useEffect, useRef, useState } from 'react';
+import type { AppsApi } from './daemon';
+import { relativeTime, useNow } from './time';
+
+/**
+ * Settings, Connected apps (docs/SPEC.md, Connected apps; #691): turn the link on or off, connect
+ * an app by typing the digits it shows, and remove apps. All of it is the user's alone: window
+ * control refuses every control, and the digits count only from a real keyboard.
+ */
+export function AppsSettings({ api, shown }: { api: AppsApi; shown: boolean }) {
+  const [state, setState] = useState<AppsState | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [digits, setDigits] = useState('');
+  const [label, setLabel] = useState<string | null>(null);
+  const now = useNow(30_000);
+  const alive = useRef(true);
+  const field = useRef<HTMLInputElement>(null);
+
+  // Read while the page shows: an app that asks, connects, or goes shows up without a click.
+  useEffect(() => {
+    if (!shown) return;
+    alive.current = true;
+    const read = () =>
+      api.get().then(
+        (next) => {
+          if (alive.current) setState(next);
+        },
+        (err: unknown) => {
+          if (alive.current) setError(errorText(err));
+        },
+      );
+    void read();
+    const timer = setInterval(read, 1000);
+    return () => {
+      alive.current = false;
+      clearInterval(timer);
+    };
+  }, [shown, api]);
+
+  const asking = state?.pairing?.app ?? null;
+  useEffect(() => {
+    if (asking === null || !shown) return;
+    setDigits('');
+    field.current?.focus();
+    // Hidden or gone, the field may never say that it lost the focus.
+    return () => void api.fieldFocused(false).catch(() => {});
+  }, [asking, shown, api]);
+
+  // What was said about the digits is over with the pairing.
+  const pairingNow = state?.pairing != null;
+  useEffect(() => {
+    if (!pairingNow) setError(null);
+  }, [pairingNow]);
+
+  const run = async (act: () => Promise<AppsState>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const next = await act();
+      if (alive.current) setState(next);
+    } catch (err) {
+      if (!alive.current) return;
+      setError(errorText(err));
+      setDigits('');
+      await api.get().then(setState, () => {});
+    } finally {
+      if (alive.current) setBusy(false);
+    }
+  };
+
+  if (!state) return <p className="muted">{error ?? 'Reading connected apps...'}</p>;
+  const { pairing } = state;
+  return (
+    <div className="phone-settings" data-assistant-private="Settings, Connected apps">
+      <label className="row">
+        <input
+          type="checkbox"
+          checked={state.on}
+          disabled={busy}
+          onChange={(e) => {
+            const on = e.target.checked;
+            void run(() => api.setOn(on));
+          }}
+        />
+        Let connected apps look in
+      </label>
+      <p className="muted">
+        Another app on this PC, such as a personal assistant, can then show your flights: their
+        names, projects, and status, what waits for you with the command or question, and the start
+        of Claude's last message. It gets no other terminal text, and no folder paths except where a
+        command or message names one. It cannot change anything or answer a permission. Only apps
+        you connect here get in, and only from this PC.
+      </p>
+      {state.error && (
+        <p className="error" role="alert">
+          Apps cannot connect: {state.error}
+        </p>
+      )}
+      {state.notice && (
+        <div className="row" role="alert">
+          <p className="error">{state.notice}</p>
+          <button type="button" disabled={busy} onClick={() => void run(api.dismissNotice)}>
+            Dismiss
+          </button>
+        </div>
+      )}
+      {state.on && (
+        <>
+          <form
+            className="row"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (label !== null)
+                void run(() => api.setLabel(label.trim())).then(() => setLabel(null));
+            }}
+          >
+            <label htmlFor="apps-label">Apps call this computer</label>
+            <input
+              id="apps-label"
+              value={label ?? state.label}
+              maxLength={MAX_APP_NAME}
+              spellCheck={false}
+              onChange={(e) => setLabel(e.target.value)}
+            />
+            {label !== null && label !== state.label && (
+              <button type="submit" disabled={busy || !label.trim()}>
+                Save
+              </button>
+            )}
+          </form>
+          <h4>Apps</h4>
+          {state.apps.length === 0 && !pairing && <p className="muted">No app is connected.</p>}
+          {state.apps.length > 0 && (
+            <ul className="phone-devices">
+              {state.apps.map((a) => (
+                <li key={a.id}>
+                  <span className="phone-device-name">{a.name}</span>
+                  <span className="muted">
+                    {a.connected
+                      ? 'connected now'
+                      : a.lastSeenAt
+                        ? `last here ${relativeTime(a.lastSeenAt, now)}`
+                        : 'not here yet'}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    aria-label={`Remove ${a.name}`}
+                    title="Forget this app: its connection closes at once and it must be connected again"
+                    onClick={() => void run(() => api.remove(a.id))}
+                  >
+                    Remove
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {pairing ? (
+            <form
+              className="phone-pairing"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (/^\d{6}$/.test(digits) && !busy) void run(() => api.digits(digits));
+              }}
+            >
+              {asking === null ? (
+                <p role="status">
+                  Now choose to connect to FlightDirector in the other app. It has five minutes.
+                </p>
+              ) : (
+                <>
+                  <p>
+                    A program that says it is <strong>{asking}</strong> wants to see your flights.
+                    Type the six digits that {asking} shows. If it shows none, cancel.
+                  </p>
+                  <div className="row">
+                    <label htmlFor="apps-digits">Six digits</label>
+                    <input
+                      id="apps-digits"
+                      ref={field}
+                      className="apps-digits"
+                      value={digits}
+                      inputMode="numeric"
+                      autoComplete="off"
+                      maxLength={6}
+                      // Not disabled, which would take the focus from it.
+                      readOnly={busy}
+                      onFocus={() => void api.fieldFocused(true).catch(() => {})}
+                      onBlur={() => void api.fieldFocused(false).catch(() => {})}
+                      onChange={(e) => setDigits(e.target.value.replace(/\D/g, ''))}
+                    />
+                    <button
+                      type="submit"
+                      className="primary"
+                      disabled={busy || digits.length !== 6}
+                    >
+                      Connect
+                    </button>
+                  </div>
+                  <p className="muted">
+                    Type them here, on your keyboard. Pasting does not count.{' '}
+                    {pairing.triesLeft < 3 && `Tries left: ${pairing.triesLeft}.`}
+                  </p>
+                </>
+              )}
+              <div className="row">
+                <button type="button" onClick={() => void run(api.cancelPairing)}>
+                  Cancel
+                </button>
+              </div>
+            </form>
+          ) : (
+            <>
+              {state.ended && (
+                <p className="error" role="alert">
+                  No app was connected. {state.ended}
+                </p>
+              )}
+              <div className="row">
+                <button
+                  type="button"
+                  className="primary"
+                  disabled={busy || !state.listening || state.apps.length >= MAX_APPS}
+                  title={
+                    state.apps.length >= MAX_APPS
+                      ? `At most ${MAX_APPS} apps can be connected`
+                      : undefined
+                  }
+                  onClick={() => void run(api.startPairing)}
+                >
+                  Connect an app
+                </button>
+              </div>
+            </>
+          )}
+        </>
+      )}
+      {error && error !== state.ended && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}

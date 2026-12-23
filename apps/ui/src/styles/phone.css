@@ -424,3 +424,13 @@ html.phone .row-quick > button:not(.row-more) {
     margin: 0 auto;
   }
 }
+
+.phone-settings .row:has(> #apps-label, > #apps-digits) {
+  align-items: center;
+}
+
+.apps-digits {
+  width: 9ch;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.2em;
+}

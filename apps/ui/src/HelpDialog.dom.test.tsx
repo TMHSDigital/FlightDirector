@@ -68,6 +68,7 @@ describe('HelpDialog', () => {
       'Rules',
       'Assistant',
       'Devices',
+      'Connected apps',
       'Claude Code',
       'Updates',
       'Logs',

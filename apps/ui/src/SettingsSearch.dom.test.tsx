@@ -17,6 +17,7 @@ const open = () =>
     <SettingsDialog
       launches={nothing() as never}
       phone={nothing() as never}
+      apps={nothing() as never}
       onClose={() => {}}
       onHelp={() => {}}
       onSaveSettings={async () => {}}

@@ -2,6 +2,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { type DaemonReady, remoteSessionName, SIGN_IN_UNKNOWN } from '@fd/shared';
+import { AppHostBridge, stoppingWhy } from './app-host.js';
+import { AppsService } from './apps.js';
 import { AssistantService, AssistantStore } from './assistant.js';
 import { AssistantAsks } from './assistant-asks.js';
 import { AssistantLog } from './assistant-log.js';
@@ -203,7 +205,22 @@ const assistant = new AssistantService({
 // Window control for the Assistant: requests to Electron main go out as lines on stdout, and its
 // answers come back as lines on stdin (docs/SPEC.md, Assistant). Nothing listens for them.
 const windowBridge = new WindowBridge((line) => process.stdout.write(`${line}\n`));
-createInterface({ input: process.stdin }).on('line', (line) => windowBridge.receive(line));
+// Connected apps (docs/SPEC.md, Connected apps; #691): their keys and the keyboard check go the
+// same way. Loaded once the ready line is out, since main reads nothing before it.
+const appHost = new AppHostBridge((line) => process.stdout.write(`${line}\n`));
+const apps = new AppsService({
+  file: dataDir ? path.join(dataDir, 'connected-apps.json') : null,
+  linkFile: dataDir ? path.join(dataDir, 'app-link.json') : null,
+  host: appHost,
+  version: process.env.FD_APP_VERSION ?? '0.0.0',
+  startedAt,
+});
+let stoppingFor: 'quit' | 'update' = 'quit';
+createInterface({ input: process.stdin }).on('line', (line) => {
+  windowBridge.receive(line);
+  appHost.receive(line);
+  stoppingFor = stoppingWhy(line) ?? stoppingFor;
+});
 // What the Assistant asks the user to allow; released on shutdown so Quit never waits on one.
 const asks = new AssistantAsks();
 // Question cards (#637): released on shutdown too, so Quit never waits on one.
@@ -266,6 +283,7 @@ const server = createDaemonServer(token, {
   questions,
   window: windowBridge,
   phone,
+  apps,
   // Electron main says where the built UI is; the phone listener serves it as the phone page.
   phoneUiDir: process.env.FD_UI_DIR ?? null,
   assistantLog,
@@ -291,6 +309,7 @@ listenLocal(server).then(
     // From here no log line waits for Electron main to read it (#568); while starting they are
     // written at once, so a failure to start loses none.
     unblockStderr();
+    void apps.load();
     // Stalls of the event loop go to daemon.log with what was in progress (#549); from here, so
     // the work of starting up is not taken for one.
     watchStalls(() => registry.list().length);
@@ -335,6 +354,8 @@ wireStop(
       [
         // A phone's last change is on disk.
         { name: 'devices.json', settled: () => phone.dispose() },
+        // Connected apps hear why it goes, and the file with the port goes too.
+        { name: 'connected apps', settled: () => apps.dispose(stoppingFor) },
         { name: 'clones', settled: () => clones.dispose() },
         { name: 'packages', settled: () => packs.dispose() },
         { name: 'moved projects', settled: () => opens.dispose() },

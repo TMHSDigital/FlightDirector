@@ -2,6 +2,7 @@
 
 import type http from 'node:http';
 import type { DaemonErrors, GitHubRepoList, IssueList, Preflight } from '@fd/shared';
+import type { AppsService } from '../apps.js';
 import type { AssistantService } from '../assistant.js';
 import type { AssistantAsks } from '../assistant-asks.js';
 import type { AssistantLog } from '../assistant-log.js';
@@ -79,6 +80,8 @@ export interface DaemonServices extends MissionBase {
   window?: WindowBridge;
   /** Device access (phone.ts); one that is off and kept in memory when omitted. */
   phone?: PhoneService;
+  /** Connected apps (apps.ts); off and kept in memory when omitted. */
+  apps?: AppsService;
   /** The built UI the phone listener serves as the phone page; none when omitted. */
   phoneUiDir?: string | null;
 }
@@ -105,6 +108,7 @@ export type Services = DaemonServices &
     flightRecords: FlightRecords;
     window: WindowBridge;
     phone: PhoneService;
+    apps: AppsService;
     /** What changed on the board, for the Assistant's checks. */
     changes: ChangeJournal;
     /** The repeating quick action (repeat.ts). */

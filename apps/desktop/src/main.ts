@@ -4,7 +4,8 @@ import { spawn } from 'node:child_process';
 import { stat } from 'node:fs/promises';
 import path from 'node:path';
 import { type DaemonConnection, WindowRequest } from '@fd/shared';
-import { app, BrowserWindow, dialog, ipcMain, screen, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, safeStorage, screen, shell } from 'electron';
+import { createAppHost } from './app-host.js';
 import { createWindowControl, type Page, type WindowControl } from './assistant-window.js';
 import {
   allowedExternalUrl,
@@ -31,6 +32,7 @@ import {
 import { MainTrace, traceSender } from './main-trace.js';
 import { flightFolder, openFlightFolder, openLegal } from './open-actions.js';
 import { startPopouts } from './popouts.js';
+import { createKeyWatch } from './real-keys.js';
 import { onDaemonClosed } from './supervise.js';
 import { findTailscale, phoneServe } from './tailscale.js';
 import { createTray, startHouston } from './tray.js';
@@ -90,7 +92,21 @@ app
     let windowControl: WindowControl | null = null;
     // Electron main's events for the detailed trace (main-trace.ts), once the daemon is up.
     let mainTrace: MainTrace | null = null;
+    // Connected apps (#691): their keys in protected storage, and which digits real keys typed.
+    // Digits count only in the board's own window; its page says when the field has the focus.
+    let board: BrowserWindow | null = null;
+    const realKeys = createKeyWatch(
+      () => board !== null && BrowserWindow.getFocusedWindow() === board,
+    );
+    const appHost = createAppHost({
+      file: path.join(app.getPath('userData'), 'app-keys.json'),
+      protector: safeStorage,
+      keys: realKeys,
+    });
     const onDaemonRequest = (line: string, answer: (line: string) => void) => {
+      void appHost(line).then((reply) => {
+        if (reply !== null) answer(reply);
+      });
       let request: ReturnType<typeof WindowRequest.safeParse>;
       try {
         request = WindowRequest.safeParse(JSON.parse(line));
@@ -126,9 +142,13 @@ app
     // also happens if this process dies. Quit waits for the daemon to exit, a few seconds at most,
     // and ends it if it has not (#617).
     let daemonStopped = false;
+    let updating = false;
     app.on('will-quit', (event) => {
       if (daemonStopped) return;
       event.preventDefault();
+      // Connected apps are told why it goes, which the daemon cannot see.
+      const stopping = { type: 'stopping', why: updating ? 'update' : 'quit' };
+      if (daemon.child.stdin.writable) daemon.child.stdin.write(`${JSON.stringify(stopping)}\n`);
       void stopDaemon(daemon.child)
         .then((ended) => {
           if (ended) log.write('main: the daemon did not stop in time at Quit, so it was ended\n');
@@ -148,6 +168,7 @@ app
     const workAreas = () => screen.getAllDisplays().map((d) => d.workArea);
     const boardBounds = onScreen(windowState.board?.bounds, workAreas());
     const win = createWindow('', boardBounds);
+    board = win;
     // A board page that could not load, or stopped responding, in daemon.log (#463).
     watchWindow(win.webContents, 'board', (text) => log.write(text));
     // Each message the board sends main (not the answers it waits on), by channel only.
@@ -464,6 +485,7 @@ app
       // offers in the updated app (#350).
       async () => {
         await flushCloses();
+        updating = true;
         quitting = true;
         app.quit();
       },
@@ -516,6 +538,7 @@ app
     // How the last daemon ended, for the restarted one's diagnostics report (#470).
     let previousRun: string | undefined;
     const supervise = (watched: typeof daemon) => {
+      watched.child.once('close', () => realKeys.stop());
       watched.child.once('close', (code: number | null) =>
         onDaemonClosed({
           quitting: () => quitting,

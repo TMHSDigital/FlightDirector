@@ -1246,6 +1246,7 @@ export function Board({
                         onSaveSettings={saveSettings}
                         readAssistantLog={actions.assistantLog}
                         phone={actions.phone}
+                        apps={actions.apps}
                         onAssistantLevel={assistant.setLevel}
                         onRestartAssistant={actions.restartAssistant}
                         onClose={() => setSettingsOpen(null)}

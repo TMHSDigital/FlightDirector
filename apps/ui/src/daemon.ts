@@ -1,6 +1,7 @@
 import {
   ActivityFeed,
   type ActivityShow,
+  AppsState,
   AssistantLogEntry,
   type AssistantRepeat,
   BranchList,
@@ -46,8 +47,8 @@ import {
   type MovedBackRequest,
   MovedBackStatus,
   MovedLook,
-  type MovedOpenRequest,
   MovedNotice,
+  type MovedOpenRequest,
   MovedStatus,
   type MoveRequest,
   MoveStatus,
@@ -221,10 +222,10 @@ export interface FlightActions {
   cancelMoved(id: string): Promise<MovedStatus>;
   /** Bring it back into a project that is there (#690): see MovedApi. */
   bringBack(request: MovedBackRequest): Promise<MovedBackStatus>;
-  backStatus(id: string): Promise<MovedBackStatus>;
   /** What a start did with a switch to moved work that was cut off, or null. */
   movedNotice(): Promise<string | null>;
   movedNoticeSeen(): Promise<void>;
+  backStatus(id: string): Promise<MovedBackStatus>;
   backAgain(id: string): Promise<MovedBackStatus>;
   backSwitch(id: string, state: string): Promise<MovedBackStatus>;
   closeBack(id: string): Promise<MovedBackStatus>;
@@ -292,6 +293,8 @@ export interface FlightActions {
   activity(show: ActivityShow, limit: number): Promise<ActivityFeed>;
   /** Device access, for Settings, Devices. */
   phone: PhoneApi;
+  /** Connected apps, for Settings. */
+  apps: AppsApi;
   /** The repeating quick action. */
   repeat: RepeatApi;
 }
@@ -307,6 +310,39 @@ export interface PhoneApi {
   confirm(allow: boolean): Promise<PhoneState>;
   remove(id: string): Promise<PhoneState>;
   removeAll(): Promise<PhoneState>;
+}
+
+/** Connected apps (docs/SPEC.md, Connected apps; #691), for Settings. */
+export interface AppsApi {
+  get(): Promise<AppsState>;
+  setOn(on: boolean): Promise<AppsState>;
+  setLabel(label: string): Promise<AppsState>;
+  startPairing(): Promise<AppsState>;
+  cancelPairing(): Promise<AppsState>;
+  /** The digits the app shows, as typed on the keyboard; rejects with why they are not taken. */
+  /** The digits field got or lost the focus: only what is typed in it counts. */
+  fieldFocused(focused: boolean): Promise<void>;
+  digits(digits: string): Promise<AppsState>;
+  remove(id: string): Promise<AppsState>;
+  dismissNotice(): Promise<AppsState>;
+}
+
+export function appsApi(conn: DaemonConnection): AppsApi {
+  const ask = async (method: string, path: string, body?: unknown) =>
+    AppsState.parse(await request(conn, method, path, body));
+  return {
+    get: () => ask('GET', '/apps'),
+    setOn: (on) => ask('POST', '/apps/on', { on }),
+    setLabel: (label) => ask('POST', '/apps/label', { label }),
+    startPairing: () => ask('POST', '/apps/pairing'),
+    cancelPairing: () => ask('DELETE', '/apps/pairing'),
+    fieldFocused: async (focused) => {
+      await ask('POST', '/apps/pairing/field', { focused });
+    },
+    digits: (digits) => ask('POST', '/apps/pairing/digits', { digits }),
+    remove: (id) => ask('DELETE', `/apps/paired/${encodeURIComponent(id)}`),
+    dismissNotice: () => ask('DELETE', '/apps/notice'),
+  };
 }
 
 /** The repeating quick action, as the user sets it (docs/SPEC.md, Assistant, Autopilot). */
@@ -373,6 +409,10 @@ export function flightActions(conn: DaemonConnection): FlightActions {
       MovedStatus.parse(await request(conn, 'GET', `/moved/open/${encodeURIComponent(id)}`)),
     cancelMoved: async (id) =>
       MovedStatus.parse(await request(conn, 'DELETE', `/moved/open/${encodeURIComponent(id)}`)),
+    movedNotice: async () => MovedNotice.parse(await request(conn, 'GET', '/moved/notice')).text,
+    movedNoticeSeen: async () => {
+      await request(conn, 'DELETE', '/moved/notice');
+    },
     bringBack: async (body) =>
       MovedBackStatus.parse(await request(conn, 'POST', '/moved/back', body)),
     backStatus: async (id) => MovedBackStatus.parse(await request(conn, 'GET', backPath(id))),
@@ -405,13 +445,10 @@ export function flightActions(conn: DaemonConnection): FlightActions {
     activity: async (show, limit) =>
       ActivityFeed.parse(await request(conn, 'GET', `/activity?show=${show}&limit=${limit}`)),
     phone: phoneApi(conn),
+    apps: appsApi(conn),
     repeat: repeatApi(conn),
     answerAssistantAsk: async (askId, allow) => {
       await request(conn, 'POST', `/assistant/asks/${encodeURIComponent(askId)}`, { allow });
-    },
-    movedNotice: async () => MovedNotice.parse(await request(conn, 'GET', '/moved/notice')).text,
-    movedNoticeSeen: async () => {
-      await request(conn, 'DELETE', '/moved/notice');
     },
     // Sent after its time for Undo, which may be as the page goes: keepalive lets it finish then.
     close: async (id) => {

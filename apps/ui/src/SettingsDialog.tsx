@@ -20,10 +20,11 @@ import {
 } from '@fd/shared';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import markUrl from '../../../docs/brand/mark.svg';
+import { AppsSettings } from './AppsSettings';
 import { AssistantLevelSettings } from './AssistantLevelSettings';
 import type { LogQuery } from './AssistantLogView';
 import { DaemonErrorsList } from './DaemonErrorsList';
-import type { LaunchApi, PhoneApi } from './daemon';
+import type { AppsApi, LaunchApi, PhoneApi } from './daemon';
 import { useDialogFocus } from './dialogFocus';
 import { FlightPromptsSettings } from './FlightPromptsSettings';
 import { HotkeysEditor } from './HotkeysEditor';
@@ -62,12 +63,15 @@ export function SettingsDialog({
   onAssistantLevel,
   onRestartAssistant,
   phone,
+  apps,
   initialPage = 'notifications',
 }: {
   /** Stop the Assistant and start it again, so its start settings apply now (#637). */
   onRestartAssistant: () => Promise<unknown>;
   /** Device access, for the Devices page. */
   phone: PhoneApi;
+  /** Connected apps, for their page. */
+  apps: AppsApi;
   launches: LaunchApi;
   onClose: () => void;
   /** The page shown first: Hotkeys for the palette's Change hotkeys. */
@@ -754,6 +758,17 @@ export function SettingsDialog({
             >
               <h3>Devices</h3>
               <PhoneSettings phone={phone} shown={page === 'phone'} />
+            </section>
+
+            <section
+              id="settings-apps"
+              role="tabpanel"
+              hidden={page !== 'apps'}
+              // Which programs may look in is the user's alone to decide.
+              data-assistant-protected
+            >
+              <h3>Connected apps</h3>
+              <AppsSettings api={apps} shown={page === 'apps'} />
             </section>
 
             <section

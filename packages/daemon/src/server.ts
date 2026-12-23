@@ -5,6 +5,8 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { assistantEnabled, SIGN_IN_UNKNOWN } from '@fd/shared';
+import { AppHostBridge } from './app-host.js';
+import { AppsService } from './apps.js';
 import { AssistantService, AssistantStore } from './assistant.js';
 import { AssistantAsks } from './assistant-asks.js';
 import { AssistantLog } from './assistant-log.js';
@@ -38,6 +40,7 @@ import { RepeatService } from './repeat.js';
 import { RepoDefaultsStore } from './repo-defaults.js';
 import { ReportBack } from './report-back.js';
 import { APP_PATHS, APP_ROUTES } from './routes/app.js';
+import { APPS_PATHS, APPS_ROUTES } from './routes/apps.js';
 import { FLIGHT_PATHS, FLIGHT_ROUTES } from './routes/flights.js';
 import { GIT_PATHS, GIT_ROUTES } from './routes/git.js';
 import { handleBoard, handleHook } from './routes/hooks.js';
@@ -105,6 +108,15 @@ export function createDaemonServer(token: string, withoutDefaults: DaemonService
     window: given.window ?? new WindowBridge(() => {}, 0),
     // Off, with nothing on disk: no phone listener ever starts.
     phone: given.phone ?? new PhoneService({ file: null }),
+    // Off, with no Electron main to keep a key: no app can connect.
+    apps:
+      given.apps ??
+      new AppsService({
+        file: null,
+        linkFile: null,
+        host: new AppHostBridge(() => {}, 0),
+        version: '0.0.0',
+      }),
     // What changed on the board, for the Assistant's checks (changes.ts).
     changes: given.changes ?? new ChangeJournal(),
     recording: given.recording ?? new RecordingService(trace),
@@ -407,6 +419,7 @@ const ROUTES: Route[] = [
   ...GIT_ROUTES,
   ...FLIGHT_ROUTES,
   ...APP_ROUTES,
+  ...APPS_ROUTES,
   ...PHONE_ROUTES,
 ];
 
@@ -419,6 +432,7 @@ const FIXED_ROUTES: Record<string, FixedRoute> = {
   ...MISSION_PATHS,
   ...GIT_PATHS,
   ...APP_PATHS,
+  ...APPS_PATHS,
   ...PHONE_PATHS,
 };
 

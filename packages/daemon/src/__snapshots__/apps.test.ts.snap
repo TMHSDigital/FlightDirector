@@ -1,0 +1,8 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`connected apps: pairing (#691) > gives both sides the same digits and key, as recorded 1`] = `
+{
+  "digits": "407002",
+  "key": "0dd31739c92cc9cb25a9daa751843ef5d843a5c682223e1634f64cec3fc2abdb",
+}
+`;

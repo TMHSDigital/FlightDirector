@@ -1,0 +1,97 @@
+// @vitest-environment jsdom
+import type { AppsState } from '@fd/shared';
+import { act } from 'react';
+import { describe, expect, it, vi } from 'vitest';
+import { AppsSettings } from './AppsSettings';
+import { click as press, render } from './testDom';
+
+const click = async (el: HTMLElement | undefined) => {
+  if (!el) throw new Error('nothing to click');
+  press(el);
+  await act(async () => {});
+};
+const typeInto = (box: HTMLInputElement, text: string) =>
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(box, text);
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+
+const OFF: AppsState = {
+  on: false,
+  listening: false,
+  error: null,
+  label: 'This PC',
+  apps: [],
+  pairing: null,
+  ended: null,
+  notice: null,
+};
+const ON: AppsState = { ...OFF, on: true, listening: true };
+
+const show = async (state: AppsState) => {
+  let now = state;
+  const to = (next: Partial<AppsState>) =>
+    vi.fn(async () => {
+      now = { ...now, ...next };
+      return now;
+    });
+  const api = {
+    get: vi.fn(async () => now),
+    setOn: to({ on: true, listening: true }),
+    setLabel: to({ label: 'Desk' }),
+    startPairing: to({ pairing: { endsAt: 1, app: null, triesLeft: 3 } }),
+    fieldFocused: vi.fn(async (_focused: boolean) => {}),
+    cancelPairing: to({ pairing: null }),
+    digits: vi.fn(async (_digits: string): Promise<AppsState> => {
+      throw new Error('Those are not the digits the app shows.');
+    }),
+    remove: to({ apps: [] }),
+    dismissNotice: to({ notice: null }),
+  };
+  const { host } = render(<AppsSettings api={api} shown />);
+  await act(async () => {});
+  const button = (text: string) =>
+    [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === text);
+  return { api, host, button };
+};
+
+describe('Settings, Connected apps (#691)', () => {
+  it('shows only the switch while it is off', async () => {
+    const { api, host, button } = await show(OFF);
+    expect(button('Connect an app')).toBeUndefined();
+    await click(host.querySelector('input[type=checkbox]') as HTMLInputElement);
+    expect(api.setOn).toHaveBeenCalledWith(true);
+    expect(button('Connect an app')).toBeDefined();
+  });
+
+  it('asks for the digits the app shows, and never shows any itself', async () => {
+    const { api, host, button } = await show({
+      ...ON,
+      pairing: { endsAt: 1, app: 'Helper', triesLeft: 3 },
+    });
+    expect(host.textContent).toContain('A program that says it is Helper');
+    const input = host.querySelector('#apps-digits') as HTMLInputElement;
+    expect(document.activeElement).toBe(input);
+    expect(api.fieldFocused).toHaveBeenLastCalledWith(true);
+    expect((button('Connect') as HTMLButtonElement).disabled).toBe(true);
+    typeInto(input, '12a3456');
+    await click(button('Connect'));
+    await act(async () => {});
+    expect(api.digits).toHaveBeenCalledWith('123456');
+    expect(host.querySelector('[role=alert]')?.textContent).toContain('not the digits');
+    expect(input.value).toBe('');
+  });
+
+  it('names a program that tried to be an app, and removes an app', async () => {
+    const { api, host, button } = await show({
+      ...ON,
+      notice: 'Another program tried to connect as Helper.',
+      apps: [{ id: 'a', name: 'Helper', pairedAt: 1, lastSeenAt: null, connected: true }],
+    });
+    expect(host.textContent).toContain('connected now');
+    await click(button('Dismiss'));
+    expect(host.textContent).not.toContain('Another program');
+    await click(button('Remove'));
+    expect(api.remove).toHaveBeenCalledWith('a');
+  });
+});

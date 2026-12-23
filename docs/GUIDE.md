@@ -41,6 +41,16 @@ It is off by default, never reachable from the public internet, and a paired pho
 | <img src="images/phone.png" width="300" alt="The phone page at a phone's size: the Assistant's reply and box, and a permission card for credit-notes under Waiting on you with Allow and Deny, above the saved launches and Recent; Flights, Terminal, and Files and Git along the bottom"> | ![Settings, Devices: the usable but unstable note, device access turned on, Tailscale sending the demo tailnet's address to FlightDirector, and a pairing QR code with, for another PC, the address and code to type](images/settings-phone.png) |
 | **The phone page.** Cards, the Assistant, and every flight, with a terminal one tap away. | **Settings, Devices.** Turn it on, let the app set up Tailscale Serve, and pair. |
 
+## Connected apps
+
+For another app on this PC that shows your flights, such as a personal assistant. It is off by default.
+
+1. In **Settings**, **Connected apps**, tick **Let connected apps look in**, then **Connect an app**.
+2. In the other app, choose to connect to FlightDirector. It shows six digits.
+3. Type them in FlightDirector, on the keyboard. Pasting does not count, which keeps out programs that would type them for you. Then check that FlightDirector lists the app as connected.
+
+Only apps on this PC can connect, and **Remove** ends one at once. If FlightDirector says two programs connected as your app, and you did not start it twice, remove the app and connect it again.
+
 ## Hotkeys and controls
 
 Every hotkey can be changed under **Settings**, at the bottom of the sidebar. Keys a terminal needs, such as `Ctrl+R`, `Ctrl+W`, and `Ctrl+K`, always go to the focused flight, so a hotkey needs two of Ctrl, Alt, and Shift, or a function key.

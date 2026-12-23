@@ -14,6 +14,7 @@ export const SETTINGS_SECTIONS = [
   { id: 'assistant', label: 'Assistant' },
   // Device access and the logs are the user's alone: window control neither opens nor sees them.
   { id: 'phone', label: 'Devices', protect: true },
+  { id: 'apps', label: 'Connected apps', protect: true },
   { id: 'claude', label: 'Claude Code' },
   { id: 'updates', label: 'Updates' },
   { id: 'logs', label: 'Logs', protect: true },
@@ -93,6 +94,11 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
     page: 'phone',
     label: 'Devices',
     words: 'phone device tailscale pair mobile laptop second pc computer',
+  },
+  {
+    page: 'apps',
+    label: 'Connected apps',
+    words: 'connect app pair program link digits assistant remove',
   },
   { page: 'claude', label: 'Sign in to Claude Code', words: 'login account auth sign-in' },
   {

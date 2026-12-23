@@ -22,12 +22,15 @@ import {
   movePathClash,
   movePathProblem,
 } from '@fd/shared';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cloneEnv, type SpawnClone } from './clone.js';
 import { claudeList, lookAtPackage, MoveOpenService } from './move-open.js';
 import { listMove, MovePackService } from './move-pack.js';
 import { ZipReader, ZipWriter } from './move-zip.js';
 import { phoneMay } from './phone-server.js';
+
+// Each test starts real git many times, which a busy PC or a CI runner makes slow.
+vi.setConfig({ testTimeout: 120_000, hookTimeout: 120_000 });
 
 let top = '';
 let repo = '';

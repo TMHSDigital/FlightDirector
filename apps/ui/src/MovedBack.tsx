@@ -8,7 +8,9 @@ export function branchText(b: BackBranch): string {
   const on = b.made ? `, on ${b.made}` : '';
   const more = count(b.ahead, 'new commit');
   if (b.is === 'same') return `${b.name}: the same here`;
-  if (b.is === 'new') return `${b.name}: not here until now${on}`;
+  if (b.is === 'new') {
+    return b.made ? `${b.name}: not here until now${on}` : `${b.name}: its commits are all here`;
+  }
   if (b.is === 'ahead') return `${b.name}: ${more}${on}`;
   if (b.is === 'behind') {
     return `${b.name}: nothing new; this folder has ${count(b.behind, 'more commit')}`;
@@ -17,7 +19,7 @@ export function branchText(b: BackBranch): string {
 }
 
 const HOW = { new: 'New: ', changed: 'Changed: ', gone: 'Gone: ' } as const;
-const rest = (shown: number, all: number) => (all > shown ? [`and ${all - shown} more`] : []);
+const rest = (more: number) => (more > 0 ? [`and ${more} more`] : []);
 
 /**
  * Moved work back in its project (docs/SPEC.md, Moving to another computer; #690): the branches
@@ -67,7 +69,7 @@ export function MovedBack({
             title={`Files that differ from this folder: ${plan.changed}`}
             files={[
               ...plan.files.map((f) => `${HOW[f.how]}${f.path}`),
-              ...rest(plan.files.length, plan.changed),
+              ...rest(plan.changed - plan.files.length),
             ]}
           />
         )}
@@ -90,9 +92,11 @@ export function MovedBack({
         </p>
       )}
       <div className="feedback-actions">
-        <button type="button" disabled={busy} onClick={onAgain}>
-          Look again
-        </button>
+        {plan && (
+          <button type="button" disabled={busy} onClick={onAgain}>
+            Look again
+          </button>
+        )}
         {plan?.why === null && (
           <button type="submit" className="primary" disabled={busy}>
             {busy ? 'Working...' : 'Switch the folder'}
@@ -112,12 +116,18 @@ function Switch({ plan }: { plan: BackPlan }) {
         work, with its uncommitted changes in the files.
         {plan.keeps && ' What the files hold now is kept as a branch first.'}
       </p>
-      <Files title={`Ignored files to add, missing here: ${plan.add.length}`} files={plan.add} />
       <Files
-        title={`Ignored files that differ, left as they are here: ${plan.differ.length}`}
-        files={plan.differ}
+        title={`Ignored files to add, missing here: ${plan.add.length + plan.more.add}`}
+        files={[...plan.add, ...rest(plan.more.add)]}
       />
-      <Files title={`Ignored files not added: ${plan.notAdded.length}`} files={plan.notAdded} />
+      <Files
+        title={`Ignored files that differ, left as they are here: ${plan.differ.length + plan.more.differ}`}
+        files={[...plan.differ, ...rest(plan.more.differ)]}
+      />
+      <Files
+        title={`Ignored files not added: ${plan.notAdded.length + plan.more.notAdded}`}
+        files={[...plan.notAdded, ...rest(plan.more.notAdded)]}
+      />
       {plan.runs.length > 0 && (
         <div className="handoff-warning">
           <p>

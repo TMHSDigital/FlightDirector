@@ -124,8 +124,11 @@ export function MoveDialog({
 
   const on = (key: string, proposed: boolean) => picks[key] ?? proposed;
   const set = (key: string) => (value: boolean) => setPicks((p) => ({ ...p, [key]: value }));
+  // A branch made when work came back holds what the other computer had (#690).
+  const wanted = (b: { name: string; unpushed: number }) =>
+    b.unpushed > 0 && !b.name.startsWith('moved-back-');
   // Never ticked for the user: a file whose name says it holds a secret, and anything ignored.
-  const branches = (draft?.branches ?? []).filter((b) => on(`branch:${b.name}`, b.unpushed > 0));
+  const branches = (draft?.branches ?? []).filter((b) => on(`branch:${b.name}`, wanted(b)));
   const stashes = (draft?.stashes ?? []).filter((s) => on(`stash:${s.sha}`, !s.secret));
   const secretChange = draft?.changes.some((c) => c.secret) ?? false;
   const canChange = (draft?.changed ?? 0) > 0 && !draft?.changesProblem;
@@ -277,7 +280,7 @@ export function MoveDialog({
                   {draft.branches.map((b) => (
                     <Pick
                       key={b.name}
-                      on={on(`branch:${b.name}`, b.unpushed > 0)}
+                      on={on(`branch:${b.name}`, wanted(b))}
                       onChange={set(`branch:${b.name}`)}
                       note={
                         b.unpushed > 0 ? `${count(b.unpushed, 'commit')} not pushed` : 'all pushed'

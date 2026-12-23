@@ -594,9 +594,14 @@ export class FlightRegistry {
   }
 
   /** Start a flight in `cwd`, a folder `requireFolder` has passed. */
+  /** Why no flight may start in a folder just now, or null (set by move-back.ts, #690). */
+  refuseStart: (cwd: string) => string | null = () => null;
+
   create(cwd: string, options: CreateOptions = {}): FlightInfo {
     const { args = [], resumeSessionId, muted = false } = options;
     if (!path.isAbsolute(cwd)) throw cannotStart(`cwd must be an absolute path: ${cwd}`);
+    const refused = this.refuseStart(cwd);
+    if (refused) throw cannotStart(refused);
     // Every start path (new, launch, resume) comes through here, so the allowlist holds for all.
     const argsError = claudeArgsError(args);
     if (argsError) throw cannotStart(argsError);
@@ -1423,9 +1428,9 @@ export class FlightRegistry {
   }
 
   /** Its moved work is back in this folder (#690), so it may go on here without a question. */
-  clearMoved(root: string, file: string): void {
+  clearMoved(root: string): void {
     for (const flight of this.#flights.values()) {
-      if (flight.info.moved?.file !== file || !isInside(flight.info.cwd, root)) continue;
+      if (!flight.info.moved || !isInside(flight.info.cwd, root)) continue;
       delete flight.info.moved;
       this.#pushList(flight);
     }

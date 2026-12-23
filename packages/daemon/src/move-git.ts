@@ -242,6 +242,13 @@ export async function treeSize(
  * changed files as `git add -u` would, but with a copy of the index and into a temporary object
  * folder, so the repo itself is only read. Two checkouts with the same ids hold the same content.
  */
+/** The same for several names, in one run of git. */
+async function gitPaths(cwd: string, names: readonly string[], o: MoveGitOptions) {
+  const asked = names.flatMap((n) => ['--git-path', n]);
+  const out = await moveGit(cwd, ['rev-parse', '--path-format=absolute', ...asked], o);
+  return out.split(/\r?\n/).map((p) => path.resolve(p));
+}
+
 export async function workState(root: string, o: MoveGitOptions = {}): Promise<WorkState> {
   return inspect(root, o, async (state) => state);
 }
@@ -282,17 +289,21 @@ async function inspect<T>(
 ): Promise<T> {
   const temp = await mkdtemp(path.join(tmpdir(), 'fd-move-'));
   try {
-    for (const [name, what] of UNDER_WAY) {
-      if (existsSync(await gitPath(root, name, o))) {
+    const [realIndex = '', objects = '', ...busy] = await gitPaths(
+      root,
+      ['index', 'objects', ...UNDER_WAY.map(([name]) => name)],
+      o,
+    );
+    for (const [i, [, what]] of UNDER_WAY.entries()) {
+      if (existsSync(busy[i] as string)) {
         throw new CannotCarry(`${what} is under way. Finish or abort it first.`);
       }
     }
     const index = path.join(temp, 'index');
-    await copyFile(await gitPath(root, 'index', o), index).catch((err: NodeJS.ErrnoException) => {
+    await copyFile(realIndex, index).catch((err: NodeJS.ErrnoException) => {
       if (err.code !== 'ENOENT') throw err;
       throw new CannotCarry('The files of this project were never checked out.');
     });
-    const objects = await gitPath(root, 'objects', o);
     await mkdir(path.join(temp, 'objects'));
     const mine: MoveGitOptions = {
       ...o,

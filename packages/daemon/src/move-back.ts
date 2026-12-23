@@ -4,18 +4,18 @@
 // steps: the commits come in as new branches of their own and nothing else changes; and, only after
 // the user's yes, a folder that is exactly as it was when it was packed is moved forward.
 import { createHash, randomUUID } from 'node:crypto';
-import { constants, type Stats } from 'node:fs';
+import { constants, realpathSync, type Stats } from 'node:fs';
 import {
   copyFile,
   lstat,
   mkdir,
   mkdtemp,
   open,
+  readdir,
   readFile,
   realpath,
   rename,
   rm,
-  rmdir,
   writeFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -60,8 +60,18 @@ import {
   refused,
   setUp,
 } from './move-open.js';
+import {
+  endSwitch,
+  prepareSwitch,
+  recoverSwitch,
+  type SwitchJournal,
+  statOf,
+  switchFiles,
+  takeBack,
+} from './move-switch.js';
 import { BadPackage } from './move-zip.js';
 import { isInside, relativeBelow, samePath } from './path-list.js';
+import type { ResumeLog } from './resume.js';
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 /** The most files a list on the page names. */
@@ -83,6 +93,8 @@ interface Change {
   old: string | null;
   now: string | null;
   link: boolean;
+  /** It is there already, as a file git ignores here. */
+  there?: boolean;
 }
 
 /** What step 1 worked out and step 2 needs again. */
@@ -100,6 +112,9 @@ interface Ready {
 interface Checked {
   plan: BackPlan;
   changes: Change[];
+  /** The folder as it is, as a tree, and what is staged of it. */
+  before: string;
+  stagedTree: string;
   /** New files of the folder that the package has too, so the switch may write them. */
   shared: string[];
   add: { path: string; sha256: string }[];
@@ -111,13 +126,15 @@ interface Job {
   done: Promise<void>;
   temp: string | null;
   ready: Ready | null;
+  /** The folder is being switched, which is never cut off. */
+  switching: boolean;
 }
 
 export interface BackHooks {
   /** Names of flights running in a folder. */
-  running: (root: string) => string[];
+  running: (root: string) => Promise<string[]> | string[];
   /** The folder holds the moved work now, packed as this file. */
-  onSwitched: (root: string, file: string) => void;
+  onSwitched: (root: string) => void;
 }
 
 export class MoveBackService {
@@ -128,7 +145,10 @@ export class MoveBackService {
   readonly #hooks: BackHooks;
   #writes: Promise<unknown> = Promise.resolve();
 
+  readonly #journal: string | null;
+
   constructor(file: string | null, hooks: BackHooks) {
+    this.#journal = file && path.join(path.dirname(file), 'switching.json');
     this.#packed = new JsonStore<PackedState[]>(file, PackedStates, []);
     this.#hooks = hooks;
   }
@@ -186,6 +206,7 @@ export class MoveBackService {
       done: Promise.resolve(),
       temp: null,
       ready: null,
+      switching: false,
       status: {
         id: randomUUID(),
         state: 'running',
@@ -217,7 +238,11 @@ export class MoveBackService {
         job.status = { ...job.status, added };
         // The branches are there now: what goes wrong from here is only about the comparison.
         phase('Comparing with the folder');
-        job.status = { ...job.status, plan: (await this.#check(ready, { signal })).plan };
+        // Stopping from here on leaves the branches, so it is another stop than before.
+        job.stop = new AbortController();
+        if (signal.aborted) job.stop.abort();
+        const checked = await this.#check(ready, { signal: job.stop.signal });
+        job.status = { ...job.status, plan: checked.plan };
       } finally {
         await opened.handle.close().catch(() => {});
       }
@@ -246,29 +271,58 @@ export class MoveBackService {
     if (!ready || job.status.state === 'running' || job.status.switched || this.#closed) {
       throw new ConflictError('It cannot be switched now.');
     }
+    const { root } = ready;
     this.#go(job, async (_signal, phase) => {
       phase('Looking at the folder');
-      const { root } = ready;
-      const unlock = await lockIndex(root);
+      job.switching = true;
+      let unlock: Lock | null = null;
       try {
+        unlock = await lockIndex(root);
         const checked = await this.#check(ready, {}, unlock.path);
         job.status = { ...job.status, plan: checked.plan };
         if (checked.plan.why !== null) throw new RequestError(checked.plan.why);
         if (checked.plan.state !== state) {
           throw new ConflictError('The folder changed since you read this. Look again.');
         }
-        const switched = await moveForward(ready, checked, phase, unlock);
+        const switched = await moveForward(
+          ready,
+          checked,
+          phase,
+          unlock,
+          this.#journal,
+          async () => {
+            if (this.#closed) throw new RequestError('FlightDirector is quitting.');
+            const names = await this.#hooks.running(root);
+            if (names.length > 0) {
+              throw new RequestError(`A flight started in this folder: ${some(names)}.`);
+            }
+          },
+        );
         job.status = { ...job.status, switched };
       } finally {
-        await unlock.release();
+        await unlock?.release();
+        job.switching = false;
       }
-      const was = await this.#stateOf(root);
       await this.#update((list) => list.filter((s) => !samePath(s.root, root))).catch(
         (e: unknown) => console.error('daemon: could not save packed.json:', e),
       );
-      if (was) this.#hooks.onSwitched(root, was.file);
+      this.#hooks.onSwitched(root);
     });
     return job.status;
+  }
+
+  /** A folder that is being switched, so no flight may start in it now. */
+  switching(folder: string): boolean {
+    return [...this.#jobs.values()].some((j) => j.switching && isInside(folder, j.status.path));
+  }
+
+  /** At the start: take back a switch that was cut off. What to tell the user, or null. */
+  async recover(): Promise<string | null> {
+    if (!this.#journal) return null;
+    return recoverSwitch(this.#journal, async (root) => ({
+      base: await repoGitEnv(root),
+      env: GIT_ENV,
+    }));
   }
 
   async #stateOf(root: string): Promise<PackedState | undefined> {
@@ -277,7 +331,7 @@ export class MoveBackService {
 
   async #check(ready: Ready, o: MoveGitOptions, ownLock?: string): Promise<Checked> {
     const { root } = ready;
-    return compare(ready, await this.#stateOf(root), this.#hooks.running(root), o, ownLock);
+    return compare(ready, await this.#stateOf(root), await this.#hooks.running(root), o, ownLock);
   }
 
   #go(
@@ -293,20 +347,20 @@ export class MoveBackService {
     job: Job,
     work: (signal: AbortSignal, phase: (t: string, p?: number | null) => void) => Promise<void>,
   ): Promise<void> {
-    const { signal } = job.stop;
     try {
-      await work(signal, (phase, percent = null) => {
+      await work(job.stop.signal, (phase, percent = null) => {
         job.status = { ...job.status, phase: showHidden(phase).slice(0, 200), percent };
       });
       job.status = { ...job.status, state: 'done', phase: null, percent: null };
     } catch (err) {
-      const cancelled = signal.aborted;
+      const cancelled = job.stop.signal.aborted;
       const own =
         err instanceof BadPackage || err instanceof RequestError || err instanceof GitError;
       if (!cancelled) console.warn(`daemon: bringing work back failed: ${errorText(err)}`);
       job.status = {
         ...job.status,
-        state: cancelled ? 'cancelled' : 'failed',
+        // Once the branches are there, stopping only ends the comparison.
+        state: !cancelled ? 'failed' : job.status.added ? 'done' : 'cancelled',
         phase: null,
         percent: null,
         error: cancelled ? null : (own ? errorText(err) : fileProblem(err)).slice(0, 2000),
@@ -331,13 +385,13 @@ export class MoveBackService {
   }
 
   /**
-   * Stop step 1 when it still runs, and drop the copy of the package. A switch is short and is
-   * never cut off halfway: this waits for it.
+   * Stop what runs, and drop the copy of the package. Only a switch is never cut off halfway:
+   * this waits for it, and one that the end of the app cuts off is taken back at the next start.
    */
   async close(id: string): Promise<MovedBackStatus | null> {
     const job = this.#jobs.get(id);
     if (!job) return null;
-    if (job.status.state === 'running' && !job.status.added) job.stop.abort();
+    if (job.status.state === 'running' && !job.switching) job.stop.abort();
     await job.done;
     await this.#clean(job);
     this.#jobs.delete(id);
@@ -417,11 +471,23 @@ async function commitWork(
   const stagedTree = await git('write-tree');
   await git('add', '-u', '--', ':/');
   // What the package calls ignored stays out of commits, whatever this computer ignores.
-  await addFiles(
+  const fresh = m.files.filter((f) => !f.ignored).map((f) => f.path);
+  // One that goes through a filter, such as Git LFS, is kept as it is: the filter would keep its
+  // content in this copy, which goes.
+  const raw = await withFilter(
     copy,
-    m.files.filter((f) => !f.ignored).map((f) => f.path),
+    fresh.map((p) => ({ path: p })),
     mine,
   );
+  await addFiles(
+    copy,
+    fresh.filter((p) => !raw.includes(p)),
+    mine,
+  );
+  for (const p of raw) {
+    const id = await git('hash-object', '-w', '--no-filters', '--', p);
+    await git('update-index', '--add', '--cacheinfo', `100644,${id},${p}`);
+  }
   const tree = await git('write-tree');
   let commit: string | null = null;
   const add = async (t: string, message: string) => {
@@ -476,19 +542,13 @@ async function addBranches(
   if (format !== (m.head.sha.length === 64 ? 'sha256' : 'sha1')) {
     throw new RequestError('This folder holds another project: its commits are of another kind.');
   }
-  const roots = line(
-    await moveGit(copy, ['rev-list', '--max-parents=0', m.head.sha, '--'], inCopy),
-  ).split('\n');
-  const known = await Promise.all(
-    roots.slice(0, 100).map((sha) =>
-      git('merge-base', '--is-ancestor', sha, 'HEAD').then(
-        () => true,
-        () => false,
-      ),
-    ),
-  );
+  // On any branch here: the folder can be on one with a history of its own.
+  const firsts = async (folder: string, ...from: string[]) =>
+    line(await moveGit(folder, ['rev-list', '--max-parents=0', ...from, '--'], o)).split(/\r?\n/);
+  const here0 = new Set(await firsts(root, 'HEAD', '--branches'));
+  const known = (await firsts(copy, m.head.sha)).filter((sha) => here0.has(sha));
   signal.throwIfAborted();
-  if (!known.includes(true)) {
+  if (known.length === 0) {
     throw new RequestError(
       'This folder holds another project: it shares no history with the package.',
     );
@@ -534,7 +594,16 @@ async function addBranches(
   const branches: BackBranch[] = [];
   const packed =
     m.head.branch === null
-      ? [...m.branches, { name: 'detached-head', sha: m.head.sha }]
+      ? [
+          ...m.branches,
+          {
+            name: freeName(
+              'detached-head',
+              m.branches.map((b) => b.name),
+            ),
+            sha: m.head.sha,
+          },
+        ]
       : m.branches;
   for (const b of packed) {
     signal.throwIfAborted();
@@ -559,7 +628,11 @@ async function addBranches(
           : behind > 0
             ? 'behind'
             : 'same';
-    const made = is === 'same' || is === 'behind' ? null : named(`${prefix}/${b.name}`, b.sha);
+    // Work that a branch here already has needs none of its own.
+    const has =
+      is === 'new' && (await git('branch', '--contains', b.sha, '--format=%(refname)')) !== '';
+    const made =
+      has || is === 'same' || is === 'behind' ? null : named(`${prefix}/${b.name}`, b.sha);
     branches.push({ name: b.name, made, is, ahead, behind });
   }
   const uncommitted = work.commit ? named(`${prefix}-uncommitted`, work.commit) : null;
@@ -572,8 +645,9 @@ async function addBranches(
   phase('Making the branches');
   signal.throwIfAborted();
   if (make.length > 0) {
+    // Not stopped once it runs: git would leave some of them, and its locks.
     await moveGit(root, ['update-ref', '--no-deref', '--stdin'], {
-      ...o,
+      env: GIT_ENV,
       stdin: make.map((b) => `create refs/heads/${b.name} ${b.sha}\n`).join(''),
     });
   }
@@ -583,22 +657,75 @@ async function addBranches(
   };
 }
 
-/** The first thing from the project's top down to a path that is not a plain folder. */
-async function inTheWay(root: string, rel: string): Promise<string | null> {
+/** A folder that git keeps a repository in: its own, or one without a working folder. */
+const holdsRepo = async (dir: string) =>
+  (await statOf(path.join(dir, '.git'))) !== null ||
+  ((await statOf(path.join(dir, 'HEAD'))) !== null &&
+    (await statOf(path.join(dir, 'objects'))) !== null &&
+    (await statOf(path.join(dir, 'refs'))) !== null);
+
+/** Why nothing can be written in the folder of a path, or null. No link is followed. */
+export async function onTheWay(
+  root: string,
+  rel: string,
+  goes: ReadonlySet<string> = new Set(),
+): Promise<string | null> {
   const parts = rel.split('/');
-  parts.pop();
+  const name = showHidden(rel);
   let dir = root;
-  for (const part of parts) {
+  for (const [i, part] of parts.slice(0, -1).entries()) {
     const above = dir;
     dir = path.join(dir, part);
-    const info = await lstat(dir).catch(() => null);
+    const info = await statOf(dir);
     if (!info) return null;
-    if (info.isSymbolicLink()) return `${showHidden(rel)} is behind a link`;
-    if (!info.isDirectory()) return null;
-    if (!(await byItsName(above, part))) return `${showHidden(rel)} has another name here`;
-    if (await lstat(path.join(dir, '.git')).catch(() => null)) {
-      return `${showHidden(rel)} is in another repository or worktree inside the project`;
+    if (info.isSymbolicLink()) return `${name} is behind a link`;
+    if (!info.isDirectory()) {
+      const file = parts.slice(0, i + 1).join('/');
+      return goes.has(movePathKey(file)) ? null : `${showHidden(file)} is in the way of ${name}`;
     }
+    if (!(await byItsName(above, part))) return `${name} has another name here`;
+    if (await holdsRepo(dir)) {
+      return `${name} is in another repository or worktree inside the project`;
+    }
+  }
+  return null;
+}
+
+/**
+ * Why nothing can be written at a path, or null: what is on the way there, or there already.
+ * `goes` holds the keys of the files the switch takes away first.
+ */
+export async function inTheWay(
+  root: string,
+  rel: string,
+  goes: ReadonlySet<string> = new Set(),
+): Promise<string | null> {
+  const way = await onTheWay(root, rel, goes);
+  if (way) return way;
+  const name = showHidden(rel);
+  const info = await statOf(path.join(root, rel));
+  if (!info || goes.has(movePathKey(rel))) return null;
+  if (!info.isDirectory()) return `A file that git ignores is in the way: ${name}`;
+  const stray = await strayIn(root, rel, goes);
+  return stray === null ? null : `${showHidden(stray)} is in the way of ${name}`;
+}
+
+/** The first thing in a folder that the switch does not take away, or null. */
+async function strayIn(
+  root: string,
+  rel: string,
+  goes: ReadonlySet<string>,
+): Promise<string | null> {
+  const entries = await readdir(path.join(root, rel), { withFileTypes: true });
+  if (entries.length === 0) return rel;
+  for (const e of entries) {
+    const p = `${rel}/${e.name}`;
+    const stray = e.isDirectory()
+      ? await strayIn(root, p, goes)
+      : goes.has(movePathKey(p))
+        ? null
+        : p;
+    if (stray !== null) return stray;
   }
   return null;
 }
@@ -615,19 +742,30 @@ async function gitReads(root: string, o: MoveGitOptions) {
     return rel === null ? null : movePathKey(rel.replaceAll('\\', '/'));
   };
   const named = origins.filter((x) => x.startsWith('file:')).map((x) => x.slice(5));
-  // A file that is included but not there yet has no settings to show.
-  const included = items0(
+  // Each file that is included, there or not, beside the file that names it.
+  const lines = (
     await moveGit(
       root,
-      ['config', '-z', '--type=path', '--get-regexp', '^include(if\\..*)?\\.path$'],
+      [
+        ...['config', '--show-origin', '-z', '--type=path', '--includes'],
+        ...['--get-regexp', '^include(if\\..*)?\\.path$'],
+      ],
       plain,
-    ).catch(() => ''),
-  ).map((x) => x.slice(x.indexOf('\n') + 1));
-  const gitDir = line(
-    await moveGit(root, ['rev-parse', '--path-format=absolute', '--git-common-dir'], o),
-  );
+    ).catch(() => '')
+  ).split('\0');
+  const included: string[] = [];
+  for (let i = 0; i + 1 < lines.length; i += 2) {
+    const from = lines[i] ?? '';
+    const value = lines[i + 1] ?? '';
+    const target = value.slice(value.indexOf('\n') + 1);
+    const beside = from.startsWith('file:')
+      ? path.dirname(path.resolve(root, from.slice(5)))
+      : root;
+    included.push(path.resolve(beside, target));
+  }
+  const gitDirs = await gitFolders(root, o);
   const settings = new Set(
-    [...named, ...included.flatMap((p) => [p, path.resolve(gitDir, p)])]
+    [...named, ...included]
       .map(inside)
       .filter((p): p is string => p !== null && !p.startsWith('.git/')),
   );
@@ -636,13 +774,33 @@ async function gitReads(root: string, o: MoveGitOptions) {
       () => '',
     ),
   );
-  const hooks = hooksPath === '' ? null : inside(hooksPath);
+  // Husky's own folder only calls the hooks in the one above it.
+  const hooks = hooksPath === '' ? null : (inside(hooksPath)?.replace(/(^|\/)_$/, '') ?? null);
   return {
     settings,
     isHook: (p: string) =>
-      hooks !== null && (hooks === '' || movePathKey(p).startsWith(`${hooks}/`)),
+      movePathKey(p).startsWith('.husky/') ||
+      (hooks !== null && (hooks === '' || movePathKey(p).startsWith(`${hooks}/`))),
+    /** In git's own folder, which need not be called .git. */
+    isGits: (p: string) =>
+      gitDirs.some((dir) => {
+        const rel = inside(dir);
+        return rel !== null && (rel === '' || `${movePathKey(p)}/`.startsWith(`${rel}/`));
+      }),
   };
 }
+
+/** Git's folder for this checkout, and the one its worktrees share. */
+const gitFolders = async (root: string, o: MoveGitOptions): Promise<[string, string]> => {
+  const [own = '', common = ''] = line(
+    await moveGit(
+      root,
+      ['rev-parse', '--path-format=absolute', '--absolute-git-dir', '--git-common-dir'],
+      o,
+    ),
+  ).split(/\r?\n/);
+  return [path.resolve(own), path.resolve(common)];
+};
 
 const noPlan = (why: string): BackPlan => ({
   state: '',
@@ -656,6 +814,7 @@ const noPlan = (why: string): BackPlan => ({
   differ: [],
   notAdded: [],
   runs: [],
+  more: { add: 0, differ: 0, notAdded: 0 },
 });
 
 /** What a switch would change, and everything that stands against it. Nothing is written. */
@@ -672,6 +831,8 @@ async function compare(
   const nothing = (why: string): Checked => ({
     plan: noPlan(why),
     changes: [],
+    before: '',
+    stagedTree: '',
     shared: [],
     add: [],
   });
@@ -684,6 +845,7 @@ async function compare(
   }
   const branch = await currentBranch(root, o);
   const head = await git('rev-parse', 'HEAD');
+  const headTree = await git('rev-parse', `${head}^{tree}`);
 
   // Only new files the package has too are part of the switch: every other one is left alone.
   const theirs = new Map(
@@ -702,8 +864,11 @@ async function compare(
   const temp = await mkdtemp(path.join(tmpdir(), 'fd-move-'));
   let changes: Change[];
   let gitlinks: string[];
+  let before: string;
+  let filteredThere: string[];
   try {
     const base = await baseIndex(root, shared, path.join(temp, 'index'), o, temp);
+    before = line(await moveGit(root, ['write-tree'], base));
     const raw = parseRaw(
       await moveGit(
         root,
@@ -718,6 +883,9 @@ async function compare(
       now: c.old,
       link: c.mode === '120000' || c.oldMode === '120000',
     }));
+    // By the package's own attributes: a file here can hide what they say.
+    await moveGit(root, ['read-tree', ready.tree], base);
+    filteredThere = await withFilter(root, changes, base, ['--cached']);
     gitlinks = raw.filter((c) => c.mode === '160000' || c.oldMode === '160000').map((c) => c.path);
   } finally {
     await rm(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(
@@ -734,25 +902,37 @@ async function compare(
   const notAdded: string[] = [];
   let same = 0;
   const comes = new Set([...theirs.keys()].map(movePathKey));
+  const goes = new Set(changes.filter((c) => c.old !== null).map((c) => movePathKey(c.path)));
   for (const f of m.files.filter((x) => x.ignored)) {
     o.signal?.throwIfAborted();
     const full = path.join(root, f.path);
     const key = movePathKey(f.path);
-    const blocked = await inTheWay(root, f.path);
-    const info = await lstat(full).catch(() => null);
-    if (blocked) notAdded.push(blocked);
-    else if (info) {
+    // One the other computer stopped tracking: the switch takes the tracked one away first.
+    const info = goes.has(key) ? null : await statOf(full);
+    const blocked = await onTheWay(root, f.path, goes);
+    if (info && !blocked) {
       const equal =
         info.isFile() &&
         info.size === f.size &&
         (await hashOf(full, o.signal ?? new AbortController().signal).catch(() => '')) === f.sha256;
       if (equal) same++;
       else differ.push(f.path);
-    } else if (reads.isHook(f.path) || reads.settings.has(key)) {
+    } else if (blocked) notAdded.push(blocked);
+    else if (reads.isHook(f.path) || reads.settings.has(key) || reads.isGits(f.path)) {
       notAdded.push(`${showHidden(f.path)} is where git reads settings or hooks from`);
-    } else if (tracked.has(key) || comes.has(key)) {
+    } else if (/(^|\/)\.gitattributes$/i.test(f.path)) {
+      notAdded.push(`${showHidden(f.path)} would change how git reads the files here`);
+    } else if ((tracked.has(key) && !goes.has(key)) || comes.has(key)) {
       notAdded.push(`${showHidden(f.path)} is a file git tracks here`);
     } else add.push({ path: f.path, sha256: f.sha256 });
+  }
+
+  // Ignored here and tracked there, with the same content: it is already what comes.
+  for (const c of changes) {
+    if (c.old !== null || c.link || (await onTheWay(root, c.path, goes))) continue;
+    if (!(await statOf(path.join(root, c.path)))?.isFile()) continue;
+    if (tracked.has(movePathKey(c.path)) || goes.has(movePathKey(c.path))) continue;
+    c.there = (await idsOf(root, [c.path], o))[0] === c.now;
   }
 
   const why = await (async (): Promise<string | null> => {
@@ -761,7 +941,7 @@ async function compare(
       return `The package is on ${m.head.branch}, and this folder is ${branch === null ? 'on no branch' : `on ${branch}`}.`;
     }
     if (!was) {
-      return 'FlightDirector has no note of how this folder was when it was packed here.';
+      return 'FlightDirector has no note of this folder from packing it here. A note goes once the work was brought back.';
     }
     if (was.branch !== branch || was.head !== head) {
       return 'This folder has other commits than when it was packed.';
@@ -798,19 +978,21 @@ async function compare(
     if (config.length > 0) {
       return `Git reads its settings from a file that changes: ${some(config.map((c) => c.path))}.`;
     }
+    const links = changes.filter((c) => c.link);
+    if (links.length > 0) return `A link changes: ${some(links.map((c) => c.path))}.`;
+    const gits = written.filter((c) => reads.isGits(c.path));
+    if (gits.length > 0) {
+      return `Git keeps its own files where one would go: ${some(gits.map((c) => c.path))}.`;
+    }
     for (const c of changes) {
-      const blocked = await inTheWay(root, c.path);
+      if (c.there) continue;
+      const blocked = await inTheWay(root, c.path, goes);
       if (blocked) return `${blocked}.`;
-      if (c.old !== null) continue;
-      const info: Stats | null = await lstat(path.join(root, c.path)).catch(() => null);
-      // A tracked file in other letters is that file: git renames it.
-      if (info && !info.isDirectory() && !tracked.has(movePathKey(c.path))) {
-        return `A file that git ignores is in the way: ${showHidden(c.path)}.`;
-      }
     }
     const filtered = [
       ...(await withFilter(root, changes, o)),
       ...(await withFilter(copy, changes, { ...given, env: GIT_ENV })),
+      ...filteredThere,
     ];
     if (filtered.length > 0) {
       return `Files that go through a git filter, such as Git LFS, change: ${some([...new Set(filtered)])}.`;
@@ -823,6 +1005,9 @@ async function compare(
 
   const writes = [...written.map((c) => c.path), ...add.map((f) => f.path)];
   const hooks = writes.filter(reads.isHook).map(showHidden);
+  // Rules of Claude Code's that go away count too.
+  const runs = [...new Set([...hooks, ...claudeList([...writes, ...changes.map((c) => c.path)])])];
+  const keeps = before !== headTree || now.stagedTree !== headTree;
   const plan: BackPlan = {
     state: createHash('sha256')
       .update(
@@ -835,6 +1020,11 @@ async function compare(
           changes,
           add,
           differ,
+          notAdded,
+          same,
+          shared,
+          keeps,
+          runs,
           why,
         ]),
       )
@@ -846,14 +1036,19 @@ async function compare(
       how: c.old === null ? 'new' : c.now === null ? 'gone' : 'changed',
     })),
     changed: changes.length,
-    keeps: now.files.length > 0 || shared.length > 0,
+    keeps,
     add: add.slice(0, MAX_LISTED).map((f) => showHidden(f.path)),
     same,
     differ: differ.slice(0, MAX_LISTED).map(showHidden),
     notAdded: notAdded.slice(0, MAX_LISTED),
-    runs: [...new Set([...hooks, ...claudeList(writes)])],
+    runs,
+    more: {
+      add: Math.max(0, add.length - MAX_LISTED),
+      differ: Math.max(0, differ.length - MAX_LISTED),
+      notAdded: Math.max(0, notAdded.length - MAX_LISTED),
+    },
   };
-  return { plan, changes, shared, add };
+  return { plan, changes, before, stagedTree: now.stagedTree, shared, add };
 }
 
 /** Git's ids of files as `git add` would store them. */
@@ -864,11 +1059,16 @@ async function idsOf(root: string, files: string[], o: MoveGitOptions): Promise<
 }
 
 /** Which of these files git would send through a filter driver. */
-async function withFilter(root: string, files: Change[], o: MoveGitOptions): Promise<string[]> {
+async function withFilter(
+  root: string,
+  files: readonly { path: string }[],
+  o: MoveGitOptions,
+  how: string[] = [],
+): Promise<string[]> {
   if (files.length === 0) return [];
   const stdin = files.map((f) => `${f.path}\0`).join('');
   const out = (
-    await moveGit(root, ['check-attr', '-z', '--stdin', 'filter'], { ...o, stdin })
+    await moveGit(root, ['check-attr', ...how, '-z', '--stdin', 'filter'], { ...o, stdin })
   ).split('\0');
   const hit: string[] = [];
   for (let i = 0; i + 2 < out.length; i += 3) {
@@ -936,54 +1136,59 @@ async function lockIndex(root: string): Promise<Lock> {
 /** Step 2, with the index locked and everything `compare` asks for holding. */
 async function moveForward(
   ready: Ready,
-  { plan, changes, shared, add }: Checked,
+  { plan, changes, before, stagedTree, shared, add }: Checked,
   phase: (t: string, p?: number | null) => void,
   lock: Lock,
+  journalFile: string | null,
+  /** Throws when it must not start any more: a flight began here, or the app quits. */
+  mayStart: () => Promise<void>,
 ): Promise<NonNullable<MovedBackStatus['switched']>> {
   const { root, copy, manifest: m } = ready;
   const branch = plan.branch as string;
   const o: MoveGitOptions = { base: await repoGitEnv(root), env: GIT_ENV };
   const temp = await mkdtemp(path.join(tmpdir(), 'fd-move-'));
-  const head = line(await moveGit(root, ['rev-parse', 'HEAD'], o));
   let kept: string | null = null;
-  let base: MoveGitOptions | null = null;
-  let begun = false;
-  let fresh: string[] = [];
+  let journal: SwitchJournal | null = null;
   try {
+    const head = line(await moveGit(root, ['rev-parse', 'HEAD'], o));
     const index = path.join(temp, 'index');
-    base = await baseIndex(root, shared, index, o, null);
-    const mine = base;
+    // As they are before git reads them: one that changes from here on is seen when it is moved.
+    const old: { path: string; was: Stats }[] = [];
+    for (const c of changes.filter((x) => x.old !== null)) {
+      const was = await statOf(path.join(root, c.path));
+      if (!was?.isFile()) throw new RequestError(`${showHidden(c.path)} changed meanwhile.`);
+      old.push({ path: c.path, was });
+    }
+    const mine = await baseIndex(root, shared, index, o, null);
     const git = async (...args: string[]) => line(await moveGit(root, args, mine));
-    const before = await git('write-tree');
-    if (before !== (await git('rev-parse', `${head}^{tree}`))) {
+    if ((await git('write-tree')) !== before) {
+      throw new RequestError('Files in this folder changed meanwhile.');
+    }
+    if (plan.keeps) {
       phase('Keeping what is there');
-      const commit = line(
-        await moveGit(
-          root,
-          [
-            'commit-tree',
-            before,
-            '-p',
-            head,
-            '-m',
-            `Before moved work was brought back to ${branch}`,
-          ],
-          { ...mine, env: { ...mine.env, ...IDENTITY } },
-        ),
-      );
-      const names = await branchesOf(root, o);
-      for (let i = 1; kept === null || names.has(kept); i++) {
-        kept = `${ready.prefix}-before${i > 1 ? `-${i}` : ''}`;
-      }
-      await git('update-ref', `refs/heads/${kept}`, commit, '0'.repeat(head.length));
+      // Until now what is staged was only looked at: here it becomes a tree of the project's own.
+      const staged = path.join(temp, 'staged-index');
+      await copyFile(await gitPath(root, 'index', o), staged);
+      await moveGit(root, ['write-tree'], { ...o, env: { ...o.env, GIT_INDEX_FILE: staged } });
+      kept = await keepWork(ready, branch, head, [stagedTree, before], mine);
     }
     phase('Switching the files');
-    await copyFile(index, path.join(temp, 'before'));
-    fresh = await missingFolders(root, changes);
-    begun = true;
-    // Git's own checkout: it looks at every file first, and refuses before it writes when one is
-    // not as the index says, or an untracked one, ignored or not, would be lost.
-    await git('read-tree', '-m', '-u', before, ready.tree);
+    // Only the index: git checks out nothing here.
+    await git('read-tree', '-i', '-m', before, ready.tree);
+    const [gitDir] = await gitFolders(root, o);
+    await mayStart();
+    journal = await prepareSwitch(
+      {
+        ...{ root, gitDir, lock: lock.path, branch, head, to: m.head.sha, old },
+        ...{ tree: ready.tree, stagedTree: ready.stagedTree, journal: journalFile },
+        made: changes.filter((c) => c.now !== null && !c.there).map((c) => c.path),
+      },
+      o,
+    );
+    await switchFiles(
+      journal,
+      old.map((f) => f.was),
+    );
     await git('add', '-u', '--', ':/');
     if ((await git('write-tree')) !== ready.tree) {
       throw new RequestError('The files did not come out as the package has them.');
@@ -998,27 +1203,23 @@ async function moveForward(
       m.head.sha,
       head,
     );
-    try {
-      await lock.put(index);
-    } catch (err) {
-      await git('update-ref', `refs/heads/${branch}`, head, m.head.sha);
-      throw err;
-    }
+    await lock.put(index);
   } catch (err) {
-    const stuck = begun && base ? await putBack(root, changes, base, temp) : [];
-    // Folders it made, once nothing is in them.
-    if (begun) for (const dir of fresh.reverse()) await rmdir(dir).catch(() => {});
+    const stuck = journal ? await takeBack(journal, o) : [];
+    if (journal) await endSwitch(journal, journalFile, stuck);
     await rm(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(
       () => {},
     );
     const what =
       err instanceof GitError || err instanceof RequestError ? errorText(err) : fileProblem(err);
+    const also = kept ? ` What the files held is also on the branch ${kept}.` : '';
     throw new RequestError(
       stuck.length === 0
-        ? `The folder was not switched, and is as it was. ${what}`
-        : `The folder was not switched, and these files could not be put back: ${some(stuck)}.${kept ? ` They are kept on the branch ${kept}.` : ''} ${what}`,
+        ? `The folder was not switched, and its files are as they were.${also} ${what}`
+        : `The folder was not switched, and these files could not be put back: ${some(stuck)}. They are in ${journal?.aside}, where files.txt says which is which.${also} ${what}`,
     );
   }
+  await endSwitch(journal, journalFile);
   await rm(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(
     (e: unknown) => console.error('daemon: could not remove a temporary folder:', e),
   );
@@ -1053,20 +1254,47 @@ async function moveForward(
   return { kept, checks, notes: notes.map((n) => n.slice(0, 2000)) };
 }
 
-/** Folders that are not there yet and that new files need, the outer ones first. */
-async function missingFolders(root: string, changes: readonly Change[]): Promise<string[]> {
-  const all = new Set<string>();
-  for (const c of changes) {
-    if (c.old !== null) continue;
-    const parts = c.path.split('/').slice(0, -1);
-    parts.forEach((_, i) => all.add(parts.slice(0, i + 1).join('/')));
+/**
+ * Keep uncommitted work as a branch: what is staged, then all of it. The one an earlier try made
+ * of the same is used again.
+ */
+async function keepWork(
+  ready: Ready,
+  branch: string,
+  head: string,
+  trees: readonly string[],
+  mine: MoveGitOptions,
+): Promise<string> {
+  const { root } = ready;
+  const git = async (...args: string[]) =>
+    line(await moveGit(root, args, { ...mine, env: { ...mine.env, ...IDENTITY } }));
+  const names = await branchesOf(root, mine);
+  let last = head;
+  let tree = await git('rev-parse', `${head}^{tree}`);
+  const steps = trees.filter((t) => {
+    const other = t !== tree;
+    tree = t;
+    return other;
+  });
+  const chain = async (sha: string) =>
+    (await git('log', `-${steps.length}`, '--format=%T %P', sha, '--')).split(/\r?\n/);
+  for (const [name, sha] of names) {
+    if (!name.startsWith(`${ready.prefix}-before`)) continue;
+    const found = await chain(sha).catch(() => []);
+    const same = steps.every((t, i) => found[steps.length - 1 - i]?.startsWith(`${t} `));
+    if (same && found.at(-1)?.endsWith(` ${head}`)) return name;
   }
-  const missing: string[] = [];
-  for (const dir of [...all].sort((a, b) => a.length - b.length)) {
-    const full = path.join(root, dir);
-    if (!(await lstat(full).catch(() => null))) missing.push(full);
+  for (const t of steps) {
+    const what = t === trees[1] ? '' : ' (staged)';
+    last = await git(
+      ...['commit-tree', t, '-p', last, '-m'],
+      `Before moved work was brought back to ${branch}${what}`,
+    );
   }
-  return missing;
+  let kept = `${ready.prefix}-before`;
+  for (let i = 2; names.has(kept); i++) kept = `${ready.prefix}-before-${i}`;
+  await git('update-ref', `refs/heads/${kept}`, last, '0'.repeat(head.length));
+  return kept;
 }
 
 /** Put one ignored file where there is nothing. False when something is there, or it failed. */
@@ -1088,7 +1316,6 @@ async function addIgnored(
       });
       if (!(await lstat(dir)).isDirectory()) return false;
     }
-    if (!(await byItsName(dir, path.basename(full)))) return false;
     await copyFile(from, full, constants.COPYFILE_EXCL);
     return true;
   } catch (err) {
@@ -1098,66 +1325,47 @@ async function addIgnored(
 }
 
 /**
- * After a switch that failed: each file it wrote goes back to what it was, from the index made
- * before. A file that is neither what was there nor what came is someone else's: it is left, and
- * named.
+ * Flights running in a folder, by their real folders: one started through a link or a mapped
+ * drive is here too.
  */
-async function putBack(
+export async function runningIn(
+  registry: Pick<FlightRegistry, 'list'>,
   root: string,
-  changes: Change[],
-  o: MoveGitOptions,
-  temp: string,
 ): Promise<string[]> {
-  const stuck: string[] = [];
-  const mine: MoveGitOptions = {
-    ...o,
-    env: { ...o.env, GIT_INDEX_FILE: path.join(temp, 'before') },
-  };
-  const back: string[] = [];
-  for (const c of changes) {
-    const full = path.join(root, c.path);
-    const info = await lstat(full).catch(() => null);
-    if (!info || info.isDirectory()) {
-      if (c.old !== null) back.push(c.path);
-      continue;
-    }
-    const id = info.isFile()
-      ? await idsOf(root, [c.path], mine).then(
-          ([x]) => x,
-          () => undefined,
-        )
-      : undefined;
-    if (c.old !== null && id === c.old) continue;
-    // Git's own link, or a file with what came: this switch wrote it.
-    if (id !== c.now && !(c.link && info.isSymbolicLink())) stuck.push(c.path);
-    else if (c.old !== null) back.push(c.path);
-    else {
-      await rm(full, { maxRetries: 5, retryDelay: 100 }).catch(() => stuck.push(c.path));
-    }
+  const names: string[] = [];
+  for (const f of registry.list()) {
+    if (f.exit) continue;
+    const folder = await realpath(f.cwd).catch(() => f.cwd);
+    if (isInside(folder, root)) names.push(f.name ?? path.basename(f.cwd));
   }
-  if (back.length > 0) {
-    await moveGit(root, ['checkout-index', '-f', '-z', '--stdin'], {
-      ...mine,
-      stdin: back.map((p) => `${p}\0`).join(''),
-    }).catch((err: unknown) => {
-      console.error(`daemon: files could not be put back: ${errorText(err)}`);
-      stuck.push(...back);
-    });
-  }
-  return stuck;
+  return names;
 }
 
 /** The service for the flights of this registry. */
 export function backsFor(
-  registry: Pick<FlightRegistry, 'list' | 'clearMoved'>,
+  registry: Pick<FlightRegistry, 'list' | 'clearMoved' | 'refuseStart'>,
   file: string | null,
+  resume?: Pick<ResumeLog, 'clearMoved'>,
 ): MoveBackService {
-  return new MoveBackService(file, {
-    running: (root) =>
-      registry
-        .list()
-        .filter((f) => !f.exit && isInside(f.cwd, root))
-        .map((f) => f.name ?? path.basename(f.cwd)),
-    onSwitched: (root, packed) => registry.clearMoved(root, packed),
+  const service = new MoveBackService(file, {
+    running: (root) => runningIn(registry, root),
+    onSwitched: (root) => {
+      registry.clearMoved(root);
+      void resume
+        ?.clearMoved(root)
+        .catch((err: unknown) => console.error('daemon: saving flights.json failed:', err));
+    },
   });
+  registry.refuseStart = (cwd) => {
+    let folder = cwd;
+    try {
+      folder = realpathSync.native(cwd);
+    } catch {
+      // Not there: the start itself says so.
+    }
+    return service.switching(folder)
+      ? 'Moved work is being brought back into this folder. Try again in a moment.'
+      : null;
+  };
+  return service;
 }

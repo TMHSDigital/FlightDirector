@@ -1,7 +1,14 @@
 // Tests of bringing moved work back (#690), in groups. Each move-back.<group>.test.ts runs one, so
 // they run side by side: every one starts real git many times.
 import { execFileSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import {
+  existsSync,
+  lstatSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync,
+} from 'node:fs';
 import { chmod, cp, mkdir, mkdtemp, open, rm, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -10,6 +17,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 import { MoveBackService } from './move-back.js';
 import { lookAtPackage, MoveOpenService } from './move-open.js';
 import { listMove, MovePackService } from './move-pack.js';
+import { prepareSwitch, switchFiles } from './move-switch.js';
 import { phoneMay } from './phone-server.js';
 
 // Each test starts real git many times, which a busy PC or a CI runner makes slow.
@@ -54,7 +62,7 @@ beforeEach(async () => {
   switched = [];
   backs = new MoveBackService(path.join(top, 'packed.json'), {
     running: () => running,
-    onSwitched: (_root, file) => switched.push(file),
+    onSwitched: (root) => switched.push(root),
   });
 });
 afterEach(async () => {
@@ -233,7 +241,7 @@ export const circle = () =>
       const kept = done.switched?.kept as string;
       expect(git(first, 'show', `${kept}:a.txt`)).toBe('one\nhalf done');
       expect(git(first, 'show', `${kept}:draft.md`)).toBe('v1');
-      expect(switched).toEqual(['there.zip']);
+      expect(switched).toEqual([realpathSync.native(first)]);
       expect(existsSync(path.join(first, '.git', 'index.lock'))).toBe(false);
       git(first, 'fsck', '--strict');
     });
@@ -276,26 +284,26 @@ export const circle = () =>
     });
   });
 
+/** Step 1 adds its branches, step 2 is not offered for this reason, and asking for it is refused. */
+async function stopsAfterOne(reason: RegExp): Promise<MovedBackStatus> {
+  const before = everything(first, { refs: false });
+  const s = await back();
+  expect(s.state).toBe('done');
+  expect(s.plan?.why).toMatch(reason);
+  const tried = await yes(s);
+  expect(tried).toMatchObject({ state: 'failed', switched: null });
+  expect(tried.error).toMatch(reason);
+  expect(everything(first, { refs: false })).toEqual(before);
+  expect(existsSync(path.join(first, '.git', 'index.lock'))).toBe(false);
+  return s;
+}
+const goOn = async () => {
+  await put(second, 'b.txt', 'b\n');
+  commit(second, 'b');
+};
+
 export const between = () =>
   describe('changes on the first PC in between', () => {
-    /** Step 1 adds its branches, step 2 is not offered for this reason, and asking for it is refused. */
-    async function stopsAfterOne(reason: RegExp): Promise<MovedBackStatus> {
-      const before = everything(first, { refs: false });
-      const s = await back();
-      expect(s.state).toBe('done');
-      expect(s.plan?.why).toMatch(reason);
-      const tried = await yes(s);
-      expect(tried).toMatchObject({ state: 'failed', switched: null });
-      expect(tried.error).toMatch(reason);
-      expect(everything(first, { refs: false })).toEqual(before);
-      expect(existsSync(path.join(first, '.git', 'index.lock'))).toBe(false);
-      return s;
-    }
-    const goOn = async () => {
-      await put(second, 'b.txt', 'b\n');
-      commit(second, 'b');
-    };
-
     it('stops after step 1 when there are new commits', async () => {
       await away();
       await goOn();
@@ -334,7 +342,10 @@ export const between = () =>
       expect((await yes(s)).state).toBe('done');
       expect(read(first, 'mine.txt')).toBe('mine\n');
     });
+  });
 
+export const inBetween = () =>
+  describe('with something in the way on the first PC', () => {
     it('stops for a new file in the way, another branch, and a folder never packed here', async () => {
       await put(first, 'mine.txt', 'mine\n');
       await away({ items: [] });
@@ -347,7 +358,7 @@ export const between = () =>
       );
       git(first, 'switch', '-q', 'main');
       await rm(path.join(top, 'packed.json'));
-      expect((await backs.again(s.id))?.plan?.why).toMatch(/no note of how this folder was/);
+      expect((await backs.again(s.id))?.plan?.why).toMatch(/no note of this folder/);
     });
 
     it('stops for an ignored file in the way of a tracked one', async () => {
@@ -504,13 +515,229 @@ export const stops = () =>
       const failed = await yes(s);
       await rm(path.join(first, '.git/refs/heads/main.lock'));
       expect(failed).toMatchObject({ state: 'failed', switched: null });
-      expect(failed.error).toMatch(/was not switched, and is as it was/);
+      expect(failed.error).toMatch(/was not switched, and its files are as they were/);
       expect(everything(first, { refs: false })).toEqual(before);
       expect(existsSync(path.join(first, 'new'))).toBe(false);
       // And it works once nothing is in the way.
       const again = await backs.again(s.id);
       expect((await yes(again as MovedBackStatus)).state).toBe('done');
       expect(read(first, 'new/dir/n.txt')).toBe('n\n');
+    });
+  });
+
+/** A switch that must not lose what git ignores here: nothing of the folder may change. */
+const keeps = async (prepare: () => Promise<void>, change: () => Promise<void>, why: RegExp) => {
+  await prepare();
+  await away({ items: [] });
+  await change();
+  const s = await back(first, { items: [] });
+  const before = everything(first);
+  expect(s.plan?.why).toMatch(why);
+  expect((await yes(s)).state).toBe('failed');
+  expect(everything(first)).toEqual(before);
+  expect(existsSync(path.join(first, '.git/index.lock'))).toBe(false);
+};
+
+export const losesNothing = () =>
+  describe('files that git ignores or does not know, in the way of what comes', () => {
+    it('stops when an ignored file would become a folder', () =>
+      keeps(
+        () => put(first, '.env', 'SECRET=1\n'),
+        async () => {
+          await put(second, '.gitignore', 'notes/\n');
+          await put(second, '.env/x.txt', 'x\n');
+          commit(second, 'folder');
+        },
+        /\.env is in the way of \.env\/x\.txt/,
+      ));
+
+    it('never follows a link in an ignored folder, so nothing outside is touched', async () => {
+      const outside = path.join(top, 'outside');
+      await put(outside, 'keep.txt', 'keep\n');
+      await keeps(
+        async () => {
+          await mkdir(path.join(first, 'notes'));
+          await symlink(outside, path.join(first, 'notes/link'), 'junction');
+        },
+        async () => {
+          await put(second, '.gitignore', '.env\n');
+          await put(second, 'notes', 'a file now\n');
+          commit(second, 'notes');
+        },
+        /link is in the way of notes/,
+      );
+      expect(read(outside, 'keep.txt')).toBe('keep\n');
+    });
+
+    it('changes nothing when an ignored file turns up after the yes', async () => {
+      await put(first, 'dir/a.txt', 'a\n');
+      await put(first, '.gitignore', '*.log\n');
+      commit(first, 'dir');
+      await away();
+      git(second, 'rm', '-rq', 'dir');
+      await put(second, 'dir', 'file\n');
+      commit(second, 'dir is a file');
+      const s = await back();
+      expect(s.plan?.why).toBeNull();
+      await put(first, 'dir/late.log', 'late\n');
+      const before = everything(first);
+      expect((await yes(s)).state).toBe('failed');
+      expect(everything(first)).toEqual(before);
+    });
+
+    it('keeps a file the other PC stopped tracking and now ignores', async () => {
+      await put(first, 'conf.json', '{}\n');
+      commit(first, 'conf');
+      await away();
+      git(second, 'rm', '-q', '--cached', 'conf.json');
+      await put(second, '.gitignore', 'notes/\n.env\nconf.json\n');
+      commit(second, 'ignore it');
+      await put(second, 'conf.json', '{"there":1}\n');
+      const s = await back();
+      expect(s.plan).toMatchObject({ why: null, add: ['conf.json'], differ: [] });
+      expect(await yes(s)).toMatchObject({ state: 'done' });
+      expect(read(first, 'conf.json')).toBe('{"there":1}\n');
+      expect(git(first, 'status', '--porcelain')).toBe('');
+    });
+
+    it('takes an ignored file that is the same as the one the other PC began to track', async () => {
+      await put(first, 'notes/plan.md', 'plan\n');
+      await away();
+      git(second, 'add', '-f', 'notes/plan.md');
+      git(second, 'commit', '-qm', 'track it');
+      const s = await back();
+      expect(s.plan?.why).toBeNull();
+      expect(await yes(s)).toMatchObject({ state: 'done' });
+      expect(git(first, 'status', '--porcelain')).toBe('');
+    });
+
+    it('keeps what was staged here, also when the file on disk went back', async () => {
+      await put(first, 'a.txt', 'staged only\n');
+      git(first, 'add', 'a.txt');
+      await put(first, 'a.txt', 'one\n');
+      await away();
+      await put(second, 'b.txt', 'b\n');
+      commit(second, 'b');
+      const s = await back();
+      expect(s.plan).toMatchObject({ why: null, keeps: true });
+      const after = await yes(s);
+      expect(after).toMatchObject({ state: 'done', error: null });
+      const kept = after.switched?.kept;
+      expect(
+        git(first, 'log', '--format=%s', '--all', '-S', 'staged only', '--', 'a.txt'),
+      ).toContain('(staged)');
+      expect(kept).toBeTruthy();
+    });
+  });
+
+export const cutOff = () =>
+  describe('a switch that fails or is cut off', () => {
+    /** Changes of every kind, with a file whose name only changes case, and line endings kept. */
+    const mixed = async () => {
+      await put(first, 'Readme.md', 'read me\n');
+      await put(first, 'gone/deep/x.txt', 'x\n');
+      commit(first, 'more');
+      await put(first, 'a.txt', 'one\r\nhalf\n');
+      await away();
+      commit(second, 'half');
+      git(second, 'mv', 'Readme.md', 'README.md');
+      git(second, 'rm', '-rq', 'gone');
+      await put(second, 'gone', 'a file now\n');
+      await put(second, 'a.txt', 'changed\n');
+      await put(second, 'new/dir/n.txt', 'n\n');
+      commit(second, 'everything');
+      const s = await back();
+      expect(s.plan?.why).toBeNull();
+      return s;
+    };
+
+    it('puts every file back byte for byte, and uses the branch it kept again', async () => {
+      const s = await mixed();
+      const before = everything(first, { refs: false });
+      await put(first, '.git/refs/heads/main.lock', '');
+      for (let i = 0; i < 2; i++) {
+        const failed = await yes((await backs.again(s.id)) ?? s);
+        expect(failed.error).toMatch(/its files are as they were.*-before/);
+        expect(everything(first, { refs: false })).toEqual(before);
+      }
+      await rm(path.join(first, '.git/refs/heads/main.lock'));
+      const refs = () =>
+        git(first, 'for-each-ref', '--format=%(refname)', '*-before*', 'refs/heads');
+      expect(
+        refs()
+          .split('\n')
+          .filter((r) => r.includes('-before')),
+      ).toHaveLength(1);
+      expect(await yes((await backs.again(s.id)) ?? s)).toMatchObject({ state: 'done' });
+      expect(readdirSync(first)).toContain('README.md');
+      expect(read(first, 'gone')).toBe('a file now\n');
+      expect(git(first, 'status', '--porcelain')).toBe('');
+      expect(readdirSync(path.join(first, '.git')).filter((n) => n.startsWith('fd-'))).toEqual([]);
+    });
+
+    it('is taken back at the next start, wherever it stopped', async () => {
+      await mixed();
+      await backs.dispose();
+      const before = everything(first, { refs: false });
+      const to = git(
+        first,
+        'for-each-ref',
+        '--format=%(objectname)',
+        'refs/heads/moved-back-*/main',
+      );
+      const lock = path.join(first, '.git/index.lock');
+      const old = ['a.txt', 'gone/deep/x.txt', 'Readme.md'];
+      const made = ['a.txt', 'gone', 'README.md', 'new/dir/n.txt'];
+      for (const steps of [0, 1, 3, 5, 7]) {
+        await writeFile(lock, '');
+        const journal = await prepareSwitch(
+          {
+            ...{ root: first, gitDir: path.join(first, '.git'), lock, branch: 'main', to, made },
+            head: git(first, 'rev-parse', 'HEAD'),
+            tree: git(first, 'rev-parse', `${to}^{tree}`),
+            stagedTree: git(first, 'rev-parse', `${to}^{tree}`),
+            old: old.map((p) => ({ path: p, was: lstatSync(path.join(first, p)) })),
+            journal: path.join(top, 'switching.json'),
+          },
+          {},
+        );
+        // As far as it came: the old files first, then the new ones.
+        const cut = {
+          ...journal,
+          old: old.slice(0, steps),
+          made: made.slice(0, Math.max(0, steps - old.length)),
+        };
+        await switchFiles(
+          cut,
+          cut.old.map((p) => lstatSync(path.join(first, p))),
+        );
+        if (steps === 7) git(first, 'update-ref', 'refs/heads/main', to);
+        backs = new MoveBackService(path.join(top, 'packed.json'), {
+          running: () => running,
+          onSwitched: (root) => switched.push(root),
+        });
+        expect(await backs.recover()).toMatch(/put back as it was/);
+        expect(everything(first, { refs: false })).toEqual(before);
+        expect(existsSync(lock)).toBe(false);
+        expect(existsSync(path.join(first, 'new'))).toBe(false);
+        expect(await backs.recover()).toBeNull();
+      }
+    });
+
+    it('leaves a file alone that someone wrote meanwhile, and says where the old one is', async () => {
+      const s = await mixed();
+      await put(first, '.git/refs/heads/main.lock', '');
+      // Another program writes one of the new files again while the switch still runs.
+      const watch = setInterval(() => {
+        if (!existsSync(path.join(first, 'new/dir/n.txt'))) return;
+        clearInterval(watch);
+        writeFileSync(path.join(first, 'a.txt'), 'someone else\n');
+      }, 1);
+      const failed = await yes(s);
+      clearInterval(watch);
+      if (read(first, 'a.txt') === 'someone else\n') {
+        expect(failed.error).toMatch(/could not be put back: a\.txt.*files\.txt/);
+      } else expect(read(first, 'a.txt')).toBe('one\r\nhalf\n');
     });
   });
 

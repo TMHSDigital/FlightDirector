@@ -67,6 +67,7 @@ const backStatus = (more: Partial<MovedBackStatus>): MovedBackStatus => ({
     differ: ['.env'],
     notAdded: [],
     runs: ['.husky/pre-commit'],
+    more: { add: 0, differ: 0, notAdded: 0 },
   },
   switched: null,
   error: null,

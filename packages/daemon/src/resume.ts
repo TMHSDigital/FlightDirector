@@ -8,6 +8,7 @@ import {
 } from '@fd/shared';
 import type { CreateOptions } from './flights.js';
 import { JsonFileWriter, keepAside, type ReadText, readIfExists } from './json-file.js';
+import { isInside } from './path-list.js';
 
 /** How many previous flights are offered at most. Ignored offers would otherwise pile up. */
 export const MAX_PENDING = 20;
@@ -155,6 +156,18 @@ export class ResumeLog {
   markCutOffTold(ids: readonly string[]): Promise<void> {
     if (ids.length === 0) return Promise.resolve();
     this.#pending = this.#pending.map((r) => (ids.includes(r.id) ? { ...r, cutOffTold: true } : r));
+    return this.#save();
+  }
+
+  /** Moved work is back in this folder (#690): its flights resume without a question. */
+  clearMoved(root: string): Promise<void> {
+    const of = (r: FlightRecord) => r.moved !== undefined && isInside(r.cwd, root);
+    if (!this.#pending.some(of)) return Promise.resolve();
+    this.#pending = this.#pending.map((r) => {
+      if (!of(r)) return r;
+      const { moved: _moved, ...rest } = r;
+      return rest;
+    });
     return this.#save();
   }
 

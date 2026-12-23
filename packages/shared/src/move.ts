@@ -468,6 +468,8 @@ export const BackPlan = z.object({
   notAdded: z.array(z.string()),
   /** Files it writes that can run commands: Claude Code's own, and git hooks in the project. */
   runs: z.array(z.string()),
+  /** How many more of each there are than the lists name. */
+  more: z.object({ add: z.number().int(), differ: z.number().int(), notAdded: z.number().int() }),
 });
 export type BackPlan = z.infer<typeof BackPlan>;
 

@@ -156,7 +156,7 @@ describe('daemonPhonePort (#433)', () => {
   const state = (enabled: boolean) =>
     JSON.stringify({ enabled, port: 4321, error: null, page: true, devices: [], pairing: null });
 
-  it('is the port while phone access is on, asked with the token, and null while it is off', async () => {
+  it('is the port while device access is on, asked with the token, and null while it is off', async () => {
     let auth: string | undefined;
     const on = await listen((req, res) => {
       auth = req.headers.authorization;

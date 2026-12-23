@@ -93,11 +93,11 @@ describe('window control in Electron main', () => {
 
   it('does not look while a page that is the user’s alone shows, nor hand one over', async () => {
     const t = setup();
-    t.state.secret = 'Settings, Phone';
+    t.state.secret = 'Settings, Devices';
     const answer = await t.run('window_look');
     expect(answer.ok).toBe(false);
     expect(answer.image).toBeUndefined();
-    expect(answer.text).toMatch(/Settings, Phone is on screen/);
+    expect(answer.text).toMatch(/Settings, Devices is on screen/);
     // One that opens while the picture is taken is not handed over either.
     t.state.secret = null;
     const capture = t.page.capture;

@@ -1,4 +1,4 @@
-// The phone page (docs/SPEC.md, Phone access): this same build, served to a paired phone by the
+// The phone page (docs/SPEC.md, Device access): this same build, served to a paired phone by the
 // daemon's phone listener. There is no Electron here, so no preload: this module stands in for
 // `window.fd` with what a phone can do (nothing of the PC's: no folder pickers, pop-outs, hotkeys,
 // updates, or quitting), and keeps the phone's own token. Import it before anything that uses
@@ -35,13 +35,30 @@ export function pairingCode(hash: string): string | null {
   return /^#pair=([0-9a-f]{32})$/.exec(hash)?.[1] ?? null;
 }
 
-/** A name to offer for this phone, from what its browser says it is. */
-export function guessPhoneName(userAgent: string): string {
+/** A code as Settings shows it, to read and type. */
+export const inFours = (code: string): string => code.match(/.{4}/g)?.join(' ') ?? code;
+
+/**
+ * The code as the user types it (#689): in groups, in any case, with spaces or dashes, or as the
+ * whole address. Null until it is a whole code.
+ */
+export function typedCode(text: string): string | null {
+  const code = (text.split('#pair=').at(-1) ?? '').replace(/[\s-]/g, '').toLowerCase();
+  return /^[0-9a-f]{32}$/.test(code) ? code : null;
+}
+
+/** A name to offer for this device, from what its browser says it is. */
+export function guessPhoneName(userAgent: string, touches = 0): string {
   if (/iPhone/.test(userAgent)) return 'iPhone';
-  if (/iPad/.test(userAgent)) return 'iPad';
+  // An iPad asks for desktop sites as a Mac does; no Mac has a touch screen.
+  if (/iPad/.test(userAgent) || (/Macintosh/.test(userAgent) && touches > 1)) return 'iPad';
   if (/Android/.test(userAgent))
     return /Mobile/.test(userAgent) ? 'Android phone' : 'Android tablet';
-  return 'Phone';
+  if (/Windows/.test(userAgent)) return 'Windows PC';
+  if (/Macintosh/.test(userAgent)) return 'Mac';
+  if (/CrOS/.test(userAgent)) return 'Chromebook';
+  if (/Linux/.test(userAgent)) return 'Linux PC';
+  return 'Device';
 }
 
 /**

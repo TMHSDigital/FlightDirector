@@ -73,7 +73,7 @@ Eight sessions today means eight windows, each costing memory and screen space, 
 | ![The ask window over the blurred board: the Assistant asks to start 1 flight, why it asks, the flight's folder, name, and prompt, what the Assistant says, Allow and Deny, and Answer later](docs/images/assistant-asks.png) | ![Settings, Assistant: its permission mode and model, Limited and Full, and the warning shown before Full](docs/images/settings-assistant.png) |
 | **The ask window.** What the Assistant wants, why the app stopped it, and its reason, over the board. | **Limited and Full.** Full waits behind a warning you must tick. |
 | <img src="docs/images/phone.png" width="300" alt="The phone page: the Assistant's reply and box, and a permission card under Waiting on you with Allow and Deny"> | ![Launch opened from Save as launch: a flight's folder, color, worktree branch, and name ready to save](docs/images/save-launch.png) |
-| **Phone access.** Usable but unstable, off by default, over your own Tailscale network. | **Save as launch.** Flights already running become a saved launch. |
+| **Device access.** Usable but unstable, off by default, over your own Tailscale network. | **Save as launch.** Flights already running become a saved launch. |
 | ![Settings, Assistant, the Assistant log: a launch it started, with the prompt it typed, and the card it asked first with your answer](docs/images/assistant-log.png) | |
 | **The Assistant log.** Everything it did, newest first, with the prompts it typed. | |
 
@@ -88,7 +88,7 @@ The screenshots use demo projects, with Claude Code's account line removed.
 - **Launches** with a first prompt, permission mode, model, and extra folders; **Recent** folders; **Continue** a conversation started in a terminal or VS Code; and an **Issue** picker that starts a flight on an open GitHub issue.
 - **Houston**: a toast, taskbar badge, and tray dot when a flight needs you, a plan is ready, or a mission lands or stalls.
 - **One prompt, many flights** from the list view, now or when each one's turn ends, and **Continue at...** for a flight stopped by the usage limit.
-- **Phone access** (usable but unstable): the board, cards, and the Assistant from a phone paired over your own Tailscale network. Off by default.
+- **Device access** (usable but unstable): the board, cards, and the Assistant from a phone, or another PC's browser, paired over your own Tailscale network. Off by default.
 - **Settings search**: type part of a setting's name, or a word like "chrome", and jump to it.
 - **Updates** from this repo's GitHub Releases, installed only once the installer's size and SHA-512 match the release.
 

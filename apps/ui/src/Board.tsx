@@ -492,9 +492,10 @@ export function Board({
     launch: () => openLaunch('flights'),
     mission: () => openLaunch('mission'),
     help: () => setHelp({}),
-    gitPanel: side.toggle,
+    // The page for devices shows these by its bar at the foot, and has nothing to open them again.
+    gitPanel: onPhone ? () => {} : side.toggle,
     filesPanel: () => showView('files'),
-    sidebar: () => toggleSidebar(),
+    sidebar: onPhone ? () => {} : () => toggleSidebar(),
     flightList: focusFlightList,
     // With the ask window on and a question or ask waiting, the window; else the first card.
     firstCard: () => {
@@ -619,7 +620,8 @@ export function Board({
     const state = useBoard.getState();
     const mission = state.missions.find((m) => m.id === missionId);
     const director = state.flights.find((f) => f.id === mission?.directorId);
-    if (!api || !mission?.plan || !director) return;
+    // A paired device shows one terminal at a time: the crew is in its list.
+    if (!api || !mission?.plan || !director || onPhone) return;
     const members = mission.plan.members.length;
     if (layOutApprovedPlan(api, director, members, () => confirmUnsaved('Change the layout'))) {
       built.current = true;
@@ -897,6 +899,7 @@ export function Board({
   const buildPalette = (): Command[] => {
     const state = useBoard.getState();
     return paletteCommands({
+      onPhone,
       appActions,
       hotkeys,
       assistant,

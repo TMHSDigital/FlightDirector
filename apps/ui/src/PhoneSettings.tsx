@@ -9,6 +9,7 @@ import {
 import qrcode from 'qrcode-generator';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PhoneApi } from './daemon';
+import { inFours } from './phone';
 import { relativeTime, useNow } from './time';
 
 /** The pairing address as a QR code: dark squares on Live, so a phone camera reads it. */
@@ -38,7 +39,7 @@ function PairingQr({ url }: { url: string }) {
 }
 
 /**
- * Settings, Phone (docs/SPEC.md, Phone access): turn phone access on or off, point Tailscale
+ * Settings, Devices (docs/SPEC.md, Device access): turn device access on or off, point Tailscale
  * Serve at it, pair a phone with a QR code and confirm it, and remove phones. All of it is the
  * user's alone: it decides who else controls the app, so window control refuses every control.
  */
@@ -129,7 +130,7 @@ export function PhoneSettings({ phone, shown }: { phone: PhoneApi; shown: boolea
   };
 
   if (!state) {
-    return <p className="muted">{error ?? 'Reading phone access...'}</p>;
+    return <p className="muted">{error ?? 'Reading device access...'}</p>;
   }
   const pairUrl = state.pairing && serve?.url ? `${serve.url}/#pair=${state.pairing.code}` : null;
   const command = state.port !== null ? serveCommand(state.port) : null;
@@ -138,10 +139,10 @@ export function PhoneSettings({ phone, shown }: { phone: PhoneApi; shown: boolea
       className="phone-settings"
       data-assistant-protected
       // Its address, its phones, and a pairing code: not the Assistant's to see either.
-      data-assistant-private="Settings, Phone"
+      data-assistant-private="Settings, Devices"
     >
       <p className="phone-unstable">
-        <strong>Usable but unstable.</strong> Phone access is new. The phone page works, but it is
+        <strong>Usable but unstable.</strong> Device access is new. The page works, but it is
         awkward by touch and has rough edges. Expect glitches, and tell us what you find.
       </p>
       <label className="row">
@@ -153,19 +154,19 @@ export function PhoneSettings({ phone, shown }: { phone: PhoneApi; shown: boolea
             void (e.target.checked ? run(() => phone.setEnabled(true)).then(readServe) : turnOff())
           }
         />
-        Turn on phone access
+        Turn on device access
       </label>
       <p className="muted">
-        Use FlightDirector from your phone, over your own Tailscale network. A paired phone can do
-        what you can do here: watch and type into flights, answer permission cards, approve plans,
-        start and stop flights, and talk to the Assistant. Settings, the Assistant's level, and
-        pairing stay at this PC. Nothing is reachable from the public internet, and it is off until
-        you turn it on.
+        Use FlightDirector from your phone, or from another PC's browser, over your own Tailscale
+        network. A paired device can do what you can do here: watch and type into flights, answer
+        permission cards, approve plans, start and stop flights, and talk to the Assistant.
+        Settings, the Assistant's level, and pairing stay at this PC. Nothing is reachable from the
+        public internet, and it is off until you turn it on.
       </p>
-      {state.error && <p className="error">The phone listener is not up: {state.error}</p>}
+      {state.error && <p className="error">The listener for devices is not up: {state.error}</p>}
       {state.enabled && !state.page && (
         <p className="error">
-          The phone page was not found in this FlightDirector, so a phone has nothing to open.
+          The page for devices was not found in this FlightDirector, so there is nothing to open.
         </p>
       )}
 
@@ -176,8 +177,8 @@ export function PhoneSettings({ phone, shown }: { phone: PhoneApi; shown: boolea
             <p className="muted">Looking for Tailscale...</p>
           ) : !serve.installed ? (
             <p className="muted">
-              Tailscale was not found on this PC. Install it here and on your phone, sign both in to
-              the same tailnet, then come back.
+              Tailscale was not found on this PC. Install it here and on your other device, sign
+              both in to the same tailnet, then come back.
             </p>
           ) : serve.serving ? (
             <p className="muted">
@@ -198,7 +199,7 @@ export function PhoneSettings({ phone, shown }: { phone: PhoneApi; shown: boolea
                   type="button"
                   className="primary"
                   disabled={busy || state.port === null}
-                  title="FlightDirector runs this one command, and its opposite when you turn phone access off. It changes nothing else in Tailscale."
+                  title="FlightDirector runs this one command, and its opposite when you turn device access off. It changes nothing else in Tailscale."
                   onClick={() => void changeServe(true)}
                 >
                   Set up for me
@@ -223,9 +224,9 @@ export function PhoneSettings({ phone, shown }: { phone: PhoneApi; shown: boolea
             </>
           )}
 
-          <h4>2. Phones</h4>
+          <h4>2. Devices</h4>
           {state.devices.length === 0 && !state.pairing && (
-            <p className="muted">No phone is paired.</p>
+            <p className="muted">No device is paired.</p>
           )}
           {state.devices.length > 0 && (
             <ul className="phone-devices">
@@ -243,7 +244,7 @@ export function PhoneSettings({ phone, shown }: { phone: PhoneApi; shown: boolea
                   <button
                     type="button"
                     disabled={busy}
-                    title="Forget this phone: its connections close at once and it must pair again"
+                    title="Forget this device: its connections close at once and it must pair again"
                     onClick={() => void run(() => phone.remove(d.id))}
                   >
                     Remove
@@ -257,10 +258,19 @@ export function PhoneSettings({ phone, shown }: { phone: PhoneApi; shown: boolea
               {state.pairing.waiting ? (
                 <>
                   <p>
-                    <strong>{state.pairing.waiting.name}</strong>, signed in to your tailnet as{' '}
-                    <strong>{state.pairing.waiting.login}</strong>, wants to pair. It will be able
-                    to do what you can do here. Allow it only if this is your phone and your login.
+                    A device wants to pair. It will be able to do what you can do here. Allow it
+                    only if you are pairing it right now, and this is your login.
                   </p>
+                  <dl className="phone-waiting">
+                    <dt>Tailnet login</dt>
+                    <dd>
+                      <bdi>{state.pairing.waiting.login}</bdi>
+                    </dd>
+                    <dt>It calls itself</dt>
+                    <dd>
+                      <bdi>{state.pairing.waiting.name}</bdi>
+                    </dd>
+                  </dl>
                   <div className="row">
                     <button
                       type="button"
@@ -283,9 +293,14 @@ export function PhoneSettings({ phone, shown }: { phone: PhoneApi; shown: boolea
                 <>
                   <PairingQr url={pairUrl} />
                   <p className="muted">
-                    Scan this with your phone's camera, with Tailscale on. The code works once, for
-                    five minutes. Then confirm the phone here.
+                    On a phone, scan this with its camera, with Tailscale on. The code works once,
+                    for five minutes. Then confirm the device here.
                   </p>
+                  <p className="muted">
+                    On another PC, with Tailscale on, open <strong>{serve?.url}</strong> in its
+                    browser and type this code:
+                  </p>
+                  <p className="phone-code">{inFours(state.pairing.code)}</p>
                 </>
               ) : (
                 <p className="muted">
@@ -313,21 +328,21 @@ export function PhoneSettings({ phone, shown }: { phone: PhoneApi; shown: boolea
                 disabled={busy || !serve?.serving || state.devices.length >= MAX_PHONES}
                 title={
                   state.devices.length >= MAX_PHONES
-                    ? `At most ${MAX_PHONES} phones can be paired`
+                    ? `At most ${MAX_PHONES} devices can be paired`
                     : !serve?.serving
                       ? 'Set up Tailscale first'
-                      : 'Show a code for your phone to scan'
+                      : 'Show a code to scan with a phone or type on another PC'
                 }
                 onClick={() => void run(() => phone.startPairing())}
               >
-                Pair a phone
+                Pair a device
               </button>
               {state.devices.length > 1 && (
                 <button
                   type="button"
                   disabled={busy}
                   onClick={() => {
-                    if (window.confirm('Remove every paired phone?')) {
+                    if (window.confirm('Remove every paired device?')) {
                       void run(() => phone.removeAll());
                     }
                   }}
@@ -338,8 +353,8 @@ export function PhoneSettings({ phone, shown }: { phone: PhoneApi; shown: boolea
             </div>
           )}
           <p className="muted">
-            A paired phone is as powerful as sitting at this PC. If you lose one, remove it here at
-            once.
+            A paired device is as powerful as sitting at this PC. If you lose one, remove it here at
+            once. Do not pair a PC that other people use.
           </p>
         </>
       )}

@@ -1,4 +1,4 @@
-// Tailscale Serve for phone access (docs/SPEC.md, Phone access). Electron main runs three fixed
+// Tailscale Serve for device access (docs/SPEC.md, Device access). Electron main runs three fixed
 // `tailscale` commands and no other: `serve status --json` (read-only), `serve --bg --https=8443
 // http://127.0.0.1:<port>` to send the phone port's https to the daemon's phone listener, and
 // `serve --https=8443 off` to stop that. Never Funnel, never another tailnet setting, always an
@@ -106,7 +106,7 @@ export async function phoneServe(
   if (!exe) return { installed: false, serving: false, url: null, funnel: false, error: null };
   let error: string | null = null;
   if (change === 'on' && port === null) {
-    error = 'Phone access is not on, so there is nothing to send a phone to.';
+    error = 'Device access is not on, so there is nothing to send a device to.';
   } else if (change) {
     const done = await run(exe, change === 'on' ? serveOnArgs(port as number) : SERVE_OFF_ARGS);
     if (!done.ok) error = firstLine(done.stderr || done.stdout) || 'tailscale did not answer';

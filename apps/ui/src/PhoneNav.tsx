@@ -3,7 +3,7 @@ import type { DaemonClient } from './client';
 import { type PhoneView, useBoard } from './store';
 
 /**
- * The phone page's three screens (docs/SPEC.md, Phone access): the flight list first, one
+ * The phone page's three screens (docs/SPEC.md, Device access): the flight list first, one
  * terminal at a time, and the Files and Git panel. A bar at the foot switches between them.
  */
 export function PhoneNav({

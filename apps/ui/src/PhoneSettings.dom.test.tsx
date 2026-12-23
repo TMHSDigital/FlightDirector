@@ -75,16 +75,16 @@ afterEach(() => {
   delete (window as unknown as { fd?: unknown }).fd;
 });
 
-describe('Settings, Phone', () => {
+describe('Settings, Devices', () => {
   it('is off until the switch is turned on, and shows nothing to pair with before', async () => {
     const { host, button } = await show();
-    expect(host.textContent).toContain('Turn on phone access');
-    expect(button('Pair a phone')).toBeUndefined();
+    expect(host.textContent).toContain('Turn on device access');
+    expect(button('Pair a device')).toBeUndefined();
     await act(async () => {
       (host.querySelector('input[type=checkbox]') as HTMLInputElement).click();
     });
     expect(phone.setEnabled).toHaveBeenCalledExactlyOnceWith(true);
-    expect(button('Pair a phone')).toBeDefined();
+    expect(button('Pair a device')).toBeDefined();
   });
 
   it('shows the one command, and runs it only on Set up for me', async () => {
@@ -95,7 +95,7 @@ describe('Settings, Phone', () => {
       'tailscale serve --bg --https=8443 http://127.0.0.1:4567',
     );
     // Nothing to scan before Tailscale sends the port here.
-    expect((button('Pair a phone') as HTMLButtonElement).disabled).toBe(true);
+    expect((button('Pair a device') as HTMLButtonElement).disabled).toBe(true);
     expect(phoneServe).not.toHaveBeenCalled();
     await act(async () => click(button('Set up for me') as HTMLElement));
     expect(phoneServe).toHaveBeenCalledExactlyOnceWith(true);
@@ -105,9 +105,12 @@ describe('Settings, Phone', () => {
   it("shows a QR of this PC's tailnet address with the code, then the phone to confirm", async () => {
     state = ON;
     const { host, button } = await show();
-    await act(async () => click(button('Pair a phone') as HTMLElement));
+    await act(async () => click(button('Pair a device') as HTMLElement));
     const qr = host.querySelector('.phone-qr');
     expect(qr?.querySelector('path')?.getAttribute('d')?.length).toBeGreaterThan(500);
+    // For another PC, with no camera (#689): the address and the code to type.
+    expect(host.querySelector('.phone-pairing')?.textContent).toContain(SERVING.url);
+    expect(host.querySelector('.phone-code')?.textContent).toBe(Array(8).fill('aaaa').join(' '));
     // A phone gave the code: who it says it is, and the two answers.
     state = {
       ...state,
@@ -144,7 +147,7 @@ describe('Settings, Phone', () => {
     expect(host.querySelector('.phone-devices')?.textContent).toContain('connected now');
     await act(async () => click(button('Remove') as HTMLElement));
     expect(phone.remove).toHaveBeenCalledExactlyOnceWith('0b0e7f5a-4b0c-4a53-9d0a-3f5b7b1f2a10');
-    expect(host.textContent).toContain('No phone is paired.');
+    expect(host.textContent).toContain('No device is paired.');
   });
 
   it('turned off, stops Tailscale Serve first, then the listener', async () => {

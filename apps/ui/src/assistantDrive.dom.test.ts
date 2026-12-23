@@ -108,7 +108,7 @@ describe('the page side of window control', () => {
     check(privateShown()).toBeNull();
     document.body.insertAdjacentHTML(
       'beforeend',
-      '<section hidden><div id="phone" data-assistant-private="Settings, Phone">x</div></section>',
+      '<section hidden><div id="phone" data-assistant-private="Settings, Devices">x</div></section>',
     );
     // A page behind another (hidden) does not count.
     check(privateShown()).toBeNull();
@@ -116,7 +116,7 @@ describe('the page side of window control', () => {
     const phone = document.getElementById('phone') as HTMLElement;
     phone.getBoundingClientRect = () =>
       ({ left: 0, top: 0, right: 100, bottom: 50, width: 100, height: 50 }) as DOMRect;
-    check(privateShown()).toBe('Settings, Phone');
+    check(privateShown()).toBe('Settings, Devices');
   });
 
   it('takes no input at all while the warning about Full is open', () => {

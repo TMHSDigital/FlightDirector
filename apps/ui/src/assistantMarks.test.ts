@@ -25,7 +25,7 @@ describe('protected controls', () => {
     ['panels.tsx', /<div className="assistant-tile"/, "the Assistant's tile and its terminal"],
     ['SettingsDialog.tsx', /<section\s+id="settings-hotkeys"/, 'Settings, Hotkeys'],
     ['SettingsDialog.tsx', /<section\s+id="settings-assistant"/, 'Settings, Assistant'],
-    ['SettingsDialog.tsx', /<section\s+id="settings-phone"/, 'Settings, Phone'],
+    ['SettingsDialog.tsx', /<section\s+id="settings-phone"/, 'Settings, Devices'],
     ['SettingsDialog.tsx', /<section\s+id="settings-updates"/, 'Settings, Updates'],
     ['SettingsDialog.tsx', /<section\s+id="settings-claude"/, 'Settings, Claude Code (#482)'],
     [
@@ -34,7 +34,7 @@ describe('protected controls', () => {
       'the sign-in status',
     ],
     ['panels.tsx', /<div className="sign-in-tile"/, "the sign-in flight's tile (#482)"],
-    ['PhoneSettings.tsx', /<div\s+className="phone-settings"/, 'phone access and pairing'],
+    ['PhoneSettings.tsx', /<div\s+className="phone-settings"/, 'device access and pairing'],
     ['LoggingSettings.tsx', /<div className="logging-settings"/, 'detailed logging'],
     [
       'TraceViewer.tsx',
@@ -87,15 +87,15 @@ describe('protected controls', () => {
     );
   });
 
-  it('keeps phone access and the logs from window_look, and their Settings entries from clicks', () => {
+  it('keeps device access and the logs from window_look, and their Settings entries from clicks', () => {
     expect(tagAt(source('PhoneSettings.tsx'), /<div\s+className="phone-settings"/)).toContain(
-      'data-assistant-private="Settings, Phone"',
+      'data-assistant-private="Settings, Devices"',
     );
     expect(tagAt(source('TraceViewer.tsx'), /<div\s+className="trace-viewer"/)).toContain(
       'data-assistant-private="Settings, Logs"',
     );
     const pages = source('settingsSearch.ts');
-    expect(pages).toMatch(/\{ id: 'phone', label: 'Phone', protect: true \}/);
+    expect(pages).toMatch(/\{ id: 'phone', label: 'Devices', protect: true \}/);
     expect(pages).toMatch(/\{ id: 'logs', label: 'Logs', protect: true \}/);
     // The user's rules, which hold for the Assistant's own flight too (#519).
     expect(pages).toMatch(/\{ id: 'rules', label: 'Rules', protect: true \}/);

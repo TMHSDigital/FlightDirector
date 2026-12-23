@@ -52,7 +52,7 @@ export const HELP_TOPICS = [
   { id: 'starting', label: 'Starting flights' },
   { id: 'missions', label: 'Missions' },
   { id: 'assistant', label: 'Assistant' },
-  { id: 'phone', label: 'Phone access' },
+  { id: 'phone', label: 'Phone and other devices' },
   { id: 'rows', label: 'Flight actions' },
   { id: 'tiles', label: 'Tiles' },
   { id: 'files-git', label: 'Files and Git' },
@@ -306,8 +306,8 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                   a README, a flight's output) could steer it. It can never turn Full on itself, and
                   each time FlightDirector starts it is back in Limited until you click{' '}
                   <strong>Keep Full</strong> on the board. In Full it can also use this window with
-                  the mouse and keyboard, never its own controls, the Assistant, Hotkeys, and Phone
-                  settings, detailed logging, or an app hotkey; the board then says{' '}
+                  the mouse and keyboard, never its own controls, the Assistant, Hotkeys, and
+                  Devices settings, detailed logging, or an app hotkey; the board then says{' '}
                   <strong>The Assistant is using the app</strong> with <strong>Stop</strong>, and
                   your own mouse or keyboard stops it at once.
                 </p>
@@ -337,26 +337,33 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                 </p>
               </Topic>
 
-              <Topic id="phone" title="Phone access">
+              <Topic id="phone" title="Phone and other devices">
                 <p>
-                  Use FlightDirector from your phone, over your own Tailscale network. It is off
-                  until you turn it on in Settings, <strong>Phone</strong>, and it is new: expect
-                  rough edges. Tailscale must be on this PC and the phone, signed in to the same
-                  tailnet. Tailscale needs one serve command: <strong>Set up for me</strong> runs
-                  it, or <strong>Copy</strong> it and run it yourself. Nothing is reachable from the
-                  public internet.
+                  Use FlightDirector from your phone, or from another PC's browser, over your own
+                  Tailscale network. It is off until you turn it on in Settings,{' '}
+                  <strong>Devices</strong>, and it is new: expect rough edges. Tailscale must be on
+                  this PC and the other device, signed in to the same tailnet. Tailscale needs one
+                  serve command: <strong>Set up for me</strong> runs it, or <strong>Copy</strong> it
+                  and run it yourself. Nothing is reachable from the public internet.
                 </p>
                 <p>
-                  <strong>Pair a phone</strong> shows a QR code to scan with the phone's camera; its
-                  code works once, for five minutes. Settings then shows the phone's name and
-                  tailnet login: <strong>Allow</strong> it only if it is your phone. A paired phone
-                  is as powerful as sitting at this PC, so <strong>Remove</strong> a lost one at
-                  once.
+                  <strong>Pair a device</strong> shows a QR code to scan with a phone's camera. On
+                  another PC, open the address shown there in a browser and type the code. It works
+                  once, for five minutes. Settings then shows the device's name and tailnet login:{' '}
+                  <strong>Allow</strong> it only if it is yours. A paired device is as powerful as
+                  sitting at this PC, so <strong>Remove</strong> a lost one at once.
                 </p>
                 <p>
-                  A paired phone can watch and type into flights, answer permission cards, approve
+                  A paired device can watch and type into flights, answer permission cards, approve
                   plans, start and stop flights, use Files and Git, and talk to the Assistant.
                   Settings, the Assistant's level, and pairing stay at the PC.
+                </p>
+                <p>
+                  With FlightDirector on two PCs, each board shows its own flights. Pair each PC's
+                  browser with the other to reach both. To ask either PC's Assistant to start a
+                  flight there without Tailscale, turn on{' '}
+                  <strong>Reachable from Claude Duet</strong> in Settings, Assistant on each. To
+                  take the work itself along, use <strong>Move to another computer...</strong>
                 </p>
               </Topic>
 
@@ -587,7 +594,7 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                     Assistant log.
                   </li>
                   <li>
-                    <strong>Phone</strong>: phone access, Tailscale, and paired phones.
+                    <strong>Devices</strong>: Tailscale, and paired phones and PCs.
                   </li>
                   <li>
                     <strong>Claude Code</strong>: whether it is signed in, and{' '}

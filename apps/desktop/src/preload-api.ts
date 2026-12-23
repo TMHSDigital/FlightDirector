@@ -49,7 +49,7 @@ export interface FdApi {
   openFlightFolder(flightId: string): void;
   /** The path of a File dropped on the page ('' for one that has none); nothing else of it. */
   pathForFile(file: unknown): string;
-  /** Tailscale Serve for phone access (a PhoneServeStatus), read by Electron main. */
+  /** Tailscale Serve for device access (a PhoneServeStatus), read by Electron main. */
   phoneServeStatus(): Promise<unknown>;
   /**
    * Point Tailscale Serve's phone port at the daemon's phone listener (true) or stop that

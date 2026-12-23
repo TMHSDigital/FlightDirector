@@ -189,7 +189,7 @@ export function daemonReady(
 }
 
 /**
- * The phone listener's port, or null when phone access is off or the daemon cannot say. Asked of
+ * The phone listener's port, or null when device access is off or the daemon cannot say. Asked of
  * the daemon so the port Tailscale Serve is pointed at is never one a page named.
  */
 export async function daemonPhonePort(

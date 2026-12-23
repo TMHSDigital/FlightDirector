@@ -114,7 +114,13 @@ export interface PaletteInput {
   runOnRow: (flight: FlightInfo, action: FlightActionId) => void;
   /** The Assistant is using the window now. */
   assistantDriving: boolean;
+  /** A paired device's page: what is only done at the PC is not offered. */
+  onPhone?: boolean;
 }
+
+const PC_ONLY = new Set([
+  ...['app:settings', 'app:hotkeys', 'app:feedback', 'app:quit', 'app:sidebar', 'app:gitPanel'],
+]);
 
 /**
  * The command palette (">" in the switcher, #251): the app's hotkey actions with their keys, a
@@ -122,10 +128,10 @@ export interface PaletteInput {
  * its own commands are not offered: they are the user's alone (#496). Pure.
  */
 export function paletteCommands(input: PaletteInput): Command[] {
-  const { assistantDriving } = input;
+  const { assistantDriving, onPhone } = input;
   return allPaletteCommands(input)
     .map((c) => (c.id === 'app:quit' ? { ...c, protected: true } : c))
-    .filter((c) => !(assistantDriving && c.protected));
+    .filter((c) => !(assistantDriving && c.protected) && !(onPhone && PC_ONLY.has(c.id)));
 }
 
 function allPaletteCommands({

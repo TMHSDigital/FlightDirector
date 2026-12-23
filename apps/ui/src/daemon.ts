@@ -277,13 +277,13 @@ export interface FlightActions {
   }): Promise<AssistantLogEntry[]>;
   /** What happened across the board (#506), newest first. */
   activity(show: ActivityShow, limit: number): Promise<ActivityFeed>;
-  /** Phone access, for Settings, Phone. */
+  /** Device access, for Settings, Devices. */
   phone: PhoneApi;
   /** The repeating quick action. */
   repeat: RepeatApi;
 }
 
-/** Phone access, as Settings, Phone drives it (docs/SPEC.md, Phone access). */
+/** Device access, as Settings, Devices drives it (docs/SPEC.md, Device access). */
 export interface PhoneApi {
   get(): Promise<PhoneState>;
   setEnabled(enabled: boolean): Promise<PhoneState>;

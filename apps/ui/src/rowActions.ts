@@ -74,7 +74,7 @@ export function flightActionGroups(
       );
     }
     end.push({ id: 'close', label: 'Close', title: 'Remove this flight from the list' });
-    // Removing a worktree is done at the PC (docs/SPEC.md, Phone access).
+    // Removing a worktree is done at the PC (docs/SPEC.md, Device access).
     if (flight.worktree && !flight.worktreeRemoved && !onPhone) {
       end.push({
         id: 'removeWorktree',

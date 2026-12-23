@@ -333,7 +333,7 @@ const root = document.getElementById('root');
 if (!root) throw new Error('missing #root');
 // A pop-out window loads the same page with #popout=<flightId>.
 const popout = /^#popout=(.+)$/.exec(window.location.hash);
-// A phone with no token of its own pairs first (docs/SPEC.md, Phone access).
+// A phone with no token of its own pairs first (docs/SPEC.md, Device access).
 const unpaired = onPhone && phoneToken() === null;
 // A render error shows what failed and Reload instead of a blank window, and goes to daemon.log
 // with React's component stack (#463).

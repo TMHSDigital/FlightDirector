@@ -66,7 +66,7 @@ export function SettingsDialog({
 }: {
   /** Stop the Assistant and start it again, so its start settings apply now (#637). */
   onRestartAssistant: () => Promise<unknown>;
-  /** Phone access, for the Phone page. */
+  /** Device access, for the Devices page. */
   phone: PhoneApi;
   launches: LaunchApi;
   onClose: () => void;
@@ -752,7 +752,7 @@ export function SettingsDialog({
               // Who else controls the app is the user's alone to decide: window control refuses it.
               data-assistant-protected
             >
-              <h3>Phone</h3>
+              <h3>Devices</h3>
               <PhoneSettings phone={phone} shown={page === 'phone'} />
             </section>
 

@@ -201,12 +201,12 @@ async function tour(cdp, demo) {
     async phone() {
       if (!demo?.tools)
         throw new Error('The phone part needs pnpm demo:shots (a stand-in tailscale).');
-      mark('Phone access: Settings, Phone, a pairing code, and the phone page');
+      mark('Device access: Settings, Devices, a pairing code, and the phone page');
       await click(button('Settings'), 'Settings');
-      await click(button('Phone', within('.settings')), 'Settings, Phone');
+      await click(button('Devices', within('.settings')), 'Settings, Devices');
       await click(
-        "[...document.querySelectorAll('.phone-settings label')].find((l) => l.textContent.includes('Turn on phone access'))",
-        'Turn on phone access',
+        "[...document.querySelectorAll('.phone-settings label')].find((l) => l.textContent.includes('Turn on device access'))",
+        'Turn on device access',
       );
       const setUp = button('Set up for me', within('.phone-settings'));
       await waitFor(`(${setUp}) && !(${setUp}).disabled`, 'Set up for me');
@@ -215,9 +215,9 @@ async function tour(cdp, demo) {
         "(document.querySelector('.phone-settings')?.textContent ?? '').includes('Tailscale sends')",
         'the stand-in Tailscale to serve the phone port',
       );
-      const pair = button('Pair a phone', within('.phone-settings'));
-      await waitFor(`(${pair}) && !(${pair}).disabled`, 'Pair a phone');
-      await click(pair, 'Pair a phone');
+      const pair = button('Pair a device', within('.phone-settings'));
+      await waitFor(`(${pair}) && !(${pair}).disabled`, 'Pair a device');
+      await click(pair, 'Pair a device');
       await waitFor("!!document.querySelector('.phone-qr')", 'the pairing code');
       // The address the code holds, read from the page: it works once, and the phone below uses
       // it, so the code in the picture no longer works.
@@ -233,7 +233,7 @@ async function tour(cdp, demo) {
       const local = `http://127.0.0.1:${port}/${new URL(pairUrl).hash}`;
       await withPhone(demo, async (phone) => {
         await phone.send('Page.navigate', { url: local });
-        await phone.click(button('Pair this phone'), 'Pair this phone');
+        await phone.click(button('Pair this device'), 'Pair this device');
         await waitFor(
           `!!${button('Allow', within('.phone-pairing'))}`,
           'the phone at the PC',

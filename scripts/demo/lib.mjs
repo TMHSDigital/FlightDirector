@@ -121,7 +121,7 @@ function writeAll(dir, files) {
  * folder, or under FD_DEMO_TMP when set (a short path reads better in a recording). The
  * Assistant is turned off in its settings unless `assistant` is set. With `tailscale`, a stand-in
  * tailscale.exe (tailscale.cs) is compiled into the demo's `tools` folder and put first on its
- * PATH, so phone access can be shown without a real tailnet.
+ * PATH, so device access can be shown without a real tailnet.
  */
 export function createDemo({ launches = morning, assistant = false, tailscale = false } = {}) {
   const root = mkdtempSync(path.join(process.env.FD_DEMO_TMP ?? os.tmpdir(), 'fd-demo-'));

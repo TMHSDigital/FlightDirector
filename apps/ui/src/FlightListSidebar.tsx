@@ -288,7 +288,7 @@ export function SidebarFoot({
         <button
           type="button"
           className="sidebar-link"
-          title="Notifications, font size, hotkeys, worktrees, missions, the Assistant, phone access, Claude Code, updates, logs, and about"
+          title="Notifications, font size, hotkeys, worktrees, missions, the Assistant, device access, Claude Code, updates, logs, and about"
           onClick={() => onSettings('notifications')}
         >
           Settings

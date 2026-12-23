@@ -103,7 +103,7 @@ interface BoardState extends CloseState {
   recording: RecordingState;
   /** The end of the last recording whose diagnostics were copied, so the foot stops asking. */
   recordingCopied: number | null;
-  /** On a phone: which of its three screens shows (docs/SPEC.md, Phone access). */
+  /** On a phone: which of its three screens shows (docs/SPEC.md, Device access). */
   phoneView: PhoneView;
   /** Types one of the Assistant's quick actions to it; set by the board. */
   runQuickAction: (action: QuickAction) => void;

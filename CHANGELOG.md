@@ -8,6 +8,8 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 - **Move a flight's work to another computer.** **Move to another computer...** in a flight's menu packs everything that is only on this PC into one file: commits you have not pushed, other branches, stashes, uncommitted changes, new files, the ignored files you tick (such as notes), and a handoff text you can edit. You see the whole list first, and what stays behind is named. Files that usually hold a password are never ticked for you. The project is only read, nothing is uploaded, and the flight can still be resumed here, after a question (#687).
 - **Open a moved project.** **Open a moved project...** in Launch, or on the empty board, sets that file up on the other PC in a new folder: the commits, branches, stashes (each as a branch), uncommitted changes, and other files as they were. You see everything the file holds before anything is written, it says afterwards what matches, and a flight starts with the handoff text only when you press the button. A damaged or doctored file is refused and leaves nothing behind (#688).
+- **Pair another PC's browser.** Settings, Phone is now Settings, Devices, and **Pair a device** also shows an address and a code to type, for a PC with no camera. After your **Allow** it can do what a paired phone can. In a wide window the flight list stays beside the terminal. Phones you paired before stay paired.
+- **Removing a paired device ends it at once.** Until now one that was connected could go on sending to a flight for some seconds after **Remove**. Paired devices are also answered only through FlightDirector's own page, never a page of another site.
 
 ## 1.26.0 (2026-12-22)
 

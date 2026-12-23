@@ -12,8 +12,8 @@ export const SETTINGS_SECTIONS = [
   // What every flight is refused is the user's alone to say (#519).
   { id: 'rules', label: 'Rules', protect: true },
   { id: 'assistant', label: 'Assistant' },
-  // Phone access and the logs are the user's alone: window control neither opens nor sees them.
-  { id: 'phone', label: 'Phone', protect: true },
+  // Device access and the logs are the user's alone: window control neither opens nor sees them.
+  { id: 'phone', label: 'Devices', protect: true },
   { id: 'claude', label: 'Claude Code' },
   { id: 'updates', label: 'Updates' },
   { id: 'logs', label: 'Logs', protect: true },
@@ -89,7 +89,11 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { page: 'assistant', label: 'The Assistant log', words: 'history what it did' },
   { page: 'assistant', label: 'Show', words: 'assistant log filter' },
   { page: 'assistant', label: 'Quick actions', words: 'buttons repeat' },
-  { page: 'phone', label: 'Phone', words: 'phone tailscale pair mobile' },
+  {
+    page: 'phone',
+    label: 'Devices',
+    words: 'phone device tailscale pair mobile laptop second pc computer',
+  },
   { page: 'claude', label: 'Sign in to Claude Code', words: 'login account auth sign-in' },
   {
     page: 'claude',

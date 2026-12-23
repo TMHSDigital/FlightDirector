@@ -307,6 +307,7 @@ export function resumableRecords(flights: readonly FlightInfo[], now: number): F
       ...(f.touched?.length ? { touched: f.touched } : {}),
       ...(f.task ? { task: f.task } : {}),
       ...(f.issue ? { issue: f.issue } : {}),
+      ...(f.moved ? { moved: f.moved } : {}),
       // A member resumed after a cut-off turn and not sent on since is still cut off: a second
       // Quit before then must not lose that (#553).
       // An open menu or a local command is no turn (#682).

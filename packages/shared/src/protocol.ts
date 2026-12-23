@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ABSOLUTE_PATH, MAX_MEMBER_CAP, PERMISSION_MODES } from './limits.js';
+import { MovedMark } from './move.js';
 import { ASSISTANT_LEVELS, AssistantRepeat, Settings } from './settings.js';
 import { SignInState } from './sign-in.js';
 import { PlanUsage } from './usage.js';
@@ -1062,6 +1063,8 @@ export const FlightInfo = z.object({
    * closed but not resumed or started again.
    */
   worktreeRemoved: z.boolean().optional(),
+  /** Its work was packed for another computer (#687): when, and the file's name. */
+  moved: MovedMark.optional(),
   /** Files its repo lists for new worktrees that this one did not get, each with why (#639). */
   notCopied: z.array(NotCopied).max(MAX_WORKTREE_FILES).optional(),
   /** Its first turn has the repo's setup step to run (#639); gone once its first command ends. */
@@ -1371,6 +1374,8 @@ export const FlightRecord = z.object({
   touched: TouchedFiles.optional(),
   task: MemberTask.optional(),
   issue: IssueNumber.optional(),
+  /** Its work was packed for another computer (#687), so a resume asks first. */
+  moved: MovedMark.optional(),
   /** Set by the daemon when it lists resume offers: the folder no longer exists. Never saved. */
   folderGone: z.boolean().optional(),
   /**

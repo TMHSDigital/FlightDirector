@@ -6,6 +6,8 @@ import {
   CreateFlightRequest,
   type FlightRecord,
   HandoffRequest,
+  MoveRequest,
+  type MoveStatus,
   PromptFlightsRequest,
   type PromptFlightsResponse,
   SEARCH_QUERY,
@@ -15,7 +17,8 @@ import { RequestError } from '../errors.js';
 import { createFlight, resumeOffer, startExitedAgain } from '../flight-start.js';
 import { type FlightRegistry, UnknownFlightError } from '../flights.js';
 import { handOff, handoffDraft } from '../handoff.js';
-import { readJson, sendJson } from '../http-body.js';
+import { MAX_SAVE_BODY, readJson, sendJson } from '../http-body.js';
+import { moveDraft, startMove } from '../move.js';
 import type { Call, FixedRoute, Route, Services } from './types.js';
 
 /** The flight with this id, or null after answering 404. */
@@ -153,6 +156,32 @@ export const FLIGHT_ROUTES: Route[] = [
       }
       const body = await readJson(req, res, HandoffRequest);
       if (body) sendJson(res, 201, await handOff(services, id, body));
+    },
+  },
+  {
+    // Its work in one file for another computer (#687): what would go in, then the packing. At
+    // the PC only (PHONE_ALLOWED).
+    pattern: /^\/flights\/([^/]+)\/move$/,
+    takes: (method) => method === 'GET' || method === 'POST',
+    handle: async ({ req, res, services }, match) => {
+      const id = decodeURIComponent(match[1] as string);
+      if (req.method === 'GET') {
+        sendJson(res, 200, await moveDraft(services, id));
+        return;
+      }
+      const body = await readJson(req, res, MoveRequest, MAX_SAVE_BODY);
+      if (body) sendJson(res, 202, await startMove(services, id, body));
+    },
+  },
+  {
+    pattern: /^\/move\/([^/]+)$/,
+    takes: (method) => method === 'GET' || method === 'DELETE',
+    handle: async ({ req, res, services }, match) => {
+      const id = decodeURIComponent(match[1] as string);
+      const { packs } = services;
+      const status = req.method === 'DELETE' ? await packs.cancel(id) : packs.status(id);
+      if (status) sendJson(res, 200, status satisfies MoveStatus);
+      else sendJson(res, 404, { error: 'That package is no longer being made.' });
     },
   },
   { pattern: /^\/resumable\/([^/]+)(\/resume)?$/, takes: () => true, handle: handleResumable },

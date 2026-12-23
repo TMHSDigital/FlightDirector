@@ -26,6 +26,7 @@ import { LandingWatch, wireLandingWatch } from './landing-watch.js';
 import { LaunchStore, LayoutStore, SettingsStore } from './layouts.js';
 import { createMissionServices } from './mission-services.js';
 import { MissionService } from './missions.js';
+import { MovePackService } from './move-pack.js';
 import { PermissionDesk } from './permissions.js';
 import { PhoneService } from './phone.js';
 import { listenLocal } from './port.js';
@@ -222,10 +223,13 @@ const mission = createMissionServices({
 });
 // Clones are the daemon's to stop at Quit, with their half-made folders.
 const clones = new CloneService((folder) => recent.add(folder));
+// So are half-made packages for another computer (#687).
+const packs = new MovePackService();
 // What the Assistant did, kept here so Quit waits for its last line (#617).
 const assistantLog = new AssistantLog(dataDir ? path.join(dataDir, 'assistant-log.jsonl') : null);
 const server = createDaemonServer(token, {
   clones,
+  packs,
   changes,
   registry,
   layouts,
@@ -309,7 +313,7 @@ wireStop(
     });
     // A clone cut off by Quit is stopped and its folder removed; Quit waits longer for that, since
     // git's helpers let go of the folder a moment after git ends (#617).
-    const cloning = clones.running();
+    const cloning = clones.running() || packs.running();
     const pending = await shutdownDaemon(
       resume,
       registry,
@@ -318,6 +322,7 @@ wireStop(
         // A phone's last change is on disk.
         { name: 'devices.json', settled: () => phone.dispose() },
         { name: 'clones', settled: () => clones.dispose() },
+        { name: 'packages', settled: () => packs.dispose() },
         // A stopped flight's taskkill still running: Quit does not leave its tree behind (#552).
         treeKills,
         named('layouts.json', layouts),

@@ -1,4 +1,5 @@
 // Hook events and the constellation board (MCP), each sent with a flight's own hook token.
+
 import type http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
@@ -26,8 +27,7 @@ import { callDirectorTool } from '../director.js';
 import type { DirectorInbox } from '../director-mail.js';
 import { askAnswer, type RuleVerdict, ruleAsk, ruleRefusal, ruleVerdict } from '../flight-rules.js';
 import { createFlight, resumeOffer, startExitedAgain, startFlight } from '../flight-start.js';
-import type { FlightRegistry } from '../flights.js';
-import { flightRoot } from '../flights.js';
+import { FlightError, type FlightRegistry, flightRoot } from '../flights.js';
 import { HTTP_HOOK_EVENTS } from '../hook-settings.js';
 import { hookTimes, MAYBE_LATE_HOOK_MS } from '../hook-timing.js';
 import {
@@ -47,6 +47,7 @@ import {
   missionEnded,
   missionRules,
 } from '../missions.js';
+import { MOVED_AWAY } from '../move.js';
 import { denyAnswer, type RefusedEdits, refusedEdit } from '../ownership.js';
 import {
   denyPermission,
@@ -719,12 +720,21 @@ function assistantActs(services: Services, gone?: AbortSignal): AssistantActServ
     close: (flightId) => registry.remove(flightId),
     removeWorktree: (target) => takeWorktreeOut(services, target, false),
     window: (tool, args) => services.window.request(tool, args),
-    startAgain: (flightId) => startExitedAgain(services, flightId),
+    // A moved one asks the user first (#687), which only the app can.
+    startAgain: async (flightId) => {
+      if (registry.info(flightId).moved) throw new FlightError(MOVED_AWAY);
+      return startExitedAgain(services, flightId);
+    },
     sendFirstPrompt: (flightId) => registry.sendPrompt(flightId),
     clone: (request) => services.clones.start(request),
     cloneStatus: (id) => services.clones.status(id),
     previous: () => services.resume.pending(),
-    resumePrevious: (id) => resumeOffer(services, id),
+    resumePrevious: async (id) => {
+      if (services.resume.pending().some((r) => r.id === id && r.moved)) {
+        throw new FlightError(MOVED_AWAY);
+      }
+      return resumeOffer(services, id);
+    },
     rename: (flightId, name) => registry.setName(flightId, name),
     mute: (flightId, muted) => registry.setMuted(flightId, muted),
     // As the app's own "Ask for changes", with the mission's log saying who asked.

@@ -1411,6 +1411,17 @@ export class FlightRegistry {
     this.#pushList(flight);
   }
 
+  /**
+   * Its work was packed for another computer (#687): its row says so, and a resume asks first. A
+   * flight closed meanwhile is ignored.
+   */
+  markMoved(flightId: string, file: string, at = Date.now()): void {
+    const flight = this.#flights.get(flightId);
+    if (!flight) return;
+    flight.info.moved = { at, file };
+    this.#pushList(flight);
+  }
+
   /** One flight's info; throws FlightError for an unknown id. */
   info(flightId: string): FlightInfo {
     return { ...this.#get(flightId).info };

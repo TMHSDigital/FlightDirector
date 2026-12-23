@@ -1,5 +1,6 @@
 // The daemon's HTTP server (#303): the request routing, and the composition of the services the
 // route modules in routes/, the WebSocket (ws-server.ts), and the pushes share.
+
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
@@ -26,6 +27,7 @@ import { readIssueDetail, readIssues } from './issues.js';
 import { createMissionServices } from './mission-services.js';
 import { missionList } from './mission-start.js';
 import { missionFlightsKey } from './missions.js';
+import { MovePackService } from './move-pack.js';
 import { PhoneService } from './phone.js';
 import { servePhone } from './phone-server.js';
 import { QuestionDesk } from './questions.js';
@@ -71,6 +73,7 @@ export function createDaemonServer(token: string, withoutDefaults: DaemonService
     ...given,
     ...mission,
     clones: given.clones ?? new CloneService((folder) => given.recent.add(folder)),
+    packs: given.packs ?? new MovePackService(),
     githubRepos: given.githubRepos ?? readGitHubRepos,
     issues: given.issues ?? readIssues,
     issueDetail: given.issueDetail ?? readIssueDetail,

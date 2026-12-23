@@ -1,0 +1,248 @@
+// Git for moving a project (docs/SPEC.md, Moving to another computer; #687, #688): runs that can be
+// long, streamed, and cancelled, and the exact state of a checkout's uncommitted changes, worked
+// out without writing anything into the repo.
+import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { copyFile, mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { errorText, type MoveChange } from '@fd/shared';
+import { failedRun, gitEnv, repoGitEnv } from './git.js';
+import { loopTime } from './stall-watch.js';
+
+export interface MoveGitOptions {
+  /** On top of the cleaned environment; the repo's own hooks and filters are off without it. */
+  env?: Record<string, string>;
+  /** Used in place of what repoGitEnv works out for the folder. */
+  base?: Record<string, string>;
+  signal?: AbortSignal | undefined;
+  /** How long it may take; 10 minutes when omitted. */
+  timeout?: number;
+  stdin?: string;
+  onStderr?: (text: string) => void;
+  /** Where Git LFS keeps what it reads in this run: any look at a file may start its filter. */
+  lfs?: string;
+}
+
+/**
+ * On every run: git writes no refreshed or split index beside the user's own (a plain `git diff`
+ * would, whatever GIT_OPTIONAL_LOCKS says), does not refuse a file over its line endings, and
+ * takes the temporary bare repository of a package.
+ */
+const CONFIG = [
+  'diff.autoRefreshIndex=false',
+  'core.splitIndex=false',
+  'core.safecrlf=false',
+  'safe.bareRepository=all',
+].flatMap((c) => ['-c', c]);
+
+const TEN_MINUTES = 600_000;
+/** The most output held in memory at once: names and ids, never file contents. */
+const MAX_TEXT = 64 * 1024 * 1024;
+
+/** One git run, its output as it comes. Ends in a GitError when git fails, is stopped, or is late. */
+export async function* streamGit(
+  cwd: string,
+  args: readonly string[],
+  o: MoveGitOptions = {},
+): AsyncGenerator<Buffer> {
+  o.signal?.throwIfAborted();
+  const base = o.base ?? (await repoGitEnv(cwd));
+  const child = loopTime.time('start git', () =>
+    spawn('git', [...CONFIG, ...(o.lfs ? ['-c', `lfs.storage=${o.lfs}`] : []), ...args], {
+      cwd,
+      windowsHide: true,
+      env: {
+        ...gitEnv(),
+        ...base,
+        GIT_OPTIONAL_LOCKS: '0',
+        GIT_TERMINAL_PROMPT: '0',
+        LC_ALL: 'C',
+        ...o.env,
+      },
+    }),
+  );
+  let stderr = '';
+  let late = false;
+  child.stderr.setEncoding('utf8');
+  child.stderr.on('data', (t: string) => {
+    stderr = (stderr + t).slice(-16_000);
+    o.onStderr?.(stderr);
+  });
+  const ended = new Promise<{ code: number | null; signal: string | null; error?: Error }>((r) => {
+    child.once('error', (error) => r({ code: null, signal: null, error }));
+    child.once('close', (code, signal) => r({ code, signal }));
+  });
+  const stop = () => child.kill();
+  const timer = setTimeout(() => {
+    late = true;
+    stop();
+  }, o.timeout ?? TEN_MINUTES);
+  o.signal?.addEventListener('abort', stop, { once: true });
+  child.stdin.on('error', () => {});
+  child.stdin.end(o.stdin ?? '');
+  try {
+    for await (const part of child.stdout) yield part as Buffer;
+    const { code, signal, error } = await ended;
+    o.signal?.throwIfAborted();
+    if (error) throw error;
+    if (code !== 0) {
+      const message = late ? 'git took too long and was stopped.' : 'git failed.';
+      throw failedRun(args, { message, code, signal }, late ? '' : stderr);
+    }
+  } finally {
+    clearTimeout(timer);
+    o.signal?.removeEventListener('abort', stop);
+    // Read only part of the way, or cancelled: git does not outlive its caller.
+    if (child.exitCode === null && child.signalCode === null) {
+      stop();
+      await ended;
+    }
+  }
+}
+
+/** One git run's whole output, as text. */
+export async function moveGit(
+  cwd: string,
+  args: readonly string[],
+  o: MoveGitOptions = {},
+): Promise<string> {
+  const parts: Buffer[] = [];
+  let size = 0;
+  for await (const p of streamGit(cwd, args, o)) {
+    size += p.length;
+    if (size > MAX_TEXT) throw new Error('git listed more than can be read.');
+    parts.push(p);
+  }
+  return Buffer.concat(parts).toString('utf8');
+}
+
+/** The items of a `-z` listing. */
+export const items0 = (out: string): string[] => out.split('\0').filter((s) => s !== '');
+
+/** One line of `git diff-index --raw -z`: modes and ids before and after. */
+interface RawChange {
+  path: string;
+  oldMode: string;
+  mode: string;
+  old: string | null;
+  now: string | null;
+  status: string;
+}
+
+export function parseRaw(out: string): RawChange[] {
+  const parts = out.split('\0');
+  const rows: RawChange[] = [];
+  const id = (s: string) => (/^0+$/.test(s) ? null : s);
+  for (let i = 0; i + 1 < parts.length; i += 2) {
+    const m = /^:(\d+) (\d+) ([0-9a-f]+) ([0-9a-f]+) ([A-Z])/.exec(parts[i] ?? '');
+    if (!m) break;
+    const [, oldMode = '', mode = '', old = '', now = '', status = ''] = m;
+    rows.push({ path: parts[i + 1] ?? '', oldMode, mode, old: id(old), now: id(now), status });
+  }
+  return rows;
+}
+
+/** A checkout's uncommitted changes to tracked files, by git's own content ids. */
+export interface WorkState {
+  stagedTree: string;
+  currentTree: string;
+  files: MoveChange[];
+}
+
+/** Changes git can describe but a package cannot carry; the message is for the user. */
+export class CannotCarry extends Error {}
+
+/** Quote a folder for GIT_ALTERNATE_OBJECT_DIRECTORIES, where `;` or `:` would end it. */
+const quoted = (p: string) => `"${p.replaceAll('\\', '/').replaceAll('"', '\\"')}"`;
+
+/** What git keeps while a merge, rebase, or the like is under way, and what to call it. */
+const UNDER_WAY: readonly [string, string][] = [
+  ['MERGE_HEAD', 'A merge'],
+  ['CHERRY_PICK_HEAD', 'A cherry-pick'],
+  ['REVERT_HEAD', 'A revert'],
+  ['rebase-merge', 'A rebase'],
+  ['rebase-apply', 'A rebase'],
+];
+
+export async function gitPath(cwd: string, name: string, o: MoveGitOptions = {}): Promise<string> {
+  const out = await moveGit(cwd, ['rev-parse', '--path-format=absolute', '--git-path', name], o);
+  return path.resolve(out.replace(/\r?\n$/, ''));
+}
+
+/**
+ * The state of `root`'s tracked files: what is staged, and what is in the folder. Git hashes the
+ * changed files as `git add -u` would, but with a copy of the index and into a temporary object
+ * folder, so the repo itself is only read. Two checkouts with the same ids hold the same content.
+ */
+export async function workState(root: string, o: MoveGitOptions = {}): Promise<WorkState> {
+  const temp = await mkdtemp(path.join(tmpdir(), 'fd-move-'));
+  try {
+    for (const [name, what] of UNDER_WAY) {
+      if (existsSync(await gitPath(root, name, o))) {
+        throw new CannotCarry(`${what} is under way. Finish or abort it first.`);
+      }
+    }
+    const index = path.join(temp, 'index');
+    await copyFile(await gitPath(root, 'index', o), index).catch((err: NodeJS.ErrnoException) => {
+      if (err.code !== 'ENOENT') throw err;
+      throw new CannotCarry('The files of this project were never checked out.');
+    });
+    const objects = await gitPath(root, 'objects', o);
+    await mkdir(path.join(temp, 'objects'));
+    const mine: MoveGitOptions = {
+      ...o,
+      lfs: path.join(temp, 'lfs'),
+      env: {
+        ...o.env,
+        GIT_INDEX_FILE: index,
+        GIT_OBJECT_DIRECTORY: path.join(temp, 'objects'),
+        GIT_ALTERNATE_OBJECT_DIRECTORIES: quoted(objects),
+      },
+    };
+    const raw = ['diff-index', '--cached', '--raw', '-z', '--no-renames', '--no-abbrev', 'HEAD'];
+    if ((await moveGit(root, ['ls-files', '--unmerged', '-z'], mine)) !== '') {
+      throw new CannotCarry('A merge, rebase, or cherry-pick has conflicts. Finish it first.');
+    }
+    const promised = await moveGit(root, ['diff-files', '--raw', '-z', '--no-renames'], mine);
+    if (parseRaw(promised).some((c) => c.status === 'A')) {
+      throw new CannotCarry('A file was added with git add -N. Add it, or take it back, first.');
+    }
+    const stagedTree = (await moveGit(root, ['write-tree'], mine)).trim();
+    const staged = parseRaw(await moveGit(root, raw, mine));
+    await moveGit(root, ['add', '-u', '--', ':/'], mine).catch((err: unknown) => {
+      if (o.signal?.aborted) throw err;
+      throw new CannotCarry(`Git could not read them: ${errorText(err).slice(0, 200)}`);
+    });
+    const currentTree = (await moveGit(root, ['write-tree'], mine)).trim();
+    const current = parseRaw(await moveGit(root, raw, mine));
+    for (const c of [...staged, ...current]) {
+      const what =
+        c.mode === '120000' || c.oldMode === '120000'
+          ? 'a link'
+          : c.mode === '160000' || c.oldMode === '160000'
+            ? 'a submodule'
+            : null;
+      if (what) throw new CannotCarry(`${c.path} is ${what} with a change. Commit it first.`);
+    }
+    const files = new Map<string, MoveChange>();
+    // What only one side changed is, on the other, as the last commit has it.
+    for (const c of staged) files.set(c.path, { path: c.path, staged: c.now, current: c.old });
+    for (const c of current) {
+      files.set(c.path, {
+        path: c.path,
+        staged: files.has(c.path) ? (files.get(c.path)?.staged ?? null) : c.old,
+        current: c.now,
+      });
+    }
+    return {
+      stagedTree,
+      currentTree,
+      files: [...files.values()].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)),
+    };
+  } finally {
+    await rm(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(
+      (err: unknown) => console.error('daemon: could not remove a temporary folder:', err),
+    );
+  }
+}

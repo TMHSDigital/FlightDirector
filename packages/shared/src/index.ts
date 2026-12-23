@@ -9,6 +9,7 @@ export * from './hotkeys.js';
 export * from './limits.js';
 export * from './links.js';
 export * from './mission.js';
+export * from './move.js';
 export * from './phone.js';
 export * from './protocol.js';
 export * from './repo-defaults.js';

@@ -1,4 +1,5 @@
 // What every route handler gets: the daemon's services and the request.
+
 import type http from 'node:http';
 import type { DaemonErrors, GitHubRepoList, IssueList, Preflight } from '@fd/shared';
 import type { AssistantService } from '../assistant.js';
@@ -13,6 +14,7 @@ import type { GitService } from '../git.js';
 import type { IssueDetail, IssueQuery } from '../issues.js';
 import type { LaunchStore, LayoutStore } from '../layouts.js';
 import type { MissionBase, MissionServices } from '../mission-services.js';
+import type { MovePackService } from '../move-pack.js';
 import type { PhoneService } from '../phone.js';
 import type { QuestionDesk } from '../questions.js';
 import type { RecordingService } from '../recording.js';
@@ -43,6 +45,8 @@ export interface DaemonServices extends MissionBase {
   recording?: RecordingService;
   /** Clones into new folders (#102); a real one that adds to Recent when omitted. */
   clones?: CloneService;
+  /** Packages for another computer being made (#687). */
+  packs?: MovePackService;
   /** The user's GitHub repositories for Clone; gh when omitted. */
   githubRepos?: () => Promise<GitHubRepoList>;
   /** A repo root's open GitHub issues for Launch's Issue picker (#332); gh when omitted. */
@@ -77,6 +81,7 @@ export interface DaemonServices extends MissionBase {
 export type Services = DaemonServices &
   Omit<MissionServices, 'dispose'> & {
     clones: CloneService;
+    packs: MovePackService;
     githubRepos: () => Promise<GitHubRepoList>;
     issues: (root: string, query?: IssueQuery) => Promise<IssueList['issues']>;
     issueDetail: (root: string, issue: number) => Promise<IssueDetail | null>;

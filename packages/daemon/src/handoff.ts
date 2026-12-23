@@ -23,25 +23,28 @@ const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 /**
  * The first prompt for the new flight. `where` is the old flight's folder, or a new worktree cut
- * from its last commit, which its uncommitted changes are not in. Pure.
+ * from its last commit, which its uncommitted changes are not in, or its folder set up again on
+ * another computer (#687). Pure.
  */
 export function handoffPrompt(
   flight: Pick<FlightInfo, 'cwd' | 'name' | 'touched' | 'issue' | 'summary'>,
   git: GitSummary | null,
   lastMessage: string | undefined,
-  where: 'same' | 'worktree',
+  where: 'same' | 'worktree' | 'computer',
 ): string {
   const parts: string[] = [];
   const name = flight.name ? ` ("${flight.name}")` : '';
   parts.push(
     where === 'same'
       ? `You are taking over work from an earlier Claude Code session${name} in this folder. You have none of its conversation, only the notes below.`
-      : `You are continuing work from an earlier Claude Code session${name}, in a new worktree cut from its last commit. You have none of its conversation, only the notes below.`,
+      : where === 'computer'
+        ? `You are taking over work from an earlier Claude Code session${name}, moved to this folder from another computer. You have none of its conversation, only the notes below.`
+        : `You are continuing work from an earlier Claude Code session${name}, in a new worktree cut from its last commit. You have none of its conversation, only the notes below.`,
   );
   if (flight.issue !== undefined) parts.push(`It was working on GitHub issue #${flight.issue}.`);
   if (git) {
     const { branch, staged, unstaged } = git.status;
-    const from = where === 'same' ? 'Branch' : 'Its branch';
+    const from = where === 'worktree' ? 'Its branch' : 'Branch';
     parts.push(
       `${from}: ${branch ?? 'none (detached HEAD)'}${git.ahead && git.base ? `, ${plural(git.commits.length, 'commit')} ahead of ${git.base}` : ''}.`,
     );
@@ -60,9 +63,9 @@ export function handoffPrompt(
       const total = Math.max(changed.size, git.totals.staged, git.totals.unstaged);
       parts.push(
         [
-          where === 'same'
-            ? 'Uncommitted changes:'
-            : `Uncommitted changes left in ${flight.cwd}, not in this worktree:`,
+          where === 'worktree'
+            ? `Uncommitted changes left in ${flight.cwd}, not in this worktree:`
+            : 'Uncommitted changes:',
           ...listed(
             [...changed].map(([path, kind]) => `${path} (${kind})`),
             total,
@@ -118,13 +121,19 @@ export async function handoffDraft(
 }
 
 /** Stop the flight if it runs, and wait until its process has gone. */
-async function stopped(registry: FlightRegistry, id: string, waitMs: number): Promise<void> {
+export async function stopped(
+  registry: FlightRegistry,
+  id: string,
+  /** What did not happen if it does not stop, for the message. */
+  so: string,
+  waitMs = STOP_WAIT_MS,
+): Promise<void> {
   if (registry.info(id).exit) return;
   registry.stop(id);
   const until = Date.now() + waitMs;
   while (!registry.info(id).exit) {
     if (Date.now() > until) {
-      throw new FlightError('The flight did not stop in time, so the new one was not started.');
+      throw new FlightError(`The flight did not stop in time, so ${so}.`);
     }
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
@@ -170,7 +179,7 @@ export async function handOff(
   }
   // Before anything is stopped: a folder that is gone would leave no flight at all.
   await registry.requireFolder(old.cwd);
-  await stopped(registry, id, waitMs);
+  await stopped(registry, id, 'the new one was not started', waitMs);
   const { startedBy: _the, color: _its, ...kept } = restartOptions(old);
   return startFlight(
     services,

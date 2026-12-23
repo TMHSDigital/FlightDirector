@@ -171,9 +171,24 @@ app
     // goes back to the renderer.
     ipcMain.handle('fd:pick-folder', async (event, purpose: unknown) => {
       if (!fromWindow(event, win.webContents)) return null;
-      const title = purpose === 'package' ? 'Save the package in...' : 'Start a flight in...';
+      const title =
+        purpose === 'package'
+          ? 'Save the package in...'
+          : purpose === 'moved'
+            ? 'Put the project in...'
+            : 'Start a flight in...';
       const options = { title, properties: ['openDirectory' as const] };
       const result = await dialog.showOpenDialog(win, options);
+      return result.canceled ? null : (result.filePaths[0] ?? null);
+    });
+    // A project packed on another computer (#688): only its path goes back, the daemon reads it.
+    ipcMain.handle('fd:pick-package', async (event) => {
+      if (!fromWindow(event, win.webContents)) return null;
+      const result = await dialog.showOpenDialog(win, {
+        title: 'Open a moved project',
+        filters: [{ name: 'Moved project', extensions: ['zip'] }],
+        properties: ['openFile'],
+      });
       return result.canceled ? null : (result.filePaths[0] ?? null);
     });
     // Folders for a launch: several at once. Only the picked paths go back to the renderer.

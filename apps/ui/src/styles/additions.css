@@ -358,3 +358,29 @@
   align-items: center;
   gap: 12px;
 }
+
+/* Open a moved project (#688). */
+.move h3 {
+  margin: 10px 0 2px;
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.move-facts li,
+.move-checks li,
+.move-notes li {
+  padding: 2px 0;
+  overflow-wrap: anywhere;
+}
+
+.move-origin {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.move-origin > input {
+  flex: none;
+  align-self: center;
+}

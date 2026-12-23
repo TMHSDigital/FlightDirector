@@ -32,6 +32,8 @@ export const StartContext = createContext<{
   continuePast: () => void;
   launch: () => void;
   mission: () => void;
+  /** Open a moved project... (#688). */
+  openMoved: () => void;
 } | null>(null);
 /** Type one follow-up prompt into flights that are idle or done, for Review's comments (#301). */
 export const PromptContext = createContext<

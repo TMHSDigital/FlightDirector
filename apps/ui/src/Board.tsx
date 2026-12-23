@@ -97,6 +97,7 @@ import { useListKeys } from './listKeys';
 import { useListReorder } from './listReorder';
 import type { MissionActions } from './MissionPanel';
 import { MoveDialog } from './MoveDialog';
+import { MovedDialog } from './MovedDialog';
 import { confirmMoved } from './moved';
 import { focusFirstCard } from './PermissionCards';
 import { PhoneKeys, PhoneNav } from './PhoneNav';
@@ -298,6 +299,8 @@ export function Board({
   const [handingOff, setHandingOff] = useState<FlightInfo | null>(null);
   // The flight whose work is being packed for another computer (#687).
   const [moving, setMoving] = useState<FlightInfo | null>(null);
+  // Open a moved project... (#688).
+  const [openingMoved, setOpeningMoved] = useState(false);
   // The flight whose Allow like this answers show (#609).
   const [rememberedOf, setRememberedOf] = useState<FlightInfo | null>(null);
   // What a row's action could not do (ListFoot, #207).
@@ -1140,6 +1143,7 @@ export function Board({
                           continuePast: () => void onAddFlight('pick'),
                           launch: () => openLaunch('flights'),
                           mission: () => openLaunch('mission'),
+                          openMoved: () => setOpeningMoved(true),
                         }}
                       >
                         <PromptContext.Provider value={actions.prompt}>
@@ -1214,6 +1218,7 @@ export function Board({
                       <LaunchDialog
                         onSaveSettings={saveSettings}
                         onHelp={(topic) => setHelp({ topic })}
+                        onOpenMoved={() => setOpeningMoved(true)}
                         launches={launches}
                         initialFolder={launchFolder}
                         initialFlights={launchFlights}
@@ -1272,6 +1277,19 @@ export function Board({
                   )}
                   {moving && (
                     <MoveDialog flight={moving} api={actions} onClose={() => setMoving(null)} />
+                  )}
+                  {openingMoved && (
+                    <MovedDialog
+                      api={actions}
+                      recent={async () => (await launches.recent()).map((r) => r.path)}
+                      onStarted={(flight) => {
+                        setOpeningMoved(false);
+                        setLaunchOpen(false);
+                        setListView(false);
+                        revealFlight(api, flight);
+                      }}
+                      onClose={() => setOpeningMoved(false)}
+                    />
                   )}
                   {activityOpen && (
                     <ActivityDialog

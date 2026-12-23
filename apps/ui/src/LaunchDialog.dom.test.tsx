@@ -48,6 +48,7 @@ async function open(initialFlights?: FlightInfo[], saved: LaunchesState = daily)
       initialFlights={initialFlights}
       onLaunched={() => {}}
       onHelp={() => {}}
+      onOpenMoved={() => {}}
       onSaveSettings={() => {}}
       onClose={() => {}}
     />,
@@ -216,6 +217,7 @@ describe('Require a recorded check before landing (#510)', () => {
         initialMission={mission}
         onLaunched={() => {}}
         onHelp={() => {}}
+        onOpenMoved={() => {}}
         onSaveSettings={() => {}}
         onClose={() => {}}
       />,
@@ -271,6 +273,7 @@ describe("a repo's defaults (#511)", () => {
         initialFolder={shop}
         onLaunched={() => {}}
         onHelp={() => {}}
+        onOpenMoved={() => {}}
         onSaveSettings={() => {}}
         onClose={() => {}}
       />,
@@ -293,6 +296,7 @@ describe("a repo's defaults (#511)", () => {
         initialMission={{ repo: shop, goal: 'Add refunds.' }}
         onLaunched={() => {}}
         onHelp={() => {}}
+        onOpenMoved={() => {}}
         onSaveSettings={() => {}}
         onClose={() => {}}
       />,
@@ -314,6 +318,7 @@ describe("a repo's defaults (#511)", () => {
         initialFolder="D:\\Work Repos\\web"
         onLaunched={() => {}}
         onHelp={() => {}}
+        onOpenMoved={() => {}}
         onSaveSettings={() => {}}
         onClose={() => {}}
       />,

@@ -64,6 +64,7 @@ export function LaunchDialog({
   initialMission,
   onLaunched,
   onHelp,
+  onOpenMoved,
   onSaveSettings,
   onClose,
 }: {
@@ -81,6 +82,8 @@ export function LaunchDialog({
   onLaunched: (flights: FlightInfo[]) => void;
   /** Open the guide at a topic, over this dialog. */
   onHelp: (topic: HelpTopic) => void;
+  /** Open a project moved from another computer (#688), over this dialog. */
+  onOpenMoved: () => void;
   onClose: () => void;
 }) {
   const [saved, setSaved] = useState<LaunchesState>({ launches: [] });
@@ -538,6 +541,16 @@ export function LaunchDialog({
                 data-pc-only
               >
                 Clone a repo...
+              </button>
+            )}
+            {!onMission && (
+              <button
+                type="button"
+                title="Set up a project that Move to another computer... packed on another PC"
+                onClick={onOpenMoved}
+                data-pc-only
+              >
+                Open a moved project...
               </button>
             )}
           </div>

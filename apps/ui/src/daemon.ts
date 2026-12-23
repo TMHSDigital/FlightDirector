@@ -42,6 +42,9 @@ import {
   MissionLogEntry,
   type MissionPlan,
   MoveDraft,
+  MovedLook,
+  type MovedOpenRequest,
+  MovedStatus,
   type MoveRequest,
   MoveStatus,
   type PageError,
@@ -205,6 +208,15 @@ export interface FlightActions {
   moveStatus(id: string): Promise<MoveStatus>;
   /** Stop packing and remove the unfinished file. */
   cancelMove(id: string): Promise<MoveStatus>;
+  /** What a package from another computer holds (#688). */
+  lookMoved(file: string): Promise<MovedLook>;
+  /** Set it up in a new folder. */
+  openMoved(request: MovedOpenRequest): Promise<MovedStatus>;
+  movedStatus(id: string): Promise<MovedStatus>;
+  /** Stop setting it up and remove its folder. */
+  cancelMoved(id: string): Promise<MovedStatus>;
+  /** Start a flight in it, with the handoff text the user read as its first prompt. */
+  startMoved(cwd: string, prompt: string): Promise<FlightInfo>;
   close(flightId: string): Promise<void>;
   /**
    * Type one prompt into each of these flights that waits for its next prompt; the rest are
@@ -339,6 +351,17 @@ export function flightActions(conn: DaemonConnection): FlightActions {
       MoveStatus.parse(await request(conn, 'GET', `/move/${encodeURIComponent(id)}`)),
     cancelMove: async (id) =>
       MoveStatus.parse(await request(conn, 'DELETE', `/move/${encodeURIComponent(id)}`)),
+    lookMoved: async (file) =>
+      MovedLook.parse(await request(conn, 'POST', '/moved/look', { file })),
+    openMoved: async (body) => MovedStatus.parse(await request(conn, 'POST', '/moved/open', body)),
+    movedStatus: async (id) =>
+      MovedStatus.parse(await request(conn, 'GET', `/moved/open/${encodeURIComponent(id)}`)),
+    cancelMoved: async (id) =>
+      MovedStatus.parse(await request(conn, 'DELETE', `/moved/open/${encodeURIComponent(id)}`)),
+    startMoved: async (cwd, prompt) =>
+      FlightInfo.parse(
+        await request(conn, 'POST', '/flights', { cwd, prompt } satisfies CreateFlightRequest),
+      ),
     signIn: async () => FlightInfo.parse(await request(conn, 'POST', '/sign-in')),
     startAssistant: async () => FlightInfo.parse(await request(conn, 'POST', '/assistant/start')),
     restartAssistant: async () =>

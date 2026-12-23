@@ -81,6 +81,7 @@ const phoneFd: FdApi = {
   onPopouts: never,
   pickFolder: async () => null,
   pickFolders: async () => [],
+  pickPackage: async () => null,
   setHouston: () => {},
   setUnsaved: () => {},
   openExternal: (url) => {

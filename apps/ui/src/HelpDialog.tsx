@@ -445,6 +445,12 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                     yourself; it is not encrypted.
                   </li>
                   <li>
+                    <strong>Open a moved project...</strong> in Launch, or on the empty board, sets
+                    such a file up on the other PC in a new folder. You see what it holds first,
+                    then what matches, and can start a flight with the handoff text. Each stash
+                    comes back as a branch: <code>git stash apply moved-stash-1</code>.
+                  </li>
+                  <li>
                     <strong>Activity</strong>, at the foot of the list, says what happened across
                     all flights and missions since the app started, newest first, and marks what is
                     new since you last looked. A click on a line goes to that flight or mission.

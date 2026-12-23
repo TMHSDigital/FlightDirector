@@ -24,6 +24,8 @@ export interface FdApi {
    * only picks one of main's own titles.
    */
   pickFolder(purpose?: string): Promise<unknown>;
+  /** Opens a picker for a moved project's zip (#688); the chosen path, or null if cancelled. */
+  pickPackage(): Promise<unknown>;
   /** Opens a multi-folder picker; resolves to the chosen absolute paths (empty if cancelled). */
   pickFolders(): Promise<unknown>;
   /** Which flights need the user (a HoustonState), for toasts, the taskbar, and the tray. */

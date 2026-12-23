@@ -320,6 +320,12 @@ export function Watermark() {
             <span>Several folders at once, or a saved launch</span>
           </li>
           <li>
+            <button type="button" onClick={start.openMoved}>
+              Open a moved project...
+            </button>
+            <span>Work that another PC packed with Move to another computer...</span>
+          </li>
+          <li>
             <button type="button" onClick={start.mission}>
               Mission
             </button>

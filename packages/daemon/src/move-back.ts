@@ -38,7 +38,9 @@ import {
   items0,
   type MoveGitOptions,
   moveGit,
+  notAsWritten,
   parseRaw,
+  settleIndex,
   wholeState,
 } from './move-git.js';
 import {
@@ -495,7 +497,9 @@ async function commitWork(
   const git = async (...args: string[]) => line(await moveGit(copy, args, mine));
   const headTree = await git('rev-parse', `${m.head.sha}^{tree}`);
   const stagedTree = await git('write-tree');
-  await git('add', '-u', '--', ':/');
+  // As `setUp` made it from the package. Read from the files it would not always be the same: git
+  // takes some for changed over their line endings alone (#692).
+  await git('read-tree', m.changes?.currentTree ?? headTree);
   // What the package calls ignored stays out of commits, whatever this computer ignores.
   const fresh = m.files.filter((f) => !f.ignored).map((f) => f.path);
   // One that goes through a filter, such as Git LFS, is kept as it is: the filter would keep its
@@ -1141,6 +1145,7 @@ async function moveForward(
   const o: MoveGitOptions = { base: await repoGitEnv(root), env: GIT_ENV };
   const temp = await mkdtemp(path.join(tmpdir(), 'fd-move-'));
   let kept: string | null = null;
+  let shown: string[] = [];
   try {
     const head = line(await moveGit(root, ['rev-parse', 'HEAD'], o));
     const index = path.join(temp, 'index');
@@ -1177,11 +1182,18 @@ async function moveForward(
     );
     await folder.files();
     await git('add', '-u', '--', ':/');
-    if ((await git('write-tree')) !== ready.tree) {
+    // One git reads as changed over its line endings alone counts by its bytes (#692).
+    const differ = items0(
+      await moveGit(root, ['diff-index', '--cached', '--name-only', '-z', ready.tree], mine),
+    );
+    const attributes = { ...o, env: { ...o.env, GIT_ATTR_SOURCE: ready.tree } };
+    if ((await notAsWritten(root, ready.tree, differ, attributes)).length > 0) {
       throw new RequestError('The files did not come out as the package has them.');
     }
     // What was staged on the other computer is staged here; the rest is in the files.
     await git('read-tree', '-m', ready.stagedTree);
+    const trees = { staged: ready.stagedTree, tree: ready.tree, files: differ };
+    shown = await settleIndex(root, index, trees, o);
     await git(
       'update-ref',
       '-m',
@@ -1210,7 +1222,7 @@ async function moveForward(
   );
 
   phase('Adding the ignored files');
-  const notes: string[] = [];
+  const notes: string[] = [...shown];
   const { failed, changed, untidy } = await folder.complete(inTheWay);
   if (untidy) {
     notes.push(

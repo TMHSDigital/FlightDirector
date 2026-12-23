@@ -52,11 +52,14 @@ import { GitError, NO_REPO_HOOKS } from './git.js';
 import {
   changeList,
   currentBranch,
+  gitPath,
   items0,
   type MoveGitOptions,
   moveGit,
+  notAsWritten,
   parseRaw,
   RAW,
+  settleIndex,
   treeSize,
   workState,
 } from './move-git.js';
@@ -601,17 +604,22 @@ export async function setUp(s: Setup, temp: string): Promise<Finished> {
   await git('update-index', '-q', '--refresh').catch(() => {
     signal.throwIfAborted();
   });
-  const same = m.changes
+  const equal = m.changes
     ? now.stagedTree === m.changes.stagedTree && now.currentTree === m.changes.currentTree
     : now.files.length === 0;
-  const differ = m.changes
-    ? now.files
-        .filter((f) => {
-          const was = m.changes?.files.find((x) => x.path === f.path);
-          return was?.staged !== f.staged || was?.current !== f.current;
-        })
-        .map((f) => f.path)
-    : now.files.map((f) => f.path);
+  // Every file the package or git here calls changed, unless both say the same of it.
+  const listed = new Map(m.changes?.files.map((f) => [f.path, f]));
+  const found = new Map(now.files.map((f) => [f.path, f]));
+  const differ = [...new Set([...listed.keys(), ...found.keys()])].filter((p) => {
+    const [was, is] = [listed.get(p), found.get(p)];
+    return was?.staged !== is?.staged || was?.current !== is?.current;
+  });
+  const byBytes = !equal && now.stagedTree === staged && differ.length > 0;
+  const same = equal || (byBytes && (await notAsWritten(target, current, differ, o)).length === 0);
+  if (byBytes && same) {
+    const trees = { staged, tree: current, files: differ };
+    notes.push(...(await settleIndex(target, await gitPath(target, 'index', o), trees, o)));
+  }
   check(
     same,
     m.changes

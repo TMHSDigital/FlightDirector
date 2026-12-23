@@ -2,11 +2,13 @@
 // long, streamed, and cancelled, and the exact state of a checkout's uncommitted changes, worked
 // out without writing anything into the repo.
 import { spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
-import { copyFile, mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { createReadStream, existsSync } from 'node:fs';
+import { copyFile, lstat, mkdir, mkdtemp, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { errorText, type MoveChange } from '@fd/shared';
+import { pipeline } from 'node:stream/promises';
+import { errorText, type MoveChange, showHidden } from '@fd/shared';
 import { failedRun, gitEnv, repoGitEnv } from './git.js';
 import { loopTime } from './stall-watch.js';
 
@@ -181,6 +183,122 @@ const UNDER_WAY: readonly [string, string][] = [
 export async function gitPath(cwd: string, name: string, o: MoveGitOptions = {}): Promise<string> {
   const out = await moveGit(cwd, ['rev-parse', '--path-format=absolute', '--git-path', name], o);
   return path.resolve(out.replace(/\r?\n$/, ''));
+}
+
+/**
+ * Which of these files are not, byte for byte, what git writes for `tree` in this folder. Git reads
+ * a file whose line endings are not what .gitattributes asks for as changed even where it has just
+ * written it itself (#692), so for one that differs from its id this is the check that counts.
+ */
+export async function notAsWritten(
+  root: string,
+  tree: string,
+  files: readonly string[],
+  o: MoveGitOptions,
+): Promise<string[]> {
+  if (files.length === 0) return [];
+  const temp = await mkdtemp(path.join(tmpdir(), 'fd-move-'));
+  try {
+    const mine = { ...o, env: { ...o.env, GIT_INDEX_FILE: path.join(temp, 'index') } };
+    await moveGit(root, ['read-tree', tree], mine);
+    const held = new Set(items0(await moveGit(root, ['ls-files', '-z'], mine)));
+    const prefix = `${path.join(temp, 'new').replaceAll('\\', '/')}/`;
+    await moveGit(root, ['checkout-index', '-z', '--stdin', `--prefix=${prefix}`], {
+      ...mine,
+      stdin: files
+        .filter((p) => held.has(p))
+        .map((p) => `${p}\0`)
+        .join(''),
+    });
+    const bad: string[] = [];
+    for (const p of files) {
+      o.signal?.throwIfAborted();
+      const [want, has] = [path.join(temp, 'new', p), path.join(root, p)];
+      if (!(await sameFile(want, has, o.signal))) bad.push(p);
+    }
+    return bad;
+  } finally {
+    await rm(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(
+      () => {},
+    );
+  }
+}
+
+/** Two plain files with the same bytes and the same executable bit, or neither there. */
+async function sameFile(one: string, two: string, signal?: AbortSignal): Promise<boolean> {
+  const look = (file: string) =>
+    lstat(file).catch((err: NodeJS.ErrnoException) => {
+      if (err.code === 'ENOENT' || err.code === 'ENOTDIR') return null;
+      throw err;
+    });
+  const [a, b] = [await look(one), await look(two)];
+  if (!a || !b) return a === b;
+  if (!a.isFile() || !b.isFile() || a.size !== b.size) return false;
+  if ((a.mode & 0o100) !== (b.mode & 0o100)) return false;
+  // One that cannot be read, or is gone by now, is not the same.
+  const hash = async (file: string) => {
+    const sha = createHash('sha256');
+    await pipeline(createReadStream(file), sha, { signal });
+    return sha.digest('hex');
+  };
+  const [x, y] = [await hash(one).catch(() => 1), await hash(two).catch(() => 2)];
+  signal?.throwIfAborted();
+  return x === y;
+}
+
+/**
+ * Let git take these files as unchanged where their bytes are exactly the index's, as it does with
+ * files it checked out itself, although .gitattributes asks for another form of them (#692). Only
+ * the index's notes of file times change, never an id or a file. Resolves to notes for the user on
+ * what git shows otherwise than the package has it: `staged` is the index, `tree` the files.
+ */
+export async function settleIndex(
+  root: string,
+  index: string,
+  { staged, tree, files }: { staged: string; tree: string; files: readonly string[] },
+  o: MoveGitOptions,
+): Promise<string[]> {
+  if (files.length === 0) return [];
+  const mine = { ...o, env: { ...o.env, GIT_INDEX_FILE: index } };
+  // Git reads a file again that is not older than the index, so that no edit in the same moment is
+  // missed. So the files get older first, and git writes the index after that with its own time.
+  let newest = 0;
+  const started = Date.now();
+  for (const p of files) {
+    const at = (await stat(path.join(root, p)).catch(() => null))?.mtimeMs ?? 0;
+    if (at <= started) newest = Math.max(newest, at);
+  }
+  const wait = newest + 1100 - Date.now();
+  if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+  // With no attributes and no conversion, git compares the bytes as they are. It exits with 1 when
+  // a file differs.
+  const none = (await moveGit(root, ['hash-object', '-t', 'tree', '--stdin'], mine)).trim();
+  const refresh = ['update-index', '-q', '--refresh'];
+  await moveGit(root, ['-c', 'core.autocrlf=false', ...refresh], {
+    ...mine,
+    env: { ...mine.env, GIT_ATTR_SOURCE: none },
+  }).catch(() => o.signal?.throwIfAborted());
+  await moveGit(root, refresh, mine).catch(() => o.signal?.throwIfAborted());
+  const names = async (...args: string[]) =>
+    new Set(items0(await moveGit(root, [...args, '--name-only', '-z'], mine)));
+  const shown = await names('diff-files');
+  const changed = await names('diff-tree', '-r', '--no-renames', staged, tree);
+  const some = (list: string[]) =>
+    `${list.slice(0, 5).map(showHidden).join(', ')}${list.length > 5 ? ', ...' : ''}`;
+  const notes: string[] = [];
+  const extra = files.filter((p) => shown.has(p) && !changed.has(p));
+  if (extra.length > 0) {
+    notes.push(
+      `Git may show these as changed although they are as packed: ${some(extra)}. .gitattributes asks for another form of them, such as other line endings, than the commits hold.`,
+    );
+  }
+  const missing = files.filter((p) => !shown.has(p) && changed.has(p));
+  if (missing.length > 0) {
+    notes.push(
+      `Git does not show the change in these here: ${some(missing)}. It is only in how they are stored, such as line endings, which this computer's git settings take as the same.`,
+    );
+  }
+  return notes;
 }
 
 /** What the index holds against the last commit. */

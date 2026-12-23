@@ -2,7 +2,7 @@
 // they run side by side: every one starts real git many times.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import { chmod, cp, mkdir, mkdtemp, open, rm, symlink, writeFile } from 'node:fs/promises';
+import { chmod, cp, mkdir, mkdtemp, open, rm, symlink, utimes, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import type { MovedBackStatus } from '@fd/shared';
@@ -173,6 +173,37 @@ function everything(root: string, { refs = true } = {}): object {
     ...(refs ? { refs: git(root, 'for-each-ref') } : {}),
   };
 }
+
+export const lineEndings = () =>
+  describe('files git would store otherwise', () => {
+    it('brings back a file whose line endings are not what .gitattributes asks for (#692)', async () => {
+      await put(first, 'dos.txt', 'one\r\n');
+      // Written long before git noted it: it reads one as new as its index again.
+      const old = new Date('2025-01-01');
+      await utimes(path.join(first, 'dos.txt'), old, old);
+      commit(first, 'dos');
+      await put(first, '.gitattributes', '*.txt text\n');
+      git(first, 'add', '.gitattributes');
+      git(first, 'commit', '-qm', 'attributes');
+      expect(git(first, 'status', '--porcelain')).toBe('');
+      await away();
+      expect(git(second, 'status', '--porcelain')).toBe('');
+      // Committed as it is, as other tools and older versions of git do.
+      await put(second, 'dos.txt', 'one\r\ntwo\r\n');
+      await utimes(path.join(second, 'dos.txt'), old, old);
+      const none = git(second, 'mktree');
+      git(second, `--attr-source=${none}`, 'add', 'dos.txt');
+      git(second, 'commit', '-qm', 'more');
+      expect(git(second, 'status', '--porcelain')).toBe('');
+      const s = await back();
+      expect(s).toMatchObject({ state: 'done', error: null });
+      expect((await yes(s)).switched).toMatchObject({ kept: null, notes: [] });
+      expect(git(first, 'status', '--porcelain')).toBe('');
+      expect(git(first, 'rev-parse', 'main')).toBe(git(second, 'rev-parse', 'main'));
+      expect(read(first, 'dos.txt')).toBe(read(second, 'dos.txt'));
+      expect(git(first, 'diff', '--cached', '--name-only')).toBe('');
+    });
+  });
 
 export const circle = () =>
   describe('the full circle: first PC, second PC, and back', () => {

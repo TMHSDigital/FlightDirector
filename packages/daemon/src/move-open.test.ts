@@ -11,6 +11,7 @@ import {
   rm,
   stat,
   symlink,
+  utimes,
   writeFile,
 } from 'node:fs/promises';
 import os from 'node:os';
@@ -24,6 +25,7 @@ import {
 } from '@fd/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cloneEnv, type SpawnClone } from './clone.js';
+import { notAsWritten, settleIndex } from './move-git.js';
 import { claudeList, lookAtPackage, MoveOpenService } from './move-open.js';
 import { listMove, MovePackService } from './move-pack.js';
 import { ZipReader, ZipWriter } from './move-zip.js';
@@ -265,6 +267,85 @@ describe('the round trip: pack, open elsewhere, compare', () => {
     } finally {
       process.env.GIT_CONFIG_GLOBAL = before;
       if (elsewhere) await rm(elsewhere, { recursive: true, force: true, maxRetries: 10 });
+    }
+  });
+
+  it('takes files whose line endings are not what .gitattributes asks for (#692)', async () => {
+    await put('mixed.txt', 'one\r\ntwo\n');
+    await put('edited.txt', 'one\r\ntwo\r\n');
+    // Written long before git noted them: it reads one as new as its index again.
+    const old = new Date('2025-01-01');
+    for (const name of ['dos.txt', 'mixed.txt', 'edited.txt']) {
+      await utimes(path.join(repo, name), old, old);
+    }
+    commit('as they are');
+    await put('.gitattributes', '*.txt text\n');
+    git(repo, 'add', '.gitattributes');
+    git(repo, 'commit', '-qm', 'attributes');
+    await put('edited.txt', 'one\r\nmine\r\n');
+    expect(git(repo, 'status', '--porcelain')).toBe('M edited.txt');
+    await pack();
+    const done = await openIt();
+    expect(done).toMatchObject({ state: 'done', error: null });
+    expect(done.checks.map((c) => c.ok)).not.toContain(false);
+    const two = there();
+    expect(git(two, 'diff', '--name-only')).not.toContain('dos.txt');
+    for (const name of ['dos.txt', 'edited.txt']) {
+      expect(await readFile(path.join(two, name), 'utf8')).toBe(
+        await readFile(path.join(repo, name), 'utf8'),
+      );
+    }
+    for (const of of ['HEAD', ':dos.txt', ':mixed.txt', ':edited.txt']) {
+      expect(git(two, 'rev-parse', of)).toBe(git(repo, 'rev-parse', of));
+    }
+    // Where git writes other line endings than were packed, it shows the file, and the page says so.
+    const shown = git(two, 'diff', '--name-only').split('\n');
+    expect(shown).toContain('edited.txt');
+    const said = done.notes.find((n) => n.includes('as changed although')) ?? '';
+    expect(said.includes('mixed.txt')).toBe(shown.includes('mixed.txt'));
+    expect(said).not.toContain('edited.txt');
+  });
+
+  it('takes a change of line endings alone where git here does not show it (#692)', async () => {
+    await put('dos.txt', 'one\ntwo\n');
+    commit('plain');
+    await put('dos.txt', 'one\r\ntwo\r\n');
+    await pack();
+    const global = path.join(top, 'gitconfig');
+    await writeFile(global, '[core]\n\tautocrlf = true\n');
+    const before = process.env.GIT_CONFIG_GLOBAL;
+    process.env.GIT_CONFIG_GLOBAL = global;
+    try {
+      const done = await openIt();
+      expect(done).toMatchObject({ state: 'done', error: null });
+      expect(done.checks.map((c) => c.ok)).not.toContain(false);
+      expect(await readFile(path.join(there(), 'dos.txt'), 'utf8')).toBe('one\r\ntwo\r\n');
+      expect(done.notes.join('\n')).toMatch(/does not show the change in these here: dos\.txt/);
+    } finally {
+      process.env.GIT_CONFIG_GLOBAL = before;
+    }
+  });
+
+  it('counts bytes, and never hides an edit made while it looks (#692)', async () => {
+    const tree = git(repo, 'rev-parse', 'HEAD^{tree}');
+    const all = ['a.txt', 'dos.txt', 'gone.txt', 'src/pic.bin'];
+    expect(await notAsWritten(repo, tree, all, {})).toEqual([]);
+    await put('dos.txt', 'one\ntwo\n');
+    await rm(path.join(repo, 'src/pic.bin'));
+    await put('gone.txt', 'here');
+    expect(await notAsWritten(repo, tree, all, {})).toEqual(['dos.txt', 'gone.txt', 'src/pic.bin']);
+
+    git(repo, 'checkout', '-q', '.');
+    for (const after of [0, 300, 700, 1000]) {
+      await put('dos.txt', 'one\r\ntwo\r\n');
+      await put('a.txt', 'one\ntwo\nthree\n');
+      git(repo, 'add', '-A');
+      const trees = { staged: tree, tree, files: ['dos.txt'] };
+      const settling = settleIndex(repo, path.join(repo, '.git', 'index'), trees, {});
+      await new Promise((r) => setTimeout(r, after));
+      await put('a.txt', 'ONE\ntwo\nthree\n');
+      await settling;
+      expect(git(repo, 'diff', '--name-only')).toBe('a.txt');
     }
   });
 

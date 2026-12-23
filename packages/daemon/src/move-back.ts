@@ -287,10 +287,7 @@ export class MoveBackService {
         await folder?.undo({});
         job.switching = false;
       }
-      await this.#update((list) => list.filter((s) => !samePath(s.root, root))).catch(
-        (e: unknown) => console.error('daemon: could not save packed.json:', e),
-      );
-      this.#hooks.onSwitched(root);
+      await this.#switched(root);
     });
     return job.status;
   }
@@ -306,27 +303,49 @@ export class MoveBackService {
    */
   async recover(only?: string): Promise<string[]> {
     if (!this.#dataDir) return [];
-    const options = async (root: string) => ({ base: await repoGitEnv(root), env: GIT_ENV });
-    const told = await recoverSwitches(this.#dataDir, options, inTheWay, only);
-    for (const text of told) console.warn(`daemon: ${text}`);
-    if (told.length > 0 && only === undefined) {
-      await writeFlushed(this.#noticeFile(), JSON.stringify(told));
-    }
+    const told: string[] = [];
+    await recoverSwitches(this.#dataDir, {
+      options: async (root) => ({ base: await repoGitEnv(root), env: GIT_ENV }),
+      blocked: inTheWay,
+      only,
+      tell: async (text) => {
+        told.push(text);
+        console.warn(`daemon: ${text}`);
+        // At a start nobody is there to read it, so it is kept first, below one not read yet.
+        if (only === undefined) {
+          const kept = [...(await this.#notices()), text].slice(-20);
+          await writeFlushed(this.#noticeFile(), JSON.stringify(kept));
+        }
+      },
+      finished: (root) => this.#switched(root),
+    });
     return told;
+  }
+
+  /** The folder holds the moved work: it is no longer "as packed", and flights may go on there. */
+  async #switched(root: string): Promise<void> {
+    await this.#update((list) => list.filter((s) => !samePath(s.root, root))).catch((e: unknown) =>
+      console.error('daemon: could not save packed.json:', e),
+    );
+    this.#hooks.onSwitched(root);
   }
 
   #noticeFile = () => path.join(this.#dataDir ?? '', 'switching-notice.json');
 
-  /** What the last start did with a switch that was cut off, until the user has seen it. */
-  async notice(): Promise<string | null> {
-    if (!this.#dataDir) return null;
-    const text = await readFile(this.#noticeFile(), 'utf8').catch(() => null);
-    if (text === null) return null;
+  async #notices(): Promise<string[]> {
+    if (!this.#dataDir) return [];
+    const text = await readFile(this.#noticeFile(), 'utf8').catch(() => '[]');
     try {
-      return z.array(z.string()).parse(JSON.parse(text)).join(' ');
+      return z.array(z.string()).parse(JSON.parse(text));
     } catch {
-      return null;
+      return [];
     }
+  }
+
+  /** What starts did with switches that were cut off, until the user has seen it. */
+  async notice(): Promise<string | null> {
+    const told = await this.#notices();
+    return told.length > 0 ? told.join(' ') : null;
   }
   async noticeSeen(): Promise<void> {
     if (this.#dataDir) await rm(this.#noticeFile(), { force: true });
@@ -1192,7 +1211,12 @@ async function moveForward(
 
   phase('Adding the ignored files');
   const notes: string[] = [];
-  const { failed, changed } = await folder.complete(inTheWay);
+  const { failed, changed, untidy } = await folder.complete(inTheWay);
+  if (untidy) {
+    notes.push(
+      `The folder is switched, but something could not be tidied up, so git may say that another command is at work in it. FlightDirector does the rest at its next start. ${untidy}`,
+    );
+  }
   if (changed.length > 0) {
     notes.push(
       `Another program still wrote to these while the folder was switched: ${some(changed)}. What it wrote is in ${folder.aside}, where files.txt says which is which.`,

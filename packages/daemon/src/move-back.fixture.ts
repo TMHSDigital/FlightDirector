@@ -673,6 +673,7 @@ export const cutOff = () =>
       await put(second, 'b.txt', 'b\n');
       await backs.dispose();
       let stop = () => {};
+      let goOn = () => {};
       const stopped = new Promise<void>((done) => {
         stop = done;
       });
@@ -682,14 +683,17 @@ export const cutOff = () =>
         step: (name) => {
           if (name !== 'finished') return Promise.resolve();
           stop();
-          return new Promise(() => {});
+          return new Promise<void>((resolve) => {
+            goOn = resolve;
+          });
         },
       });
       const s = await back();
       expect(s.plan).toMatchObject({ why: null, add: ['.env'] });
       backs.switch(s.id, s.plan?.state as string);
       await stopped;
-      // The app ended there: this one never goes on.
+      // The app ended there: this one goes on only to clean up after itself.
+      const cutOff = backs;
       backs = new MoveBackService(path.join(top, 'packed.json'), hooks);
       await backs.recover();
       expect(await backs.notice()).toMatch(/it is complete now/);
@@ -698,6 +702,9 @@ export const cutOff = () =>
       expect(existsSync(path.join(first, '.git/index.lock'))).toBe(false);
       await backs.noticeSeen();
       expect(await backs.notice()).toBeNull();
+      expect(switched).toEqual([first]);
+      goOn();
+      await cutOff.dispose();
     });
 
     it('leaves a file alone that someone wrote meanwhile, and says where the old one is', async () => {

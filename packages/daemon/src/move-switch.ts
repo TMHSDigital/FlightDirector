@@ -14,7 +14,6 @@ import {
   link,
   lstat,
   mkdir,
-  open,
   readdir,
   readFile,
   rename,
@@ -30,6 +29,7 @@ import { RequestError } from './errors.js';
 import { withRetry, writeFlushed } from './json-file.js';
 import { type MoveGitOptions, moveGit } from './move-git.js';
 import { byItsName, hashOf } from './move-open.js';
+import { pathKey } from './path-list.js';
 
 const RETRY = { maxRetries: 5, retryDelay: 100 };
 
@@ -59,11 +59,15 @@ export const SwitchJournal = z.object({
   folders: z.array(z.string()),
   /** Ignored files to add at the end; the place of each is its name in `ignored`. */
   add: z.array(z.string()),
+  /** The user knows that its folder cannot be reached: said once, not at every start. */
+  told: z.boolean().optional(),
 });
 export type SwitchJournal = z.infer<typeof SwitchJournal>;
 
 /** Its folder in git's own folder, and what our lock holds. */
 const asideOf = (j: SwitchJournal) => path.join(j.gitDir, `fd-switch-${j.id}`);
+/** Where the mark is written, before it becomes the lock in one step. */
+const markFileOf = (j: SwitchJournal) => `${asideOf(j)}.lock`;
 const lockOf = (j: SwitchJournal) => `${j.index}.lock`;
 const markOf = (j: SwitchJournal) => `FlightDirector ${j.id}\n`;
 const keptOf = (j: SwitchJournal, i: number) => path.join(asideOf(j), 'old', String(i));
@@ -85,12 +89,17 @@ export async function fileMark(full: string, rel: string): Promise<Mark | null> 
 const same = (a: Mark | undefined, b: Mark | null) =>
   a !== undefined && b !== null && a.ino === b.ino && a.size === b.size && a.time === b.time;
 
-const textOf = (file: string) => readFile(file, 'utf8').catch(() => null);
+/** A file's content, or null when there is none. Any other trouble says nothing, so it throws. */
+const contentOf = (file: string) =>
+  withRetry(() => readFile(file)).catch((err: NodeJS.ErrnoException) => {
+    if (err.code === 'ENOENT' || err.code === 'ENOTDIR') return null;
+    throw err;
+  });
 const indexHash = async (file: string) =>
   createHash('sha256')
-    .update(await readFile(file).catch(() => ''))
+    .update((await contentOf(file)) ?? '')
     .digest('hex');
-const ours = async (j: SwitchJournal) => (await textOf(lockOf(j))) === markOf(j);
+const ours = async (j: SwitchJournal) => (await contentOf(lockOf(j)))?.toString() === markOf(j);
 
 const above = (rel: string) => {
   const parts = rel.split('/').slice(0, -1);
@@ -101,6 +110,16 @@ const above = (rel: string) => {
 async function place(from: string, to: string): Promise<void> {
   await withRetry(() => link(from, to));
   await withRetry(() => unlink(from));
+}
+
+/** Put an old file back. One that cannot be linked is moved, if nothing is there. */
+async function putBack(from: string, to: string): Promise<void> {
+  try {
+    await place(from, to);
+  } catch (err) {
+    if (!(await statOf(from)) || (await statOf(to))) throw err;
+    await withRetry(() => rename(from, to));
+  }
 }
 
 /** Make the folders a file is in, each a plain one under its own name: never through a link. */
@@ -164,18 +183,21 @@ export class FolderSwitch {
     await s.#write();
     await step('journal');
     try {
-      const handle = await open(lockOf(journal), 'wx');
-      try {
-        await handle.writeFile(markOf(journal));
-        await handle.sync();
-      } finally {
-        await handle.close();
-      }
+      await writeFlushed(markFileOf(journal), markOf(journal));
+      await step('mark');
+      // In one step, so the lock is never there without our mark. A drive that cannot do this
+      // cannot take the files either, and nothing has changed yet.
+      await link(markFileOf(journal), lockOf(journal));
+      await rm(markFileOf(journal), { force: true });
     } catch (err) {
+      await rm(markFileOf(journal), { force: true }).catch(() => {});
       await s.#forget();
-      throw (err as NodeJS.ErrnoException).code === 'EEXIST'
-        ? new RequestError('Another git command is at work in this folder.')
-        : err;
+      if ((err as NodeJS.ErrnoException).code === 'EEXIST') {
+        throw new RequestError('Another git command is at work in this folder.');
+      }
+      throw new RequestError(
+        `Files cannot be put in place safely on this drive, so nothing was changed. ${errorText(err)}`,
+      );
     }
     await step('lock');
     return s;
@@ -216,6 +238,11 @@ export class FolderSwitch {
       await mkdir(path.join(this.aside, dir));
     }
     await this.#step('aside');
+    if ((await lstat(this.aside)).dev !== (await lstat(j.root)).dev) {
+      throw new RequestError(
+        "This folder is on another drive than its repository's own folder, so it cannot be switched safely.",
+      );
+    }
     // The new files as git writes them for this project, its line endings among it.
     const mine: MoveGitOptions = {
       ...o,
@@ -296,8 +323,7 @@ export class FolderSwitch {
   /** After `finish`: the ignored files, and tidying up. */
   async complete(blocked: Blocked) {
     const failed = await addIgnored(this.journal, blocked, this.#step);
-    const changed = await this.#end();
-    return { failed, changed };
+    return { failed, ...(await this.#end()) };
   }
 
   /** Before `finish`: put everything back. Resolves to what could not be. */
@@ -313,11 +339,17 @@ export class FolderSwitch {
     return left;
   }
 
-  async #end(left: string[] = []): Promise<string[]> {
+  /** Tidy up. What cannot be removed now is no failure: the journal stays for the next start. */
+  async #end(left: string[] = []): Promise<{ changed: string[]; untidy: string | null }> {
     this.#ended = true;
-    const changed = await tidy(this.journal, left, this.#step);
-    await this.#forget();
-    return changed;
+    try {
+      const changed = await tidy(this.journal, left, this.#step);
+      await this.#forget();
+      return { changed, untidy: null };
+    } catch (err) {
+      console.error('daemon: a switch could not be tidied up:', err);
+      return { changed: [], untidy: errorText(err) };
+    }
   }
 }
 
@@ -363,11 +395,16 @@ async function takeBack(j: SwitchJournal, o: MoveGitOptions): Promise<string[]> 
     const undone = path.join(asideOf(j), 'undone', String(i));
     try {
       const here = await fileMark(full, f.path);
-      if (here?.ino !== f.ino) continue;
+      if (here?.ino !== f.ino) {
+        // Gone, not put in yet, or taken back before; or another file took its place.
+        const placed = !(await statOf(path.join(asideOf(j), 'new', f.path)));
+        if (here && placed && !(await statOf(undone))) throw new Error('it was replaced since');
+        continue;
+      }
       if (!same(f, here)) throw new Error('it was changed since');
       await withRetry(() => rename(full, undone));
       if (!same(f, await fileMark(undone, f.path))) {
-        await place(undone, full);
+        await putBack(undone, full);
         throw new Error('it was changed since');
       }
     } catch (err) {
@@ -387,7 +424,7 @@ async function takeBack(j: SwitchJournal, o: MoveGitOptions): Promise<string[]> 
       if (same(mark, await fileMark(full, f.path))) await withRetry(() => unlink(kept));
       else {
         await makeFolders(j.root, f.path);
-        await place(kept, full);
+        await putBack(kept, full);
       }
     } catch (err) {
       console.error(`daemon: a file could not be put back: ${errorText(err)}`);
@@ -406,16 +443,28 @@ async function nameFiles(j: SwitchJournal): Promise<void> {
   await writeFile(path.join(asideOf(j), 'files.txt'), `${list.join('\n')}\n`).catch(() => {});
 }
 
-/**
- * Remove what the switch kept aside, then give the lock back. An old file someone still wrote to
- * after it was moved is kept, with all of the folder: resolves to those.
- */
-async function tidy(j: SwitchJournal, left: string[], step?: SwitchStep): Promise<string[]> {
+/** Old files that someone still wrote to after they were moved aside. */
+async function changedOld(j: SwitchJournal): Promise<string[]> {
   const changed: string[] = [];
   for (const [i, was] of j.old.entries()) {
     const now = await fileMark(keptOf(j, i), was.path);
     if (now && !same(was, now)) changed.push(was.path);
   }
+  return changed;
+}
+
+/** Give git's lock back, if it is still ours. */
+async function unlock(j: SwitchJournal): Promise<void> {
+  await withRetry(() => rm(markFileOf(j), { force: true }));
+  if (await ours(j)) await withRetry(() => rm(lockOf(j), { force: true }));
+}
+
+/**
+ * Remove what the switch kept aside, then give the lock back. An old file someone still wrote to
+ * after it was moved is kept, with all of the folder: resolves to those.
+ */
+async function tidy(j: SwitchJournal, left: string[], step?: SwitchStep): Promise<string[]> {
+  const changed = await changedOld(j);
   if (left.length > 0 || changed.length > 0) await nameFiles(j);
   else {
     await rm(asideOf(j), { recursive: true, force: true, ...RETRY }).catch((err: unknown) =>
@@ -423,86 +472,131 @@ async function tidy(j: SwitchJournal, left: string[], step?: SwitchStep): Promis
     );
   }
   await step?.('tidied');
-  if (await ours(j)) await withRetry(() => rm(lockOf(j), { force: true }));
+  await unlock(j);
   await step?.('unlocked');
   return changed;
 }
 
-/**
- * At the start: each switch that was cut off is taken back, or completed when it had finished.
- * Resolves to what to tell the user. `only` limits it to one project.
- */
-export async function recoverSwitches(
-  dataDir: string,
-  options: (root: string) => Promise<MoveGitOptions>,
-  blocked: Blocked,
-  only?: string,
-): Promise<string[]> {
-  const told: string[] = [];
-  for (const name of (await readdir(dataDir).catch(() => [])).filter((n) => JOURNAL.test(n))) {
+export interface Recovery {
+  options: (root: string) => Promise<MoveGitOptions>;
+  blocked: Blocked;
+  /** Only the switches of this project. */
+  only?: string | undefined;
+  /** What the user should know; kept by the caller before the journal goes. */
+  tell: (text: string) => Promise<void>;
+  /** This folder holds the moved work now. */
+  finished: (root: string) => Promise<void>;
+}
+
+/** Take back each switch that was cut off, or complete it when it had finished. */
+export async function recoverSwitches(dataDir: string, r: Recovery): Promise<void> {
+  const names = await readdir(dataDir).catch(() => []);
+  for (const name of names) {
     const file = path.join(dataDir, name);
+    // Cut off while it was written: the one before it, if any, still counts.
+    if (!r.only && name.endsWith('.tmp') && JOURNAL.test(name.slice(0, -4))) {
+      await rm(file, { force: true }).catch(() => {});
+    }
+    if (!JOURNAL.test(name)) continue;
+    let journal: SwitchJournal | null = null;
     try {
-      const parsed = SwitchJournal.safeParse(JSON.parse(await readFile(file, 'utf8')));
-      if (!parsed.success) throw new Error(`${name} cannot be read`);
-      if (only !== undefined && movePathKey(parsed.data.root) !== movePathKey(only)) continue;
-      const { drop, tell } = await recoverOne(parsed.data, options, blocked);
-      if (tell) told.push(tell);
-      if (drop) await withRetry(() => rm(file, { force: true }));
+      const text = await withRetry(() => readFile(file, 'utf8'));
+      journal = parseJournal(text);
+      if (!journal) {
+        // Another version's, or damaged. Kept under another name, and not in the way of others.
+        if (r.only) continue;
+        await r.tell(
+          `Switching a folder to moved work was cut off, and FlightDirector cannot read its notes on it. They are kept as ${file}.unreadable.`,
+        );
+        await withRetry(() => rename(file, `${file}.unreadable`));
+        continue;
+      }
+      if (r.only && pathKey(journal.root) !== pathKey(r.only)) continue;
+      const keep = await recoverOne(journal, r);
+      if (keep) {
+        await writeFlushed(`${file}.tmp`, JSON.stringify(keep));
+        await withRetry(() => rename(`${file}.tmp`, file));
+      } else await withRetry(() => rm(file, { force: true }));
     } catch (err) {
       console.error('daemon: a switch that was cut off could not be taken back:', err);
-      told.push(
-        `Switching a folder to moved work was cut off, and could not be taken back: ${errorText(err)}`,
+      await r.tell(
+        `Switching ${journal?.root ?? 'a folder'} to moved work was cut off, and could not be looked after now: ${errorText(err)} FlightDirector tries again at its next start.`,
       );
     }
   }
-  return told;
 }
 
-async function recoverOne(
-  j: SwitchJournal,
-  options: (root: string) => Promise<MoveGitOptions>,
-  blocked: Blocked,
-): Promise<{ drop: boolean; tell: string | null }> {
+function parseJournal(text: string): SwitchJournal | null {
+  try {
+    return SwitchJournal.safeParse(JSON.parse(text)).data ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Resolves to the journal to keep for the next start, or null when it is dealt with. */
+async function recoverOne(j: SwitchJournal, r: Recovery): Promise<SwitchJournal | null> {
   const begin = `Switching ${j.root} to moved work was cut off`;
+  const list = 'where files.txt says which is which';
   if (!(await statOf(j.gitDir)) || !(await statOf(j.root))) {
-    const tell = `${begin}, and the folder cannot be reached now. FlightDirector takes care of it at the next start that finds it.`;
-    return { drop: false, tell };
+    if (!j.told || r.only) {
+      await r.tell(
+        `${begin}, and the folder cannot be reached now. FlightDirector takes care of it at the next start that finds it.`,
+      );
+    }
+    return { ...j, told: true };
   }
   if (j.phase === 'start') {
     await tidy(j, []);
-    return { drop: true, tell: null };
+    return null;
   }
   const index = await indexHash(j.index);
   const there = (await statOf(asideOf(j)))?.isDirectory() === true;
   if (j.phase === 'index' && index === j.newIndex) {
-    const failed = there ? await addIgnored(j, blocked) : [];
-    const changed = await tidy(j, failed);
-    const kept = [...changed, ...failed];
-    const tell =
-      kept.length > 0
-        ? `${begin} at its end. The folder is switched, but these files are only in ${asideOf(j)}, where files.txt says which is which: ${named(kept)}.`
-        : `${begin} at its end. The folder is switched, and it is complete now.`;
-    return { drop: true, tell: there ? tell : null };
+    const failed = there ? await addIgnored(j, r.blocked) : [];
+    await r.finished(j.root);
+    const kept = [...(await changedOld(j)), ...failed];
+    if (there) {
+      await r.tell(
+        kept.length > 0
+          ? `${begin} at its end. The folder is switched, but these files are only in ${asideOf(j)}, ${list}: ${named(kept)}.`
+          : `${begin} at its end. The folder is switched, and it is complete now.`,
+      );
+    }
+    await tidy(j, failed);
+    return null;
   }
-  const o = await options(j.root);
-  const ref = await moveGit(j.root, ['rev-parse', `refs/heads/${j.branch}`], o).catch(() => '');
-  const untouched =
-    (await ours(j)) && index === j.oldIndex && (ref.trim() === j.head || ref.trim() === j.to);
+  const o = await r.options(j.root);
+  // It lists nothing for a branch that is gone, and fails only when git cannot answer.
+  const ref = `refs/heads/${j.branch}`;
+  const found = (
+    await moveGit(j.root, ['for-each-ref', '--format=%(objectname) %(refname)', ref], o)
+  )
+    .split('\n')
+    .find((l) => l.trim().endsWith(` ${ref}`))
+    ?.split(' ')[0];
+  const untouched = (await ours(j)) && index === j.oldIndex && (found === j.head || found === j.to);
   if (!untouched) {
     // Someone went on in the folder: it is theirs now, whatever state it is in.
-    if (!there) return { drop: true, tell: null };
-    await nameFiles(j);
-    const tell = `${begin}, and someone worked in the folder since, so FlightDirector changed nothing. The files as they were before are in ${asideOf(j)}, where files.txt says which is which.`;
-    return { drop: true, tell };
+    if (there) {
+      await nameFiles(j);
+      const add = j.add.length > 0 ? ', and the ignored files it was to add,' : '';
+      await r.tell(
+        `${begin}, and someone worked in the folder since, so FlightDirector changed no file. The files as they were before${add} are in ${asideOf(j)}, ${list}.`,
+      );
+    }
+    await unlock(j);
+    return null;
   }
   const left = await takeBack(j, o);
-  const changed = await tidy(j, left);
-  const kept = [...new Set([...left, ...changed])];
-  const tell =
+  const kept = [...new Set([...left, ...(await changedOld(j))])];
+  await r.tell(
     kept.length === 0
       ? `${begin}, so the folder was put back as it was.`
-      : `${begin}. These could not be put back: ${named(kept)}. The old files are in ${asideOf(j)}, where files.txt says which is which.`;
-  return { drop: true, tell };
+      : `${begin}. These could not be put back: ${named(kept)}. The old files are in ${asideOf(j)}, ${list}.`,
+  );
+  await tidy(j, left);
+  return null;
 }
 
 const named = (files: readonly string[]) =>

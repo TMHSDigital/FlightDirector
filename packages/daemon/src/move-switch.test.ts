@@ -15,8 +15,18 @@ import {
 } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FolderSwitch, fileMark, recoverSwitches } from './move-switch.js';
+
+const links = vi.hoisted(() => ({ fail: false }));
+vi.mock('node:fs/promises', async (original) => {
+  const real = await original<typeof import('node:fs/promises')>();
+  const link: typeof real.link = (from, to) =>
+    links.fail
+      ? Promise.reject(Object.assign(new Error('EISDIR: no links here'), { code: 'EISDIR' }))
+      : real.link(from, to);
+  return { ...real, link };
+});
 
 let top = '';
 let root = '';
@@ -144,12 +154,17 @@ async function run(to: string, steps = Number.POSITIVE_INFINITY, at = async (_: 
   const result = await Promise.race([all(), kill.then(() => null)]);
   return { done, result };
 }
-const recover = () =>
-  recoverSwitches(
-    data,
-    async () => ({}),
-    async () => null,
-  );
+const recover = async (options = async () => ({})) => {
+  const told: string[] = [];
+  await recoverSwitches(data, {
+    options,
+    blocked: async () => null,
+    tell: async (text) => void told.push(text),
+    finished: async (at) => void finishedIn.push(at),
+  });
+  return told;
+};
+let finishedIn: string[] = [];
 
 describe.each([
   ['with new commits', () => next],
@@ -173,10 +188,13 @@ describe.each([
     };
     for (let n = 1; n <= steps.length; n++) {
       back();
+      finishedIn = [];
       expect(all()).toEqual(before);
       await run(to(), n);
       await recover();
       const finished = n >= steps.indexOf('finished') + 1;
+      // All is done at the last step, but for the journal.
+      expect(finishedIn).toEqual(finished ? [root] : []);
       expect([steps[n - 1], all()]).toEqual([steps[n - 1], finished ? after : before]);
       expect(git('rev-parse', 'main')).toBe(finished ? to() : head);
       if (finished) expect(git('ls-files', '-s')).toBe(wholeIndex);
@@ -189,12 +207,12 @@ describe.each([
 describe('a switch that was cut off, and what came after', () => {
   /** Ended with every new file in, before the branch moved. */
   const cut = async (to = next) => {
-    const { done } = await run(to, 3 + 1 + OLD.length + MADE.length);
+    const { done } = await run(to, 4 + 1 + OLD.length + MADE.length);
     expect(done.at(-1)).toBe('put new/dir/n.txt');
   };
 
   it('keeps an edit made at the last moment, in both kinds of switch', async () => {
-    await run(head, 5, async (name) => {
+    await run(head, 6, async (name) => {
       if (name === 'files') writeFileSync(path.join(root, 'a.txt'), 'edited just now\n');
     });
     await recover();
@@ -224,7 +242,7 @@ describe('a switch that was cut off, and what came after', () => {
   });
 
   it('never takes a file of the user for a new one that was cut off', async () => {
-    await run(next, 3 + 1 + OLD.length);
+    await run(next, 4 + 1 + OLD.length);
     put('a.txt', 'one\ntwo\n');
     put('new/dir/n.txt', '');
     const told = (await recover()).join();
@@ -246,6 +264,55 @@ describe('a switch that was cut off, and what came after', () => {
     expect(leftovers()).toEqual([]);
   });
 
+  it('changes nothing, and waits, when git cannot answer or the index cannot be read', async () => {
+    const before = all();
+    await cut();
+    const now = all();
+    const noGit = async () => {
+      throw new Error('git was not found.');
+    };
+    expect((await recover(noGit)).join()).toMatch(/git was not found.*next start/);
+    const index = path.join(root, '.git/index');
+    renameSync(index, `${index}.away`);
+    mkdirSync(index);
+    expect((await recover()).join()).toMatch(/next start/);
+    rmSync(index, { recursive: true });
+    renameSync(`${index}.away`, index);
+    expect(all()).toEqual(now);
+    expect((await recover()).join()).toMatch(/put back as it was/);
+    expect(all()).toEqual(before);
+    expect(leftovers()).toEqual([]);
+  });
+
+  it('gives its own lock back when the branch was moved by hand since', async () => {
+    await cut();
+    git('update-ref', 'refs/heads/main', git('commit-tree', tree, '-m', 'other'));
+    const now = all();
+    expect((await recover()).join()).toMatch(/someone worked in the folder/);
+    expect(all()).toEqual(now);
+    expect(has('.git/index.lock')).toBe(false);
+  });
+
+  it('says once that a folder is gone, and sets notes it cannot read aside', async () => {
+    await cut();
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    writeFileSync(path.join(data, 'switching-00000000-0000-4000-8000-000000000000.json'), '{');
+    expect((await recover()).join()).toMatch(/cannot (read|be reached).*cannot (read|be reached)/);
+    expect(await recover()).toEqual([]);
+    expect(readdirSync(data).sort()).toEqual([
+      'switching-00000000-0000-4000-8000-000000000000.json.unreadable',
+      expect.stringMatching(/^switching-.*\.json$/),
+    ]);
+  });
+
+  it('says that a new file was replaced by another one meanwhile', async () => {
+    await cut();
+    rmSync(path.join(root, 'new/dir/n.txt'));
+    put('new/dir/n.txt', 'saved by an editor');
+    expect((await recover()).join()).toMatch(/could not be put back: new\/dir\/n\.txt\./);
+    expect(text('new/dir/n.txt')).toBe('saved by an editor');
+  });
+
   it('keeps what a program wrote to an old file after it was moved', async () => {
     const { result } = await run(next, undefined, async (name) => {
       if (name !== 'put gone') return;
@@ -256,5 +323,33 @@ describe('a switch that was cut off, and what came after', () => {
     const aside = path.join('.git', leftovers()[0] as string);
     expect(text(path.join(aside, 'old/0'))).toBe('one\nlate\n');
     expect(text(path.join(aside, 'files.txt'))).toContain('old/0: a.txt');
+  });
+});
+
+describe('a drive that cannot link files', () => {
+  it('is refused before anything changes', async () => {
+    const before = all();
+    links.fail = true;
+    try {
+      await expect(run(next)).rejects.toThrow(/cannot be put in place safely on this drive/);
+    } finally {
+      links.fail = false;
+    }
+    expect(all()).toEqual(before);
+    expect(leftovers()).toEqual([]);
+  });
+
+  it('still gives the old files back when links fail halfway', async () => {
+    const before = all();
+    const failing = run(next, undefined, async (name) => {
+      if (name === 'put a.txt') links.fail = true;
+    });
+    await expect(
+      failing.finally(() => {
+        links.fail = false;
+      }),
+    ).rejects.toMatchObject({ left: [] });
+    expect(all()).toEqual(before);
+    expect(leftovers()).toEqual([]);
   });
 });

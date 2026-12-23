@@ -41,6 +41,9 @@ import {
   MissionInfo,
   MissionLogEntry,
   type MissionPlan,
+  MoveDraft,
+  type MoveRequest,
+  MoveStatus,
   type PageError,
   type PastConversation,
   PauseMissionRequest,
@@ -195,6 +198,13 @@ export interface FlightActions {
   handoffDraft(flightId: string): Promise<HandoffDraft>;
   /** Start that flight; in the same folder, this one is stopped first. */
   handOff(flightId: string, request: HandoffRequest): Promise<FlightInfo>;
+  /** What moving this flight's work to another computer would take (#687). */
+  moveDraft(flightId: string): Promise<MoveDraft>;
+  /** Stop the flight and pack its work into one file. */
+  move(flightId: string, request: MoveRequest): Promise<MoveStatus>;
+  moveStatus(id: string): Promise<MoveStatus>;
+  /** Stop packing and remove the unfinished file. */
+  cancelMove(id: string): Promise<MoveStatus>;
   close(flightId: string): Promise<void>;
   /**
    * Type one prompt into each of these flights that waits for its next prompt; the rest are
@@ -322,6 +332,13 @@ export function flightActions(conn: DaemonConnection): FlightActions {
       HandoffDraft.parse(await request(conn, 'GET', `${path(id)}/handoff`)),
     handOff: async (id, body) =>
       FlightInfo.parse(await request(conn, 'POST', `${path(id)}/handoff`, body)),
+    moveDraft: async (id) => MoveDraft.parse(await request(conn, 'GET', `${path(id)}/move`)),
+    move: async (id, body) =>
+      MoveStatus.parse(await request(conn, 'POST', `${path(id)}/move`, body)),
+    moveStatus: async (id) =>
+      MoveStatus.parse(await request(conn, 'GET', `/move/${encodeURIComponent(id)}`)),
+    cancelMove: async (id) =>
+      MoveStatus.parse(await request(conn, 'DELETE', `/move/${encodeURIComponent(id)}`)),
     signIn: async () => FlightInfo.parse(await request(conn, 'POST', '/sign-in')),
     startAssistant: async () => FlightInfo.parse(await request(conn, 'POST', '/assistant/start')),
     restartAssistant: async () =>

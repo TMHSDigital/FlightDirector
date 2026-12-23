@@ -438,6 +438,13 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                     resumable; a new worktree leaves it running.
                   </li>
                   <li>
+                    <strong>Move to another computer...</strong> in its menu packs the work that is
+                    only on this PC into one file: commits that are not pushed, stashes, uncommitted
+                    changes, new files, the ignored files you tick, and a handoff text. The flight
+                    is stopped first, and the project is only read. Copy the file to the other PC
+                    yourself; it is not encrypted.
+                  </li>
+                  <li>
                     <strong>Activity</strong>, at the foot of the list, says what happened across
                     all flights and missions since the app started, newest first, and marks what is
                     new since you last looked. A click on a line goes to that flight or mission.

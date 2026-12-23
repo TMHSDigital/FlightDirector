@@ -44,7 +44,7 @@ describe('flightActionGroups', () => {
   it('gives a running flight Pop out, then Rename, Save as launch and Mute, with Stop last', () => {
     expect(ids(flightActionGroups(flight({ status: 'working' }), loose))).toEqual([
       ['popOut', 'place'],
-      ['rename', 'saveAsLaunch', 'handOff', 'mute', 'handsOff'],
+      ['rename', 'saveAsLaunch', 'handOff', 'move', 'mute', 'handsOff'],
       ['stop'],
     ]);
   });
@@ -66,6 +66,7 @@ describe('flightActionGroups', () => {
       'rename',
       'saveAsLaunch',
       'handOff',
+      'move',
       'cancelQueued',
       'mute',
       'handsOff',
@@ -99,7 +100,7 @@ describe('flightActionGroups', () => {
       popped: true,
     });
     expect(ids(groups)).toEqual([
-      ['rename', 'saveAsLaunch', 'handOff', 'mute', 'handsOff'],
+      ['rename', 'saveAsLaunch', 'handOff', 'move', 'mute', 'handsOff'],
       ['stop'],
     ]);
     expect(groups[0]?.find((a) => a.id === 'mute')).toMatchObject({
@@ -123,12 +124,12 @@ describe('flightActionGroups', () => {
     const resumable = flight({ exit, hasConversation: true, sessionId: 's1' });
     expect(ids(flightActionGroups(resumable, loose))).toEqual([
       ['resume', 'place'],
-      ['rename', 'saveAsLaunch', 'handOff', 'handsOff'],
+      ['rename', 'saveAsLaunch', 'handOff', 'move', 'handsOff'],
       ['close'],
     ]);
     expect(ids(flightActionGroups(flight({ exit }), loose))).toEqual([
       ['restart', 'place'],
-      ['rename', 'saveAsLaunch', 'handOff', 'handsOff'],
+      ['rename', 'saveAsLaunch', 'handOff', 'move', 'handsOff'],
       ['close'],
     ]);
   });

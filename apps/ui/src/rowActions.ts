@@ -20,6 +20,7 @@ export type FlightActionId =
   | 'rename'
   | 'saveAsLaunch'
   | 'handOff'
+  | 'move'
   | 'mute'
   | 'handsOff'
   | 'cancelQueued'
@@ -149,6 +150,15 @@ export function flightActionGroups(
       label: 'Hand off to a new flight...',
       title:
         'Start a fresh session on this work, with a first prompt made of its branch, commits, changes, and last message',
+    });
+  }
+  // Its work in one file for another PC (#687): the same flights, at the PC only.
+  if (!at.inMission && savableAsLaunch(flight) && !onPhone) {
+    own.push({
+      id: 'move',
+      label: 'Move to another computer...',
+      title: 'Pack the work that is only on this computer into one file, to open on another PC',
+      protect: true,
     });
   }
   // Stopped on the usage limit: go on once it resets (#363).

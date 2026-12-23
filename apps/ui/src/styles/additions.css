@@ -266,3 +266,95 @@
 .handoff-warning {
   color: var(--amber);
 }
+
+/* Move to another computer (#687). */
+.settings.move {
+  display: flex;
+  flex-direction: column;
+  width: min(760px, 92vw);
+  max-height: 90vh;
+}
+
+.move .feedback-form {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.move-list {
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.move-list h3 {
+  margin: 10px 0 2px;
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.move ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.move-list li > label {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 2px 0;
+}
+
+.move-list li > label > input {
+  flex: none;
+  align-self: center;
+}
+
+.move-list li > label > .muted,
+.move-list li > label > .handoff-warning {
+  flex: none;
+  font-size: 12px;
+}
+
+.move-name,
+.move-path,
+.move-files li {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.move details {
+  margin-top: 8px;
+}
+
+.move summary {
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.move .move-files {
+  max-height: 180px;
+  padding: 4px 0 0 16px;
+  overflow-y: auto;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.move-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--text-2);
+}
+
+.move .handoff-field > label {
+  flex: none;
+  width: 56px;
+  color: var(--text-2);
+}
+
+.move-actions {
+  align-items: center;
+  gap: 12px;
+}

@@ -97,6 +97,7 @@ function List({
     onPlace: () => undefined,
     onSaveAsLaunch,
     onHandOff: nothing,
+    onMove: () => {},
     onRemembered: nothing,
     onShowPr,
     onResume: nothing,

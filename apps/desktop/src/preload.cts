@@ -21,7 +21,7 @@ contextBridge.exposeInMainWorld('fd', {
     ipcRenderer.on('fd:popouts', handler);
     return () => ipcRenderer.off('fd:popouts', handler);
   },
-  pickFolder: (): Promise<unknown> => ipcRenderer.invoke('fd:pick-folder'),
+  pickFolder: (purpose?: string): Promise<unknown> => ipcRenderer.invoke('fd:pick-folder', purpose),
   pickFolders: (): Promise<unknown> => ipcRenderer.invoke('fd:pick-folders'),
   setHouston: (state: unknown): void => ipcRenderer.send('fd:houston', state),
   setUnsaved: (count: number): void => ipcRenderer.send('fd:unsaved', count),

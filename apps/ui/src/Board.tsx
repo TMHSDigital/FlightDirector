@@ -96,6 +96,8 @@ import {
 import { useListKeys } from './listKeys';
 import { useListReorder } from './listReorder';
 import type { MissionActions } from './MissionPanel';
+import { MoveDialog } from './MoveDialog';
+import { confirmMoved } from './moved';
 import { focusFirstCard } from './PermissionCards';
 import { PhoneKeys, PhoneNav } from './PhoneNav';
 import { acceptsFlight, components, FlightTab, TileStatus, Watermark } from './panels';
@@ -294,6 +296,8 @@ export function Board({
   const [activityOpen, setActivityOpen] = useState(false);
   /** The flight whose hand off dialog is open (#508). */
   const [handingOff, setHandingOff] = useState<FlightInfo | null>(null);
+  // The flight whose work is being packed for another computer (#687).
+  const [moving, setMoving] = useState<FlightInfo | null>(null);
   // The flight whose Allow like this answers show (#609).
   const [rememberedOf, setRememberedOf] = useState<FlightInfo | null>(null);
   // What a row's action could not do (ListFoot, #207).
@@ -715,7 +719,7 @@ export function Board({
     start: (id: string) => Promise<FlightInfo>,
     what: string,
   ) => {
-    if (replacing.current.has(flight.id)) return;
+    if (replacing.current.has(flight.id) || !confirmMoved(flight)) return;
     replacing.current.add(flight.id);
     start(flight.id)
       .then((next) => {
@@ -800,6 +804,7 @@ export function Board({
     onPlace: startPlacing,
     onSaveAsLaunch: (flight) => saveFlightsAsLaunch([flight]),
     onHandOff: setHandingOff,
+    onMove: setMoving,
     onShowPr: (flight) => {
       side.showGit(flight.id);
       useBoard.setState({
@@ -824,6 +829,7 @@ export function Board({
       onPlace: call('onPlace'),
       onSaveAsLaunch: call('onSaveAsLaunch'),
       onHandOff: call('onHandOff'),
+      onMove: call('onMove'),
       onShowPr: call('onShowPr'),
       onRemembered: call('onRemembered'),
       onResume: call('onResume'),
@@ -958,7 +964,8 @@ export function Board({
   // one by one would fill tiles in arrival order.
   const resumeAll = async () => {
     // A flight whose folder is gone cannot start; its row says so and stays to be dismissed.
-    const records = useBoard.getState().resumable.filter((r) => !r.folderGone);
+    // One whose work was moved to another computer is resumed on its own, after its question.
+    const records = useBoard.getState().resumable.filter((r) => !r.folderGone && !r.moved);
     // One flight failing to start must not stop the others from being laid out.
     const results = await Promise.allSettled(records.map((r) => resume.one(r.id)));
     const created = results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
@@ -984,6 +991,8 @@ export function Board({
   };
 
   const resumeOne = async (id: string) => {
+    const record = useBoard.getState().resumable.find((r) => r.id === id);
+    if (record && !confirmMoved(record)) return;
     const flight = await resume.one(id);
     // Before the board is first built, the flight list push builds it with this flight in it.
     if (api && built.current) revealFlight(api, flight);
@@ -1260,6 +1269,9 @@ export function Board({
                       }}
                       onClose={() => setHandingOff(null)}
                     />
+                  )}
+                  {moving && (
+                    <MoveDialog flight={moving} api={actions} onClose={() => setMoving(null)} />
                   )}
                   {activityOpen && (
                     <ActivityDialog

@@ -2,6 +2,12 @@
 
 What changed in each FlightDirector release, newest first. Versions match the installer and the version under **Settings**, and each has a git tag (`v0.1.6` and so on). The design behind all of it is in [`docs/SPEC.md`](docs/SPEC.md).
 
+## Unreleased
+
+### Added
+
+- **Move a flight's work to another computer.** **Move to another computer...** in a flight's menu packs everything that is only on this PC into one file: commits you have not pushed, other branches, stashes, uncommitted changes, new files, the ignored files you tick (such as notes), and a handoff text you can edit. You see the whole list first, and what stays behind is named. Files that usually hold a password are never ticked for you. The project is only read, nothing is uploaded, and the flight can still be resumed here, after a question (#687).
+
 ## 1.26.0 (2026-12-22)
 
 ### Added

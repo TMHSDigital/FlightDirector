@@ -12,6 +12,7 @@ import { InlineConfirm } from './InlineConfirm';
 import { flightLabel, flightTitle } from './layout';
 import { Menu, useMenu } from './Menu';
 import type { MenuItem } from './menuMath';
+import { movedText } from './moved';
 import { PR_CHIP_TITLE, prChipClass, prText } from './PrChip';
 import { onPhone } from './phone';
 import { REMEMBERED_TITLE, rememberedText } from './RememberedDialog';
@@ -62,6 +63,8 @@ export interface RowHandlers {
   onSaveAsLaunch: (flight: FlightInfo) => void;
   /** Open the dialog that hands its work to a fresh flight (#508). */
   onHandOff: (flight: FlightInfo) => void;
+  /** Open the dialog that packs its work for another computer (#687). */
+  onMove: (flight: FlightInfo) => void;
   /** Open the Git view at its pull request (#643). */
   onShowPr: (flight: FlightInfo) => void;
   /** Show its Allow like this answers, to take them back (#609). */
@@ -153,6 +156,7 @@ export function FlightRow({
     overlap?.text,
     conflict?.text,
     flight.merged && MERGED_NOTE,
+    flight.moved && movedText(flight.moved),
     flight.pr && `pull request ${prText(flight.pr)}`,
   ].filter((note): note is string => Boolean(note));
   return (
@@ -321,6 +325,11 @@ export function FlightRow({
           </span>
         )}
         {flight.merged && <span className="merged">{MERGED_NOTE}</span>}
+        {flight.moved && (
+          <span className="merged" title={`Packed into ${flight.moved.file}`}>
+            {movedText(flight.moved)}
+          </span>
+        )}
         {flight.continueAt !== undefined && !flight.exit && (
           <span
             className="queued"
@@ -495,6 +504,7 @@ function useFlightActions(flight: FlightInfo, api: DockviewApi | null, client: D
     onPlace,
     onSaveAsLaunch,
     onHandOff,
+    onMove,
     onShowPr,
     onRemembered,
     onResume,
@@ -537,6 +547,10 @@ function useFlightActions(flight: FlightInfo, api: DockviewApi | null, client: D
         return onSaveAsLaunch(flight);
       case 'handOff':
         return onHandOff(flight);
+      case 'move':
+        // Only the user: never from input window control sent (the palette included).
+        if (driving()) return;
+        return onMove(flight);
       case 'showPr':
         return onShowPr(flight);
       case 'remembered':

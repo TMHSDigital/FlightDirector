@@ -169,9 +169,10 @@ app
     win.on('unmaximize', rememberBoard);
     // The folder for a new flight, asked for by the board only. Only the path the user picked
     // goes back to the renderer.
-    ipcMain.handle('fd:pick-folder', async (event) => {
+    ipcMain.handle('fd:pick-folder', async (event, purpose: unknown) => {
       if (!fromWindow(event, win.webContents)) return null;
-      const options = { title: 'Start a flight in...', properties: ['openDirectory' as const] };
+      const title = purpose === 'package' ? 'Save the package in...' : 'Start a flight in...';
+      const options = { title, properties: ['openDirectory' as const] };
       const result = await dialog.showOpenDialog(win, options);
       return result.canceled ? null : (result.filePaths[0] ?? null);
     });

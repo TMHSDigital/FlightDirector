@@ -1,6 +1,7 @@
 import { errorText } from '@fd/shared';
 import { type CSSProperties, useState } from 'react';
 import { flightLabel, pathTail } from './layout';
+import { movedText } from './moved';
 import { useBoard } from './store';
 
 /**
@@ -50,7 +51,7 @@ export function ResumeBanner({
             <button
               type="button"
               className="primary"
-              disabled={busy || records.every((r) => r.folderGone)}
+              disabled={busy || records.every((r) => r.folderGone || r.moved)}
               title="Start every flight below again, each with its conversation"
               onClick={() => run(onResumeAll)}
             >
@@ -80,6 +81,7 @@ export function ResumeBanner({
                 <span className="path" title={r.cwd}>
                   {pathTail(r.cwd)}
                 </span>
+                {r.moved && <span className="path">{movedText(r.moved)}</span>}
                 {r.folderGone ? (
                   <span
                     className="gone"

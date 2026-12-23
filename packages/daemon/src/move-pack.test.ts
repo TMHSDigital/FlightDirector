@@ -6,6 +6,7 @@ import {
   open,
   readdir,
   readFile,
+  rename,
   rm,
   stat,
   symlink,
@@ -15,7 +16,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { MoveManifest, type MoveRequest, type MoveStatus } from '@fd/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { listMove, MovePackService } from './move-pack.js';
+import { listMove, MovePackService, patchLimit } from './move-pack.js';
 import { ZipReader } from './move-zip.js';
 
 let top = '';
@@ -259,6 +260,36 @@ describe('what is easily missed', () => {
     const done = await pack();
     expect(done).toMatchObject({ state: 'done', error: null });
     expect(done.leftOut.join('\n')).toMatch(/caf/);
+  });
+
+  it('refuses two tracked files Windows cannot keep apart, and a patch git cannot apply', async () => {
+    const blob = git(repo, 'rev-parse', 'HEAD:a.txt').trim();
+    git(
+      repo,
+      '-c',
+      'core.ignorecase=false',
+      'update-index',
+      '--add',
+      '--cacheinfo',
+      `100644,${blob},A.txt`,
+    );
+    git(repo, 'commit', '-qm', 'case');
+    await expect(listMove(repo)).rejects.toThrow(/two files that Windows keeps in one place/);
+    async function* big() {
+      for (let i = 0; i < 3; i++) yield Buffer.alloc(10);
+    }
+    const read = async (most: number) => {
+      for await (const _ of patchLimit(big(), most));
+    };
+    await read(30);
+    await expect(read(29)).rejects.toThrow(/Commit the large files first/);
+  });
+
+  it('does not list a tracked file as untracked when only its case changed', async () => {
+    git(repo, 'config', 'core.ignorecase', 'false');
+    await rename(path.join(repo, 'a.txt'), path.join(repo, 'A.txt'));
+    const { draft } = await listMove(repo);
+    expect(draft.untracked).toEqual([]);
   });
 
   it('works with strict git settings', async () => {

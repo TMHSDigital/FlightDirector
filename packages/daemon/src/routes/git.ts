@@ -11,6 +11,10 @@ import {
   type GitHubRepoList,
   type IssueList,
   type LaunchWorktree,
+  type MovedLook,
+  MovedLookRequest,
+  MovedOpenRequest,
+  type MovedStatus,
   RemoveWorktreeRequest,
   SaveFileRequest,
   type WorktreeChanges,
@@ -18,6 +22,7 @@ import {
 import { RequestError } from '../errors.js';
 import type { FileService } from '../files.js';
 import { CORS, MAX_SAVE_BODY, readJson, sendJson } from '../http-body.js';
+import { lookAtPackage } from '../move-open.js';
 import { isInside, samePath } from '../path-list.js';
 import { GIT_CONCURRENCY, mapLimit } from '../worktrees.js';
 import { flightOr404 } from './flights.js';
@@ -309,6 +314,17 @@ export const GIT_ROUTES: Route[] = [
     handle: handleCloneJob,
   },
   {
+    // A moved project being set up, or stopping it (#688).
+    pattern: /^\/moved\/open\/([^/]+)$/,
+    takes: (method) => method === 'GET' || method === 'DELETE',
+    handle: async ({ req, res, services: { opens } }, match) => {
+      const id = decodeURIComponent(match[1] as string);
+      const status = req.method === 'DELETE' ? await opens.cancel(id) : opens.status(id);
+      if (status) sendJson(res, 200, status satisfies MovedStatus);
+      else sendJson(res, 404, { error: 'That project is no longer being set up.' });
+    },
+  },
+  {
     pattern: /^\/flights\/([^/]+)\/git(\/diff|\/pr|\/commits\/([^/]+)\/files)?$/,
     takes: () => true,
     handle: handleGit,
@@ -345,6 +361,20 @@ export const GIT_PATHS: Record<string, FixedRoute> = {
       const body = await readJson(req, res, CloneRequest);
       if (body === null) return;
       sendJson(res, 202, (await services.clones.start(body)) satisfies CloneStatus);
+    },
+  },
+  // Open a moved project (#688), at the PC only (PHONE_ALLOWED): what a package holds, then its
+  // setup in a new folder, only if the package is still the one that was read.
+  '/moved/look': {
+    POST: async ({ req, res }) => {
+      const body = await readJson(req, res, MovedLookRequest);
+      if (body) sendJson(res, 200, (await lookAtPackage(body.file)) satisfies MovedLook);
+    },
+  },
+  '/moved/open': {
+    POST: async ({ req, res, services }) => {
+      const body = await readJson(req, res, MovedOpenRequest);
+      if (body) sendJson(res, 202, (await services.opens.start(body)) satisfies MovedStatus);
     },
   },
   '/github/repos': {

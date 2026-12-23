@@ -25,15 +25,26 @@ export interface MoveGitOptions {
 }
 
 /**
+ * The branch that is checked out, or null. Never git's own short form of it, which is longer when a
+ * tag has the same name.
+ */
+export async function currentBranch(cwd: string, o: MoveGitOptions = {}): Promise<string | null> {
+  const ref = (await moveGit(cwd, ['symbolic-ref', '--quiet', 'HEAD'], o).catch(() => '')).trim();
+  return ref.startsWith('refs/heads/') ? ref.slice('refs/heads/'.length) : null;
+}
+
+/**
  * On every run: git writes no refreshed or split index beside the user's own (a plain `git diff`
- * would, whatever GIT_OPTIONAL_LOCKS says), does not refuse a file over its line endings, and
- * takes the temporary bare repository of a package.
+ * would, whatever GIT_OPTIONAL_LOCKS says), does not refuse a file over its line endings, takes
+ * the temporary bare repository of a package, and on Windows reads no executable bit from a file,
+ * which has none there (a clone made in WSL says it has).
  */
 const CONFIG = [
   'diff.autoRefreshIndex=false',
   'core.splitIndex=false',
   'core.safecrlf=false',
   'safe.bareRepository=all',
+  ...(process.platform === 'win32' ? ['core.fileMode=false'] : []),
 ].flatMap((c) => ['-c', c]);
 
 const TEN_MINUTES = 600_000;
@@ -148,6 +159,8 @@ export interface WorkState {
   stagedTree: string;
   currentTree: string;
   files: MoveChange[];
+  /** How much git writes when it checks `currentTree` out. */
+  checkout: { files: number; bytes: number };
 }
 
 /** Changes git can describe but a package cannot carry; the message is for the user. */
@@ -168,6 +181,60 @@ const UNDER_WAY: readonly [string, string][] = [
 export async function gitPath(cwd: string, name: string, o: MoveGitOptions = {}): Promise<string> {
   const out = await moveGit(cwd, ['rev-parse', '--path-format=absolute', '--git-path', name], o);
   return path.resolve(out.replace(/\r?\n$/, ''));
+}
+
+/** What the index holds against the last commit. */
+export const RAW = [
+  'diff-index',
+  '--cached',
+  '--raw',
+  '-z',
+  '--no-renames',
+  '--no-abbrev',
+  'HEAD',
+] as const;
+
+type Raw = ReturnType<typeof parseRaw>;
+
+/** Each changed file once, from what is staged and what is in the folder. Pure. */
+export function changeList(staged: Raw, current: Raw): MoveChange[] {
+  const files = new Map<string, MoveChange>();
+  // What only one side changed is, on the other, as the last commit has it.
+  for (const c of staged) files.set(c.path, { path: c.path, staged: c.now, current: c.old });
+  for (const c of current) {
+    files.set(c.path, {
+      path: c.path,
+      staged: files.has(c.path) ? (files.get(c.path)?.staged ?? null) : c.old,
+      current: c.now,
+    });
+  }
+  return [...files.values()].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+}
+
+/**
+ * How many files a tree holds, folders in it included, and their size. Stops early, with what it
+ * counted so far, once there are more than `most` files.
+ */
+export async function treeSize(
+  root: string,
+  tree: string,
+  o: MoveGitOptions = {},
+  most = Number.POSITIVE_INFINITY,
+): Promise<{ files: number; bytes: number }> {
+  let files = 0;
+  let bytes = 0;
+  let rest = '';
+  for await (const b of streamGit(root, ['ls-tree', '-r', '-l', '-z', tree], o)) {
+    // Only the ASCII before each name is read, so any split of the bytes will do.
+    const lines = (rest + b.toString('latin1')).split('\0');
+    rest = lines.pop() ?? '';
+    for (const line of lines) {
+      files++;
+      bytes += Number(/^\d+ \w+ \w+ +(\d+)\t/.exec(line)?.[1] ?? 0);
+    }
+    if (files > most) break;
+  }
+  return { files, bytes };
 }
 
 /**
@@ -200,7 +267,6 @@ export async function workState(root: string, o: MoveGitOptions = {}): Promise<W
         GIT_ALTERNATE_OBJECT_DIRECTORIES: quoted(objects),
       },
     };
-    const raw = ['diff-index', '--cached', '--raw', '-z', '--no-renames', '--no-abbrev', 'HEAD'];
     if ((await moveGit(root, ['ls-files', '--unmerged', '-z'], mine)) !== '') {
       throw new CannotCarry('A merge, rebase, or cherry-pick has conflicts. Finish it first.');
     }
@@ -209,13 +275,13 @@ export async function workState(root: string, o: MoveGitOptions = {}): Promise<W
       throw new CannotCarry('A file was added with git add -N. Add it, or take it back, first.');
     }
     const stagedTree = (await moveGit(root, ['write-tree'], mine)).trim();
-    const staged = parseRaw(await moveGit(root, raw, mine));
+    const staged = parseRaw(await moveGit(root, RAW, mine));
     await moveGit(root, ['add', '-u', '--', ':/'], mine).catch((err: unknown) => {
       if (o.signal?.aborted) throw err;
       throw new CannotCarry(`Git could not read them: ${errorText(err).slice(0, 200)}`);
     });
     const currentTree = (await moveGit(root, ['write-tree'], mine)).trim();
-    const current = parseRaw(await moveGit(root, raw, mine));
+    const current = parseRaw(await moveGit(root, RAW, mine));
     for (const c of [...staged, ...current]) {
       const what =
         c.mode === '120000' || c.oldMode === '120000'
@@ -225,20 +291,11 @@ export async function workState(root: string, o: MoveGitOptions = {}): Promise<W
             : null;
       if (what) throw new CannotCarry(`${c.path} is ${what} with a change. Commit it first.`);
     }
-    const files = new Map<string, MoveChange>();
-    // What only one side changed is, on the other, as the last commit has it.
-    for (const c of staged) files.set(c.path, { path: c.path, staged: c.now, current: c.old });
-    for (const c of current) {
-      files.set(c.path, {
-        path: c.path,
-        staged: files.has(c.path) ? (files.get(c.path)?.staged ?? null) : c.old,
-        current: c.now,
-      });
-    }
     return {
       stagedTree,
       currentTree,
-      files: [...files.values()].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)),
+      files: changeList(staged, current),
+      checkout: await treeSize(root, currentTree, mine),
     };
   } finally {
     await rm(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(

@@ -14,6 +14,7 @@ import type { GitService } from '../git.js';
 import type { IssueDetail, IssueQuery } from '../issues.js';
 import type { LaunchStore, LayoutStore } from '../layouts.js';
 import type { MissionBase, MissionServices } from '../mission-services.js';
+import type { MoveOpenService } from '../move-open.js';
 import type { MovePackService } from '../move-pack.js';
 import type { PhoneService } from '../phone.js';
 import type { QuestionDesk } from '../questions.js';
@@ -47,6 +48,8 @@ export interface DaemonServices extends MissionBase {
   clones?: CloneService;
   /** Packages for another computer being made (#687). */
   packs?: MovePackService;
+  /** Moved projects being set up (#688); a real one that adds to Recent when omitted. */
+  opens?: MoveOpenService;
   /** The user's GitHub repositories for Clone; gh when omitted. */
   githubRepos?: () => Promise<GitHubRepoList>;
   /** A repo root's open GitHub issues for Launch's Issue picker (#332); gh when omitted. */
@@ -82,6 +85,7 @@ export type Services = DaemonServices &
   Omit<MissionServices, 'dispose'> & {
     clones: CloneService;
     packs: MovePackService;
+    opens: MoveOpenService;
     githubRepos: () => Promise<GitHubRepoList>;
     issues: (root: string, query?: IssueQuery) => Promise<IssueList['issues']>;
     issueDetail: (root: string, issue: number) => Promise<IssueDetail | null>;

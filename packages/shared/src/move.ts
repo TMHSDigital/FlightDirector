@@ -41,14 +41,17 @@ export const MOVE_HEAD_REF = 'refs/moved/head';
  * Why a path in a package may not be written, or null. Paths use `/`. Refused: one that leaves
  * the folder, one inside any `.git` (by any name Windows opens it by), and one Windows would write
  * somewhere else than it reads: a drive or stream (`:`), a device name, a trailing dot or space,
- * or a short name's `~1`.
+ * or `.git`'s short name. Another short name (`CLAUDE~1`) can be a real one, so the side that
+ * writes looks whether the folder has it by that name.
  */
 export function movePathProblem(p: string): string | null {
   if (p === '' || p.length > 1000) return 'is empty or too long';
   // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are refused
   if (/[\u0000-\u001f\u007f<>:"|?*\\]/.test(p)) return 'has a character Windows does not allow';
   if (p.startsWith('/')) return 'does not stay in the project folder';
-  for (const part of p.split('/')) {
+  const parts = p.split('/');
+  if (parts.length > 100) return 'has too many folders in it';
+  for (const part of parts) {
     if (part === '' || part === '.' || part === '..') return 'does not stay in the project folder';
     if (part.length > 255 || /[. ]$/.test(part)) return 'has a name Windows changes';
     if (RESERVED_DEVICE_NAME.test(part)) return 'has a name Windows keeps for a device';
@@ -75,9 +78,16 @@ export function movePathClash(paths: readonly string[]): string | null {
     if (files.has(key)) return p;
     files.add(key);
   }
+  // Each folder once, from the innermost: the ones above a folder already seen were seen with it.
+  const folders = new Set<string>();
   for (const p of paths) {
-    const parts = movePathKey(p).split('/');
-    for (let i = 1; i < parts.length; i++) if (files.has(parts.slice(0, i).join('/'))) return p;
+    const key = movePathKey(p);
+    for (let at = key.lastIndexOf('/'); at > 0; at = key.lastIndexOf('/', at - 1)) {
+      const folder = key.slice(0, at);
+      if (folders.has(folder)) break;
+      if (files.has(folder)) return p;
+      folders.add(folder);
+    }
   }
   return null;
 }
@@ -139,6 +149,16 @@ export function showHidden(text: string): string {
   );
 }
 
+/**
+ * An origin a package may name: one the app clones, with no password, and plain ASCII, so it is
+ * the address it looks like. A user name can never read as an option to ssh.
+ */
+export const validMoveOrigin = (url: string): boolean =>
+  validCloneUrl(url) &&
+  withoutPassword(url) === url &&
+  /^[\x21-\x7e]+$/.test(url) &&
+  !/^(?:ssh:\/\/)?-/i.test(url);
+
 const Sha = z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/);
 const Sha256 = z.string().regex(/^[0-9a-f]{64}$/);
 const Size = z.number().int().min(0).max(MAX_MOVE_BYTES);
@@ -154,6 +174,7 @@ export const MoveBranchName = z
     (b) =>
       !b.startsWith('-') &&
       b !== '@' &&
+      showHidden(b) === b &&
       b.toUpperCase() !== 'HEAD' &&
       !b.startsWith('refs/') &&
       !b.includes('..') &&
@@ -184,14 +205,10 @@ export const MoveManifest = z
     made: z.number().int(),
     /** The project folder's name, offered for the new one. */
     project: z.string().refine(validFolderName),
-    /** The flight's name, for the new flight. */
+    /** The name of the flight it came from. */
     name: z.string().max(80),
     /** Where to clone it from, without any password, or null for the bundle alone. */
-    origin: z
-      .string()
-      .max(2000)
-      .refine((u) => validCloneUrl(u) && withoutPassword(u) === u)
-      .nullable(),
+    origin: z.string().max(2000).refine(validMoveOrigin).nullable(),
     /** Whether git changed line endings there: only told to the user, never set. */
     autocrlf: z.enum(['true', 'false', 'input']),
     head: z.object({ branch: MoveBranchName.nullable(), sha: Sha }),
@@ -206,6 +223,14 @@ export const MoveManifest = z
         files: z.array(MoveChange).min(1).max(MAX_MOVE_CHANGES),
       })
       .nullable(),
+    /**
+     * How much git writes when it checks this out: the user sees it, and more is refused, since a
+     * few bytes of commits can hold any number of files.
+     */
+    checkout: z.object({
+      files: z.number().int().min(0).max(2_000_000),
+      bytes: z.number().int().min(0),
+    }),
     /** Untracked and ignored files, by their path in the repo. */
     files: z
       .array(z.object({ path: MovePath, size: Size, sha256: Sha256, ignored: z.boolean() }))

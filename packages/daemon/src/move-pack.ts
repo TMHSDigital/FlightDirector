@@ -38,21 +38,24 @@ import {
   MoveManifest,
   type MoveRequest,
   type MoveStatus,
+  movePathClash,
   movePathKey,
   movePathProblem,
-  validCloneUrl,
   validFolderName,
+  validMoveOrigin,
   withoutPassword,
 } from '@fd/shared';
 import { ConflictError, RequestError } from './errors.js';
 import { fileProblem } from './files.js';
 import {
   CannotCarry,
+  currentBranch,
   gitPath,
   items0,
   type MoveGitOptions,
   moveGit,
   streamGit,
+  treeSize,
   type WorkState,
   workState,
 } from './move-git.js';
@@ -233,7 +236,7 @@ async function list(cwd: string, o: MoveGitOptions): Promise<Listing> {
   }
 
   const leftOut: string[] = [];
-  const branch = await ask('symbolic-ref', '--quiet', '--short', 'HEAD').catch(() => null);
+  const branch = await currentBranch(root, o);
   if (branch !== null && !MoveBranchName.safeParse(branch).success) {
     throw new RequestError(`A package cannot hold a branch named ${branch}. Rename it first.`);
   }
@@ -264,8 +267,8 @@ async function list(cwd: string, o: MoveGitOptions): Promise<Listing> {
       ask('worktree', 'list', '--porcelain'),
     ]);
   const clean = withoutPassword(url.trim());
-  const origin = validCloneUrl(clean) ? clean : null;
-  if (url && !origin) leftOut.push('The address of origin, which is not an https or ssh one');
+  const origin = validMoveOrigin(clean) ? clean : null;
+  if (url && !origin) leftOut.push('The address of origin, which is not a plain https or ssh one');
   else if (clean !== url.trim()) leftOut.push('The sign-in that was in the address of origin');
 
   const allBranches = (refs === '' ? [] : refs.split('\n')).map((l) => {
@@ -316,9 +319,16 @@ async function list(cwd: string, o: MoveGitOptions): Promise<Listing> {
   const skipped: string[] = [];
   const budget = { files: MAX_WALK, until: Date.now() + WALK_MS };
   const entries = items0(status).filter((e) => /^(\?\?|!!) /.test(e));
+  const untracked = items0(others0);
+  // git status leaves out what is in a folder that took a tracked file's place.
+  const covered = new Set(entries.map((e) => e.slice(3)));
+  for (const u of untracked) {
+    let at = u.length;
+    while (at > 0 && !covered.has(u.slice(0, at))) at = u.lastIndexOf('/', at - 2) + 1;
+    if (at <= 0) entries.push(`?? ${u}`);
+  }
   // Untracked files first: they are the work, and get what there is of the walk's limits.
   entries.sort((a, b) => Number(a.startsWith('!!')) - Number(b.startsWith('!!')));
-  const untracked = items0(others0);
   for (const entry of entries.slice(0, MAX_ITEMS)) {
     const ignored = entry.startsWith('!!');
     const p = entry.slice(3);
@@ -361,7 +371,16 @@ async function list(cwd: string, o: MoveGitOptions): Promise<Listing> {
     leftOut.push(`${entries.length - MAX_ITEMS} more untracked or ignored files, too many to list`);
   }
   for (const m of warned.matchAll(/could not open directory '([^']*)'/g)) skipped.push(m[1] ?? '');
-  const seen = new Set<string>();
+  const tracked = items0(index0);
+  const trackedPaths = tracked.map((l) => l.slice(l.indexOf('\t') + 1));
+  const clash = movePathClash([...new Set(trackedPaths)]);
+  if (clash) {
+    throw new RequestError(
+      `This repository has two files that Windows keeps in one place: ${clash} and the same name in other letters. Rename one and commit it first.`,
+    );
+  }
+  // A tracked file whose name only changed its case on disk can be listed as untracked too.
+  const seen = new Set(trackedPaths.map(movePathKey));
   for (const f of found.values()) {
     f.list = f.list.filter((x) => {
       const place = movePathKey(x.path);
@@ -376,7 +395,6 @@ async function list(cwd: string, o: MoveGitOptions): Promise<Listing> {
     leftOut.push(`Links, other repositories, and files that cannot be read: ${named(skipped)}`);
   }
 
-  const tracked = items0(index0);
   const submodules = tracked
     .filter((l) => l.startsWith('160000'))
     .map((l) => l.split('\t')[1] ?? '');
@@ -475,6 +493,26 @@ interface Packing {
   name: string;
   signal: AbortSignal;
   phase: (text: string, percent?: number | null) => void;
+}
+
+/** The largest patch git applies, less a little. */
+const MAX_PATCH = 1023 * 1024 * 1024 - 1024;
+
+/** A patch as it comes, refused once git on the other side could not take it. */
+export async function* patchLimit(
+  from: AsyncIterable<Buffer>,
+  most = MAX_PATCH,
+): AsyncGenerator<Buffer> {
+  let size = 0;
+  for await (const b of from) {
+    size += b.length;
+    if (size > most) {
+      throw new RequestError(
+        'The uncommitted changes are too large for a package. Commit the large files first.',
+      );
+    }
+    yield b;
+  }
 }
 
 /** The patches' fixed form, whatever the user's own diff settings say. */
@@ -586,8 +624,10 @@ export async function writeMove(
 
     if (changes) {
       p.phase('Packing the uncommitted changes');
-      await add(MOVE_PARTS.staged, streamGit(draft.root, [...PATCH, '--cached', 'HEAD', '--'], o));
-      await add(MOVE_PARTS.unstaged, streamGit(draft.root, [...PATCH, '--'], o));
+      const patch = (...args: string[]) =>
+        patchLimit(streamGit(draft.root, [...PATCH, ...args, '--'], o));
+      await add(MOVE_PARTS.staged, patch('--cached', 'HEAD'));
+      await add(MOVE_PARTS.unstaged, patch());
     }
     await add(MOVE_PARTS.handoff, [Buffer.from(body.handoff, 'utf8')]);
 
@@ -638,6 +678,7 @@ export async function writeMove(
             files: changes.files,
           }
         : null,
+      checkout: changes?.checkout ?? (await treeSize(draft.root, draft.head, o)),
       files: listed,
       parts,
       leftOut: leftOut.slice(0, 200),

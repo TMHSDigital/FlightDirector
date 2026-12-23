@@ -27,6 +27,7 @@ import { readIssueDetail, readIssues } from './issues.js';
 import { createMissionServices } from './mission-services.js';
 import { missionList } from './mission-start.js';
 import { missionFlightsKey } from './missions.js';
+import { MoveOpenService } from './move-open.js';
 import { MovePackService } from './move-pack.js';
 import { PhoneService } from './phone.js';
 import { servePhone } from './phone-server.js';
@@ -74,6 +75,7 @@ export function createDaemonServer(token: string, withoutDefaults: DaemonService
     ...mission,
     clones: given.clones ?? new CloneService((folder) => given.recent.add(folder)),
     packs: given.packs ?? new MovePackService(),
+    opens: given.opens ?? new MoveOpenService((folder) => given.recent.add(folder)),
     githubRepos: given.githubRepos ?? readGitHubRepos,
     issues: given.issues ?? readIssues,
     issueDetail: given.issueDetail ?? readIssueDetail,

@@ -2,6 +2,7 @@
 // say to each other, one JSON object on each line, and what Settings shows. There is on purpose no
 // message here that answers a permission, approves a plan, or answers what the Assistant asks.
 import { z } from 'zod';
+import { FlightId } from './protocol.js';
 
 /** The version of the link. */
 export const APP_LINK = 1;
@@ -60,6 +61,14 @@ export const AppMessage = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('ping') }),
   z.strictObject({ type: z.literal('pong') }),
   z.strictObject({ type: z.literal('bye') }),
+  /** The start of Claude's last message in a flight. */
+  z.strictObject({
+    type: z.literal('detail'),
+    id: z.string().min(1).max(64),
+    flight: FlightId,
+  }),
+  /** Bring FlightDirector to the front, at a flight or as it is. */
+  z.strictObject({ type: z.literal('show'), flight: FlightId.optional() }),
 ]);
 export type AppMessage = z.infer<typeof AppMessage>;
 
@@ -125,6 +134,13 @@ export const AppHostRequest = z.discriminatedUnion('do', [
     do: z.literal('count'),
     on: z.boolean(),
   }),
+  /** Bring the board to the front, at a flight or as it is. */
+  z.object({
+    type: z.literal('app-host'),
+    id: z.number().int(),
+    do: z.literal('show'),
+    flight: FlightId.nullable(),
+  }),
   /** The digits real keys typed since the last time this was asked. */
   z.object({ type: z.literal('app-host'), id: z.number().int(), do: z.literal('typed') }),
 ]);
@@ -137,6 +153,8 @@ export const AppHostAnswer = z.object({
   typed: z.object({ digits: z.string().max(64), madeUp: z.boolean() }).optional(),
 });
 export type AppHostAnswer = z.infer<typeof AppHostAnswer>;
+/** Main says whether one of FlightDirector's windows has the focus. */
+export const AppHostFront = z.object({ type: z.literal('front'), front: z.boolean() });
 /** Main says why the daemon is about to stop: the daemon cannot tell a quit from an update. */
 export const AppHostStopping = z.object({
   type: z.literal('stopping'),

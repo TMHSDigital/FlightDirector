@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -41,6 +41,7 @@ const fakeHost = () => {
       host.counting = on;
       return true;
     },
+    show: async () => true,
     typed: async () => {
       const typed = host.keyboard;
       if (host.keyboard) host.keyboard = { digits: '', madeUp: false };
@@ -132,9 +133,21 @@ describe('connected apps: pairing (#691)', () => {
       version: '9.9.9',
       startedAt: 5,
       computer: { label: 'This PC' },
-      acts: 'closed',
+      acts: 'none',
     });
     expect(JSON.stringify(link.hello)).not.toContain(os.hostname());
+  });
+
+  it('keeps the apps of a file from before folders had ids', async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'fd apps '));
+    undo.push(() => rm(dir, { recursive: true, force: true }));
+    const app = { id: b64(Buffer.alloc(16)), name: 'Helper', pairedAt: 1, lastSeenAt: null };
+    const old = { on: false, label: 'This PC', computer: null, apps: [app] };
+    await writeFile(path.join(dir, 'connected-apps.json'), JSON.stringify(old));
+    const { apps } = await start({ dir });
+    expect(apps.state()).toMatchObject({ error: null, apps: [{ name: 'Helper' }] });
+    await apps.setOn(true);
+    expect(apps.secret).toHaveLength(32);
   });
 
   it('takes the pairing key only while the user pairs', async () => {

@@ -487,6 +487,8 @@ interface Flight {
   draftAt: number;
   /** A prompt the user queued for the end of its turn (#344), in memory only. */
   queued?: string;
+  /** When this run of it began, and how many prompts were typed or queued for it (#691). */
+  marks: { startedAt: number; prompts: number };
   /** The start of Claude's last whole message, for a handoff (#508); in memory only. */
   lastMessage?: string;
   /** The last prompt promptFlights typed, and when: a held resend of it is not queued (#620). */
@@ -707,6 +709,7 @@ export class FlightRegistry {
         ...(this.#noSessionStart && !signIn ? { sessionStartMissing: true } : {}),
       },
       hookToken,
+      marks: { startedAt, prompts: 0 },
       prompt: options.prompt ?? null,
       typedByHand: false,
       remembered: [],
@@ -1180,6 +1183,7 @@ export class FlightRegistry {
     const joined = flight.queued ? `${flight.queued}\n\n${prompt}` : prompt;
     if (joined.length > MAX_QUEUED_PROMPT) return false;
     flight.queued = joined;
+    flight.marks.prompts++;
     flight.info.queued = true;
     return true;
   }
@@ -1721,6 +1725,11 @@ export class FlightRegistry {
     }
   }
 
+  /** When this run of it began, and how many prompts FlightDirector typed or queued (#691). */
+  marks(flightId: string): Readonly<{ startedAt: number; prompts: number }> {
+    return this.#get(flightId).marks;
+  }
+
   /** What Claude last said when a turn of this flight ended, if one has in this run (#508). */
   lastMessage(flightId: string): string | undefined {
     return this.#get(flightId).lastMessage;
@@ -1828,6 +1837,7 @@ export class FlightRegistry {
     const flight = this.#flights.get(id);
     if (!flight) return;
     this.#settle(flight, null);
+    flight.marks.prompts++;
     flight.promptUntil = this.#now() + PROMPT_IN_FLIGHT_MS;
     delete flight.info.notTaken;
     const typing: Typing = {

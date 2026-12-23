@@ -35,10 +35,12 @@ const setup = () => {
     },
   });
   const state = { available: true };
+  const shown: (string | null)[] = [];
   const flip = (b: Buffer) => Buffer.from(b.map((x) => x ^ 0x5a));
   const host = createAppHost({
     file,
     keys,
+    show: (flight) => shown.push(flight),
     protector: {
       isAsyncEncryptionAvailable: async () => state.available,
       encryptStringAsync: async (text) => flip(Buffer.from(text)),
@@ -47,10 +49,18 @@ const setup = () => {
   });
   const ask = async (request: object) =>
     JSON.parse((await host(JSON.stringify({ type: 'app-host', id: 3, ...request }))) ?? 'null');
-  return { file, keyboard, state, host, ask };
+  return { file, keyboard, state, shown, host, ask };
 };
 
 describe('connected apps in Electron main (#691)', () => {
+  it('shows a flight, or the board as it is, and nothing that is no flight id', async () => {
+    const { shown, host, ask } = setup();
+    expect(await ask({ do: 'show', flight: 'f1' })).toMatchObject({ ok: true });
+    await ask({ do: 'show', flight: null });
+    expect(await host('{"type":"app-host","id":1,"do":"show","flight":"../x"}')).toBeNull();
+    expect(shown).toEqual(['f1', null]);
+  });
+
   it('keeps keys protected, gives them back, and forgets them', async () => {
     const { file, ask } = setup();
     expect(await ask({ do: 'keys' })).toMatchObject({ id: 3, ok: true, keys: {} });

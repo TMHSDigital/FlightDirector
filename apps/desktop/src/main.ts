@@ -102,6 +102,13 @@ app
       file: path.join(app.getPath('userData'), 'app-keys.json'),
       protector: safeStorage,
       keys: realKeys,
+      show: (flight) => {
+        if (!board || board.isDestroyed()) return;
+        showWindow(board);
+        // Never as a click on a toast does: that marks the flight as seen and puts the keyboard
+        // in its terminal, where the next key could answer Claude's own prompt.
+        board.webContents.send('fd:point-out-flight', flight);
+      },
     });
     const onDaemonRequest = (line: string, answer: (line: string) => void) => {
       void appHost(line).then((reply) => {
@@ -121,6 +128,22 @@ app
       });
     };
     let daemon = await startDaemon(log, onDaemonRequest);
+    // A connected app is told whether FlightDirector is in front. A window that loses the focus to
+    // another of ours says so before that one has it, so this looks a moment later.
+    let front = false;
+    const tellFront = () => {
+      if (!daemon.child.stdin.writable) return;
+      daemon.child.stdin.write(`${JSON.stringify({ type: 'front', front })}\n`);
+    };
+    const lookFront = () =>
+      setTimeout(() => {
+        const now = BrowserWindow.getFocusedWindow() !== null;
+        if (now === front) return;
+        front = now;
+        tellFront();
+      }, 50);
+    app.on('browser-window-focus', lookFront);
+    app.on('browser-window-blur', lookFront);
     // Updated in place when the daemon is restarted; the renderer reads it on every load.
     const connection: DaemonConnection = {
       port: daemon.ready.port,
@@ -565,6 +588,7 @@ app
             daemon = next;
             connection.port = next.ready.port;
             connection.token = next.ready.token;
+            tellFront();
             mainTrace?.event('daemon', 'restarted', {}, { port: next.ready.port });
           },
           rearm: supervise,

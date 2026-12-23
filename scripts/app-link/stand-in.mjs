@@ -6,15 +6,95 @@
 //   node scripts/app-link/stand-in.mjs    prints one JSON line with its port, then reads commands:
 //     pair              open pairing for an app
 //     digits <6 digits> what the app shows
+//     next              the made-up board goes on: a permission waits, then a question, a very
+//                       long one, a plan, then done
 //     remove | off | on | quit
+import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { AppLooking } from '../../packages/daemon/dist/app-looking.js';
 import { AppsService } from '../../packages/daemon/dist/apps.js';
+
+/** A made-up board: `next()` takes it one step on. */
+function madeUp() {
+  const folder = (name) => path.resolve('/made-up', name);
+  const flight = (more) => ({
+    ...{ args: [], pid: 1, exit: null, status: 'idle', statusSince: Date.now(), sessionId: null },
+    ...{ hasConversation: true, muted: false, notice: null, name: null, color: 'blue' },
+    ...{ worktree: null, stopped: false, crashSeen: false, hooksMissing: false },
+    ...{ promptPending: false, turns: 0, ...more },
+  });
+  const board = {
+    flights: [
+      flight({
+        ...{ id: 'f-1', name: 'checkout form', cwd: folder('site-fix') },
+        worktree: {
+          path: folder('site-fix'),
+          branch: 'fix/checkout',
+          repo: folder('larkspur-site'),
+        },
+      }),
+      flight({ id: 'f-2', cwd: folder('docs'), handsOff: true }),
+      flight({
+        id: 'f-3',
+        cwd: folder('docs'),
+        status: 'starting',
+        args: ['--permission-mode', 'plan'],
+      }),
+      flight({ id: 'f-4', cwd: folder('api'), status: 'working', turns: 3, turnSince: Date.now() }),
+      flight({ id: 'f-5', cwd: folder('api'), status: 'background', startedBy: 'assistant' }),
+      flight({ id: 'f-6', cwd: folder('api'), status: 'done', asked: true, turns: 1 }),
+      flight({ id: 'f-7', cwd: folder('api'), status: 'error', exit: { exitCode: 1 } }),
+      flight({ id: 'f-8', cwd: folder('api'), status: 'exited', exit: { exitCode: 0 } }),
+      flight({ id: 'f-9', cwd: folder('api'), status: 'needs-you', local: 'menu' }),
+    ],
+    permissions: [],
+    questions: [],
+  };
+  const now = () => ({ askedAt: Date.now(), flightId: 'f-1', member: 'checkout form' });
+  const set = (status, more = {}) =>
+    Object.assign(board.flights[0], { status, statusSince: Date.now(), ...more });
+  const steps = [
+    () => {
+      set('needs-you', { turns: 1, turnSince: Date.now() });
+      board.permissions = [{ id: 'w-1', tool: 'Bash', summary: 'npm test', ...now() }];
+    },
+    () => {
+      board.permissions = [];
+      const options = [{ label: 'Card' }, { label: 'Invoice', description: 'Paid later' }];
+      board.questions = [
+        { id: 'w-2', questions: [{ question: 'Which payment first?', options }], ...now() },
+      ];
+    },
+    () => {
+      // As long as a question can be: this line is over 64 KB.
+      const text = (n) => 'long '.repeat(n / 5);
+      const options = Array.from({ length: 8 }, (_, i) => ({
+        ...{ label: `Option ${i + 1}`, description: text(2000) },
+      }));
+      const questions = [1, 2, 3, 4].map((n) => ({
+        ...{ question: `${n}: ${text(1500)}`, multiSelect: n === 2, options },
+      }));
+      board.questions = [{ id: 'w-3', questions, ...now() }];
+    },
+    () => {
+      board.questions = [];
+      board.permissions = [{ id: 'w-4', tool: 'ExitPlanMode', summary: 'The plan', ...now() }];
+    },
+    () => {
+      board.permissions = [];
+      set('done', { turnSince: undefined });
+    },
+  ];
+  let at = 0;
+  return { board, folder, next: () => steps[at++ % steps.length]() };
+}
 
 /** The service with a stand-in for Electron main: `typed` is what the digits count as. */
 export async function standIn() {
   const kept = {};
+  const shown = [];
   let typed = '';
   const apps = new AppsService({
     file: null,
@@ -27,15 +107,40 @@ export async function standIn() {
       },
       forget: async (app) => delete kept[app],
       watch: async () => true,
+      show: async (flight) => {
+        shown.push(flight);
+        return true;
+      },
       count: async () => true,
       typed: async () => ({ digits: typed, madeUp: false }),
     },
     version: '0.0.0',
   });
+  const { board, folder, next } = madeUp();
+  const marks = () => ({ startedAt: 1767000000000, prompts: 0 });
+  const looking = new AppLooking({
+    facts: async () => () => ({
+      ...{ ...board, missions: [], asks: [], handsOff: [], marks, hasDraft: () => false },
+      folders: [{ path: folder('larkspur-site'), noStart: null }],
+      ...{ secret: apps.secret, now: Date.now() },
+    }),
+    revs: () => [board.flights, [...board.permissions, ...board.questions], marks],
+    last: (id) => (id === 'f-1' ? 'The form now checks the postcode.' : null),
+    show: (flight) => apps.show(flight),
+  });
+  apps.front = () => looking.front;
+  apps.onReady = (connection) => looking.ready(connection);
+  apps.onGone = (app) => looking.gone(app);
   await apps.load();
   await apps.setOn(true);
   return {
     apps,
+    /** Flights an app asked to be shown. */
+    shown,
+    next: () => {
+      next();
+      looking.changed();
+    },
     port: () => apps.port,
     digits: async (text) => {
       // A script can be quicker than the app's last message; a person is not.
@@ -58,13 +163,14 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     try {
       if (what === 'pair') await it.apps.startPairing();
       else if (what === 'digits') say({ refused: await it.digits(given) });
+      else if (what === 'next') it.next();
       else if (what === 'remove') {
         for (const app of it.apps.state().apps) await it.apps.remove(app.id);
       } else if (what === 'off' || what === 'on') {
         await it.apps.setOn(what === 'on');
         say({ port: it.port() });
       } else if (what === 'quit') break;
-      else say({ error: 'pair, digits <6 digits>, remove, off, on, or quit' });
+      else say({ error: 'pair, digits <6 digits>, next, remove, off, on, or quit' });
     } catch (err) {
       say({ error: err.message });
     }

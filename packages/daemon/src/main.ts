@@ -2,7 +2,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { type DaemonReady, remoteSessionName, SIGN_IN_UNKNOWN } from '@fd/shared';
-import { AppHostBridge, stoppingWhy } from './app-host.js';
+import { AppHostBridge, frontOf, stoppingWhy } from './app-host.js';
 import { AppsService } from './apps.js';
 import { AssistantService, AssistantStore } from './assistant.js';
 import { AssistantAsks } from './assistant-asks.js';
@@ -220,6 +220,8 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   windowBridge.receive(line);
   appHost.receive(line);
   stoppingFor = stoppingWhy(line) ?? stoppingFor;
+  const front = frontOf(line);
+  if (front !== null) apps.onFront(front);
 });
 // What the Assistant asks the user to allow; released on shutdown so Quit never waits on one.
 const asks = new AssistantAsks();

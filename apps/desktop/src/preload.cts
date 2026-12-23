@@ -50,6 +50,11 @@ contextBridge.exposeInMainWorld('fd', {
     ipcRenderer.on('fd:focus-flight', handler);
     return () => ipcRenderer.off('fd:focus-flight', handler);
   },
+  onPointOutFlight: (listener: (flightId: unknown) => void): (() => void) => {
+    const handler = (_event: unknown, flightId: unknown) => listener(flightId);
+    ipcRenderer.on('fd:point-out-flight', handler);
+    return () => ipcRenderer.off('fd:point-out-flight', handler);
+  },
   onNextFlight: (listener: () => void): (() => void) => {
     const handler = () => listener();
     ipcRenderer.on('fd:next-flight', handler);

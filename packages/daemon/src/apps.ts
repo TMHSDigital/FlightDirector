@@ -11,6 +11,7 @@ import {
   AppMessage,
   AppName,
   type AppsState,
+  Bytes32,
   ComputerLabel,
   errorText,
   MAX_APPS,
@@ -52,6 +53,8 @@ const AppsFile = z.object({
   label: ComputerLabel,
   /** Tells an app one computer from another; random, and says nothing about this one. */
   computer: AppId.nullable(),
+  /** Makes the ids an app sees of the folders; never sent. */
+  secret: Bytes32.nullable().default(null),
   apps: z
     .array(
       z.object({
@@ -64,7 +67,7 @@ const AppsFile = z.object({
     .max(MAX_APPS),
 });
 type AppsFile = z.infer<typeof AppsFile>;
-const EMPTY: AppsFile = { on: false, label: 'This PC', computer: null, apps: [] };
+const EMPTY: AppsFile = { on: false, label: 'This PC', computer: null, secret: null, apps: [] };
 
 /** One app's live connection, after its hello. */
 export interface AppConnection {
@@ -121,7 +124,15 @@ export class AppsService {
   /** Turning on and off, one after the other. */
   #turn: Promise<void> = Promise.resolve();
   onReady: (connection: AppConnection) => (message: AppMessage) => void = () => () => {};
+  front: () => boolean = () => false;
+  /** Electron main says whether one of its windows has the focus. */
+  onFront: (front: boolean) => void = () => {};
   onGone: (app: string) => void = () => {};
+
+  /** Bring FlightDirector to the front, at a flight or as it is. */
+  show(flight: string | null): void {
+    void this.#options.host.show(flight);
+  }
 
   constructor(options: AppsOptions) {
     this.#options = options;
@@ -149,6 +160,11 @@ export class AppsService {
   }
   #changed(): void {
     for (const listener of this.#listeners) listener();
+  }
+
+  /** What the ids of folders are made with. */
+  get secret(): Buffer {
+    return unb64(this.#file.secret ?? '');
   }
 
   /** The port it listens on, or null. */
@@ -455,8 +471,13 @@ export class AppsService {
     });
     try {
       const port = await server.listen();
-      if (!this.#file.computer) {
-        await this.#save({ ...this.#file, computer: b64(randomBytes(16)) });
+      if (!this.#file.computer || !this.#file.secret) {
+        const { computer, secret } = this.#file;
+        await this.#save({
+          ...this.#file,
+          computer: computer ?? b64(randomBytes(16)),
+          secret: secret ?? b64(randomBytes(32)),
+        });
       }
       if (this.#options.linkFile) {
         await writeFlushed(this.#options.linkFile, JSON.stringify({ port, link: APP_LINK }));
@@ -557,8 +578,9 @@ export class AppsService {
           version: this.#options.version,
           startedAt: this.#startedAt,
           computer: { id: this.#file.computer, label: this.#file.label },
-          acts: 'closed',
-          front: false,
+          // It can look and nothing else.
+          acts: 'none',
+          front: this.front(),
         });
         handle = this.onReady({
           app: app.id,

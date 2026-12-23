@@ -17,10 +17,12 @@ export interface AppHostOptions {
   file: string;
   protector: Protector;
   keys: KeyWatch;
+  /** Bring the board to the front, at a flight or as it is. */
+  show: (flight: string | null) => void;
 }
 
 /** Answers one line of the daemon's; null for a line that is not for this. */
-export function createAppHost({ file, protector, keys }: AppHostOptions) {
+export function createAppHost({ file, protector, keys, show }: AppHostOptions) {
   const read = (): Record<string, string> => {
     let text: string;
     try {
@@ -71,6 +73,9 @@ export function createAppHost({ file, protector, keys }: AppHostOptions) {
         return { ok: true };
       case 'count':
         keys.count(request.on);
+        return { ok: true };
+      case 'show':
+        show(request.flight);
         return { ok: true };
       case 'typed': {
         const typed = keys.take();

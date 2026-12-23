@@ -1,13 +1,23 @@
 // The daemon's line to Electron main for connected apps (docs/SPEC.md, Connected apps; #691): main
 // keeps each app's key in Windows' protected storage and says which digits real keys typed. It
 // goes over the daemon's own stdio, as window control does, never the environment or a socket.
-import { AppHostAnswer, type AppHostRequest, AppHostStopping } from '@fd/shared';
+import { AppHostAnswer, AppHostFront, type AppHostRequest, AppHostStopping } from '@fd/shared';
 
 /** Why the daemon is about to stop, if `line` says so. */
 export function stoppingWhy(line: string): 'quit' | 'update' | null {
   if (!line.includes('"stopping"')) return null;
   try {
     return AppHostStopping.safeParse(JSON.parse(line)).data?.why ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Whether one of FlightDirector's windows has the focus, if `line` says so. */
+export function frontOf(line: string): boolean | null {
+  if (!line.includes('"front"')) return null;
+  try {
+    return AppHostFront.safeParse(JSON.parse(line)).data?.front ?? null;
   } catch {
     return null;
   }
@@ -28,6 +38,8 @@ export interface AppHost {
   watch(on: boolean): Promise<boolean>;
   /** Whether the digits field has the focus. */
   count(on: boolean): Promise<boolean>;
+  /** Bring the board to the front, at a flight or as it is. */
+  show(flight: string | null): Promise<boolean>;
   typed(): Promise<{ digits: string; madeUp: boolean } | null>;
 }
 
@@ -86,6 +98,9 @@ export class AppHostBridge implements AppHost {
   }
   async count(on: boolean) {
     return (await this.#ask({ do: 'count', on })) !== null;
+  }
+  async show(flight: string | null) {
+    return (await this.#ask({ do: 'show', flight })) !== null;
   }
   async typed() {
     return (await this.#ask({ do: 'typed' }))?.typed ?? null;

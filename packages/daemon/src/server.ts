@@ -5,7 +5,9 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { assistantEnabled, SIGN_IN_UNKNOWN } from '@fd/shared';
+import { AppFolders } from './app-folders.js';
 import { AppHostBridge } from './app-host.js';
+import { AppLooking } from './app-looking.js';
 import { AppsService } from './apps.js';
 import { AssistantService, AssistantStore } from './assistant.js';
 import { AssistantAsks } from './assistant-asks.js';
@@ -138,6 +140,7 @@ export function createDaemonServer(token: string, withoutDefaults: DaemonService
     return me && turn ? { turn: turn.at, startedBy: turn.by } : null;
   });
   wireChanges(services);
+  wireLooking(services);
   const diagnostics: DiagnosticsSource = given.diagnostics ?? {
     appVersion: null,
     errors: new ErrorLog(),
@@ -276,6 +279,54 @@ function repeatFor(
       return services.assistantLog.add(entry);
     },
   });
+}
+
+/** Connected apps see the board (#691): app-looking.ts sends it, app-board.ts says what is in it. */
+function wireLooking(
+  services: Omit<Services, 'report' | 'repeat' | 'assistantReports' | 'errorLog' | 'daemonErrors'>,
+): void {
+  const { registry, apps, permissions, questions, asks } = services;
+  const missions = () => missionList(services);
+  const visible = (id: string) =>
+    registry.list().some((f) => f.id === id && f.role !== 'assistant' && !f.signIn);
+  const folders = new AppFolders(services, () => looking.changed());
+  const handsOff = async () => (await services.settings.get()).assistant?.handsOff ?? [];
+  const looking = new AppLooking({
+    facts: async () => {
+      const kept = await handsOff();
+      const seen = await folders.now(kept);
+      return () => ({
+        flights: registry.list(),
+        marks: (id) => registry.marks(id),
+        hasDraft: (id) => registry.hasDraft(id),
+        missions: missions(),
+        permissions: permissions.allCards(),
+        questions: questions.cards(),
+        asks: asks.cards().map((a) => a.id),
+        handsOff: kept,
+        folders: seen,
+        secret: apps.secret,
+        now: Date.now(),
+      });
+    },
+    revs: () => [
+      registry.list(),
+      [...permissions.allCards(), ...questions.cards()],
+      (id) => registry.marks(id),
+    ],
+    last: (id) => (visible(id) ? (registry.lastMessage(id) ?? null) : null),
+    show: (id) => apps.show(id !== null && visible(id) ? id : null),
+  });
+  const changed = () => looking.changed();
+  registry.onChange(changed);
+  services.missions.onChange(changed);
+  permissions.onChange(changed);
+  questions.onChange(changed);
+  asks.onChange(changed);
+  apps.front = () => looking.front;
+  apps.onFront = (front) => looking.setFront(front);
+  apps.onReady = (connection) => looking.ready(connection);
+  apps.onGone = (app) => looking.gone(app);
 }
 
 /** The change journal looks at the board whenever flights, missions, cards, or asks change. */

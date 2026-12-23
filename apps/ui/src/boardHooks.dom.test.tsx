@@ -5,7 +5,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 const reveal = vi.hoisted(() => vi.fn());
 vi.mock('./reveal', () => ({ revealFlight: reveal }));
 
-import { useFlightJumps, useInAppHotkeys } from './boardHooks';
+import { pointOutFlight, useFlightJumps, useInAppHotkeys } from './boardHooks';
+import { flightRowKey } from './flightList';
 import { useBoard } from './store';
 import { render } from './testDom';
 
@@ -85,6 +86,30 @@ function Jumps({ showTiles }: { showTiles: () => void }) {
   return null;
 }
 
+// A connected app may ask for a flight to be shown (#691): that is not the user looking at it.
+it('points a flight out without opening it, and takes the keyboard from whatever had it', () => {
+  const { host } = render(
+    <div>
+      <input />
+      <button type="button" data-row={flightRowKey('f1')}>
+        checkout form
+      </button>
+    </div>,
+  );
+  const row = host.querySelector('button') as HTMLElement;
+  const seen = { scrolled: 0, lit: 0, clicked: 0 };
+  row.scrollIntoView = () => void seen.scrolled++;
+  row.animate = (() => void seen.lit++) as never;
+  row.onclick = () => void seen.clicked++;
+  const field = host.querySelector('input') as HTMLElement;
+  for (const id of ['f1', 'gone"] *', null, 7]) {
+    field.focus();
+    pointOutFlight(id);
+    expect(document.activeElement).toBe(document.body);
+  }
+  expect(seen).toEqual({ scrolled: 1, lit: 1, clicked: 0 });
+});
+
 // A jump from Electron main (a toast, the tray, the next-flight hotkey) leaves the list view (#497).
 describe('useFlightJumps', () => {
   it('leaves the list view before it shows the flight', () => {
@@ -99,6 +124,7 @@ describe('useFlightJumps', () => {
         focus = cb;
         return () => {};
       },
+      onPointOutFlight: () => () => {},
       onNextFlight: (cb: () => void) => {
         next = cb;
         return () => {};

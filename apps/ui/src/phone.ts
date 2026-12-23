@@ -115,6 +115,7 @@ const phoneFd: FdApi = {
   hasEditor: async () => false,
   openInEditor: () => {},
   onFocusFlight: never,
+  onPointOutFlight: never,
   onNextFlight: never,
   onAssistantDriving: never,
   assistantInterrupted: () => {},

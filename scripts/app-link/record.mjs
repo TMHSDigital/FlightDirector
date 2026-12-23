@@ -25,9 +25,12 @@ async function recorded(act) {
       lines.push({ from: 'app', line: String(text).trimEnd() });
       return write(text, ...more);
     };
-    socket.on('data', (text) => {
-      for (const line of String(text).split('\n'))
-        if (line) lines.push({ from: 'flightdirector', line });
+    // A long line comes in several pieces.
+    let text = '';
+    socket.on('data', (chunk) => {
+      const parts = (text + chunk).split('\n');
+      text = parts.pop();
+      for (const line of parts) lines.push({ from: 'flightdirector', line });
     });
     return socket;
   };
@@ -56,6 +59,14 @@ const looking = await recorded(async () => {
   const link = await hello(it.port(), id, key, 'Test client');
   link.send({ type: 'ping' });
   await link.next('pong');
+  await link.next('board');
+  for (let step = 0; step < 5; step++) {
+    it.next();
+    await link.next('board');
+  }
+  link.send({ type: 'detail', id: 'd-1', flight: 'f-1' });
+  await link.next('detail');
+  link.send({ type: 'show', flight: 'f-1' });
   await it.apps.remove(id);
   await link.next('closing');
 });

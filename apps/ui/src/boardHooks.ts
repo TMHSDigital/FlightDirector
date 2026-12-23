@@ -12,6 +12,7 @@ import type { DockviewApi } from 'dockview-react';
 import { useEffect, useRef, useState } from 'react';
 import { announcement, houstonState, nextFlight } from './attention';
 import { FLIGHT } from './dock';
+import { flightRowKey } from './flightList';
 import { hotkeyStandsDown } from './hotkeyScope';
 import { revealFlight } from './reveal';
 import { useBoard } from './store';
@@ -112,6 +113,20 @@ export function useHoustonSync(flights: FlightInfo[]): string {
 }
 
 /**
+ * A connected app asked to show a flight (#691): its row comes into view and lights up for a
+ * moment. The flight is not opened, which would mark it as seen, and nothing has the keyboard, so
+ * a key meant for another app goes nowhere.
+ */
+export function pointOutFlight(flightId: unknown): void {
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  if (typeof flightId !== 'string') return;
+  const row = document.querySelector(`[data-row="${CSS.escape(flightRowKey(flightId))}"]`);
+  row?.scrollIntoView({ block: 'nearest' });
+  const lit = { outline: '2px solid currentColor', outlineOffset: '-2px' };
+  row?.animate([lit, lit, { ...lit, outlineColor: 'transparent' }], 2500);
+}
+
+/**
  * Jumps that come from Electron main: a clicked Houston toast focuses its flight, and the
  * next-flight hotkey (global) goes to the next flight that wants the user.
  */
@@ -128,6 +143,7 @@ export function useFlightJumps(
       showTiles();
       revealFlight(api, flight);
     });
+    const offPoint = window.fd.onPointOutFlight(pointOutFlight);
     const offNext = window.fd.onNextFlight(() => {
       const focused = api.activePanel?.api.component === FLIGHT ? api.activePanel.id : null;
       const next = nextFlight(useBoard.getState().flights, focused);
@@ -137,6 +153,7 @@ export function useFlightJumps(
     });
     return () => {
       offToast();
+      offPoint();
       offNext();
     };
   }, [api, showTiles]);

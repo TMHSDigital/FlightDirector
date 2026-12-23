@@ -62,6 +62,8 @@ export interface FdApi {
   openInEditor(flightId: string): void;
   /** A Houston toast was clicked; focus that flight. Returns a function that stops listening. */
   onFocusFlight(listener: (flightId: unknown) => void): () => void;
+  /** A connected app asked to show a flight, or with null the board as it is (#691). */
+  onPointOutFlight(listener: (flightId: unknown) => void): () => void;
   /** The next-flight hotkey was pressed (a global hotkey). Returns a function that stops listening. */
   onNextFlight(listener: () => void): () => void;
   /**

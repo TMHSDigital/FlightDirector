@@ -143,7 +143,8 @@ const TILE_THEME = { ...themeDark, gap: 6 };
 
 /** Resume calls, bound to the daemon connection by the app. */
 export interface Resume {
-  one(id: string): Promise<FlightInfo>;
+  /** `moved`: it was moved to another computer, and the user said to go on here (#687). */
+  one(id: string, moved?: boolean): Promise<FlightInfo>;
   dismiss(): Promise<void>;
   dismissOne(id: string): Promise<void>;
 }
@@ -721,12 +722,12 @@ export function Board({
   const replacing = useRef(new Set<string>());
   const replaceExited = (
     flight: FlightInfo,
-    start: (id: string) => Promise<FlightInfo>,
+    start: (id: string, moved: boolean) => Promise<FlightInfo>,
     what: string,
   ) => {
     if (replacing.current.has(flight.id) || !confirmMoved(flight)) return;
     replacing.current.add(flight.id);
-    start(flight.id)
+    start(flight.id, flight.moved !== undefined)
       .then((next) => {
         if (api) replaceFlightPanel(api, flight.id, next);
         // The new flight keeps the place the old one was dragged to in the list.
@@ -999,7 +1000,7 @@ export function Board({
   const resumeOne = async (id: string) => {
     const record = useBoard.getState().resumable.find((r) => r.id === id);
     if (record && !confirmMoved(record)) return;
-    const flight = await resume.one(id);
+    const flight = await resume.one(id, record?.moved !== undefined);
     // Before the board is first built, the flight list push builds it with this flight in it.
     if (api && built.current) revealFlight(api, flight);
   };

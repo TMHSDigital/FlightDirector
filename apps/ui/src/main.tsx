@@ -161,10 +161,10 @@ function App() {
           ? Promise.reject(new Error('Settings are changed at the PC.'))
           : settings$.save(next);
       const resume: Resume = {
-        one: async (id) => {
+        one: async (id, moved) => {
           let flight: FlightInfo;
           try {
-            flight = await resumeFlight(conn, id);
+            flight = await resumeFlight(conn, id, moved);
           } catch (err) {
             // The daemon keeps a record whose start failed, and drops one already gone (404).
             // Show what it has now, so the banner never offers a record that cannot resume.

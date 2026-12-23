@@ -18,7 +18,7 @@ import { createFlight, resumeOffer, startExitedAgain } from '../flight-start.js'
 import { type FlightRegistry, UnknownFlightError } from '../flights.js';
 import { handOff, handoffDraft } from '../handoff.js';
 import { MAX_SAVE_BODY, readJson, sendJson } from '../http-body.js';
-import { moveDraft, startMove } from '../move.js';
+import { askMoved, moveDraft, startMove } from '../move.js';
 import type { Call, FixedRoute, Route, Services } from './types.js';
 
 /** The flight with this id, or null after answering 404. */
@@ -47,12 +47,16 @@ export function resumeOffers({ resume, registry }: Services): Promise<FlightReco
 
 /** Resume: previous flights waiting to be resumed or dismissed (docs/SPEC.md, Lifecycle). */
 export async function handleResumable(
-  { req, res, services }: Call,
+  { req, res, searchParams, services }: Call,
   match: RegExpExecArray,
 ): Promise<void> {
   const { resume } = services;
   const id = decodeURIComponent(match[1] as string);
   if (match[2] && req.method === 'POST') {
+    askMoved(
+      resume.pending().find((r) => r.id === id),
+      searchParams,
+    );
     // The same function as the Assistant's resume_previous (#435): a missing offer is a 404, a
     // refused one a 409, and the record is taken only once the flight has started.
     sendJson(res, 201, await resumeOffer(services, id));
@@ -69,7 +73,7 @@ export async function handleResumable(
 
 /** One flight: stop it, resume or restart it in place once it has exited, or close (forget) it. */
 export async function handleFlightAction(
-  { req, res, services }: Call,
+  { req, res, searchParams, services }: Call,
   match: RegExpExecArray,
 ): Promise<void> {
   const { registry } = services;
@@ -81,6 +85,7 @@ export async function handleFlightAction(
     registry.stop(id);
     sendJson(res, 200, registry.info(id));
   } else {
+    askMoved(registry.info(id), searchParams);
     // Resume or Start again: the same function as the Assistant's resume_flight (#435).
     const how = match[2] === 'restart' ? 'restart' : 'resume';
     sendJson(res, 201, await startExitedAgain(services, id, how));

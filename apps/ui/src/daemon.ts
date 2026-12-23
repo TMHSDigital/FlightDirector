@@ -41,6 +41,7 @@ import {
   MissionInfo,
   MissionLogEntry,
   type MissionPlan,
+  MOVED_HERE,
   MoveDraft,
   MovedLook,
   type MovedOpenRequest,
@@ -194,9 +195,9 @@ export async function ensureDevFlights(conn: DaemonConnection): Promise<FlightIn
 export interface FlightActions {
   stop(flightId: string): Promise<void>;
   /** Resolves to the new flight that replaces the exited one. */
-  resume(flightId: string): Promise<FlightInfo>;
+  resume(flightId: string, moved?: boolean): Promise<FlightInfo>;
   /** Like resume, with a new conversation. */
-  restart(flightId: string): Promise<FlightInfo>;
+  restart(flightId: string, moved?: boolean): Promise<FlightInfo>;
   /** A first prompt for a fresh flight on this one's work (#508). */
   handoffDraft(flightId: string): Promise<HandoffDraft>;
   /** Start that flight; in the same folder, this one is stopped first. */
@@ -338,8 +339,10 @@ export function flightActions(conn: DaemonConnection): FlightActions {
     stop: async (id) => {
       await request(conn, 'POST', `${path(id)}/stop`);
     },
-    resume: async (id) => FlightInfo.parse(await request(conn, 'POST', `${path(id)}/resume`)),
-    restart: async (id) => FlightInfo.parse(await request(conn, 'POST', `${path(id)}/restart`)),
+    resume: async (id, moved) =>
+      FlightInfo.parse(await request(conn, 'POST', `${path(id)}/resume${agreed(moved)}`)),
+    restart: async (id, moved) =>
+      FlightInfo.parse(await request(conn, 'POST', `${path(id)}/restart${agreed(moved)}`)),
     handoffDraft: async (id) =>
       HandoffDraft.parse(await request(conn, 'GET', `${path(id)}/handoff`)),
     handOff: async (id, body) =>
@@ -680,15 +683,22 @@ export async function addFlight(
   return startFlight(conn, cwd, conversation);
 }
 
+/** `moved`: the flight was moved to another computer, and the user said to go on here (#687). */
+const agreed = (moved = false) => (moved ? `?${MOVED_HERE}=1` : '');
+
 /** Flights from the previous run that can be resumed (docs/SPEC.md, Lifecycle). */
 export async function getResumable(conn: DaemonConnection): Promise<FlightRecord[]> {
   return FlightRecordList.parse(await request(conn, 'GET', '/resumable'));
 }
 
 /** Start a previous flight again with `claude --resume`. */
-export async function resumeFlight(conn: DaemonConnection, id: string): Promise<FlightInfo> {
+export async function resumeFlight(
+  conn: DaemonConnection,
+  id: string,
+  moved = false,
+): Promise<FlightInfo> {
   return FlightInfo.parse(
-    await request(conn, 'POST', `/resumable/${encodeURIComponent(id)}/resume`),
+    await request(conn, 'POST', `/resumable/${encodeURIComponent(id)}/resume${agreed(moved)}`),
   );
 }
 

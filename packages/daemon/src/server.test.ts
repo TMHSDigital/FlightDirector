@@ -1259,6 +1259,22 @@ describe('start again and resume refusals (#433)', () => {
   });
 });
 
+describe('a flight that was moved to another computer (#687)', () => {
+  it('starts again only once the request says the user was asked', async () => {
+    const f = registry.create(previous.cwd);
+    registry.stop(f.id);
+    await vi.waitFor(() => expect(registry.info(f.id).exit).not.toBeNull());
+    registry.markMoved(f.id, 'api-move.zip');
+    for (const query of ['', '?movedHere=0']) {
+      const res = await call('POST', `/flights/${f.id}/restart${query}`);
+      expect(res.status).toBe(409);
+      expect((await res.json()).error).toMatch(/packed for another computer \(api-move\.zip\)/);
+    }
+    expect(registry.info(f.id).exit).not.toBeNull();
+    expect((await call('POST', `/flights/${f.id}/restart?movedHere=1`)).status).toBe(201);
+  });
+});
+
 describe('continue and queued prompt routes (#433)', () => {
   it('takes a continue time within two days, cancels it, and empties a queue', async () => {
     const f = registry.create(previous.cwd);

@@ -355,6 +355,12 @@ export type MoveStatus = z.infer<typeof MoveStatus>;
 export const MovedMark = z.object({ at: z.number(), file: z.string().max(260) });
 export type MovedMark = z.infer<typeof MovedMark>;
 
+/**
+ * On a request that starts a moved flight again: the user was asked, and said yes. Without it the
+ * daemon refuses, whichever page or device asks (#687).
+ */
+export const MOVED_HERE = 'movedHere';
+
 /** POST /moved/look: what a package holds. Nothing is written. */
 export const MovedLookRequest = z.object({
   file: z.string().max(1024).regex(ABSOLUTE_PATH, 'must be an absolute path'),

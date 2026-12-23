@@ -1,6 +1,14 @@
 // Move a flight's work to another computer (docs/SPEC.md, Moving to another computer; #687): what
 // the dialog shows, and stopping the flight before its work is packed (move-pack.ts).
-import type { FlightInfo, MoveDraft, MoveRequest, MoveStatus } from '@fd/shared';
+import {
+  type FlightInfo,
+  MOVED_HERE,
+  type MoveDraft,
+  type MovedMark,
+  type MoveRequest,
+  type MoveStatus,
+} from '@fd/shared';
+import { ConflictError } from './errors.js';
 import { worktreeGone } from './flight-start.js';
 import { FlightError } from './flights.js';
 import { handoffPrompt, handoffRefusal, stopped } from './handoff.js';
@@ -11,6 +19,17 @@ import type { Services } from './routes/types.js';
 /** Told to the Assistant when it would resume a flight whose work was moved. */
 export const MOVED_AWAY =
   "This flight's work was moved to another computer. Only the user resumes it here, in the app.";
+
+/** Refuse to start a moved flight again unless the request says the user was asked and agreed. */
+export function askMoved(
+  flight: { moved?: MovedMark | undefined } | undefined,
+  params: URLSearchParams,
+): void {
+  if (!flight?.moved || params.get(MOVED_HERE) === '1') return;
+  throw new ConflictError(
+    `This flight's work was packed for another computer (${flight.moved.file}). Reload the page, then start it again: it asks you first.`,
+  );
+}
 
 const refuse = (flight: FlightInfo): void => {
   if (flight.worktreeRemoved) throw new FlightError(worktreeGone(flight));

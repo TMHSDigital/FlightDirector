@@ -282,7 +282,8 @@ export async function settleIndex(
   const names = async (...args: string[]) =>
     new Set(items0(await moveGit(root, [...args, '--name-only', '-z'], mine)));
   const shown = await names('diff-files');
-  const changed = await names('diff-tree', '-r', '--no-renames', staged, tree);
+  // Without the new files, which git shows as untracked.
+  const changed = await names('diff-tree', '-r', '--no-renames', '--diff-filter=a', staged, tree);
   const some = (list: string[]) =>
     `${list.slice(0, 5).map(showHidden).join(', ')}${list.length > 5 ? ', ...' : ''}`;
   const notes: string[] = [];

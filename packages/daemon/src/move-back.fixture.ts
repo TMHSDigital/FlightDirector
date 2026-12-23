@@ -195,10 +195,12 @@ export const lineEndings = () =>
       git(second, `--attr-source=${none}`, 'add', 'dos.txt');
       git(second, 'commit', '-qm', 'more');
       expect(git(second, 'status', '--porcelain')).toBe('');
+      // A new file that git would store otherwise shows as untracked, with no note.
+      await put(second, 'new.txt', 'new\r\n');
       const s = await back();
       expect(s).toMatchObject({ state: 'done', error: null });
       expect((await yes(s)).switched).toMatchObject({ kept: null, notes: [] });
-      expect(git(first, 'status', '--porcelain')).toBe('');
+      expect(git(first, 'status', '--porcelain')).toBe('?? new.txt');
       expect(git(first, 'rev-parse', 'main')).toBe(git(second, 'rev-parse', 'main'));
       expect(read(first, 'dos.txt')).toBe(read(second, 'dos.txt'));
       expect(git(first, 'diff', '--cached', '--name-only')).toBe('');

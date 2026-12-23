@@ -48,6 +48,11 @@ const commit = (message: string) => {
   git(repo, 'add', '-A');
   git(repo, 'commit', '-qm', message);
 };
+/** Node would set the text "undefined". */
+const restoreGlobal = (before: string | undefined) => {
+  if (before === undefined) delete process.env.GIT_CONFIG_GLOBAL;
+  else process.env.GIT_CONFIG_GLOBAL = before;
+};
 const sha256 = (b: Buffer | string) => createHash('sha256').update(b).digest('hex');
 
 beforeEach(async () => {
@@ -265,7 +270,7 @@ describe('the round trip: pack, open elsewhere, compare', () => {
         'one\r\nchanged\r\nthree\r\n',
       );
     } finally {
-      process.env.GIT_CONFIG_GLOBAL = before;
+      restoreGlobal(before);
       if (elsewhere) await rm(elsewhere, { recursive: true, force: true, maxRetries: 10 });
     }
   });
@@ -322,7 +327,7 @@ describe('the round trip: pack, open elsewhere, compare', () => {
       expect(await readFile(path.join(there(), 'dos.txt'), 'utf8')).toBe('one\r\ntwo\r\n');
       expect(done.notes.join('\n')).toMatch(/does not show the change in these here: dos\.txt/);
     } finally {
-      process.env.GIT_CONFIG_GLOBAL = before;
+      restoreGlobal(before);
     }
   });
 
@@ -393,7 +398,7 @@ describe('the round trip: pack, open elsewhere, compare', () => {
       expect(git(path.join(dest, 'cloned'), 'remote')).toBe('origin');
     } finally {
       if (before === undefined) delete process.env.GIT_CONFIG_GLOBAL;
-      else process.env.GIT_CONFIG_GLOBAL = before;
+      else restoreGlobal(before);
     }
   });
 
@@ -471,7 +476,7 @@ describe('the round trip: pack, open elsewhere, compare', () => {
       }
     } finally {
       if (before === undefined) delete process.env.GIT_CONFIG_GLOBAL;
-      else process.env.GIT_CONFIG_GLOBAL = before;
+      else restoreGlobal(before);
     }
   });
 

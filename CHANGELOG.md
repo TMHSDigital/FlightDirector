@@ -2,6 +2,12 @@
 
 What changed in each FlightDirector release, newest first. Versions match the installer and the version under **Settings**, and each has a git tag (`v0.1.6` and so on). The design behind all of it is in [`docs/SPEC.md`](docs/SPEC.md).
 
+## 1.27.1 (2026-12-23)
+
+### Fixed
+
+- **Connecting an app takes the digits you type or paste.** FlightDirector could take your own typing for another program's and refuse it ("Another program typed there"). It no longer checks where the six digits come from: type them, paste them (spaces do not matter), or use an on-screen keyboard or remote control, then press **Connect** or Enter. The page says one step at a time, and tells you when the app is connected. What this no longer stops: a program that already runs as you could connect itself. It would get to look, as any connected app does, and nothing more (#691).
+
 ## 1.27.0 (2026-12-23)
 
 ### Added

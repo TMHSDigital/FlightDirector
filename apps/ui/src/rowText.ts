@@ -25,16 +25,22 @@ export function rowStatus(
 }
 
 /**
- * What the Assistant is doing now, with how long that step has taken ("Reading api, 8 s", #693);
+ * What the Assistant is doing now, and how long that step has taken ("Reading api", "8 s", #693);
  * null while it does not work, or before its first hook says so.
  */
-export function workLine(
+export function workStep(
   flight: Pick<FlightInfo, 'status' | 'exit' | 'work'>,
   now: number,
-): string | null {
+): { doing: string; time: string | null } | null {
   const { doing, since } = flight.work ?? {};
   if (flight.exit || flight.status !== 'working' || !doing) return null;
-  return since === undefined ? doing : `${doing}, ${stepTime(now - since)}`;
+  return { doing, time: since === undefined ? null : stepTime(now - since) };
+}
+
+/** The same on one line: "Reading api, 8 s". */
+export function workLine(flight: Parameters<typeof workStep>[0], now: number): string | null {
+  const step = workStep(flight, now);
+  return step && (step.time ? `${step.doing}, ${step.time}` : step.doing);
 }
 
 /**

@@ -191,7 +191,8 @@
   align-items: center;
   gap: 6px;
   min-width: 0;
-  color: var(--text-3);
+  /* Not as dim as a flight's: the step it is on and why it stopped are read here (#693). */
+  color: var(--text-2);
   font-size: 11px;
   white-space: nowrap;
 }
@@ -200,6 +201,11 @@
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.assistant-row .step-time {
+  flex: none;
+  font-variant-numeric: tabular-nums;
 }
 
 .assistant-row .detail .status-dot {
@@ -507,7 +513,7 @@
 }
 
 .assistant-reply.working {
-  color: var(--text-3);
+  color: var(--text-2);
 }
 
 /* Why its last turn ended early (#693). */

@@ -111,6 +111,12 @@ describe('protected controls', () => {
     );
   });
 
+  it('shows that it stood down over the board, not above it, which would move the board (#693)', () => {
+    expect(source('BoardNotices.tsx')).toMatch(
+      /stoodDown && !driving && \(\s+<p\s+className="board-notice board-assistant-note board-driving"/,
+    );
+  });
+
   it('marks every note about the Assistant on the board, and the banner in each window', () => {
     for (const [file, notes] of [
       ['BoardNotices.tsx', 5],

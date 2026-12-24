@@ -11,7 +11,7 @@ import { type AssistantRowState, inTurn, STOP_TITLE } from './assistant';
 import { PermissionCards } from './PermissionCards';
 import { RepeatLine } from './QuickActionStrip';
 import { RemoteMark } from './RemoteMark';
-import { rowDetail, rowStatus, workLine } from './rowText';
+import { rowDetail, rowStatus, workStep } from './rowText';
 import { StatusDot } from './StatusDot';
 import { useNow } from './time';
 
@@ -110,6 +110,7 @@ export function AssistantRow({
   if (state === 'off') return null;
   const running = state === 'running' && flight !== null;
   const detail = running ? rowDetail(flight) : null;
+  const step = running && asks.length === 0 ? workStep(flight, now) : null;
   return (
     <section
       className="assistant-row"
@@ -134,14 +135,16 @@ export function AssistantRow({
               <RemoteMark flight={flight} />
             </span>
             {/* Under its name, with its dot: the top line is the name's and the buttons'. */}
-            <span className="detail">
+            <span className="detail" title={step?.doing ?? detail ?? undefined}>
               <StatusDot status={asks.length > 0 ? 'needs-you' : flight.status} />
               <span className="detail-text">
                 <span className="status-text">
-                  {asks.length > 0 ? 'asks you' : (workLine(flight, now) ?? rowStatus(flight, now))}
+                  {asks.length > 0 ? 'asks you' : (step?.doing ?? rowStatus(flight, now))}
                 </span>
                 {detail && ` · ${detail}`}
               </span>
+              {/* On its own, so a long step is cut and its time never is. */}
+              {step?.time && <span className="step-time">{step.time}</span>}
             </span>
           </button>
         ) : (
@@ -161,18 +164,6 @@ export function AssistantRow({
               </span>
             </span>
           </span>
-        )}
-        {running && onPopOut && (
-          <button
-            type="button"
-            className="assistant-action icon"
-            aria-label="Pop out the Assistant"
-            title="Open the Assistant in its own window"
-            onClick={onPopOut}
-          >
-            <PopOutIcon />
-            <span className="sr-only">Pop out</span>
-          </button>
         )}
         {running ? (
           inTurn(flight) && (
@@ -203,6 +194,20 @@ export function AssistantRow({
             onClick={onStart}
           >
             Start Assistant
+          </button>
+        )}
+        {/* Last, so it stays in place as Stop comes and goes: a click meant for one never lands on
+            the other. */}
+        {running && onPopOut && (
+          <button
+            type="button"
+            className="assistant-action icon"
+            aria-label="Pop out the Assistant"
+            title="Open the Assistant in its own window"
+            onClick={onPopOut}
+          >
+            <PopOutIcon />
+            <span className="sr-only">Pop out</span>
           </button>
         )}
       </div>

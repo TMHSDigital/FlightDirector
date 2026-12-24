@@ -79,8 +79,13 @@ export function BoardNotices({
           </button>
         </p>
       )}
+      {/* Where the banner was, over the board: one above it would move what the user clicks. */}
       {stoodDown && !driving && (
-        <p className="board-notice board-assistant-note" role="status" data-assistant-protected>
+        <p
+          className="board-notice board-assistant-note board-driving"
+          role="status"
+          data-assistant-protected
+        >
           <span>You used the app yourself, so the Assistant stopped using it.</span>
         </p>
       )}

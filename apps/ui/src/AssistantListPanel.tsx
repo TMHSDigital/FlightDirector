@@ -7,7 +7,7 @@ import {
   type PermissionCard,
   type QuickAction,
 } from '@fd/shared';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AssistantAsks } from './AssistantAsks';
 import { ASSISTANT_TITLE, AssistantMark } from './AssistantMark';
 import { type AssistantRowState, inTurn, STOP_TITLE } from './assistant';
@@ -47,6 +47,30 @@ export interface AssistantInList {
 
 /** The shortest its block is dragged to: its heading, a line of its reply, the box, and the actions. */
 const ASSISTANT_LIST_MIN = 190;
+/** How long End session waits once it shows. */
+const END_AFTER_MS = 1500;
+
+/**
+ * Shows where Stop was as the work ends, so it waits a moment: a click on its way to Stop must not
+ * end the session (#694).
+ */
+function EndSession({ onEnd }: { onEnd: () => void }) {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setReady(true), END_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  return (
+    <button
+      type="button"
+      title="End the Assistant's session. Start Assistant brings it back with its conversation."
+      disabled={!ready}
+      onClick={onEnd}
+    >
+      End session
+    </button>
+  );
+}
 
 /**
  * The Assistant at the top of the list view (docs/SPEC.md, Assistant): what it is doing, the
@@ -152,6 +176,13 @@ export function AssistantListPanel({ assistant }: { assistant: AssistantInList }
           <span className="assistant-list-actions">
             {running ? (
               <>
+                {/* First, so Open and Pop out stay in place as one becomes the other. */}
+                {works && (
+                  <button type="button" title={STOP_TITLE} onClick={assistant.onStop}>
+                    Stop
+                  </button>
+                )}
+                {!works && <EndSession onEnd={assistant.onEnd} />}
                 <button
                   type="button"
                   title="Show its tile, with its whole conversation"
@@ -166,20 +197,6 @@ export function AssistantListPanel({ assistant }: { assistant: AssistantInList }
                     onClick={assistant.onPopOut}
                   >
                     Pop out
-                  </button>
-                )}
-                {works && (
-                  <button type="button" title={STOP_TITLE} onClick={assistant.onStop}>
-                    Stop
-                  </button>
-                )}
-                {!works && (
-                  <button
-                    type="button"
-                    title="End the Assistant's session. Start Assistant brings it back with its conversation."
-                    onClick={assistant.onEnd}
-                  >
-                    End session
                   </button>
                 )}
               </>

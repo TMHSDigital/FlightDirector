@@ -95,12 +95,25 @@ describe('AssistantRow', () => {
       show('running', { flight: flight(over) }).host.querySelector('.detail-text')?.textContent;
     expect(
       text({ status: 'working', work: { doing: 'Prompting 3 flights', since: Date.now() } }),
-    ).toBe('Prompting 3 flights, 0 s');
+    ).toBe('Prompting 3 flights');
     // Before its first step is known, its status as ever.
     expect(text({ status: 'working', statusSince: Date.now() })).toBe('working <1m');
     expect(
       text({ status: 'idle', statusSince: Date.now(), work: { note: 'You stopped it.' } }),
     ).toBe('idle <1m · You stopped it.');
+  });
+
+  it('keeps the seconds apart from a long step, the whole text in reach, and Pop out in place (#693)', () => {
+    const doing = 'Removing the worktree of a-flight-with-a-very-long-name';
+    const { host } = show('running', {
+      flight: flight({ status: 'working', work: { doing, since: Date.now() - 65_000 } }),
+    });
+    expect(host.querySelector('.step-time')?.textContent).toMatch(/^1\u00a0min\u00a0\d+\u00a0s$/);
+    expect(host.querySelector('.detail')?.getAttribute('title')).toBe(doing);
+    const note = 'You stopped it. Done by then: 2 flights prompted.';
+    const stopped = show('running', { flight: flight({ status: 'idle', work: { note } }) }).host;
+    expect(stopped.querySelector('.detail')?.getAttribute('title')).toBe(note);
+    expect(stopped.querySelector('.step-time')).toBeNull();
   });
 
   it('offers Start Assistant once it has exited or before it has started', () => {

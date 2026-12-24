@@ -81,9 +81,33 @@ describe('the Assistant in the list view', () => {
     expect(assistant.onShow).toHaveBeenCalledTimes(1);
     // At rest there is nothing to stop, only its session to end.
     expect(button('Stop')).toBeUndefined();
-    click(button('End session') as HTMLElement);
-    expect(assistant.onEnd).toHaveBeenCalledTimes(1);
-    expect(assistant.onStop).not.toHaveBeenCalled();
+    expect(button('End session')).toBeDefined();
+  });
+
+  it('never lets a late click on Stop end the session (#694)', async () => {
+    vi.useFakeTimers();
+    try {
+      const base = show({ flight: flight({ status: 'working' }) });
+      const buttons = () =>
+        [...base.host.querySelectorAll<HTMLButtonElement>('.assistant-list-actions button')].map(
+          (b) => b.textContent?.trim(),
+        );
+      expect(buttons().slice(0, 2)).toEqual(['Stop', 'Open']);
+      base.rerender(
+        <AssistantListPanel
+          assistant={{ ...base.assistant, flight: flight({ status: 'idle' }) }}
+        />,
+      );
+      expect(buttons().slice(0, 2)).toEqual(['End session', 'Open']);
+      click(base.button('End session') as HTMLElement);
+      expect(base.assistant.onEnd).not.toHaveBeenCalled();
+      act(() => vi.advanceTimersByTime(2000));
+      click(base.button('End session') as HTMLElement);
+      expect(base.assistant.onEnd).toHaveBeenCalledTimes(1);
+      expect(base.assistant.onStop).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('takes a message while it works, and Stop ends only that work (#694)', async () => {
@@ -109,7 +133,7 @@ describe('the Assistant in the list view', () => {
       flight: flight({ status: 'working', work: { doing: 'Reading api', since } }),
     });
     expect(working.host.querySelector('.assistant-reply')?.textContent).toMatch(
-      /^Reading api, 1 min \d+ s$/,
+      /^Reading api, 1\u00a0min\u00a0\d+\u00a0s$/,
     );
     const stopped = show({
       flight: flight({ summary: undefined, work: { note: 'You stopped it.' } }),

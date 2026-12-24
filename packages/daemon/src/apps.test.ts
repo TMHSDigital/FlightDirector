@@ -16,14 +16,12 @@ afterEach(async () => {
   for (const step of undo.splice(0).reverse()) await step();
 });
 
-/** Electron main as the tests play it: `typed` is what real keys typed. */
+/** Electron main as the tests play it. */
 const fakeHost = () => {
   const host = {
     kept: {} as Record<string, string>,
-    keyboard: { digits: '', madeUp: false } as { digits: string; madeUp: boolean } | null,
-    watching: false,
-    counting: false,
-    canWatch: true,
+    /** How often the keyboard was asked about: never, for a pairing. */
+    keyboard: 0,
     storage: true,
   };
   const api: AppHost = {
@@ -34,12 +32,12 @@ const fakeHost = () => {
     },
     forget: async (app) => delete host.kept[app],
     watch: async (on) => {
-      host.watching = on && host.canWatch;
-      return host.canWatch;
+      if (on) host.keyboard++;
+      return false;
     },
-    count: async (on) => {
-      host.counting = on;
-      return true;
+    count: async () => {
+      host.keyboard++;
+      return false;
     },
     show: async () => true,
     presses: async () => true,
@@ -48,9 +46,8 @@ const fakeHost = () => {
     debugged: async () => false,
     tell: async () => true,
     typed: async () => {
-      const typed = host.keyboard && { ...host.keyboard, confirmed: true };
-      if (host.keyboard) host.keyboard = { digits: '', madeUp: false };
-      return typed;
+      host.keyboard++;
+      return null;
     },
   };
   return { host, api };
@@ -77,11 +74,6 @@ const start = async (given: { dir?: string; fake?: ReturnType<typeof fakeHost> }
     for (let i = 0; i < 300 && !is(); i++) await new Promise((r) => setTimeout(r, 10));
     expect(is()).toBe(true);
   };
-  /** Type digits on the real keyboard and press Connect. */
-  const type = (digits: string) => {
-    fake.host.keyboard = { digits, madeUp: false };
-    return apps.digits(digits);
-  };
   /** Pair an app the way a user does. */
   const paired = async (name = 'Helper') => {
     await apps.startPairing();
@@ -90,12 +82,12 @@ const start = async (given: { dir?: string; fake?: ReturnType<typeof fakeHost> }
       shown = digits;
     });
     await until(() => apps.state().pairing?.app === name);
-    expect(await type(shown)).toBeNull();
+    expect(await apps.digits(shown)).toBeNull();
     const app = await result;
     if (!app) throw new Error('did not pair');
     return app;
   };
-  return { apps, dir, fake, clock, port, until, type, paired };
+  return { apps, dir, fake, clock, port, until, paired };
 };
 
 describe('connected apps: pairing (#691)', () => {
@@ -121,12 +113,13 @@ describe('connected apps: pairing (#691)', () => {
     }
   });
 
-  it('pairs once the user types the digits the app shows, and keeps the key only with main', async () => {
+  it('pairs once the user enters the digits the app shows, and keeps the key only with main', async () => {
     const { apps, dir, fake, port, paired } = await start();
     await apps.setOn(true);
     const app = await paired();
     expect(fake.host.kept[app.id]).toBe(b64(app.key));
-    expect(fake.host.watching).toBe(false);
+    // Typed, pasted, or sent by another tool: nobody asks.
+    expect(fake.host.keyboard).toBe(0);
     expect(await readFile(path.join(dir, 'connected-apps.json'), 'utf8')).not.toContain(
       b64(app.key),
     );
@@ -165,8 +158,8 @@ describe('connected apps: pairing (#691)', () => {
     await expect(connect(await port(), 'pairing-1', Buffer.alloc(32))).rejects.toThrow();
   });
 
-  it('counts only digits that real keys typed', async () => {
-    const { apps, fake, port, until, type } = await start();
+  it('gives three tries at the digits, and says what to do', async () => {
+    const { apps, port, until } = await start();
     await apps.setOn(true);
     await apps.startPairing();
     let shown = '';
@@ -174,29 +167,19 @@ describe('connected apps: pairing (#691)', () => {
       shown = digits;
     });
     await until(() => apps.state().pairing?.app === 'Helper');
-    // The right digits, but sent by a program: nothing was typed, or keys were made up.
-    expect(await apps.digits(shown)).toContain('Type all six');
-    fake.host.keyboard = { digits: shown, madeUp: true };
-    expect(await apps.digits(shown)).toContain('Another program');
-    expect(apps.state()).toMatchObject({ apps: [], pairing: { triesLeft: 3 } });
     const wrong = shown === '000000' ? '000001' : '000000';
-    expect(await type(wrong)).toContain('not the digits');
-    expect(await type(wrong)).toContain('not the digits');
-    expect(await type(wrong)).toContain('three times');
+    expect(await apps.digits(wrong)).toContain('not the digits that Helper shows');
+    expect(apps.state()).toMatchObject({ apps: [], pairing: { triesLeft: 2 } });
+    expect(await apps.digits(wrong)).toContain('not the digits that Helper shows');
+    expect(await apps.digits(wrong)).toContain('three times');
+    expect(await apps.digits(shown)).toContain('No app is waiting');
     expect(await result).toBeNull();
     expect(apps.state()).toMatchObject({ apps: [], pairing: null });
   });
 
-  it('refuses to pair when the keyboard cannot be checked, or the key cannot be kept', async () => {
-    const { apps, fake, port, until, type } = await start();
+  it('refuses to pair when the key cannot be kept', async () => {
+    const { apps, fake, port, until } = await start();
     await apps.setOn(true);
-    fake.host.canWatch = false;
-    await apps.startPairing();
-    expect(apps.state()).toMatchObject({
-      pairing: null,
-      ended: expect.stringContaining('could not check'),
-    });
-    fake.host.canWatch = true;
     await apps.startPairing();
     let shown = '';
     void pair(await port(), 'Helper', (digits) => {
@@ -204,7 +187,7 @@ describe('connected apps: pairing (#691)', () => {
     });
     await until(() => apps.state().pairing?.app === 'Helper');
     fake.host.storage = false;
-    expect(await type(shown)).toContain('could not be stored');
+    expect(await apps.digits(shown)).toContain('could not be stored');
     expect(apps.state().apps).toEqual([]);
   });
 
@@ -257,18 +240,6 @@ describe('connected apps: pairing (#691)', () => {
     expect(await pair(await port(), 'helper', () => {})).toBeNull();
     await until(() => apps.state().pairing === null);
     expect(apps.state().ended).toContain('already connected');
-  });
-
-  it('counts digits only while their field has the focus, and only while pairing', async () => {
-    const { apps, fake } = await start();
-    await apps.setOn(true);
-    apps.fieldFocused(true);
-    expect(fake.host.counting).toBe(false);
-    await apps.startPairing();
-    apps.fieldFocused(true);
-    expect(fake.host.counting).toBe(true);
-    apps.fieldFocused(false);
-    expect(fake.host.counting).toBe(false);
   });
 
   it('opens no pairing while it is being turned off', async () => {

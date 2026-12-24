@@ -5,14 +5,18 @@ import { relativeTime, useNow } from './time';
 
 /**
  * Settings, Connected apps (docs/SPEC.md, Connected apps; #691): turn the link on or off, connect
- * an app by typing the digits it shows, and remove apps. All of it is the user's alone: window
- * control refuses every control, and the digits count only from a real keyboard.
+ * an app with the digits it shows, typed or pasted, and remove apps. All of it is the user's
+ * alone: window control refuses every control.
  */
 export function AppsSettings({ api, shown }: { api: AppsApi; shown: boolean }) {
   const [state, setState] = useState<AppsState | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** What went wrong while the pairing goes on, such as wrong digits: gone when it ends. */
+  const [refused, setRefused] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [digits, setDigits] = useState('');
+  /** The app that was just connected. */
+  const [connected, setConnected] = useState<string | null>(null);
   const [label, setLabel] = useState<string | null>(null);
   const now = useNow(30_000);
   const alive = useRef(true);
@@ -44,27 +48,24 @@ export function AppsSettings({ api, shown }: { api: AppsApi; shown: boolean }) {
     if (asking === null || !shown) return;
     setDigits('');
     field.current?.focus();
-    // Hidden or gone, the field may never say that it lost the focus.
-    return () => void api.fieldFocused(false).catch(() => {});
-  }, [asking, shown, api]);
-
-  // What was said about the digits is over with the pairing.
-  const pairingNow = state?.pairing != null;
-  useEffect(() => {
-    if (!pairingNow) setError(null);
-  }, [pairingNow]);
+  }, [asking, shown]);
 
   const run = async (act: () => Promise<AppsState>) => {
     setBusy(true);
     setError(null);
+    setRefused(null);
+    setConnected(null);
     try {
       const next = await act();
       if (alive.current) setState(next);
     } catch (err) {
       if (!alive.current) return;
-      setError(errorText(err));
       setDigits('');
-      await api.get().then(setState, () => {});
+      field.current?.focus();
+      const next = await api.get().catch(() => null);
+      if (!alive.current) return;
+      if (next) setState(next);
+      (next?.pairing ? setRefused : setError)(errorText(err));
     } finally {
       if (alive.current) setBusy(false);
     }
@@ -163,18 +164,24 @@ export function AppsSettings({ api, shown }: { api: AppsApi; shown: boolean }) {
               className="phone-pairing"
               onSubmit={(e) => {
                 e.preventDefault();
-                if (/^\d{6}$/.test(digits) && !busy) void run(() => api.digits(digits));
+                if (digits.length !== 6 || busy) return;
+                void run(async () => {
+                  const next = await api.digits(digits);
+                  setConnected(asking);
+                  return next;
+                });
               }}
             >
               {asking === null ? (
                 <p role="status">
-                  Now choose to connect to FlightDirector in the other app. It has five minutes.
+                  Go to the other app and choose to connect to FlightDirector there. Then come back
+                  here with the six digits it shows. You have five minutes.
                 </p>
               ) : (
                 <>
                   <p>
                     A program that says it is <strong>{asking}</strong> wants to see your flights.
-                    Type the six digits that {asking} shows. If it shows none, cancel.
+                    Type or paste the six digits that {asking} shows. If it shows none, cancel.
                   </p>
                   <div className="row">
                     <label htmlFor="apps-digits">Six digits</label>
@@ -185,12 +192,10 @@ export function AppsSettings({ api, shown }: { api: AppsApi; shown: boolean }) {
                       value={digits}
                       inputMode="numeric"
                       autoComplete="off"
-                      maxLength={6}
+                      // No maxLength: it would cut a pasted "123 456" short.
                       // Not disabled, which would take the focus from it.
                       readOnly={busy}
-                      onFocus={() => void api.fieldFocused(true).catch(() => {})}
-                      onBlur={() => void api.fieldFocused(false).catch(() => {})}
-                      onChange={(e) => setDigits(e.target.value.replace(/\D/g, ''))}
+                      onChange={(e) => setDigits(e.target.value.replace(/\D/g, '').slice(0, 6))}
                     />
                     <button
                       type="submit"
@@ -200,11 +205,15 @@ export function AppsSettings({ api, shown }: { api: AppsApi; shown: boolean }) {
                       Connect
                     </button>
                   </div>
-                  <p className="muted">
-                    Type them here, on your keyboard. Pasting does not count.{' '}
-                    {pairing.triesLeft < 3 && `Tries left: ${pairing.triesLeft}.`}
-                  </p>
+                  {pairing.triesLeft < 3 && (
+                    <p className="muted">Tries left: {pairing.triesLeft}.</p>
+                  )}
                 </>
+              )}
+              {refused && (
+                <p className="error" role="alert">
+                  {refused}
+                </p>
               )}
               <div className="row">
                 <button type="button" onClick={() => void run(api.cancelPairing)}>
@@ -214,6 +223,11 @@ export function AppsSettings({ api, shown }: { api: AppsApi; shown: boolean }) {
             </form>
           ) : (
             <>
+              {connected && (
+                <p role="status">
+                  {connected} is connected. Go back to {connected}.
+                </p>
+              )}
               {state.ended && (
                 <p className="error" role="alert">
                   No app was connected. {state.ended}

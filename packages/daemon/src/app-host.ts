@@ -1,6 +1,6 @@
 // The daemon's line to Electron main for connected apps (docs/SPEC.md, Connected apps; #691): main
-// keeps each app's key in Windows' protected storage and says which digits real keys typed. It
-// goes over the daemon's own stdio, as window control does, never the environment or a socket.
+// keeps each app's key in Windows' protected storage and, for acting alone, says which digits real
+// keys typed. It goes over the daemon's own stdio, as window control does, never the environment or a socket.
 import {
   AppHostAnswer,
   AppHostFront,

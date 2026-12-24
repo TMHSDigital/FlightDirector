@@ -1,6 +1,6 @@
 // Electron main's side of connected apps (docs/SPEC.md, Connected apps; #691): it keeps each app's
-// key in Windows' protected storage (safeStorage), which only the main process has, and says which
-// digits real keys typed. The daemon asks over its stdio.
+// key in Windows' protected storage (safeStorage), which only the main process has, and, for
+// acting alone, says which digits real keys typed. The daemon asks over its stdio.
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { type AppHostAnswer, AppHostRequest, type AppProgram } from '@fd/shared';
 import type { KeyWatch } from './real-keys.js';

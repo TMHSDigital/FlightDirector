@@ -139,7 +139,6 @@ it('an app that paired sees a flight start, wait, and go on, and nothing it coul
   undo.push(() => rm(dir, { recursive: true, force: true, maxRetries: 5 }));
   const kept: Record<string, string> = {};
   const shown: (string | null)[] = [];
-  let typed = '';
   const host: AppHost = {
     keys: async () => ({ ...kept }),
     keep: async (app, key) => {
@@ -151,7 +150,7 @@ it('an app that paired sees a flight start, wait, and go on, and nothing it coul
       shown.push(flight);
       return true;
     },
-    typed: async () => ({ digits: typed, madeUp: false, confirmed: true }),
+    typed: async () => null,
     presses: async () => true,
     press: async () => false,
     program: async () => null,
@@ -188,7 +187,6 @@ it('an app that paired sees a flight start, wait, and go on, and nothing it coul
   await apps.setOn(true);
   await apps.startPairing();
   const app = await pair(apps.port as number, 'Helper', async (digits) => {
-    typed = digits;
     await vi.waitFor(() => expect(apps.state().pairing?.app).toBe('Helper'));
     expect(await apps.digits(digits)).toBeNull();
   });

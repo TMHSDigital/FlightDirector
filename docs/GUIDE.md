@@ -47,7 +47,9 @@ For another app on this PC that shows your flights, such as a personal assistant
 
 1. In **Settings**, **Connected apps**, tick **Let connected apps look in**, then **Connect an app**.
 2. In the other app, choose to connect to FlightDirector. It shows six digits.
-3. Type them in FlightDirector, on the keyboard. Pasting does not count, which keeps out programs that would type them for you. Then check that FlightDirector lists the app as connected.
+3. Type or paste them in FlightDirector and press **Connect** or Enter. You have three tries. FlightDirector then says that the app is connected, and lists it.
+
+If an app you do not know ever shows up there, remove it: a program that already runs as you could connect itself. It could only look.
 
 Only apps on this PC can connect, and **Remove** ends one at once. If FlightDirector says two programs connected as your app, and you did not start it twice, remove the app and connect it again.
 

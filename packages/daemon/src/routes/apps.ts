@@ -60,7 +60,7 @@ export const APPS_PATHS: Record<string, FixedRoute> = {
     },
   },
   '/apps/acts/again': {
-    // Counts only from a real mouse or keyboard, as the digits do.
+    // Counts only from a real mouse or keyboard, as the digits that let an app act do.
     POST: async ({ res, services }) => {
       const refused = await services.apps.acts.askAgain();
       if (refused) sendJson(res, 409, { error: refused });
@@ -86,16 +86,7 @@ export const APPS_PATHS: Record<string, FixedRoute> = {
       sendJson(res, 200, services.apps.state());
     },
   },
-  '/apps/pairing/field': {
-    POST: async ({ req, res, services }) => {
-      const body = await readJson(req, res, AppsFieldRequest);
-      if (!body) return;
-      services.apps.fieldFocused(body.focused);
-      sendJson(res, 200, services.apps.state());
-    },
-  },
   '/apps/pairing/digits': {
-    // The digits count only when Electron main saw real keys type them (real-keys.ts).
     POST: async ({ req, res, services }) => {
       const body = await readJson(req, res, AppDigitsRequest);
       if (!body) return;

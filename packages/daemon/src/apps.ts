@@ -89,10 +89,8 @@ interface Pairing {
   app: string | null;
   triesLeft: number;
   agreed: Agreed | null;
-  /** The digits are being checked, or were right and the app's last word is awaited. */
+  /** The digits were right and the app's last word is awaited. */
   busy: boolean;
-  /** Its connection has closed. */
-  gone: boolean;
 }
 
 export interface AppsOptions {
@@ -293,20 +291,10 @@ export class AppsService {
       triesLeft: TRIES,
       agreed: null,
       busy: false,
-      gone: false,
     };
     pairing.timer.unref();
     this.#pairing = pairing;
     this.#changed();
-    // Without this check there is no pairing: a program could type the digits itself.
-    if (!(await this.#options.host.watch(true)) && this.#pairing === pairing) {
-      this.#endPairing('FlightDirector could not check that the digits come from your keyboard.');
-    }
-  }
-
-  /** The digits field got or lost the focus: only what is typed in it counts. */
-  fieldFocused(focused: boolean): void {
-    if (this.#pairing) void this.#options.host.count(focused);
   }
 
   /**
@@ -331,7 +319,6 @@ export class AppsService {
     clearTimeout(pairing.timer);
     pairing.socket?.destroy();
     this.#ended = why;
-    void this.#options.host.watch(false);
     this.#changed();
   }
 
@@ -355,7 +342,6 @@ export class AppsService {
       else socket.destroy();
     };
     socket.onClose = () => {
-      pairing.gone = true;
       if (!pairing.busy) stop('The app went away before it was connected.');
     };
     socket.onLine = (json) => {
@@ -385,47 +371,32 @@ export class AppsService {
         : null;
       if (!agreed) return stop('What the app sent does not fit together, so it was not connected.');
       pairing.agreed = agreed;
-      // What was typed before the digits were asked for is not theirs.
-      void this.#options.host.typed();
       this.#changed();
     };
   }
 
-  /** The digits as the user typed them. Resolves to why they were not taken, or null. */
+  /**
+   * The digits, typed or pasted: where they come from is not checked, as an app can only look
+   * (docs/SPEC.md, Connected apps). Resolves to why they were not taken, or null.
+   */
   async digits(digits: string): Promise<string | null> {
     const pairing = this.#pairing;
     const { agreed, socket, app } = pairing ?? {};
     if (!pairing || !agreed || !socket || !app || pairing.busy) {
       return 'No app is waiting for its digits.';
     }
-    pairing.busy = true;
-    const typed = await this.#options.host.typed();
-    if (this.#pairing !== pairing) return this.#ended ?? 'The pairing has ended.';
-    if (pairing.gone) {
-      this.#endPairing('The app went away before it was connected.');
-      return this.#ended;
-    }
-    if (!typed) {
-      const why = 'FlightDirector could not check that the digits come from your keyboard.';
-      this.#endPairing(why);
-      return why;
-    }
-    if (typed.madeUp || typed.digits !== digits) {
-      pairing.busy = false;
-      return typed.madeUp
-        ? 'Another program typed there. Type all six digits yourself, on the keyboard.'
-        : 'Type all six digits again, on the keyboard and in one go. Pasting does not count.';
-    }
     if (!same(Buffer.from(digits), Buffer.from(agreed.digits))) {
       pairing.triesLeft--;
       if (pairing.triesLeft === 0) {
-        this.#endPairing('The digits were wrong three times.');
+        this.#endPairing(
+          `The digits were wrong three times. Connect an app again, and ${app} shows new ones.`,
+        );
         return this.#ended;
       }
-      pairing.busy = false;
       this.#changed();
-      return 'Those are not the digits the app shows.';
+      return `Those are not the digits that ${app} shows. Look there again and enter all six.`;
     }
+    pairing.busy = true;
     const id = randomBytes(16);
     const appId = b64(id);
     const failed = await new Promise<string | null>((resolve) => {

@@ -169,7 +169,7 @@ export const AppsState = z.object({
       connected: z.boolean(),
     }),
   ),
-  /** While pairing: `app` once one asked, and then the digits it shows are to be typed. */
+  /** While pairing: `app` once one asked, and then the digits it shows are to be entered. */
   pairing: z
     .object({ endsAt: z.number(), app: z.string().nullable(), triesLeft: z.number() })
     .nullable(),
@@ -185,7 +185,7 @@ export const AppsFieldRequest = z.object({ focused: z.boolean() });
 export const AppDigitsRequest = z.object({ digits: z.string().regex(/^\d{6}$/) });
 
 // Between the daemon and Electron main, on the daemon's own stdio: main keeps the keys in Windows'
-// protected storage, and says which digits real keys typed.
+// protected storage, and for acting alone says which digits real keys typed.
 export const AppHostRequest = z.discriminatedUnion('do', [
   z.object({ type: z.literal('app-host'), id: z.number().int(), do: z.literal('keys') }),
   z.object({
@@ -201,7 +201,7 @@ export const AppHostRequest = z.discriminatedUnion('do', [
     do: z.literal('forget'),
     app: AppId,
   }),
-  /** Watch the keyboard while the digits are asked for, and stop. */
+  /** Watch the keyboard while the digits that let an app act are asked for, and stop. */
   z.object({ type: z.literal('app-host'), id: z.number().int(), do: z.literal('watch') }),
   z.object({ type: z.literal('app-host'), id: z.number().int(), do: z.literal('unwatch') }),
   /** Whether the digits field has the focus: digits typed anywhere else do not count. */

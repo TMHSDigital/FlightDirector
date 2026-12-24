@@ -28,6 +28,8 @@ const OFF: AppsState = {
 };
 const ON: AppsState = { ...OFF, on: true, listening: true };
 
+const HELPER = { id: 'a', name: 'Helper', pairedAt: 1, lastSeenAt: null, connected: true };
+
 const show = async (state: AppsState, log: ActsLogLine[] = []) => {
   let now = state;
   const to = (next: Partial<AppsState>) =>
@@ -40,10 +42,11 @@ const show = async (state: AppsState, log: ActsLogLine[] = []) => {
     setOn: to({ on: true, listening: true }),
     setLabel: to({ label: 'Desk' }),
     startPairing: to({ pairing: { endsAt: 1, app: null, triesLeft: 3 } }),
-    fieldFocused: vi.fn(async (_focused: boolean) => {}),
     cancelPairing: to({ pairing: null }),
-    digits: vi.fn(async (_digits: string): Promise<AppsState> => {
-      throw new Error('Those are not the digits the app shows.');
+    digits: vi.fn(async (digits: string): Promise<AppsState> => {
+      if (digits !== '250101') throw new Error('Those are not the digits that Helper shows.');
+      now = { ...now, pairing: null, apps: [HELPER] };
+      return now;
     }),
     remove: to({ apps: [] }),
     dismissNotice: to({ notice: null }),
@@ -86,7 +89,6 @@ describe('Settings, Connected apps (#691)', () => {
     expect(host.textContent).toContain('A program that says it is Helper');
     const input = host.querySelector('#apps-digits') as HTMLInputElement;
     expect(document.activeElement).toBe(input);
-    expect(api.fieldFocused).toHaveBeenLastCalledWith(true);
     expect((button('Connect') as HTMLButtonElement).disabled).toBe(true);
     typeInto(input, '12a3456');
     await click(button('Connect'));
@@ -94,13 +96,52 @@ describe('Settings, Connected apps (#691)', () => {
     expect(api.digits).toHaveBeenCalledWith('123456');
     expect(host.querySelector('[role=alert]')?.textContent).toContain('not the digits');
     expect(input.value).toBe('');
+    // Ready for the next try.
+    expect(document.activeElement).toBe(input);
+  });
+
+  it('takes pasted digits with spaces, and says where to go once it is connected', async () => {
+    const { api, host, button } = await show({
+      ...ON,
+      pairing: { endsAt: 1, app: 'Helper', triesLeft: 3 },
+    });
+    expect(host.textContent).not.toMatch(/keyboard/i);
+    const input = host.querySelector('#apps-digits') as HTMLInputElement;
+    // A paste is cut to maxLength before the page sees it.
+    expect(input.maxLength).toBe(-1);
+    typeInto(input, ' 250 101\n');
+    expect(input.value).toBe('250101');
+    // What Enter in the field does.
+    await act(async () => input.form?.requestSubmit());
+    expect(api.digits).toHaveBeenCalledWith('250101');
+    expect(host.querySelector('[role=status]')?.textContent).toBe(
+      'Helper is connected. Go back to Helper.',
+    );
+    await click(button('Remove'));
+    expect(host.textContent).not.toContain('Go back');
+  });
+
+  it('says why when the app could not be kept after the right digits', async () => {
+    const pairing = { endsAt: 1, app: 'Helper', triesLeft: 3 };
+    const { api, host, button } = await show({ ...ON, pairing });
+    api.digits.mockImplementationOnce(async () => {
+      // As the daemon does when connected-apps.json cannot be written.
+      await api.cancelPairing();
+      throw new Error('The disk is full.');
+    });
+    typeInto(host.querySelector('#apps-digits') as HTMLInputElement, '250101');
+    await click(button('Connect'));
+    await act(async () => {});
+    expect(button('Connect an app')).toBeDefined();
+    expect(host.querySelector('[role=alert]')?.textContent).toBe('The disk is full.');
+    expect(host.textContent).not.toContain('Go back');
   });
 
   it('names a program that tried to be an app, and removes an app', async () => {
     const { api, host, button } = await show({
       ...ON,
       notice: 'Another program tried to connect as Helper.',
-      apps: [{ id: 'a', name: 'Helper', pairedAt: 1, lastSeenAt: null, connected: true }],
+      apps: [HELPER],
     });
     expect(host.textContent).toContain('connected now');
     await click(button('Dismiss'));

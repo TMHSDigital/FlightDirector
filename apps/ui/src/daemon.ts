@@ -320,9 +320,7 @@ export interface AppsApi {
   setLabel(label: string): Promise<AppsState>;
   startPairing(): Promise<AppsState>;
   cancelPairing(): Promise<AppsState>;
-  /** The digits the app shows, as typed on the keyboard; rejects with why they are not taken. */
-  /** The digits field got or lost the focus: only what is typed in it counts. */
-  fieldFocused(focused: boolean): Promise<void>;
+  /** The digits the app shows, typed or pasted; rejects with why they are not taken. */
   digits(digits: string): Promise<AppsState>;
   remove(id: string): Promise<AppsState>;
   dismissNotice(): Promise<AppsState>;
@@ -344,9 +342,6 @@ export function appsApi(conn: DaemonConnection): AppsApi {
     setLabel: (label) => ask('POST', '/apps/label', { label }),
     startPairing: () => ask('POST', '/apps/pairing'),
     cancelPairing: () => ask('DELETE', '/apps/pairing'),
-    fieldFocused: async (focused) => {
-      await ask('POST', '/apps/pairing/field', { focused });
-    },
     digits: (digits) => ask('POST', '/apps/pairing/digits', { digits }),
     remove: (id) => ask('DELETE', `/apps/paired/${encodeURIComponent(id)}`),
     dismissNotice: () => ask('DELETE', '/apps/notice'),

@@ -105,8 +105,8 @@ app
     let windowControl: WindowControl | null = null;
     // Electron main's events for the detailed trace (main-trace.ts), once the daemon is up.
     let mainTrace: MainTrace | null = null;
-    // Connected apps (#691): their keys in protected storage, and which digits real keys typed.
-    // Digits count only in the board's own window; its page says when the field has the focus.
+    // Connected apps (#691): their keys in protected storage, and, for acting alone, which
+    // digits real keys typed. Those count only in the board's own window; its page says when the field has the focus.
     let board: BrowserWindow | null = null;
     let appNote: Notification | null = null;
     const realKeys = createKeyWatch(

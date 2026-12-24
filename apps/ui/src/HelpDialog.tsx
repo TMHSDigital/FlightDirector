@@ -604,8 +604,8 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                   </li>
                   <li>
                     <strong>Connected apps</strong>: let another app on this PC show your flights.
-                    Connect it by typing the six digits it shows; <strong>Remove</strong> ends it at
-                    once. It cannot answer a permission.
+                    Connect it by typing or pasting the six digits it shows; <strong>Remove</strong>{' '}
+                    ends it at once. It cannot answer a permission.
                   </li>
                   <li>
                     <strong>Claude Code</strong>: whether it is signed in, and{' '}

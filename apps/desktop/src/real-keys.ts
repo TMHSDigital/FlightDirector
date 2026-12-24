@@ -1,13 +1,14 @@
-// Which digits real keys typed (docs/SPEC.md, Connected apps; #691). Pairing an app must be the
-// user's own act, and any program can send keys or text to a window. So the digits must come twice,
+// Which digits real keys typed (docs/SPEC.md, Connected apps; #691). Letting an app act
+// must be the user's own doing, and any program can send keys or text to a window. So those digits
+// (never the ones that connect an app, which can only look) must come twice,
 // the same: from a low-level keyboard hook, where Windows marks the keys a program made up, and
 // from raw input, which names the keyboard they came from and has none for made-up keys. A program
 // can put a hook of its own in front and take the mark off; it cannot name a keyboard that way.
-// Text posted straight to a window shows in neither. On only while an app is paired, and only
+// Text posted straight to a window shows in neither. On only while an app asks to act, and only
 // digits and Backspace typed in the digits field are looked at.
 import { library, rawWindow } from './raw-input.js';
 
-/** It is off by itself after this, in case nobody turns it off: a pairing takes 5 minutes. */
+/** It is off by itself after this, in case nobody turns it off: a question takes 2 minutes. */
 const LONGEST_MS = 5.5 * 60_000;
 const WH_KEYBOARD_LL = 13;
 const WM_KEYDOWN = 0x100;
@@ -127,7 +128,7 @@ export function createKeyWatch(
   return watch;
 }
 
-/** The real thing. koffi is loaded only here, so without it only pairing is lost. */
+/** The real thing. koffi is loaded only here, so without it only acting is lost. */
 export function windowsKeys(): Native {
   return {
     watch(on) {

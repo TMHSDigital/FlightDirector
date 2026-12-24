@@ -1,7 +1,7 @@
 // FlightDirector's own listener for connected apps (docs/SPEC.md, Connected apps; #691) without
 // FlightDirector: for whoever writes an app, to try their side against. It runs the daemon's code
 // from its build, so run `pnpm build` first. It keeps nothing on disk, starts no flight, and the
-// digits are typed here, since there is no window and no keyboard check.
+// digits are typed here, since there is no window.
 //
 //   node scripts/app-link/stand-in.mjs    prints one JSON line with its port, then reads commands:
 //     pair              open pairing for an app
@@ -95,7 +95,7 @@ const NOT_A_QUESTION = {
   ...{ ok: false, code: 'not-a-question', why: 'that is no question that waits' },
 };
 
-/** The service with a stand-in for Electron main: `typed` is what the digits count as. */
+/** The service with a stand-in for Electron main: `typed` is what an Allow counts as typed. */
 export async function standIn({ acting = false } = {}) {
   const kept = {};
   const shown = [];
@@ -181,7 +181,6 @@ export async function standIn({ acting = false } = {}) {
       for (let i = 0; i < 40 && apps.state().pairing && !apps.state().pairing.app; i++) {
         await sleep(50);
       }
-      typed = text;
       return apps.digits(text);
     },
   };

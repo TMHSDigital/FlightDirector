@@ -2,7 +2,7 @@
 
 What changed in each FlightDirector release, newest first. Versions match the installer and the version under **Settings**, and each has a git tag (`v0.1.6` and so on). The design behind all of it is in [`docs/SPEC.md`](docs/SPEC.md).
 
-## Unreleased
+## 1.28.0 (2026-12-24)
 
 ### Added
 
@@ -11,7 +11,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ### Changed
 
-- **Stop ends what the Assistant is doing, not its session.** It is there while the Assistant works, keeps the conversation, and says what was already done. To end the session, use End session in the list view or the command palette (#694).
+- **Stop ends what the Assistant is doing, not its session.** It is there while the Assistant works, keeps the conversation, and says what was already done. No question is asked first. To end the session, use **End session** in the list view or the command palette (#694).
 
 ## 1.27.1 (2026-12-23)
 

@@ -3,7 +3,7 @@
 import { asksInBackground, type FlightInfo } from '@fd/shared';
 import { flightLabel } from './layout';
 import { STATUS_LABEL } from './StatusDot';
-import { elapsed, shortElapsed } from './time';
+import { elapsed, shortElapsed, stepTime } from './time';
 
 /** The most of a notice or a last message a row carries; the row cuts it to its width. */
 const DETAIL_MAX = 140;
@@ -25,19 +25,35 @@ export function rowStatus(
 }
 
 /**
+ * What the Assistant is doing now, with how long that step has taken ("Reading api, 8 s", #693);
+ * null while it does not work, or before its first hook says so.
+ */
+export function workLine(
+  flight: Pick<FlightInfo, 'status' | 'exit' | 'work'>,
+  now: number,
+): string | null {
+  const { doing, since } = flight.work ?? {};
+  if (flight.exit || flight.status !== 'working' || !doing) return null;
+  return since === undefined ? doing : `${doing}, ${stepTime(now - since)}`;
+}
+
+/**
  * What a row says after its status, on one line: for a flight that needs you, the start of what
- * it is asking; for a finished one, why its turn ended on an API error (#300), or else the start
- * of Claude's last message. Null otherwise.
+ * it is asking; for a finished one, why its turn ended early (an API error, #300; for the
+ * Assistant also a stop, #693), or else the start of Claude's last message. Null otherwise.
  */
 export function rowDetail(
-  flight: Pick<FlightInfo, 'status' | 'exit' | 'notice' | 'summary' | 'turnError' | 'background'>,
+  flight: Pick<
+    FlightInfo,
+    'status' | 'exit' | 'notice' | 'summary' | 'turnError' | 'background' | 'work'
+  >,
 ): string | null {
   if (flight.exit) return null;
   const text =
     flight.status === 'needs-you'
       ? flight.notice
       : flight.status === 'done' || flight.status === 'idle' || flight.status === 'paused'
-        ? (flight.turnError ?? flight.summary)
+        ? (flight.turnError ?? flight.work?.note ?? flight.summary)
         : flight.status === 'background'
           ? backgroundText(flight.background ?? [])
           : flight.status === 'scheduled'

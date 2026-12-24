@@ -82,6 +82,27 @@ describe('the Assistant in the list view', () => {
     expect(assistant.onStop).toHaveBeenCalledTimes(1);
   });
 
+  it('says which step it is on and for how long, and why it stopped (#693)', () => {
+    const since = Date.now() - 65_000;
+    const working = show({
+      flight: flight({ status: 'working', work: { doing: 'Reading api', since } }),
+    });
+    expect(working.host.querySelector('.assistant-reply')?.textContent).toMatch(
+      /^Reading api, 1 min \d+ s$/,
+    );
+    const stopped = show({
+      flight: flight({ summary: undefined, work: { note: 'You stopped it.' } }),
+    });
+    expect(stopped.host.querySelector('.assistant-note')?.textContent).toBe('You stopped it.');
+    expect(stopped.host.querySelector('.assistant-reply')).toBeNull();
+    // An API error says more than the note.
+    const limit = show({
+      flight: flight({ turnError: 'Usage limit reached', work: { note: 'You stopped it.' } }),
+    });
+    expect(limit.host.textContent).toContain('Usage limit reached');
+    expect(limit.host.textContent).not.toContain('You stopped it.');
+  });
+
   it('asks it something from the list, and clears the box once it was taken', async () => {
     const { assistant, button, input, type } = show();
     expect((button('Ask') as HTMLButtonElement).disabled).toBe(true);

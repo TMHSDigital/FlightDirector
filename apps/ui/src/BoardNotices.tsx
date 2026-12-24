@@ -34,6 +34,7 @@ export function BoardNotices({
     (s) => assistantEnabled(s.settings) && s.layouts.assistantNoted !== true,
   );
   const driving = useBoard((s) => s.assistantDriving);
+  const stoodDown = useBoard((s) => s.assistantStoodDown);
   const disconnected = useBoard((s) => s.disconnected);
   const daemonError = useBoard((s) => s.daemonError);
   const layoutsUnsaved = useBoard((s) => s.layoutsUnsaved);
@@ -71,6 +72,11 @@ export function BoardNotices({
           >
             Dismiss
           </button>
+        </p>
+      )}
+      {stoodDown && !driving && (
+        <p className="board-notice board-assistant-note" role="status" data-assistant-protected>
+          <span>You used the app yourself, so the Assistant stopped using it.</span>
         </p>
       )}
       {driving && (

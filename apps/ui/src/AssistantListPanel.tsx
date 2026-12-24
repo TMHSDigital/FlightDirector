@@ -13,6 +13,7 @@ import { ASSISTANT_TITLE, AssistantMark } from './AssistantMark';
 import type { AssistantRowState } from './assistant';
 import { PermissionCards } from './PermissionCards';
 import { QuickActionStrip, RepeatLine } from './QuickActionStrip';
+import { workLine } from './rowText';
 import { SectionResize, useSectionSize } from './SectionResize';
 import { STATUS_LABEL, StatusDot } from './StatusDot';
 import { relativeTime, useNow } from './time';
@@ -53,7 +54,7 @@ const ASSISTANT_LIST_MIN = 190;
  */
 export function AssistantListPanel({ assistant }: { assistant: AssistantInList }) {
   const { state, flight, asks, cards } = assistant;
-  const now = useNow(30_000);
+  const now = useNow(flight?.status === 'working' ? 1000 : 30_000);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -192,16 +193,24 @@ export function AssistantListPanel({ assistant }: { assistant: AssistantInList }
             flight.status === 'background' ||
             flight.status === 'scheduled' ||
             flight.status === 'paused') && (
-            // Its whole reply, as it wrote it: the answer is read here, without its tile.
-            <p className={`assistant-reply${flight.turnError ? ' turn-error' : ''}`}>
-              {flight.turnError ??
-                flight.reply ??
-                flight.summary ??
-                'Ask it what needs you, or what your flights did.'}
-            </p>
+            <>
+              {/* Why its last turn ended early (#693). */}
+              {!flight.turnError && flight.work?.note && (
+                <p className="assistant-note">{flight.work.note}</p>
+              )}
+              {/* Its whole reply, as it wrote it: the answer is read here, without its tile. */}
+              {(flight.turnError || flight.reply || !flight.work?.note) && (
+                <p className={`assistant-reply${flight.turnError ? ' turn-error' : ''}`}>
+                  {flight.turnError ??
+                    flight.reply ??
+                    flight.summary ??
+                    'Ask it what needs you, or what your flights did.'}
+                </p>
+              )}
+            </>
           )}
         {running && flight.status === 'working' && (
-          <p className="assistant-reply working">Working on it...</p>
+          <p className="assistant-reply working">{workLine(flight, now) ?? 'Working on it...'}</p>
         )}
         {running && (
           <>

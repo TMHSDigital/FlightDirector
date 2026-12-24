@@ -96,6 +96,8 @@ interface BoardState extends CloseState {
   assistantLevel: AssistantLevelState;
   /** The Assistant is using this window with the mouse and keyboard (window control). */
   assistantDriving: boolean;
+  /** The user's own input just made it stand down: said on the board for a moment (#693). */
+  assistantStoodDown: boolean;
   /** The repeating quick action as the daemon holds it (docs/SPEC.md, Assistant, Autopilot). */
   assistantRepeat: RepeatState;
   /** Sets and stops the repeat; set once the app has connected. */
@@ -172,6 +174,7 @@ export const useBoard = create<BoardState>()(() => ({
   assistantAsks: [],
   assistantLevel: { level: 'limited', pending: false },
   assistantDriving: false,
+  assistantStoodDown: false,
   phoneView: 'list',
   prShown: null,
   assistantRepeat: { repeat: null, pending: null, paused: null, nextAt: null, lastAt: null },

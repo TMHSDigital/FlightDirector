@@ -85,6 +85,19 @@ describe('AssistantRow', () => {
     expect(button('Start Assistant')).toBeUndefined();
   });
 
+  it('says what it is doing while it works, and why it stopped (#693)', () => {
+    const text = (over: Partial<FlightInfo>) =>
+      show('running', { flight: flight(over) }).host.querySelector('.detail-text')?.textContent;
+    expect(
+      text({ status: 'working', work: { doing: 'Prompting 3 flights', since: Date.now() } }),
+    ).toBe('Prompting 3 flights, 0 s');
+    // Before its first step is known, its status as ever.
+    expect(text({ status: 'working', statusSince: Date.now() })).toBe('working <1m');
+    expect(
+      text({ status: 'idle', statusSince: Date.now(), work: { note: 'You stopped it.' } }),
+    ).toBe('idle <1m · You stopped it.');
+  });
+
   it('offers Start Assistant once it has exited or before it has started', () => {
     for (const state of ['stopped', 'notStarted'] as const) {
       const { host, on, button } = show(state, {

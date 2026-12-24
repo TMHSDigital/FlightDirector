@@ -34,6 +34,13 @@ export function shortElapsed(ms: number): string {
   return `${Math.floor(min / 1440)}d`;
 }
 
+/** How long one step has taken, to the second: "8 s", "1 min 5 s" (#693). */
+export function stepTime(ms: number): string {
+  const s = Math.floor(Math.max(0, ms) / 1000);
+  if (s < 60) return `${s} s`;
+  return s % 60 === 0 ? `${s / 60} min` : `${Math.floor(s / 60)} min ${s % 60} s`;
+}
+
 /**
  * A flight's activity for the list view (FlightInfo.turnSince, tool, turns, workedMs, lastTurnMs):
  * while a turn runs, the tool Claude last started and which turn it is and for how long;

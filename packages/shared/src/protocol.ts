@@ -1027,6 +1027,16 @@ export const RememberedAnswer = z.object({
 });
 export type RememberedAnswer = z.infer<typeof RememberedAnswer>;
 
+/**
+ * The Assistant's work in plain words, written by the daemon (#693): the step it is on and since
+ * when, and why its last turn ended early (kept until the next one starts). Memory only.
+ */
+export const AssistantWorkInfo = z.object({
+  doing: z.string().max(200).optional(),
+  since: z.number().optional(),
+  note: z.string().max(400).optional(),
+});
+
 export const FlightInfo = z.object({
   id: FlightId,
   cwd: z.string(),
@@ -1140,6 +1150,8 @@ export const FlightInfo = z.object({
    * list view can show an answer without its tile. Gone once a new prompt is sent.
    */
   reply: z.string().max(MAX_ASSISTANT_REPLY).optional(),
+  /** For the Assistant only: what it is doing now, and why its last turn ended early (#693). */
+  work: AssistantWorkInfo.optional(),
   /**
    * Why the last turn ended on an API error (a usage limit, billing, an outage) instead of
    * finishing; gone once a new prompt is sent or a turn finishes (#300).
@@ -1207,6 +1219,7 @@ export const FlightInfo = z.object({
   pr: FlightPr.nullable().optional(),
 });
 export type FlightInfo = z.infer<typeof FlightInfo>;
+export type AssistantWorkInfo = z.infer<typeof AssistantWorkInfo>;
 
 /**
  * A line of a flight's terminal with the text searched for (`GET /search?q=`, #331): which flight,

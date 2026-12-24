@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import {
+  type AssistantWorkInfo,
   type ConstellationRef,
   claudeArgsError,
   cutText,
@@ -1306,6 +1307,14 @@ export class FlightRegistry {
     trace.debug('flights', 'queued prompt typed', { flightId: flight.info.id }, () => ({ prompt }));
     this.#paste(flight.info.id, prompt);
     return true;
+  }
+
+  /** What the Assistant is doing, for its row (assistant-work.ts, #693). */
+  setWork(flightId: string, work: AssistantWorkInfo): void {
+    const flight = this.#get(flightId);
+    if (JSON.stringify(flight.info.work ?? {}) === JSON.stringify(work)) return;
+    flight.info.work = work;
+    this.#pushList(flight);
   }
 
   /** The GitHub issue a flight works on now, or null for none. */

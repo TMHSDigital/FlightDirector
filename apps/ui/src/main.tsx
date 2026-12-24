@@ -77,7 +77,14 @@ type State =
 
 // Window control for the Assistant (docs/SPEC.md, Assistant): this window answers Electron main
 // about its own controls, tells it when the user takes over, and shows when it is being driven.
-installAssistantDrive(() => window.fd.assistantInterrupted());
+let stoodDown: ReturnType<typeof setTimeout> | undefined;
+installAssistantDrive(() => {
+  window.fd.assistantInterrupted();
+  // The banner goes at once: what took its place says why, for a few seconds (#693).
+  useBoard.setState({ assistantStoodDown: true });
+  clearTimeout(stoodDown);
+  stoodDown = setTimeout(() => useBoard.setState({ assistantStoodDown: false }), 6000);
+});
 // An error the page did not catch goes to daemon.log (#463), and into the detailed trace when it
 // is on.
 window.addEventListener('error', (e) => {

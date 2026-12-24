@@ -6,6 +6,7 @@ import type { AppsService } from '../apps.js';
 import type { AssistantService } from '../assistant.js';
 import type { AssistantAsks } from '../assistant-asks.js';
 import type { AssistantLog } from '../assistant-log.js';
+import type { AssistantWork } from '../assistant-work.js';
 import type { ChangeJournal } from '../changes.js';
 import type { CloneService } from '../clone.js';
 import type { DiagnosticsSource, ErrorLog } from '../diagnostics.js';
@@ -101,6 +102,8 @@ export type Services = DaemonServices &
     assistant: AssistantService;
     asks: AssistantAsks;
     assistantLog: AssistantLog;
+    /** What the Assistant is doing now, for its row (#693). */
+    work: AssistantWork;
     questions: QuestionDesk;
     /** The plan's usage windows, as flights last reported them (usage.ts, #640). */
     usage: UsageStore;

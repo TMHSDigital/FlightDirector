@@ -510,6 +510,13 @@
   color: var(--text-3);
 }
 
+/* Why its last turn ended early (#693). */
+.assistant-note {
+  margin: 8px 0 0;
+  color: var(--text-2);
+  line-height: 1.45;
+}
+
 .assistant-reply.turn-error {
   color: var(--amber);
 }

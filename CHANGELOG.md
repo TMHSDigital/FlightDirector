@@ -2,6 +2,12 @@
 
 What changed in each FlightDirector release, newest first. Versions match the installer and the version under **Settings**, and each has a git tag (`v0.1.6` and so on). The design behind all of it is in [`docs/SPEC.md`](docs/SPEC.md).
 
+## Unreleased
+
+### Added
+
+- **See what the Assistant is doing.** Its row and its place in the list view now say the step it is on and for how long, such as "Prompting 3 flights, 8 s", instead of only "working". When it ends early, they say why: you stopped it, a permission was denied, the usage limit was reached, or a card got no answer in time (#693).
+
 ## 1.27.1 (2026-12-23)
 
 ### Fixed

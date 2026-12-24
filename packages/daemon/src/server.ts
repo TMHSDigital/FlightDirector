@@ -13,6 +13,7 @@ import { AppsService } from './apps.js';
 import { AssistantService, AssistantStore } from './assistant.js';
 import { AssistantAsks } from './assistant-asks.js';
 import { AssistantLog } from './assistant-log.js';
+import { AssistantWork } from './assistant-work.js';
 import { requestToken, tokensMatch } from './auth.js';
 import { ChangeJournal } from './changes.js';
 import { CloneService, readGitHubRepos } from './clone.js';
@@ -103,6 +104,10 @@ export function createDaemonServer(token: string, withoutDefaults: DaemonService
     questions: given.questions ?? new QuestionDesk(),
     usage: new UsageStore(),
     assistantLog: given.assistantLog ?? new AssistantLog(null),
+    work: new AssistantWork({
+      flights: () => given.registry.list(),
+      show: (flightId, work) => given.registry.setWork(flightId, work),
+    }),
     flightRecords: new FlightRecords({
       dir: given.activityDir ?? null,
       on: async () => (await given.settings.get()).activityRecord !== false,
@@ -350,6 +355,7 @@ function wireChanges(services: Omit<Services, 'report' | 'errorLog' | 'daemonErr
   });
   // The Assistant's own hooks start and end the repeat's turn (its Limited window).
   services.registry.onHook((flightId, payload) => services.repeat.hook(flightId, payload));
+  services.registry.onHook((flightId, payload) => services.work.hook(flightId, payload));
   services.missions.onChange(look);
   services.permissions.onChange(look);
   services.asks.onChange(look);

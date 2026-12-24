@@ -11,7 +11,7 @@ import type { AssistantRowState } from './assistant';
 import { PermissionCards } from './PermissionCards';
 import { RepeatLine } from './QuickActionStrip';
 import { RemoteMark } from './RemoteMark';
-import { rowDetail, rowStatus } from './rowText';
+import { rowDetail, rowStatus, workLine } from './rowText';
 import { StatusDot } from './StatusDot';
 import { useNow } from './time';
 
@@ -105,7 +105,8 @@ export function AssistantRow({
   cardsInList?: boolean;
   onAnswer: (cardId: string, answer: PermissionAnswer) => Promise<void>;
 }) {
-  const now = useNow(30_000);
+  // To the second while it works, so slow and stuck can be told apart (#693).
+  const now = useNow(flight?.status === 'working' ? 1000 : 30_000);
   if (state === 'off') return null;
   const running = state === 'running' && flight !== null;
   const detail = running ? rowDetail(flight) : null;
@@ -137,7 +138,7 @@ export function AssistantRow({
               <StatusDot status={asks.length > 0 ? 'needs-you' : flight.status} />
               <span className="detail-text">
                 <span className="status-text">
-                  {asks.length > 0 ? 'asks you' : rowStatus(flight, now)}
+                  {asks.length > 0 ? 'asks you' : (workLine(flight, now) ?? rowStatus(flight, now))}
                 </span>
                 {detail && ` · ${detail}`}
               </span>

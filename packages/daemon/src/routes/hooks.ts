@@ -653,7 +653,11 @@ function assistantActs(services: Services, gone?: AbortSignal): AssistantActServ
         (real) => real ?? folder,
         () => folder,
       ),
-    ask: (what, why, details) => services.asks.ask(what, why, details, gone),
+    ask: async (what, why, details) => {
+      const outcome = await services.asks.ask(what, why, details, gone);
+      if (outcome === 'timeout') services.work.note('It asked you, and no answer came in time.');
+      return outcome;
+    },
     log: (entry) => services.assistantLog.add(entry),
     // Its row says the Assistant started it.
     startFlight: (body) => createFlight(services, body, { startedBy: 'assistant' }),

@@ -2,7 +2,7 @@
 
 What changed in each FlightDirector release, newest first. Versions match the installer and the version under **Settings**, and each has a git tag (`v0.1.6` and so on). The design behind all of it is in [`docs/SPEC.md`](docs/SPEC.md).
 
-## Unreleased
+## 1.27.0 (2026-12-23)
 
 ### Added
 

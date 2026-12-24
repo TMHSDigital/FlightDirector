@@ -457,6 +457,35 @@ describe('the Assistant flight (#392)', () => {
     expect(JSON.stringify(await tool('app_status', {}))).not.toContain('stopped this turn');
   });
 
+  it('starts no more of a batch once the user stops it (#694)', async () => {
+    const { id } = await (await call('POST', '/assistant/start')).json();
+    registry.hook(id, { hook_event_name: 'SessionStart' });
+    registry.hook(id, { hook_event_name: 'UserPromptSubmit' });
+    const disk = slowFolder();
+    const params = {
+      name: 'start_launch',
+      arguments: {
+        flights: ['one', 'two', 'three'].map((name) => ({ folder: path.resolve(name) })),
+        why: 'a test',
+      },
+    };
+    const batch = call(
+      'POST',
+      `/mcp/${id}`,
+      { jsonrpc: '2.0', id: 1, method: 'tools/call', params },
+      hookTokens.get(id) as string,
+    ).then((r) => r.json());
+    await vi.waitFor(() => expect(disk.asked()).toBeGreaterThan(0));
+    const stopping = call('POST', '/assistant/interrupt');
+    await vi.waitFor(() => expect(registry.info(id).work?.doing).toBe('Stopping'));
+    disk.answer();
+    expect(JSON.stringify(await batch)).toContain('the user stopped this turn');
+    // The one in hand may finish; none after it starts.
+    expect(registry.list().filter((f) => f.id !== id).length).toBeLessThanOrEqual(1);
+    registry.hook(id, { hook_event_name: 'Interrupt', source: 'user', reason: 'stop' });
+    expect((await stopping).status).toBe(200);
+  });
+
   it('repeats a quick action only as the user sets it, and keeps it through a settings save', async () => {
     expect(await (await call('GET', '/assistant/repeat')).json()).toMatchObject({
       repeat: null,

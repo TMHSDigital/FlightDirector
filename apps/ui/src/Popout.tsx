@@ -1,5 +1,6 @@
 import { type DaemonConnection, errorText } from '@fd/shared';
 import { useEffect, useState } from 'react';
+import { drivingText } from './assistant';
 import { unseen } from './attention';
 import { DaemonClient } from './client';
 import {
@@ -30,6 +31,7 @@ export function Popout({ flightId }: { flightId: string }) {
   const handsOff = useHandsOff(flightId);
   // Window control reaches pop-outs too: the banner shows here as on the board.
   const driving = useBoard((s) => s.assistantDriving);
+  const drivingLine = useBoard((s) => drivingText(s.flights));
 
   useEffect(() => {
     let c: DaemonClient | undefined;
@@ -100,7 +102,7 @@ export function Popout({ flightId }: { flightId: string }) {
           role="status"
           data-assistant-protected
         >
-          <span>The Assistant is using the app.</span>
+          <span>{drivingLine}</span>
           <button
             type="button"
             className="primary"

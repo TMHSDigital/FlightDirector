@@ -1,6 +1,7 @@
 // The notices across the top of the board (#304): the daemon connection lost, an error the daemon
 // carried on from, and layouts or flights that cannot be saved.
 import { assistantEnabled, quickActionByKey } from '@fd/shared';
+import { drivingText } from './assistant';
 import { daemonErrorNotice } from './daemonError';
 import { confirmUnsaved, useBoard } from './store';
 
@@ -37,6 +38,7 @@ export function BoardNotices({
     (s) => assistantEnabled(s.settings) && s.layouts.assistantNoted !== true,
   );
   const driving = useBoard((s) => s.assistantDriving);
+  const drivingLine = useBoard((s) => drivingText(s.flights));
   const stoodDown = useBoard((s) => s.assistantStoodDown);
   const disconnected = useBoard((s) => s.disconnected);
   const daemonError = useBoard((s) => s.daemonError);
@@ -88,7 +90,7 @@ export function BoardNotices({
           role="status"
           data-assistant-protected
         >
-          <span>The Assistant is using the app.</span>
+          <span>{drivingLine}</span>
           <button
             type="button"
             className="primary"

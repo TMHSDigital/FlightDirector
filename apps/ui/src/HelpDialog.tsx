@@ -296,6 +296,11 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                   and cannot answer a permission card, approve a plan, land a mission, or change a
                   setting.
                 </p>
+                <p>
+                  You can write to it while it works: it reads that after the step it is on.{' '}
+                  <strong>Stop</strong> on its row ends what it is doing and keeps the conversation;{' '}
+                  <strong>End session</strong>, in the list view, ends its session.
+                </p>
                 <h4>Full</h4>
                 <p>
                   <strong>Full</strong> ("act as me") is off until you turn it on in Settings,

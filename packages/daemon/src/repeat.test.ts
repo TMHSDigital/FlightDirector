@@ -283,6 +283,21 @@ describe('firing', () => {
 });
 
 describe('a turn the repeat started', () => {
+  it('does not stall the repeat when the user stops it (#694)', async () => {
+    await repeat.set({ action: 'needs-me', minutes: 15 });
+    work('a', 'done');
+    await repeat.tick();
+    expect(typed).toHaveLength(1);
+    assistant('working');
+    // An Interrupt, not a Stop: only its status says that the turn is over.
+    assistant('idle', {}, { hooks: false });
+    now += 16 * MIN;
+    work('a', 'working');
+    work('a', 'done');
+    await repeat.tick();
+    expect(typed).toHaveLength(2);
+  });
+
   it('runs at Limited until the user sends the Assistant something, questions answered in it included', async () => {
     await repeat.set({ action: 'needs-me', minutes: 15 });
     work('a', 'done');

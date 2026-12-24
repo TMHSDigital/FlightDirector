@@ -42,6 +42,13 @@ export function inTurn(flight: Pick<FlightInfo, 'status' | 'exit'>): boolean {
 export const STOP_TITLE =
   'Stop what the Assistant is doing now. It keeps its conversation and is ready for your next message.';
 
+/** The banner while it uses the app's windows, with the step it is on (#693). */
+export function drivingText(flights: readonly FlightInfo[]): string {
+  const doing = assistantOf(flights)?.work?.doing;
+  if (!doing) return 'The Assistant is using the app.';
+  return `The Assistant is using the app: ${doing[0]?.toLowerCase()}${doing.slice(1)}.`;
+}
+
 /** Why a message to the Assistant was not taken, or null when it was. */
 export function assistantBusy({ sent, skipped }: PromptFlightsResponse): string | null {
   if (sent.length > 0) return null;

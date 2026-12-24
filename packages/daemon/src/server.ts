@@ -146,6 +146,7 @@ export function createDaemonServer(token: string, withoutDefaults: DaemonService
     const turn = services.repeat.assistantTurn();
     return me && turn ? { turn: turn.at, startedBy: turn.by } : null;
   });
+  services.assistantLog.onDone = (tool) => services.work.did(tool);
   wireChanges(services);
   wireLooking(services);
   const diagnostics: DiagnosticsSource = given.diagnostics ?? {

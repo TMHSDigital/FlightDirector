@@ -7,7 +7,7 @@ import {
 } from '@fd/shared';
 import { AssistantAsks } from './AssistantAsks';
 import { ASSISTANT_TITLE, AssistantMark } from './AssistantMark';
-import type { AssistantRowState } from './assistant';
+import { type AssistantRowState, inTurn, STOP_TITLE } from './assistant';
 import { PermissionCards } from './PermissionCards';
 import { RepeatLine } from './QuickActionStrip';
 import { RemoteMark } from './RemoteMark';
@@ -59,8 +59,8 @@ function StopIcon() {
 
 /**
  * The Assistant's panel, pinned above the flight list (docs/SPEC.md, Assistant): a raised piece
- * of the app's frame, not a flight's row. While it runs, it shows its tile on a click and offers
- * Stop; once it has exited, or before it has
+ * of the app's frame, not a flight's row. While it runs, it shows its tile on a click, and while
+ * it works it offers Stop, which ends only that work (#694); once it has exited, or before it has
  * started, it offers Start Assistant; and when it has not started because Claude Code is signed
  * out, the sign-in. Its own permission cards sit under it, unless the list view shows them.
  * Nothing while the Assistant is off.
@@ -175,15 +175,17 @@ export function AssistantRow({
           </button>
         )}
         {running ? (
-          <button
-            type="button"
-            className="assistant-action icon"
-            title="Stop the Assistant. Start Assistant brings it back with its conversation."
-            onClick={onStop}
-          >
-            <StopIcon />
-            <span className="sr-only">Stop</span>
-          </button>
+          inTurn(flight) && (
+            <button
+              type="button"
+              className="assistant-action icon"
+              title={STOP_TITLE}
+              onClick={onStop}
+            >
+              <StopIcon />
+              <span className="sr-only">Stop</span>
+            </button>
+          )
         ) : state === 'signedOut' ? (
           <button
             type="button"

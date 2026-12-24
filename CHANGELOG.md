@@ -7,6 +7,11 @@ What changed in each FlightDirector release, newest first. Versions match the in
 ### Added
 
 - **See what the Assistant is doing.** Its row and its place in the list view now say the step it is on and for how long, such as "Prompting 3 flights, 8 s", instead of only "working". When it ends early, they say why: you stopped it, a permission was denied, the usage limit was reached, or a card got no answer in time (#693).
+- **Write to the Assistant while it works.** Send it a correction or something more from the list view, a quick action, or your phone, and it reads it after the step it is on, in the same conversation (#694).
+
+### Changed
+
+- **Stop ends what the Assistant is doing, not its session.** It is there while the Assistant works, keeps the conversation, and says what was already done. To end the session, use End session in the list view or the command palette (#694).
 
 ## 1.27.1 (2026-12-23)
 

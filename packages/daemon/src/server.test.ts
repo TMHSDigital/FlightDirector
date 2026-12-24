@@ -15,6 +15,7 @@ import {
   FlightInfo,
   FlightList,
   ForgetMissionResponse,
+  type HookPayload,
   landingBranch,
   MissionInfo,
   RecordingState,
@@ -420,6 +421,42 @@ describe('repo defaults API (#511)', () => {
 });
 
 describe('the Assistant flight (#392)', () => {
+  it('stops what it does and keeps its session: its asks go, and its calls do nothing (#694)', async () => {
+    expect((await call('POST', '/assistant/interrupt')).status).toBe(409);
+    const { id } = await (await call('POST', '/assistant/start')).json();
+    const own = hookTokens.get(id) as string;
+    expect((await call('POST', '/assistant/interrupt', undefined, own)).status).toBe(401);
+    const hook = (payload: object) => registry.hook(id, payload as HookPayload);
+    hook({ hook_event_name: 'SessionStart' });
+    // At rest there is nothing to stop.
+    expect((await call('POST', '/assistant/interrupt')).status).toBe(200);
+    hook({ hook_event_name: 'UserPromptSubmit' });
+    const tool = (name: string, args: object) =>
+      call(
+        'POST',
+        `/mcp/${id}`,
+        { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } },
+        own,
+      ).then((r) => r.json());
+    const asked = tool('ask_user', { what: 'Go on?', why: 'a test' });
+    await vi.waitFor(() => expect(asks.cards()).toHaveLength(1));
+    const stopping = call('POST', '/assistant/interrupt');
+    await vi.waitFor(() => expect(asks.cards()).toHaveLength(0));
+    expect((await asked).result.isError).toBe(true);
+    // One that still comes in as the turn ends does nothing either.
+    expect(JSON.stringify(await tool('app_status', {}))).toContain('the user stopped this turn');
+    hook({ hook_event_name: 'Interrupt', source: 'user', reason: 'stop' });
+    expect((await stopping).status).toBe(200);
+    expect(registry.info(id)).toMatchObject({
+      status: 'idle',
+      exit: null,
+      work: { note: 'You stopped it.' },
+    });
+    // The next turn's calls work again.
+    hook({ hook_event_name: 'UserPromptSubmit' });
+    expect(JSON.stringify(await tool('app_status', {}))).not.toContain('stopped this turn');
+  });
+
   it('repeats a quick action only as the user sets it, and keeps it through a settings save', async () => {
     expect(await (await call('GET', '/assistant/repeat')).json()).toMatchObject({
       repeat: null,
@@ -665,14 +702,17 @@ describe('Assistant asks (#393)', () => {
     );
     await hook('UserPromptSubmit');
     expect((await tool('set_settings', fontSize)).isError).toBe(true);
-    // A prompt the user sends while it works is skipped, or queued: neither ends the turn (#474).
-    const busy = await call('POST', '/prompt', { flightIds: [assistant.id], prompt: 'hi' });
-    expect((await busy.json()).skipped).toHaveLength(1);
+    // A prompt the user sends while it works joins the turn (#694), or is queued: neither ends it
+    // (#474).
+    const joins = await call('POST', '/prompt', { flightIds: [assistant.id], prompt: 'hi' });
+    expect((await joins.json()).sent).toEqual([assistant.id]);
     expect((await tool('set_settings', fontSize)).isError).toBe(true);
     const held = { flightIds: [assistant.id], prompt: 'later', hold: true };
     expect((await (await call('POST', '/prompt', held)).json()).queued).toEqual([assistant.id]);
     expect((await tool('set_settings', fontSize)).isError).toBe(true);
     await call('DELETE', `/flights/${assistant.id}/queued`);
+    await hook('UserPromptSubmit');
+    expect((await tool('set_settings', fontSize)).isError).toBe(true);
     // A Stop posted with its own token, in the middle of the turn, does not end it.
     await hook('Stop');
     expect((await tool('set_settings', fontSize)).isError).toBe(true);

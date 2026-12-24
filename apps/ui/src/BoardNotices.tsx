@@ -9,6 +9,7 @@ export function BoardNotices({
   onAssistantNoted,
   onSettings,
   onAssistantLevel,
+  onStopAssistant,
 }: {
   onReconnect: () => void;
   /** The user has read that the Assistant is on: the note is not shown again. */
@@ -17,6 +18,8 @@ export function BoardNotices({
   onSettings: () => void;
   /** The user's choice of level, here after a restart with Full on. */
   onAssistantLevel: (level: 'limited' | 'full') => void;
+  /** Stop what the Assistant is doing, not only its use of the window (#694). */
+  onStopAssistant: () => void;
 }) {
   // Full was on when the app last closed. The file alone never turns it on again: the Assistant
   // is in Limited until the user says to keep it.
@@ -89,9 +92,10 @@ export function BoardNotices({
           <button
             type="button"
             className="primary"
-            title="Stop it: your own mouse and keyboard do the same"
+            title="Stop what the Assistant is doing. Your own mouse or keyboard only stops it using the app."
             onClick={() => {
               window.fd.assistantInterrupted();
+              onStopAssistant();
               useBoard.setState({ assistantDriving: false });
             }}
           >

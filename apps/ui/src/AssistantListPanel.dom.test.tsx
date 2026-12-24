@@ -39,8 +39,9 @@ function show(over: Partial<AssistantInList> = {}) {
     onShow: vi.fn(),
     onStart: vi.fn(),
     onStop: vi.fn(),
+    onEnd: vi.fn(),
     onSignIn: vi.fn(),
-    onAsk: vi.fn(async () => true),
+    onAsk: vi.fn(async () => null),
     fill: vi.fn((action) => ({ text: action.prompt, send: !action.prompt.endsWith('...') })),
     onAnswerAsk: vi.fn(async () => {}),
     onAnswerCard: vi.fn(async () => {}),
@@ -78,8 +79,28 @@ describe('the Assistant in the list view', () => {
     );
     click(button('Open') as HTMLElement);
     expect(assistant.onShow).toHaveBeenCalledTimes(1);
+    // At rest there is nothing to stop, only its session to end.
+    expect(button('Stop')).toBeUndefined();
+    click(button('End session') as HTMLElement);
+    expect(assistant.onEnd).toHaveBeenCalledTimes(1);
+    expect(assistant.onStop).not.toHaveBeenCalled();
+  });
+
+  it('takes a message while it works, and Stop ends only that work (#694)', async () => {
+    const { host, assistant, button, input, type } = show({
+      flight: flight({ status: 'working' }),
+    });
+    expect(button('End session')).toBeUndefined();
     click(button('Stop') as HTMLElement);
     expect(assistant.onStop).toHaveBeenCalledTimes(1);
+    expect(assistant.onEnd).not.toHaveBeenCalled();
+    type('Only the api repo');
+    await act(async () => {
+      (button('Send') as HTMLElement).click();
+    });
+    expect(assistant.onAsk).toHaveBeenCalledExactlyOnceWith('Only the api repo');
+    expect(input().value).toBe('');
+    expect(host.querySelector('[role="status"]')?.textContent).toMatch(/^Sent\./);
   });
 
   it('says which step it is on and for how long, and why it stopped (#693)', () => {
@@ -115,7 +136,9 @@ describe('the Assistant in the list view', () => {
   });
 
   it('keeps what was typed and says so when the Assistant is busy', async () => {
-    const { host, button, input, type } = show({ onAsk: vi.fn(async () => false) });
+    const { host, button, input, type } = show({
+      onAsk: vi.fn(async () => 'The Assistant is busy.'),
+    });
     type('Summarize today');
     await act(async () => {
       (button('Ask') as HTMLElement).click();

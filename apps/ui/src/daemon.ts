@@ -275,6 +275,8 @@ export interface FlightActions {
   signIn(): Promise<FlightInfo>;
   /** Start the Assistant (docs/SPEC.md, Assistant): the one running, or a new one in its place. */
   startAssistant(): Promise<FlightInfo>;
+  /** Stop what the Assistant is doing now; its session goes on (#694). */
+  interruptAssistant(): Promise<void>;
   /** Stop the Assistant and start it again, so its start settings apply now (#637). */
   restartAssistant(): Promise<FlightInfo>;
   /** Answer one of the Assistant's asks. Only the user does this. */
@@ -443,6 +445,9 @@ export function flightActions(conn: DaemonConnection): FlightActions {
       ),
     signIn: async () => FlightInfo.parse(await request(conn, 'POST', '/sign-in')),
     startAssistant: async () => FlightInfo.parse(await request(conn, 'POST', '/assistant/start')),
+    interruptAssistant: async () => {
+      await request(conn, 'POST', '/assistant/interrupt');
+    },
     restartAssistant: async () =>
       FlightInfo.parse(await request(conn, 'POST', '/assistant/restart')),
     setAssistantLevel: async (level) => {

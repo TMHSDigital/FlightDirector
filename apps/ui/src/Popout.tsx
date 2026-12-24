@@ -2,7 +2,14 @@ import { type DaemonConnection, errorText } from '@fd/shared';
 import { useEffect, useState } from 'react';
 import { unseen } from './attention';
 import { DaemonClient } from './client';
-import { getConnection, getSettings, openSocket, postPageErrors, postTrace } from './daemon';
+import {
+  flightActions,
+  getConnection,
+  getSettings,
+  openSocket,
+  postPageErrors,
+  postTrace,
+} from './daemon';
 import { PROTECTED_MARK, useHandsOff } from './handsOff';
 import { flightLabel } from './layout';
 import { setPageErrorSender } from './pageErrors';
@@ -97,9 +104,12 @@ export function Popout({ flightId }: { flightId: string }) {
           <button
             type="button"
             className="primary"
-            title="Stop it: your own mouse and keyboard do the same"
+            title="Stop what the Assistant is doing. Your own mouse or keyboard only stops it using the app."
             onClick={() => {
               window.fd.assistantInterrupted();
+              getConnection()
+                .then((conn) => flightActions(conn).interruptAssistant())
+                .catch((err: unknown) => console.error('could not stop the Assistant:', err));
               useBoard.setState({ assistantDriving: false });
             }}
           >

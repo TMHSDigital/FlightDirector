@@ -572,6 +572,9 @@ export async function assistantHookAnswer(
   }
 }
 
+/** Why a call of a turn the user stopped does nothing (#694). */
+const STOPPED = 'the user stopped this turn';
+
 /** What the Assistant's tools read from (assistant-tools.ts), over the daemon's services. */
 function assistantTools(services: Services): AssistantToolServices {
   return {
@@ -638,6 +641,11 @@ function actStateOf(services: Services): ActState {
  */
 function assistantActs(services: Services, gone?: AbortSignal): AssistantActServices {
   const { registry } = services;
+  // The user's Stop (#694): what it asks goes, and a call part way through a batch does no more.
+  const stop = services.work.stopSignal();
+  const unlessStopped = () => {
+    if (stop.aborted) throw new FlightError(STOPPED);
+  };
   // Built anew for each call, so what the tools keep between calls is held per daemon (#633).
   return {
     state: actStateOf(services),
@@ -654,48 +662,74 @@ function assistantActs(services: Services, gone?: AbortSignal): AssistantActServ
         () => folder,
       ),
     ask: async (what, why, details) => {
-      const outcome = await services.asks.ask(what, why, details, gone);
+      const outcome = await services.asks.ask(
+        what,
+        why,
+        details,
+        gone ? AbortSignal.any([gone, stop]) : stop,
+      );
       if (outcome === 'timeout') services.work.note('It asked you, and no answer came in time.');
       return outcome;
     },
     log: (entry) => services.assistantLog.add(entry),
     // Its row says the Assistant started it.
-    startFlight: (body) => createFlight(services, body, { startedBy: 'assistant' }),
+    startFlight: async (body) => {
+      unlessStopped();
+      return createFlight(services, body, { startedBy: 'assistant' });
+    },
     // A turn the repeat started runs at Limited until the user acts, whatever the level (repeat.ts).
     level: () => (services.repeat.inRepeatTurn() ? 'limited' : services.assistant.level()),
     missions: () => missionList(services),
     flightCards: () => services.permissions.flightCards(),
     questions: () => services.questions.cards(),
     answerQuestion: (cardId, answer) => {
+      unlessStopped();
       const done = services.questions.answer(cardId, answer, 'assistant');
       return done.ok ? done : { ok: false, error: done.error };
     },
-    answerCard: async (cardId, missionId, answer) =>
-      missionId
+    answerCard: async (cardId, missionId, answer) => {
+      unlessStopped();
+      return missionId
         ? answerMissionCard(services, missionId, cardId, answer, 'assistant')
-        : answerFlightCard(services, cardId, answer),
-    approvePlan: async (missionId, digest) =>
-      (await approvePlan(services, missionId, (plan) => planDigest(plan) === digest, 'assistant'))
-        ?.error ?? null,
+        : answerFlightCard(services, cardId, answer);
+    },
+    approvePlan: async (missionId, digest) => {
+      unlessStopped();
+      const matches = (plan: Parameters<typeof planDigest>[0]) => planDigest(plan) === digest;
+      return (await approvePlan(services, missionId, matches, 'assistant'))?.error ?? null;
+    },
     // The mission's own log says who asked, as it does for everything done for the user.
     tellDirector: (missionId, text) => {
+      unlessStopped();
       void services.missions.log(missionId, {
         kind: 'mission',
         text: 'The Assistant (for you) asked the Director to land.',
       });
       services.inbox.tell(missionId, text);
     },
-    abandon: (missionId) =>
-      abandonMission(services.director, missionId, services.cleanup, 'The Assistant (for you)'),
+    abandon: async (missionId) => {
+      unlessStopped();
+      return abandonMission(
+        services.director,
+        missionId,
+        services.cleanup,
+        'The Assistant (for you)',
+      );
+    },
     saveSettings: async (next) => {
+      unlessStopped();
       await saveSettings(services, next);
     },
-    startMission: (body) =>
+    startMission: async (body) => {
+      unlessStopped();
       // Its Director's row says the Assistant started it, as a flight's does.
-      startMission(services, body, (cwd, options) =>
-        startFlight(services, cwd, { ...options, startedBy: 'assistant' }),
-      ),
+      return startMission(services, body, (cwd, options) => {
+        unlessStopped();
+        return startFlight(services, cwd, { ...options, startedBy: 'assistant' });
+      });
+    },
     prompt: (flightId, text) => {
+      if (stop.aborted) return { sent: false, status: null, why: STOPPED };
       const { sent, skipped } = registry.typeFor(flightId, text);
       const why = skipped[0]?.why;
       return {
@@ -705,7 +739,10 @@ function assistantActs(services: Services, gone?: AbortSignal): AssistantActServ
       };
     },
     promptSettled: (flightId) => registry.promptSettled(flightId),
-    stop: (flightId) => registry.stop(flightId),
+    stop: (flightId) => {
+      unlessStopped();
+      registry.stop(flightId);
+    },
     setIssue: (flightId, issue) => registry.setIssue(flightId, issue),
     issueHolder: (folder, issue, except) =>
       registry.issueHolder(folder, issue, (dir) => services.git.cachedRoot(dir), except),
@@ -721,19 +758,33 @@ function assistantActs(services: Services, gone?: AbortSignal): AssistantActServ
     repeatTurn: () => services.repeat.inRepeatTurn(),
     assistantTurn: () => services.repeat.assistantTurn()?.at ?? null,
     reportBack: (flightIds, what) => services.assistantReports.add(flightIds, what),
-    close: (flightId) => registry.remove(flightId),
-    removeWorktree: (target) => takeWorktreeOut(services, target, false),
+    close: (flightId) => {
+      unlessStopped();
+      registry.remove(flightId);
+    },
+    removeWorktree: async (target) => {
+      unlessStopped();
+      return takeWorktreeOut(services, target, false);
+    },
     window: (tool, args) => services.window.request(tool, args),
     // A moved one asks the user first (#687), which only the app can.
     startAgain: async (flightId) => {
+      unlessStopped();
       if (registry.info(flightId).moved) throw new FlightError(MOVED_AWAY);
       return startExitedAgain(services, flightId);
     },
-    sendFirstPrompt: (flightId) => registry.sendPrompt(flightId),
-    clone: (request) => services.clones.start(request),
+    sendFirstPrompt: (flightId) => {
+      unlessStopped();
+      return registry.sendPrompt(flightId);
+    },
+    clone: async (request) => {
+      unlessStopped();
+      return services.clones.start(request);
+    },
     cloneStatus: (id) => services.clones.status(id),
     previous: () => services.resume.pending(),
     resumePrevious: async (id) => {
+      unlessStopped();
       if (services.resume.pending().some((r) => r.id === id && r.moved)) {
         throw new FlightError(MOVED_AWAY);
       }
@@ -742,7 +793,10 @@ function assistantActs(services: Services, gone?: AbortSignal): AssistantActServ
     rename: (flightId, name) => registry.setName(flightId, name),
     mute: (flightId, muted) => registry.setMuted(flightId, muted),
     // As the app's own "Ask for changes", with the mission's log saying who asked.
-    changePlan: (missionId, changes) => askPlanChanges(services, missionId, changes, 'assistant'),
+    changePlan: (missionId, changes) => {
+      unlessStopped();
+      return askPlanChanges(services, missionId, changes, 'assistant');
+    },
     search: (query) => registry.search(query),
     missionLog: (missionId) => services.missions.readLog(missionId),
   };
@@ -859,6 +913,9 @@ function assistantBoard(
     tools: [...ASSISTANT_TOOLS, ...ACT_TOOLS],
     // A tool that throws is that call's error, which the Assistant can read and act on.
     call: async (tool, args) => {
+      // Still coming in as its turn ends.
+      if (services.work.stopSignal().aborted)
+        return { text: `Not done: ${STOPPED}.`, isError: true };
       try {
         return Object.hasOwn(ACT_INPUTS, tool)
           ? await callAssistantAct(assistantActs(services, callerGone), me, tool, args)

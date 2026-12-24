@@ -68,6 +68,33 @@ export const APP_STEPS: Record<string, (call: Call) => string> = {
   ask_user: () => 'Asking you',
 };
 
+/** What a line of its log without an outcome did, for the tools that say it by the flight. */
+const DONE: Record<string, string> = {
+  start_launch: 'started',
+  prompt_flight: 'prompted',
+  prompt_flights: 'prompted',
+  stop_flight: 'stopped',
+  close_flight: 'closed',
+  close_flights: 'closed',
+  resume_flight: 'resumed',
+};
+
+/** What a stopped turn had done by then: "2 flights prompted, 1 other action". Pure. */
+export function doneText(tools: readonly string[]): string {
+  const counts = new Map<string, number>();
+  for (const tool of tools) {
+    const did = Object.hasOwn(DONE, tool) ? (DONE[tool] as string) : '';
+    counts.set(did, (counts.get(did) ?? 0) + 1);
+  }
+  const others = counts.get('') ?? 0;
+  counts.delete('');
+  const parts = [...counts].map(([did, n]) => `${n} flight${n === 1 ? '' : 's'} ${did}`);
+  if (others > 0) {
+    parts.push(`${others} ${parts.length ? 'other ' : ''}action${others === 1 ? '' : 's'}`);
+  }
+  return parts.length ? `You stopped it. Done by then: ${parts.join(', ')}.` : 'You stopped it.';
+}
+
 /** Claude Code's own tools: only the kind of step, never the command or the file. */
 const OWN_STEPS: Record<string, string> = {
   Bash: 'Running a command',
@@ -123,6 +150,11 @@ export class AssistantWork {
   readonly #show: (flightId: string, work: AssistantWorkInfo) => void;
   readonly #now: () => number;
   #work: AssistantWorkInfo = {};
+  /** The tools whose actions the turn that runs has done. */
+  #done: string[] = [];
+  #stopping = false;
+  /** Aborted by the user's Stop: a call part way through does no more. */
+  #stop = new AbortController();
 
   constructor(deps: {
     flights: () => FlightInfo[];
@@ -145,6 +177,36 @@ export class AssistantWork {
     if (me) this.#show(me.id, work);
   }
 
+  /** One of its actions was done, as its log has it. */
+  did(tool: string): void {
+    if (Object.hasOwn(APP_STEPS, tool)) this.#done.push(tool);
+  }
+
+  /** Aborted once the user stops the work a call belongs to; at once for one that comes as it ends. */
+  stopSignal(): AbortSignal {
+    return this.#stop.signal;
+  }
+
+  /**
+   * The user's Stop (#694): no call of the turn does anything more from now on, and `end` ends
+   * the turn. Returns whether it did.
+   */
+  async stop(end: () => Promise<boolean>): Promise<boolean> {
+    if (this.#stopping) return true;
+    this.#stopping = true;
+    this.#stop.abort();
+    this.#set({ doing: 'Stopping', since: this.#now() });
+    try {
+      const ended = await end();
+      if (ended) this.#set({ note: doneText(this.#done) });
+      else this.#set({ doing: THINKING, since: this.#now() });
+      return ended;
+    } finally {
+      this.#stopping = false;
+      this.#stop = new AbortController();
+    }
+  }
+
   /** Why the turn that runs did not get all it needed: kept until the next turn starts. */
   note(note: string): void {
     this.#set({ ...this.#work, note });
@@ -157,12 +219,14 @@ export class AssistantWork {
   /** A hook of any flight's, before the registry applies it. A subagent's own steps do not count. */
   hook(flightId: string, payload: HookPayload): void {
     const me = this.#me();
-    if (me?.id !== flightId || payload.agent_id) return;
+    if (me?.id !== flightId || payload.agent_id || this.#stopping) return;
     switch (payload.hook_event_name) {
       case 'UserPromptSubmit': {
         // One sent while it works joins that turn: the step in hand goes on.
         const joins = this.#work.doing !== undefined && !AT_REST.includes(me.status);
-        if (!joins) this.#set({ doing: THINKING, since: this.#now() });
+        if (joins) return;
+        this.#done = [];
+        this.#set({ doing: THINKING, since: this.#now() });
         return;
       }
       case 'PreToolUse':
@@ -172,10 +236,12 @@ export class AssistantWork {
         this.#doing(THINKING);
         return;
       case 'Interrupt':
+        this.#done = [];
         this.#set(payload.reason === 'rewind' ? {} : { note: interruptNote(payload) });
         return;
       case 'Stop':
       case 'StopFailure':
+        this.#done = [];
         this.#set(this.#work.note ? { note: this.#work.note } : {});
         return;
     }

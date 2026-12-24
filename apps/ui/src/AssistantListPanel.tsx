@@ -10,7 +10,7 @@ import {
 import { useState } from 'react';
 import { AssistantAsks } from './AssistantAsks';
 import { ASSISTANT_TITLE, AssistantMark } from './AssistantMark';
-import type { AssistantRowState } from './assistant';
+import { type AssistantRowState, inTurn, STOP_TITLE } from './assistant';
 import { PermissionCards } from './PermissionCards';
 import { QuickActionStrip, RepeatLine } from './QuickActionStrip';
 import { workLine } from './rowText';
@@ -30,12 +30,15 @@ export interface AssistantInList {
   /** Show its tile (leaves the list view). */
   onShow: () => void;
   onStart: () => void;
+  /** Stop what it is doing now; its session goes on (#694). */
   onStop: () => void;
+  /** End its session; Start Assistant brings it back with its conversation. */
+  onEnd: () => void;
   /** Open its tile in its own window; absent when it is in one already. */
   onPopOut?: (() => void) | undefined;
   onSignIn: () => void;
-  /** Type a prompt to it and send it; false when it was not taken (it is busy). */
-  onAsk: (text: string) => Promise<boolean>;
+  /** Type a prompt to it and send it, also while it works (#694); why not when it was not taken. */
+  onAsk: (text: string) => Promise<string | null>;
   /** A quick action's prompt with its placeholders filled, or null when it needs a flight. */
   fill: (action: QuickAction) => { text: string; send: boolean } | null;
   onAnswerAsk: (askId: string, allow: boolean) => Promise<void>;
@@ -58,11 +61,15 @@ export function AssistantListPanel({ assistant }: { assistant: AssistantInList }
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** A message was sent into the turn that runs: said until it ends. */
+  const [joined, setJoined] = useState(false);
   // While it runs the block is half the window tall, or as tall as the user dragged it.
   const block = useSectionSize<HTMLElement>('listAssistant');
   if (state === 'off') return null;
   const running = state === 'running' && flight !== null;
   const asking = asks.length > 0;
+  const works = running && inTurn(flight);
+  if (joined && !works) setJoined(false);
 
   const ask = async (prompt: string) => {
     const wanted = prompt.trim();
@@ -70,8 +77,13 @@ export function AssistantListPanel({ assistant }: { assistant: AssistantInList }
     setBusy(true);
     setError(null);
     try {
-      if (await assistant.onAsk(wanted)) setText('');
-      else setError('The Assistant is busy. Ask again once it is idle.');
+      const midTurn = works;
+      const why = await assistant.onAsk(wanted);
+      if (why) setError(why);
+      else {
+        setText('');
+        setJoined(midTurn);
+      }
     } catch (err) {
       setError(errorText(err));
     } finally {
@@ -156,13 +168,20 @@ export function AssistantListPanel({ assistant }: { assistant: AssistantInList }
                     Pop out
                   </button>
                 )}
-                <button
-                  type="button"
-                  title="Stop the Assistant. Start Assistant brings it back with its conversation."
-                  onClick={assistant.onStop}
-                >
-                  Stop
-                </button>
+                {works && (
+                  <button type="button" title={STOP_TITLE} onClick={assistant.onStop}>
+                    Stop
+                  </button>
+                )}
+                {!works && (
+                  <button
+                    type="button"
+                    title="End the Assistant's session. Start Assistant brings it back with its conversation."
+                    onClick={assistant.onEnd}
+                  >
+                    End session
+                  </button>
+                )}
               </>
             ) : state === 'signedOut' ? (
               <button
@@ -225,20 +244,33 @@ export function AssistantListPanel({ assistant }: { assistant: AssistantInList }
                 value={text}
                 maxLength={20_000}
                 aria-label="Ask the Assistant"
-                placeholder="Ask the Assistant: what needs me? start a flight on issue 12 in..."
+                placeholder={
+                  works
+                    ? 'Add something or correct it: it reads this as it works'
+                    : 'Ask the Assistant: what needs me? start a flight on issue 12 in...'
+                }
                 onChange={(e) => setText(e.target.value)}
               />
               <button
                 type="submit"
                 className="primary"
                 disabled={busy || text.trim() === ''}
-                title="Type this to the Assistant. Its answer starts here; Open shows all of it."
+                title={
+                  works
+                    ? 'Send this into what it is doing now'
+                    : 'Type this to the Assistant. Its answer starts here; Open shows all of it.'
+                }
               >
-                Ask
+                {works ? 'Send' : 'Ask'}
               </button>
             </form>
             <QuickActionStrip onRun={quick} disabled={busy} />
           </>
+        )}
+        {joined && (
+          <p className="assistant-note" role="status">
+            Sent. It reads this after the step it is on.
+          </p>
         )}
         <RepeatLine />
         {error && <p className="error">{error}</p>}

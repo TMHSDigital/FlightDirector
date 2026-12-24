@@ -5,6 +5,7 @@ import {
   type MissionInfo,
   type QuickAction,
 } from '@fd/shared';
+import { inTurn } from './assistant';
 import { fuzzyScore } from './fuzzy';
 import { flightLabel } from './layout';
 import { type FlightActionId, flightActionGroups } from './rowActions';
@@ -90,6 +91,10 @@ export interface PaletteInput {
     goTo: () => void;
     /** Absent while it is in a window of its own. */
     popOut: (() => void) | undefined;
+    /** Its flight, while it has one. */
+    flight: FlightInfo | null;
+    onStop: () => void;
+    onEnd: () => void;
     runQuickAction: (action: QuickAction) => void;
   };
   quickActions: readonly QuickAction[];
@@ -175,6 +180,26 @@ function allPaletteCommands({
                   label: 'Pop out the Assistant',
                   protected: true,
                   run: assistant.popOut,
+                },
+              ]
+            : []),
+          ...(assistant.flight && inTurn(assistant.flight)
+            ? [
+                {
+                  id: 'app:assistantStop',
+                  label: 'Stop what the Assistant is doing',
+                  protected: true,
+                  run: assistant.onStop,
+                },
+              ]
+            : []),
+          ...(assistant.flight && !assistant.flight.exit
+            ? [
+                {
+                  id: 'app:assistantEnd',
+                  label: "End the Assistant's session",
+                  protected: true,
+                  run: assistant.onEnd,
                 },
               ]
             : []),

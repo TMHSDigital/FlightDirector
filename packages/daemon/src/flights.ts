@@ -34,7 +34,7 @@ import {
 import serializeAddon from '@xterm/addon-serialize';
 import headless from '@xterm/headless';
 import type { IPty } from 'node-pty';
-import { type Activity, nextActivity, turnEnded } from './activity.js';
+import { type Activity, nextActivity, turnEnded, turnRuns } from './activity.js';
 import { generateToken, tokensMatch } from './auth.js';
 import { RequestError } from './errors.js';
 import { isDirectoryWithin } from './folder-check.js';
@@ -525,6 +525,15 @@ interface Flight {
    * (status.ts, nextResting), or null: needs-you goes back to it once that call is answered (#681).
    */
   resting: FlightStatus | null;
+  /** How many turns of the main agent have ended: a Stop knows by it that its Esc was taken. */
+  ended: number;
+  /**
+   * A prompt sent while the turn runs, which Claude Code holds until its next step. An Esc then
+   * starts a turn with it, and no hook says so (#694).
+   */
+  steered?: boolean;
+  /** The turn it runs is being stopped (interruptTurn): nothing is typed meanwhile. */
+  stopping?: boolean;
   /** The edited files still being placed, one after another in the order of their hooks (#432). */
   touching?: Promise<void>;
   pty: PtyLike;
@@ -543,6 +552,22 @@ const MIN_PHONE_ROWS = 5;
 
 const DEFAULT_COLS = 120;
 const DEFAULT_ROWS = 30;
+
+/**
+ * Whether the user's prompt can join the turn that runs (#694): the Assistant's, while it works.
+ * Claude Code hands it over after the tool that runs now. Never while it waits on the user, where
+ * text could answer a menu.
+ */
+const steerable = (flight: Flight): boolean =>
+  flight.info.role === 'assistant' && flight.info.status === 'working' && !flight.info.local;
+
+/** How often a turn being stopped is looked at, and how long one Esc is given to end it (#694). */
+const STOP_LOOK_MS = 100;
+const STOP_ESC_MS = 2000;
+/** How long after a turn was stopped a prompt sent meanwhile has started the next one. */
+const STOP_NEXT_MS = 400;
+/** Two Esc closer than this are one double Esc to Claude Code, which clears what is typed. */
+const DOUBLE_ESC_MS = 1000;
 
 export class FlightRegistry {
   readonly #flights = new Map<string, Flight>();
@@ -741,6 +766,7 @@ export class FlightRegistry {
       draftAt: 0,
       waiting: [],
       resting: null,
+      ended: 0,
       pty,
       term,
       serializer,
@@ -955,9 +981,19 @@ export class FlightRegistry {
   /** What it waits on, its status, and the turn, its tool, and the count of turns. */
   #hookStatus(flight: Flight, payload: HookPayload): boolean {
     let changed = false;
+    const midTurn = turnRuns(flight.info.status);
     flight.waiting = nextWaiting(flight.waiting, payload);
     if (this.#transition(flight, { type: 'hook', payload })) changed = true;
     const event = payload.hook_event_name;
+    if (!payload.agent_id) {
+      const over = event === 'Stop' || event === 'StopFailure' || event === 'Interrupt';
+      if (over) flight.ended++;
+      if (over && flight.steered && !flight.stopping)
+        this.#lookForNext(flight.info.id, flight.ended);
+      if (event === 'UserPromptSubmit') flight.steered = midTurn;
+      // A turn being stopped leaves it to interruptTurn, which has to know.
+      else if ((over && !flight.stopping) || event === 'PostToolBatch') flight.steered = false;
+    }
     if (event === 'UserPromptSubmit') delete flight.touched;
     // A menu opened while the turn ran is still open after it; and the first look at a new
     // session finds its prompt box.
@@ -971,6 +1007,25 @@ export class FlightRegistry {
       changed = true;
     }
     return changed;
+  }
+
+  /**
+   * A turn ended with a prompt sent during it not read yet (#694): Claude Code starts the next turn
+   * with it, with no UserPromptSubmit, or read it as the turn ended. Its screen tells which.
+   */
+  #lookForNext(flightId: string, ended: number, tries = 3): void {
+    this.#later(() => {
+      const flight = this.#flights.get(flightId);
+      if (!flight || flight.info.exit || flight.stopping || flight.ended !== ended) return;
+      if (flight.local || !AT_REST.includes(flight.info.status)) return;
+      if (this.#screen(flight).shows !== 'busy') {
+        if (tries > 1) this.#lookForNext(flightId, ended, tries - 1);
+        return;
+      }
+      this.#transition(flight, { type: 'went-on' });
+      setActivity(flight.info, { ...turnEnded(flight.info, this.#now()), turnSince: this.#now() });
+      this.#pushList(flight);
+    }, STOP_NEXT_MS);
   }
 
   /** A prompt Claude took: nothing typed waits any longer, and it now has a conversation. */
@@ -1144,7 +1199,8 @@ export class FlightRegistry {
 
   /**
    * Type one follow-up prompt into each listed flight that is idle or done (PROMPTABLE), the
-   * same way as a first prompt. The others are skipped with their status, or null if unknown. A
+   * same way as a first prompt; and the user's into the Assistant while it works, which joins the
+   * turn it is in (#694). The others are skipped with their status, or null if unknown. A
    * flight with a prompt still in flight is skipped as working, which it is about to be.
    */
   promptFlights(
@@ -1164,7 +1220,8 @@ export class FlightRegistry {
     const skipped: SkippedFlight[] = [];
     for (const id of new Set(flightIds)) {
       const flight = this.#flights.get(id);
-      const promptable = flight && !flight.info.exit && takesPrompt(flight.info);
+      const promptable =
+        flight && !flight.info.exit && (takesPrompt(flight.info) || (!auto && steerable(flight)));
       if (flight && this.#readiness(flight, auto) === 'now') {
         // One still queued from a turn that never said it ended goes in first, with this one.
         const text = flight.queued ? `${flight.queued}\n\n${prompt}` : prompt;
@@ -1307,6 +1364,96 @@ export class FlightRegistry {
     trace.debug('flights', 'queued prompt typed', { flightId: flight.info.id }, () => ({ prompt }));
     this.#paste(flight.info.id, prompt);
     return true;
+  }
+
+  /**
+   * End the turn that runs in a flight and keep its session (#694), as Esc in its terminal does.
+   * Claude Code goes on with a prompt sent meanwhile, and puts one it had not begun on back in its
+   * box: the first is stopped too, and the box is left as the user had it. Resolves once it is
+   * at rest; false when it did not stop.
+   */
+  async interruptTurn(flightId: string): Promise<boolean> {
+    const flight = this.#get(flightId);
+    if (flight.stopping || flight.info.exit || !turnRuns(flight.info.status)) return true;
+    flight.stopping = true;
+    try {
+      this.#dropQueued(flight);
+      const { typing } = flight;
+      const pasting = typing !== undefined && !typing.entered;
+      this.#settle(flight, 'it was stopped');
+      // What the user has typed in its tile stays theirs, however long ago. Told by the box as it
+      // is before the Esc: what shows there after it was put back, or is a paste cut off here.
+      const box = pasting && !typing.usersToo ? typing.before : this.#screen(flight).text;
+      const draft = box !== '';
+      if (!(await this.#escTurn(flight))) return false;
+      if (!(await this.#escNext(flight, draft))) return false;
+      if (draft) return true;
+      // A paste cut off above can still be on its way into the box.
+      const left = () => {
+        const { shows, text } = this.#screen(flight);
+        return shows === 'prompt' && text !== '';
+      };
+      if (pasting) await this.#until(left, STOP_ESC_MS);
+      // Two Esc clear it. Then its screen gets time to say so: two on an empty box open Claude
+      // Code's rewind menu.
+      for (let i = 0; i < 2 && left(); i++) {
+        this.#esc(flight);
+        await this.#pause(2 * STOP_LOOK_MS);
+        if (left()) this.#esc(flight);
+        await this.#until(() => !left(), STOP_ESC_MS);
+      }
+      flight.draftAt = 0;
+      return true;
+    } finally {
+      flight.stopping = false;
+      flight.promptUntil = 0;
+      // One that began later than was waited for still shows as working.
+      if (flight.steered) this.#lookForNext(flightId, flight.ended);
+      flight.steered = false;
+      this.#pushList(flight);
+    }
+  }
+
+  /**
+   * Stop the turn a prompt sent meanwhile has started, if one was. The words a user has typed hide
+   * whether it runs: one Esc then, which their draft survives. False when it runs on.
+   */
+  async #escNext(flight: Flight, draft: boolean): Promise<boolean> {
+    await this.#pause(draft ? DOUBLE_ESC_MS : STOP_NEXT_MS);
+    if (!flight.steered) return true;
+    const busy = () => this.#screen(flight).shows === 'busy';
+    if (!draft) await this.#until(busy, STOP_ESC_MS);
+    for (let i = 0; i < 2 && (draft ? i === 0 : busy()); i++) {
+      const before = flight.ended;
+      this.#esc(flight);
+      await this.#until(() => flight.ended !== before, STOP_ESC_MS);
+      await this.#pause(STOP_NEXT_MS);
+    }
+    return !busy();
+  }
+
+  /** Esc until the turn has ended: a menu open in its terminal can take the first one. */
+  async #escTurn(flight: Flight): Promise<boolean> {
+    const before = flight.ended;
+    const over = () =>
+      flight.info.exit !== null || flight.ended !== before || !turnRuns(flight.info.status);
+    for (let i = 0; i < 3 && !over(); i++) {
+      this.#esc(flight);
+      await this.#until(over, STOP_ESC_MS);
+    }
+    return over();
+  }
+
+  #esc(flight: Flight): void {
+    if (!flight.info.exit) ignoreIfExited(() => flight.pty.write('\x1b'));
+  }
+
+  #pause(ms: number): Promise<void> {
+    return new Promise((resolve) => this.#later(resolve, ms));
+  }
+
+  async #until(done: () => boolean, ms: number): Promise<void> {
+    for (let left = ms; left > 0 && !done(); left -= STOP_LOOK_MS) await this.#pause(STOP_LOOK_MS);
   }
 
   /** What the Assistant is doing, for its row (assistant-work.ts, #693). */
@@ -1854,7 +2001,10 @@ export class FlightRegistry {
    */
   #readiness(flight: Flight, auto: boolean): 'now' | 'wait' | 'never' {
     // A background flight with only shells still running takes one too (#555).
-    if (flight.info.exit || !takesPrompt(flight.info)) return 'never';
+    if (flight.info.exit) return 'never';
+    // Not between a Stop and the end of the turn it stops: it would be sent as that ends (#694).
+    if (flight.stopping) return 'wait';
+    if (!takesPrompt(flight.info) && (auto || !steerable(flight))) return 'never';
     if (auto && flight.info.promptPending) return 'never';
     if (flight.promptUntil > this.#now()) return 'wait';
     if (auto && this.hasDraft(flight.info.id)) return 'wait';

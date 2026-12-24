@@ -247,6 +247,26 @@ export const APP_PATHS: Record<string, FixedRoute> = {
       sendJson(res, running && !running.exit ? 200 : 201, flight);
     },
   },
+  '/assistant/interrupt': {
+    // Stop what the Assistant is doing now and keep its session (#694). What it asked goes first,
+    // so nothing of this turn can still be allowed.
+    POST: async ({ res, services }) => {
+      const me = services.assistant.flight();
+      if (!me || me.exit) return sendJson(res, 409, { error: 'The Assistant is not running.' });
+      if (me.status !== 'working' && me.status !== 'needs-you') return sendJson(res, 200, {});
+      const stopped = await services.work.stop(() => {
+        services.asks.clear();
+        return services.registry.interruptTurn(me.id);
+      });
+      void services.assistantLog.add({
+        tool: 'stop',
+        text: 'The user stopped what the Assistant was doing',
+        ...(stopped ? {} : { outcome: 'failed: it did not stop' }),
+      });
+      if (stopped) sendJson(res, 200, {});
+      else sendJson(res, 409, { error: 'It did not stop. Open its tile and press Esc there.' });
+    },
+  },
   '/assistant/restart': {
     // Restart the Assistant (Settings, Assistant), so its start settings apply now (#637). The
     // app's token only: not on the phone's list, and no tool of the Assistant's reaches it.

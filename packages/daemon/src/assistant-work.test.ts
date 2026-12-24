@@ -114,3 +114,55 @@ describe('AssistantWork', () => {
     expect(shown().note).toBeUndefined();
   });
 });
+
+describe("the user's Stop (#694)", () => {
+  function setup() {
+    const me = { id: 'me', role: 'assistant', status: 'idle', exit: null } as FlightInfo;
+    let shown: AssistantWorkInfo = {};
+    const work = new AssistantWork({
+      flights: () => [me],
+      show: (_id, w) => {
+        shown = w;
+      },
+      now: () => 1000,
+    });
+    work.hook('me', { hook_event_name: 'UserPromptSubmit' } as HookPayload);
+    me.status = 'working';
+    return { work, shown: () => shown };
+  }
+
+  it('says what was done by then, and holds back every call until the turn has ended', async () => {
+    const { work, shown } = setup();
+    for (const tool of ['prompt_flights', 'prompt_flights', 'start_launch', 'rename_flight']) {
+      work.did(tool);
+    }
+    // Lines of its log about something else are no action of the turn.
+    work.did('stop');
+    const signal = work.stopSignal();
+    expect(signal.aborted).toBe(false);
+    const ended = await work.stop(async () => {
+      expect(signal.aborted).toBe(true);
+      expect(work.stopSignal().aborted).toBe(true);
+      expect(shown().doing).toBe('Stopping');
+      // Its hooks meanwhile do not take the line over.
+      work.hook('me', {
+        hook_event_name: 'Interrupt',
+        source: 'user',
+        reason: 'stop',
+      } as HookPayload);
+      return true;
+    });
+    expect(ended).toBe(true);
+    expect(shown()).toEqual({
+      note: 'You stopped it. Done by then: 2 flights prompted, 1 flight started, 1 other action.',
+    });
+    expect(work.stopSignal().aborted).toBe(false);
+  });
+
+  it('goes on showing its work when it did not stop', async () => {
+    const { work, shown } = setup();
+    expect(await work.stop(async () => false)).toBe(false);
+    expect(shown().doing).toBe('Thinking');
+    expect(work.stopSignal().aborted).toBe(false);
+  });
+});

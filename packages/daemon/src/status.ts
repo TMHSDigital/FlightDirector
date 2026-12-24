@@ -17,6 +17,8 @@ export type StatusEvent =
    * before. Claude Code sends no hook for any of them.
    */
   | { type: 'screen'; shows: LocalKind }
+  /** A turn ended and Claude Code went on with a prompt sent during it, which no hook says (#694). */
+  | { type: 'went-on' }
   | { type: 'screen'; shows: 'prompt'; back: FlightStatus };
 
 /** What a flight between turns does that sends no hook: a menu is open, or a command runs. */
@@ -56,6 +58,8 @@ export function nextStatus(
       // auto-resume took over) it is idle, not done: the user has heard of that turn already.
       if (event.scheduled) return current === 'done' || current === 'idle' ? 'paused' : current;
       return current === 'paused' ? 'idle' : current;
+    case 'went-on':
+      return AT_REST.includes(current) ? 'working' : current;
     case 'screen':
       if (event.shows === 'prompt') return event.back;
       return event.shows === 'menu' ? 'needs-you' : 'working';

@@ -44,6 +44,7 @@ describe('what a phone may ask', () => {
       ['GET', '/assistant/level'],
       ['POST', '/assistant/asks/a1'],
       ['POST', '/assistant/start'],
+      ['POST', '/assistant/interrupt'],
       ['GET', '/assistant/repeat'],
       ['POST', '/assistant/repeat'],
       ['DELETE', '/assistant/repeat'],

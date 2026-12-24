@@ -1134,6 +1134,7 @@ export function Board({
                         onAssistantNoted={() => patchLayouts({ assistantNoted: true })}
                         onSettings={() => setSettingsOpen('assistant')}
                         onAssistantLevel={assistant.setLevel}
+                        onStopAssistant={assistant.onStop}
                       />
                       <ResumeBanner
                         onResumeAll={resumeAll}

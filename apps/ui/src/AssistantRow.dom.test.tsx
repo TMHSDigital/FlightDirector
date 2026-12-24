@@ -80,9 +80,14 @@ describe('AssistantRow', () => {
     expect(open.textContent).toContain('idle');
     click(open);
     expect(on.show).toHaveBeenCalledTimes(1);
-    click(button('Stop') as HTMLElement);
-    expect(on.stop).toHaveBeenCalledTimes(1);
+    // Nothing to stop at rest (#694).
+    expect(button('Stop')).toBeUndefined();
     expect(button('Start Assistant')).toBeUndefined();
+    for (const status of ['working', 'needs-you'] as const) {
+      const busy = show('running', { flight: flight({ status }) });
+      click(busy.button('Stop') as HTMLElement);
+      expect(busy.on.stop).toHaveBeenCalledTimes(1);
+    }
   });
 
   it('says what it is doing while it works, and why it stopped (#693)', () => {

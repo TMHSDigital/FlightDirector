@@ -33,6 +33,9 @@ export class AssistantLog {
   /** The Assistant's turn now, and who started it (#542); none between turns. */
   #turn: () => { turn: number; startedBy: TurnStarter } | null = () => null;
 
+  /** Told each action done: a line of the Assistant's with no outcome to it (#694). */
+  onDone: (tool: string) => void = () => {};
+
   constructor(file: string | null, now: () => number = Date.now) {
     this.#file = file;
     this.#now = now;
@@ -57,6 +60,7 @@ export class AssistantLog {
       ...(entry.outcome ? { outcome: scrubSecrets(entry.outcome).slice(0, 200) } : {}),
       ...(this.#turnNow() ?? {}),
     });
+    if (!line.outcome) this.onDone(line.tool);
     const file = this.#file;
     if (!file) {
       this.#memory = [...this.#memory, line].slice(-MAX_MEMORY);

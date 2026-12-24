@@ -7,7 +7,8 @@ import type { FlightInfo, FlightStatus, HookPayload } from '@fd/shared';
 export type Activity = Pick<FlightInfo, 'turnSince' | 'tool' | 'turns' | 'workedMs' | 'lastTurnMs'>;
 
 /** A turn runs while Claude works on a prompt, a wait for the user included. */
-const turnRuns = (status: FlightStatus): boolean => status === 'working' || status === 'needs-you';
+export const turnRuns = (status: FlightStatus): boolean =>
+  status === 'working' || status === 'needs-you';
 
 /** What stays of an activity between turns: the count of turns and the time they took. */
 function kept(activity: Activity): Activity {

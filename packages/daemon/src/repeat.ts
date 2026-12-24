@@ -312,11 +312,13 @@ export class RepeatService {
 
   /**
    * The user sent a flight something from the app, a tile, or a phone (Enter, or a prompt): for
-   * the Assistant, the turns from here on are the user's, at their level.
+   * the Assistant, the turns from here on are the user's, at their level. One sent from the app
+   * into a turn that runs (`joins`, #694) lifts nothing: a turn the repeat or a report note
+   * started stays at Limited to its end.
    */
-  userActed(flightId: string): void {
+  userActed(flightId: string, joins = false): void {
     const me = assistantOf(this.#deps.flights());
-    if (!me || me.id !== flightId) return;
+    if (!me || me.id !== flightId || (joins && this.#limited)) return;
     this.#userAt = this.#now();
     this.#typedBy = 'user';
     if (!this.#limited) return;

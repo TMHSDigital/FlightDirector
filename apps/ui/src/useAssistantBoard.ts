@@ -10,7 +10,7 @@ import {
 import type { DockviewApi } from 'dockview-react';
 import { type RefObject, useEffect, useRef } from 'react';
 import type { AssistantInList } from './AssistantListPanel';
-import { assistantOf, assistantRowState } from './assistant';
+import { assistantBusy, assistantOf, assistantRowState } from './assistant';
 import type { DaemonClient } from './client';
 import type { FlightActions } from './daemon';
 import { flightLabel } from './layout';
@@ -127,15 +127,18 @@ export function useAssistantBoard({
       return;
     }
     actions.prompt([helper.id], filled.text).then((result) => {
-      if (result.sent.length === 0) {
-        onError('The Assistant is busy. Try again once it is idle.');
-      }
+      const why = assistantBusy(result);
+      if (why) onError(why);
     }, failed('reach the Assistant'));
   };
   const assistantState = assistantRowState({ enabled: assistantOn, flight: assistant, signedOut });
+  // What it does now, or its whole session (#694).
   const stopAssistant = () => {
+    actions.interruptAssistant().catch(failed('stop the Assistant'));
+  };
+  const endAssistant = () => {
     if (!assistant) return;
-    actions.stop(assistant.id).catch(failed('stop the Assistant'));
+    actions.stop(assistant.id).catch(failed("end the Assistant's session"));
   };
   // Its tile in a window of its own, like any flight's; not offered while it is in one.
   const popOutAssistant =
@@ -161,12 +164,13 @@ export function useAssistantBoard({
     onShow: goToAssistant,
     onStart: startAssistant,
     onStop: stopAssistant,
+    onEnd: endAssistant,
     onPopOut: onPhone ? undefined : popOutAssistant,
     onSignIn: () => useBoard.getState().openSignIn(),
     onAsk: async (text) => {
       const helper = assistantOf(useBoard.getState().flights);
-      if (!helper || helper.exit) return false;
-      return (await actions.prompt([helper.id], text)).sent.length > 0;
+      if (!helper || helper.exit) return 'The Assistant is not running.';
+      return assistantBusy(await actions.prompt([helper.id], text));
     },
     fill: fillQuick,
     onAnswerAsk: actions.answerAssistantAsk,

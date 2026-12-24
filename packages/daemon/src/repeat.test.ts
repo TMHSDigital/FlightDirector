@@ -305,6 +305,17 @@ describe('a turn the repeat started', () => {
     expect(repeat.inRepeatTurn()).toBe(false);
   });
 
+  it('stays at Limited when a message from the app joins a turn it started (#694)', () => {
+    repeat.appTyped();
+    assistant('working');
+    repeat.userActed('me', true);
+    expect(repeat.inRepeatTurn()).toBe(true);
+    // The next one, once it rests, is a turn of the user's own.
+    assistant('done');
+    repeat.userActed('me');
+    expect(repeat.inRepeatTurn()).toBe(false);
+  });
+
   it('runs a turn a report note started at Limited too, until the user sends something (#534)', () => {
     expect(repeat.inRepeatTurn()).toBe(false);
     repeat.appTyped();

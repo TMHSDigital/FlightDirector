@@ -148,7 +148,13 @@ describe('protected controls', () => {
     const board = source('commands.ts');
     expect(board).toMatch(/c\.id === 'app:quit' \? \{ \.\.\.c, protected: true \}/);
     expect(board).toMatch(/assistantDriving && c\.protected/);
-    for (const id of [/id: 'app:assistant',/, /id: 'app:assistantPopOut',/, /id: `assistant:/]) {
+    for (const id of [
+      /id: 'app:assistant',/,
+      /id: 'app:assistantPopOut',/,
+      /id: 'app:assistantStop',/,
+      /id: 'app:assistantEnd',/,
+      /id: `assistant:/,
+    ]) {
       const at = id.exec(board)?.index ?? -1;
       expect(at, String(id)).toBeGreaterThan(-1);
       expect(board.slice(at, board.indexOf('run:', at)), String(id)).toContain('protected: true');

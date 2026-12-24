@@ -208,6 +208,9 @@ export const FLIGHT_PATHS: Record<string, FixedRoute> = {
     POST: async ({ req, res, services }) => {
       const body = await readJson(req, res, PromptFlightsRequest);
       if (!body) return;
+      const working = new Set(
+        body.flightIds.filter((id) => services.registry.find(id)?.status === 'working'),
+      );
       const result = services.registry.promptFlights(
         body.flightIds,
         body.prompt,
@@ -215,7 +218,7 @@ export const FLIGHT_PATHS: Record<string, FixedRoute> = {
       );
       // Only a prompt typed now is the user's turn (#474): one skipped or queued leaves a turn the
       // repeat started at Limited, and one typed later is typed on a hook, which proves nothing.
-      for (const id of result.sent) services.repeat.userActed(id);
+      for (const id of result.sent) services.repeat.userActed(id, working.has(id));
       sendJson(res, 200, result satisfies PromptFlightsResponse);
     },
   },

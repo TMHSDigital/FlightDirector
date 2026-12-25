@@ -1675,7 +1675,9 @@ describe('hooks API', () => {
       await call('POST', `/hooks/${id}`, { hook_event_name: 'Stop' }, wrong);
       // A hook the daemon knows, sent rightly, says nothing.
       await call('POST', `/hooks/${id}`, { hook_event_name: 'Stop' });
-      const lines = warn.mock.calls.map((c) => String(c[0]));
+      // Only this flight: on a slow run a timer of an earlier test can warn about its own.
+      const said = warn.mock.calls.map((c) => String(c[0]));
+      const lines = said.filter((line) => line.includes(id));
       expect(lines).toHaveLength(3);
       expect(lines[0]).toContain(
         `a hook for flight ${id} could not be read (fields at fault: hook_event_name)`,

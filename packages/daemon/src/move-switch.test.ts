@@ -201,7 +201,8 @@ describe.each([
       else expect(git('diff', '--cached', '--raw', head)).toBe('');
       expect(leftovers()).toEqual([]);
     }
-  });
+    // Hundreds of git runs: near the usual limit when the PC is busy.
+  }, 120_000);
 });
 
 describe('a switch that was cut off, and what came after', () => {

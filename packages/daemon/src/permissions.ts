@@ -18,7 +18,7 @@ import {
   type PermissionChange,
 } from '@fd/shared';
 import { z } from 'zod';
-import { bashSignals } from './bash-signals.js';
+import { type CardSpeech, cardSpeech } from './card-speech.js';
 import type { PermissionOutcome } from './flight-record.js';
 import { flightRoot } from './flights.js';
 import { guarded } from './listeners.js';
@@ -616,6 +616,7 @@ export interface Lapse {
 
 interface Pending {
   card: PermissionCard;
+  speech: CardSpeech;
   /** The mission the asking flight is in; null for a flight in no mission. */
   missionId: string | null;
   input: Input;
@@ -670,6 +671,11 @@ export class PermissionDesk {
   /** Every waiting card, in a mission or not. */
   allCards(): PermissionCard[] {
     return [...this.#pending.values()].map((p) => p.card);
+  }
+
+  /** What is said aloud of a waiting card (#712). */
+  speech(id: string): CardSpeech | undefined {
+    return this.#pending.get(id)?.speech;
   }
 
   /** Every waiting card's id, in a mission or not. */
@@ -746,9 +752,10 @@ export class PermissionDesk {
           ? own
           : ruleFor(tool, input, root, inside);
     const like = rule && (missionId === null ? rememberText(rule) : ruleText(rule));
-    // What a shell command may do beyond reading in its own folder, as tags (#505).
-    const command = SHELL_TOOLS.has(tool) ? text(input?.command) : '';
-    const signals = command ? bashSignals(command, root) : [];
+    // What it may do beyond reading in its own folder, as tags (#505), and in words to be read
+    // aloud (#712): both from the whole call, before anything is cut.
+    const speech = cardSpeech({ tool, input }, root, byRule);
+    const { signals } = speech;
     const card: PermissionCard = {
       id,
       flightId: flight.id,
@@ -769,7 +776,7 @@ export class PermissionDesk {
     };
     const answer = new Promise<HookAnswer>((resolve) => {
       const timer = setTimeout(() => this.#settle(id, {}, 'timeout'), this.#holdMs);
-      this.#pending.set(id, { card, missionId, input, rule, agent, resolve, timer });
+      this.#pending.set(id, { card, speech, missionId, input, rule, agent, resolve, timer });
     });
     trace.info(
       'cards',

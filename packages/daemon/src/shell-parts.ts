@@ -32,6 +32,8 @@ export interface ShellParts {
   parts: ShellPart[];
   /** Code or text another program may run (node -e, awk, Start-Process), not followed further. */
   opaque: string[];
+  /** The files a `>` empties or overwrites, not one that only adds (`>>`). */
+  overwrites: string[];
   /** Some of the line could not be followed: it may run anything. */
   unsure: boolean;
   /** Words looked at so far, to stop at MAX_LOOKED. */
@@ -60,6 +62,7 @@ abstract class Reader {
   depth = 0;
   unsure = false;
   commands: Command[] = [];
+  overwrites: string[] = [];
 
   constructor(readonly src: string) {}
 
@@ -274,7 +277,10 @@ class BashReader extends Reader {
       return;
     }
     const text = /^<<</.test(this.src.slice(this.pos, this.pos + 3));
+    const from = this.pos;
     while (/[<>|&]/.test(this.at()) && this.at()) this.pos++;
+    // Not >> (it adds), nor >& (into another stream).
+    const over = /^(>\|?|&>|<>)$/.test(this.src.slice(from, this.pos));
     this.#space(false);
     if (/[<>]/.test(this.at()) && this.at(1) === '(') {
       this.pos += 2;
@@ -283,6 +289,7 @@ class BashReader extends Reader {
     }
     const word = this.#word();
     if (text) command.stdin = word.text;
+    else if (over) this.overwrites.push(word.text);
   }
 
   #readHeredocs(): void {
@@ -315,6 +322,7 @@ class BashReader extends Reader {
     const text = inner.#quoted('');
     this.steps = inner.steps;
     this.commands.push(...inner.commands);
+    this.overwrites.push(...inner.overwrites);
     this.unsure ||= inner.unsure;
     return text;
   }
@@ -468,6 +476,7 @@ class BashReader extends Reader {
     inner.nest(() => inner.list(''));
     this.steps = inner.steps;
     this.commands.push(...inner.commands);
+    this.overwrites.push(...inner.overwrites);
     this.unsure ||= inner.unsure;
     return MANY;
   }
@@ -547,9 +556,16 @@ class PowerShellReader extends Reader {
           add({ text: MANY, glob: false });
         else mode = 'expression';
       } else if (c === '>' || (/[\d*]/.test(c) && this.at(1) === '>')) {
+        const at = this.pos;
         while (/[\d*>&]/.test(this.at()) && this.at()) this.pos++;
+        const over = /^[\d*]?>$/.test(this.src.slice(at, this.pos));
         this.#space();
-        if (!/[\n;|&)}]/.test(this.at()) && this.at()) this.#word();
+        if (!/[\n;|&)}]/.test(this.at()) && this.at()) {
+          const from = this.pos;
+          const { text } = this.#word();
+          const nowhere = /^\$null$/i.test(this.src.slice(from, this.pos));
+          if (over && !nowhere) this.overwrites.push(text);
+        }
       } else if (c === '<') {
         this.unsure = true;
         this.pos++;
@@ -700,6 +716,7 @@ class PowerShellReader extends Reader {
     const text = inner.#quoted(false);
     this.steps = inner.steps;
     this.commands.push(...inner.commands);
+    this.overwrites.push(...inner.overwrites);
     this.calls.push(...inner.calls);
     this.unsure ||= inner.unsure;
     return text;
@@ -765,7 +782,7 @@ export const programBase = (text: string): string =>
 
 /** The commands `command` would run. */
 export function shellParts(command: string, shell: Shell): ShellParts {
-  const out: ShellParts = { parts: [], opaque: [], unsure: false, looked: 0 };
+  const out: ShellParts = { parts: [], opaque: [], overwrites: [], unsure: false, looked: 0 };
   try {
     follow(command, shell, out, 0, true);
   } catch {
@@ -784,6 +801,7 @@ function follow(code: string, shell: Shell, out: ShellParts, depth: number, sure
   } finally {
     // What was found before it became too much still counts.
     out.unsure ||= reader.unsure;
+    out.overwrites.push(...reader.overwrites);
     if (reader instanceof PowerShellReader) out.opaque.push(...reader.calls);
     for (const { words, stdin } of reader.commands) {
       look(words, 0, stdin, shell, out, depth + 1, sure);
@@ -992,6 +1010,14 @@ function withInput(words: readonly ShellWord[], mark?: string): ShellWord[] {
 
 const isWrapper = (name: string, shell: Shell): boolean =>
   WRAPPERS.has(name) && !(shell === 'powershell' && PS_STARTERS.has(name));
+
+/** Whether a program only runs what it is given, so what it runs says more than its name. */
+export const runsWhatItIsGiven = (name: string): boolean =>
+  SHELLS.has(name) ||
+  POWERSHELLS.has(name) ||
+  WRAPPERS.has(name) ||
+  PS_STARTERS.has(name) ||
+  /^(cmd|eval|iex|invoke-expression|source|\.)$/.test(name);
 
 /** A rule's command as its words, or null when it is not one plain command. */
 export function plainWords(match: string): string[] | null {

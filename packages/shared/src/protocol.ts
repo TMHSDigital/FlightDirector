@@ -532,7 +532,16 @@ export type PermissionChange = z.infer<typeof PermissionChange>;
  * What a shell command on a permission card may do beyond reading in its own folder (#505), shown
  * as tags: advisory only, they change neither what asks nor what a rule covers.
  */
-export const BashSignal = z.enum(['deletes', 'network', 'outside', 'git-writes']);
+export const BashSignal = z.enum([
+  'deletes',
+  'network',
+  'outside',
+  'git-writes',
+  /** It sends something to others: a push, a package, a release, a comment (#712). */
+  'publishes',
+  /** It cannot be read to its end: code for another program, or what only the shell knows. */
+  'unclear',
+]);
 export type BashSignal = z.infer<typeof BashSignal>;
 
 /** The most characters of a subagent's id, and of its kind, a hook payload carries (#681). */
@@ -549,8 +558,8 @@ export const PermissionCard = z.object({
   description: z.string().max(1000).optional(),
   /** For Edit, MultiEdit, Write, and NotebookEdit: what it would change in the file. */
   change: PermissionChange.optional(),
-  /** For Bash: what the command may do beyond reading in its own folder (#505). */
-  signals: z.array(BashSignal).max(4).optional(),
+  /** What the call may do beyond reading in its own folder (#505, #712). */
+  signals: z.array(BashSignal).max(6).optional(),
   /** What "Allow like this" would cover, in words. Absent when no rule can cover this call. */
   like: z.string().max(300).optional(),
   /**

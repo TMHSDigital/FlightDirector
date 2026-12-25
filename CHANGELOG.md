@@ -2,6 +2,12 @@
 
 What changed in each FlightDirector release, newest first. Versions match the installer and the version under **Settings**, and each has a git tag (`v0.1.6` and so on). The design behind all of it is in [`docs/SPEC.md`](docs/SPEC.md).
 
+## Unreleased
+
+### Fixed
+
+- **The tags on a permission card miss much less.** A command inside another one (`bash -c "rm -rf src"`) had no tag, nor had `npm publish`, `gh pr merge`, or `docker system prune`. New are **publishes** and **cannot be checked**, and an edit's card now says when the file is outside the flight's folder (#712).
+
 ## 1.29.0 (2026-12-25)
 
 ### Added

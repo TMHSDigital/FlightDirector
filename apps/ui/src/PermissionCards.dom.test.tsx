@@ -311,7 +311,7 @@ describe('what a shell command may do (#505)', () => {
     const lists = document.querySelectorAll('.permission-signals');
     expect(lists).toHaveLength(1);
     expect([...(lists[0]?.querySelectorAll('li') ?? [])].map((li) => li.textContent)).toEqual([
-      'deletes files',
+      'deletes or overwrites',
       'network',
     ]);
   });

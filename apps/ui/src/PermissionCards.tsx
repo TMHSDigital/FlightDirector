@@ -292,19 +292,27 @@ function PermissionItem({
 
 /** What each tag says, and its tooltip (#505). */
 const SIGNAL_TEXT: Record<BashSignal, [string, string]> = {
-  deletes: ['deletes files', 'It removes, empties, or overwrites files or folders.'],
+  deletes: ['deletes or overwrites', 'It removes, empties, or overwrites something.'],
+  publishes: [
+    'publishes',
+    'It sends something to others: a push, a package, a release, a comment.',
+  ],
   outside: ['outside its folder', "It names a path outside this flight's own folder or worktree."],
+  unclear: [
+    'cannot be checked',
+    'Part of it is code for another program, or something only the shell knows, so these tags may miss something.',
+  ],
   'git-writes': ['git writes', 'It changes git history, branches, or the working tree.'],
   network: ['network', 'It reaches the network.'],
 };
 
 /**
- * What a shell command may do beyond reading in its own folder (#505), as tags read from its text:
+ * What a call may do beyond reading in its own folder (#505, #712), as tags read from its text:
  * a hint for a quick look, not a check. A command with none can still do any of these.
  */
 export function CardSignals({ signals }: { signals: readonly BashSignal[] }) {
   return (
-    <ul className="permission-signals" aria-label="What this command may do">
+    <ul className="permission-signals" aria-label="What this may do">
       {signals.map((s) => (
         <li key={s} title={SIGNAL_TEXT[s][1]}>
           {SIGNAL_TEXT[s][0]}

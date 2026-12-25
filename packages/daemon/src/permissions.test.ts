@@ -746,7 +746,7 @@ describe('PermissionDesk', () => {
     desk.ask(null, flight('f1', 'api'), bash('git push && rm -rf dist'));
     desk.ask(null, flight('f2', 'web'), bash('npm test'));
     const cards = desk.flightCards();
-    expect(cards[0]?.signals).toEqual(['deletes', 'git-writes', 'network']);
+    expect(cards[0]?.signals).toEqual(['deletes', 'publishes', 'git-writes', 'network']);
     expect(cards[1]).not.toHaveProperty('signals');
   });
 

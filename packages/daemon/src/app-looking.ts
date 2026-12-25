@@ -60,12 +60,6 @@ export class AppLooking {
     else this.#soon(BOARD_EVERY_MS);
   }
 
-  /** A flight's number now; an act names the one it was made for. */
-  rev(id: string): number {
-    this.#revs.observe(...this.#source.revs());
-    return this.#revs.of(id);
-  }
-
   ready(connection: AppConnection): (message: AppMessage) => void {
     this.#apps.set(connection, '');
     void this.#send();

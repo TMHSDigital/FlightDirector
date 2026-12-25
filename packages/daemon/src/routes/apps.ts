@@ -1,12 +1,6 @@
 // Connected apps, as Settings at the PC drives them (docs/SPEC.md, Connected apps; #691). These
 // carry the app's own token, and none is on the phone listener's list.
-import {
-  AppAnswersRequest,
-  AppDigitsRequest,
-  AppsFieldRequest,
-  AppsLabelRequest,
-  AppsOnRequest,
-} from '@fd/shared';
+import { AppAnswersRequest, AppDigitsRequest, AppsLabelRequest, AppsOnRequest } from '@fd/shared';
 import { readJson, sendJson } from '../http-body.js';
 import type { FixedRoute, Route } from './types.js';
 
@@ -54,37 +48,6 @@ export const APPS_PATHS: Record<string, FixedRoute> = {
       if (!body) return;
       await services.apps.setLabel(body.label);
       sendJson(res, 200, services.apps.state());
-    },
-  },
-  // Whether an app may act (#691): the user's answer, and End now.
-  '/apps/acts': {
-    POST: async ({ req, res, services }) => {
-      const body = await readJson(req, res, AppDigitsRequest);
-      if (!body) return;
-      const refused = await services.apps.acts.allow(body.digits);
-      if (refused) sendJson(res, 409, { error: refused });
-      else sendJson(res, 200, {});
-    },
-    DELETE: ({ res, services }) => {
-      services.apps.acts.refuse();
-      services.apps.acts.end('ended');
-      sendJson(res, 200, {});
-    },
-  },
-  '/apps/acts/field': {
-    POST: async ({ req, res, services }) => {
-      const body = await readJson(req, res, AppsFieldRequest);
-      if (!body) return;
-      services.apps.acts.fieldFocused(body.focused);
-      sendJson(res, 200, {});
-    },
-  },
-  '/apps/acts/again': {
-    // Counts only from a real mouse or keyboard, as the digits that let an app act do.
-    POST: async ({ res, services }) => {
-      const refused = await services.apps.acts.askAgain();
-      if (refused) sendJson(res, 409, { error: refused });
-      else sendJson(res, 200, {});
     },
   },
   '/apps/acts/log': {

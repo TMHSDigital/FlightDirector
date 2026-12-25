@@ -345,7 +345,7 @@ export interface CreateOptions {
   /** The sign-in flight: `claude auth login`, no hooks; `args` and the prompt must be absent. */
   signIn?: boolean;
   /** The Assistant started it for the user; kept through Resume and Start again. */
-  startedBy?: 'assistant' | 'app';
+  startedBy?: 'assistant';
   /** The GitHub issue it works on; from a worktree branch `issue-<n>` when not given. */
   issue?: number;
   /** Resumed after the last run cut its turn off (#553): shown so until its next prompt. */
@@ -447,23 +447,11 @@ interface Typing {
   tries: number;
   /** Enter was pressed. */
   entered: boolean;
-  /** What the box held when FlightDirector pressed it. */
-  shown?: string;
   /** The user typed in its tile since, so a late Enter would send what is theirs. */
   usersToo?: boolean;
   /** Told once: why it was not taken, or null. */
   settled: ((why: string | null) => void)[];
 }
-
-/** A box's text without its line breaks, which change with the width of the tile. */
-const words = (text: string) => text.replace(/\s+/g, '');
-/** Whether a prompt is still in the box, whatever the user typed after it. */
-const standsThere = (box: string | null, typed: Typing) =>
-  !!box &&
-  // Without `shown` it was the user's Enter, and only what was there before is known.
-  (typed.shown === undefined ? box !== words(typed.before) : box.includes(words(typed.shown)));
-/** How long Claude may take to begin on a prompt that left its box. */
-const UNSURE_MS = 60_000;
 
 interface Flight {
   info: FlightInfo;
@@ -508,14 +496,6 @@ interface Flight {
   draftAt: number;
   /** When a key was last pressed in its tile (not a focus or mouse report of the terminal's). */
   keyAt?: number;
-  /**
-   * Until when a prompt given up on keeps others away (#691): one that may stand in its box, as
-   * long as it may, since a next one would go out with it; one that left it, for a minute, since
-   * Claude may still begin on it.
-   */
-  leftover?: number;
-  /** The prompt typed last, once it is settled (see giveUpTyping). */
-  typed?: Typing;
   /** A prompt queued for the end of its turn (#344), in memory only. */
   queued?: string;
   /** What of it the Assistant queued (#707): `all`, or `some` beside the user's own. */
@@ -1065,7 +1045,6 @@ export class FlightRegistry {
     let changed = false;
     flight.promptUntil = 0;
     flight.draftAt = 0;
-    delete flight.leftover;
     // One that came between the paste and its Enter is another prompt (a background agent's).
     if (flight.typing?.entered) this.#settle(flight, null);
     if (flight.info.notTaken) {
@@ -1813,7 +1792,6 @@ export class FlightRegistry {
     // Text typed and not yet sent is a draft; Enter sends it, Ctrl+C, Ctrl+U, or Esc drop it.
     if (/[\r\n]/.test(data) || data === '\x03' || data === '\x15' || data === '\x1b') {
       flight.draftAt = 0;
-      if (data === '\x03' || data === '\x15') delete flight.leftover;
     } else if (hasPrintable(data)) {
       flight.draftAt = this.#now();
     }
@@ -1962,13 +1940,11 @@ export class FlightRegistry {
 
   /**
    * Whether the user seems to be writing a prompt in this flight: something was typed in its
-   * tile and not sent, within the last DRAFT_MS, or a prompt that was given up on stands there.
-   * Text pasted now would be sent with it.
+   * tile and not sent, within the last DRAFT_MS. Text pasted now would be sent with theirs.
    */
   hasDraft(flightId: string): boolean {
     const flight = this.#flights.get(flightId);
     if (!flight) return false;
-    if (flight.leftover !== undefined && this.#now() < flight.leftover) return true;
     return flight.draftAt > 0 && this.#now() - flight.draftAt < DRAFT_MS;
   }
 
@@ -2192,7 +2168,6 @@ export class FlightRegistry {
         delete flight.info.notTaken;
         this.#pushList(flight);
       }
-      typing.shown = text;
     }
     this.input(id, '\r');
     // No screen to tell by, or no UserPromptSubmit to wait for.
@@ -2231,7 +2206,6 @@ export class FlightRegistry {
   #settle(flight: Flight, why: string | null): void {
     const typing = flight.typing;
     delete flight.typing;
-    if (typing) flight.typed = typing;
     for (const told of typing?.settled.splice(0) ?? []) told(why);
   }
 
@@ -2244,24 +2218,6 @@ export class FlightRegistry {
     const typing = this.#flights.get(flightId)?.typing;
     if (!typing) return Promise.resolve(null);
     return new Promise((resolve) => typing.settled.push(resolve));
-  }
-
-  /**
-   * Forget a prompt that was typed but not taken: no late Enter sends it after all (#691). Returns
-   * whether it left the box: Enter was pressed, and it does not stand there now. Even one that
-   * does can still begin, when Claude is so slow that it has not read that Enter yet.
-   */
-  giveUpTyping(flightId: string): boolean {
-    const flight = this.#flights.get(flightId);
-    if (!flight) return false;
-    const typed = flight.typing ?? flight.typed;
-    const { shows, text } = this.#screen(flight);
-    const box = shows === 'prompt' || shows === 'busy' ? words(text) : null;
-    const sent = typed?.entered === true && !standsThere(box, typed);
-    // Unless the box is seen to be empty after Enter, something may stand there.
-    flight.leftover = sent && box === '' ? this.#now() + UNSURE_MS : Number.POSITIVE_INFINITY;
-    this.#settle(flight, 'it was given up');
-    return sent;
   }
 
   /** Apply the status reducer; returns whether the status changed. */

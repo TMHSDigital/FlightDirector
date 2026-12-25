@@ -9,11 +9,3 @@ export const NODE_PTY_WIN32_FILES = [
   'prebuilds/win32-x64/conpty/conpty.dll',
   'prebuilds/win32-x64/conpty/OpenConsole.exe',
 ];
-
-// The same for koffi, which main uses for the keyboard check of Connected apps (#691), relative to
-// node_modules: its own files, and the package with its win32-x64 binary.
-export const KOFFI_WIN32_FILES = [
-  'koffi/index.cjs',
-  'koffi/src/koffi/index.cjs',
-  '@koromix/koffi-win32-x64/win32_x64/koffi.node',
-];

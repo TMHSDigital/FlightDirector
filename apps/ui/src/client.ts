@@ -183,7 +183,6 @@ export class DaemonClient {
       else if (msg.type === 'assistant-repeat') events.onAssistantRepeat?.(msg.state);
       else if (msg.type === 'daemon-errors') events.onDaemonErrors?.(msg.unseen);
       else if (msg.type === 'recording') events.onRecording?.(msg.state);
-      else if (msg.type === 'app-acts') return;
       else if (msg.type === 'error') {
         console.error('daemon:', msg.message);
         events.onError?.(msg.message, msg.stray === true);

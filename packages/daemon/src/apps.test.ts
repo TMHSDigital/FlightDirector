@@ -20,8 +20,6 @@ afterEach(async () => {
 const fakeHost = () => {
   const host = {
     kept: {} as Record<string, string>,
-    /** How often the keyboard was asked about: never, for a pairing. */
-    keyboard: 0,
     storage: true,
   };
   const api: AppHost = {
@@ -31,24 +29,7 @@ const fakeHost = () => {
       return host.storage;
     },
     forget: async (app) => delete host.kept[app],
-    watch: async (on) => {
-      if (on) host.keyboard++;
-      return false;
-    },
-    count: async () => {
-      host.keyboard++;
-      return false;
-    },
     show: async () => true,
-    presses: async () => true,
-    press: async () => false,
-    program: async () => null,
-    debugged: async () => false,
-    tell: async () => true,
-    typed: async () => {
-      host.keyboard++;
-      return null;
-    },
   };
   return { host, api };
 };
@@ -119,7 +100,6 @@ describe('connected apps: pairing (#691)', () => {
     const app = await paired();
     expect(fake.host.kept[app.id]).toBe(b64(app.key));
     // Typed, pasted, or sent by another tool: nobody asks.
-    expect(fake.host.keyboard).toBe(0);
     expect(await readFile(path.join(dir, 'connected-apps.json'), 'utf8')).not.toContain(
       b64(app.key),
     );
@@ -131,7 +111,6 @@ describe('connected apps: pairing (#691)', () => {
       version: '9.9.9',
       startedAt: 5,
       computer: { label: 'This PC' },
-      acts: 'none',
     });
     expect(JSON.stringify(link.hello)).not.toContain(os.hostname());
   });

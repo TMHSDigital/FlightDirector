@@ -141,60 +141,14 @@ export async function hello(port, id, key, app, links = [1]) {
 }
 
 /**
- * Ask to act, once hello said that acts are "closed" (with "none" there is nothing to ask).
- * `show` gets the six digits for the user to type in FlightDirector. Resolves to null when it was
- * not allowed; else `act` sends one act and resolves to its result, or to why the Allow ended.
+ * Pass on the user's spoken answer to a card, by the id of its wait on the board: `what` is
+ * { do: 'allow' }, { do: 'deny', note? }, or { do: 'pick', answers }, with the words that were
+ * heard. Resolves to 'done', 'gone', 'off', 'click', or 'unfit'; null when the connection broke:
+ * then the same answer may be sent once more after the next hello.
  */
-export async function askToAct(link, show, note = () => {}) {
-  const mine = randomBytes(32);
-  link.send({ type: 'acts.ask', commit: b64(sha256('fd-app-acts-commit-1', mine)) });
-  const reply = await link.next(['acts.nonce', 'acts']);
-  if (reply?.type !== 'acts.nonce') return null;
-  link.send({ type: 'acts.open', nonce: b64(mine) });
-  // With no context argument: an empty one gives other bytes.
-  const exported = link.socket.exportKeyingMaterial(32, 'fd-app-acts-1');
-  const theirs = unb64(reply.nonce);
-  const number = sha256('fd-app-acts-digits-1', exported, mine, theirs).readUInt32BE(0) % 1_000_000;
-  const digits = String(number).padStart(6, '0');
-  show(digits);
-  const answer = await link.next('acts');
-  if (answer?.state !== 'open') return null;
-  const grant = unb64(answer.grant);
-  const bind = link.socket.exportKeyingMaterial(32, 'fd-app-acts-bind-1');
-  note({ nonce: b64(mine), exported: b64(exported), digits, bind: b64(bind) });
-  return { ...acting(link, grant, bind), left: answer.left, grant };
-}
-
-/** After the connection broke off: go on with the Allow that `grant` is from. */
-export async function resumeActing(link, grant, note = () => {}) {
-  const bind = link.socket.exportKeyingMaterial(32, 'fd-app-acts-bind-1');
-  link.send({ type: 'acts.resume', mac: b64(hmac(grant, 'resume', bind)) });
-  const answer = await link.next('acts');
-  if (answer?.state !== 'open') return null;
-  if (!timingSafeEqual(unb64(answer.mac), hmac(grant, 'resumed', bind))) return null;
-  note({ bind: b64(bind) });
-  return acting(link, grant, bind);
-}
-
-function acting(link, grant, bind) {
-  const result = async () => {
-    const m = await link.next(['act.result', 'acts']);
-    if (!m || m.type === 'acts') return m;
-    if (!timingSafeEqual(unb64(m.mac), hmac(grant, 'result', bind, m.body))) return null;
-    return JSON.parse(m.body);
-  };
-  return {
-    act: (what) => {
-      const body = JSON.stringify({ id: b64(randomBytes(12)), ...what });
-      link.send({ type: 'act', body, mac: b64(hmac(grant, 'act', bind, body)) });
-      return result();
-    },
-    look: (id) => {
-      link.send({ type: 'act.look', id });
-      return result();
-    },
-    end: () => link.send({ type: 'acts.end' }),
-  };
+export async function answer(link, card, what, heard, voice = 'off') {
+  link.send({ type: 'answer', card, heard, voice, ...what });
+  return (await link.next('answered'))?.result ?? null;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

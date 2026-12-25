@@ -3,12 +3,10 @@
 // that belong to them, all made up for the recording. Run `pnpm build` first.
 //
 //   node scripts/app-link/record.mjs <file.json>           pairing and looking
-//   node scripts/app-link/record.mjs <file.json> acting    pairing and acting, as if it were offered
-//   node scripts/app-link/record.mjs <file.json> break     the same, a break, and going on after it
+//   node scripts/app-link/record.mjs <file.json> answers   pairing and answering cards by voice
 import { writeFileSync } from 'node:fs';
-import { setTimeout as sleep } from 'node:timers/promises';
 import tls from 'node:tls';
-import { askToAct, hello, pair, resumeActing } from './client.mjs';
+import { answer, hello, pair } from './client.mjs';
 import { standIn } from './stand-in.mjs';
 
 const file = process.argv[2];
@@ -45,12 +43,11 @@ async function recorded(act) {
 }
 
 const what = process.argv[3] ?? 'looking';
-if (!['looking', 'acting', 'break'].includes(what)) {
-  console.error('Record looking, acting, or break.');
+if (!['looking', 'answers'].includes(what)) {
+  console.error('Record looking or answers.');
   process.exit(1);
 }
-const acting = what !== 'looking';
-const it = await standIn({ acting });
+const it = await standIn();
 await it.apps.startPairing();
 let values;
 const pairing = await recorded(() =>
@@ -64,81 +61,12 @@ const pairing = await recorded(() =>
   ),
 );
 const { id, key } = pairing.result;
-let grant;
-/** Say hello and get one Allow. */
-const allowed = async () => {
-  const link = await hello(it.port(), id, key, 'Test client');
-  const first = await link.next('board');
-  let answered;
-  const may = await askToAct(
-    link,
-    (digits) => {
-      answered = it.allow(digits);
-    },
-    (v) => {
-      grant = v;
-    },
-  );
-  await answered;
-  return { link, first, may };
-};
-/** One Allow, each act once, a permission's id sent as a question's, no press, and the end. */
-const acts = async () => {
-  const { link, first, may } = await allowed();
-  const { startedAt } = first.flights[0];
-  const flight = 'f-1';
-  await may.act({ do: 'prompt', flight, rev: first.flights[0].rev, text: 'fix the tests' });
-  await may.act({ do: 'start', folder: first.folders[0].id, name: 'api', text: null });
-  it.next();
-  const asks = await link.next('board');
-  const { rev } = asks.flights[0];
-  await may.act({ do: 'answer', flight, rev, wait: 'w-1', answers: [{ picks: [0] }] });
-  it.next();
-  const next = await link.next('board');
-  const answer = { do: 'answer', flight, rev: next.flights[0].rev, wait: 'w-2' };
-  await may.act({ ...answer, answers: [{ picks: [1] }] });
-  it.pressing(false);
-  await may.act({ do: 'stop', flight, startedAt });
-  it.pressing(true);
-  await may.act({ do: 'stop', flight, startedAt });
-  may.end();
-  await link.next('acts');
-  link.socket.destroy();
-};
-/** One Allow, a prompt, and the connection breaks before its answer comes. */
-let held;
-const PROMPT = { id: 'prompt-1', do: 'prompt', flight: 'f-1', text: 'fix the tests' };
-const breaks = async () => {
-  const { link, first, may } = await allowed();
-  held = may.grant;
-  it.takes(500);
-  void may.act({ ...PROMPT, rev: first.flights[0].rev });
-  while (it.acted.length === 0) await sleep(20);
-  link.socket.destroy();
-  while (it.apps.state().apps[0].connected) await sleep(20);
-  await sleep(600);
-  it.takes(0);
-};
-/** A new connection goes on with it: what became of the prompt, one more act, and the end. */
-let again;
-const goesOn = async () => {
-  const link = await hello(it.port(), id, key, 'Test client');
-  const board = await link.next('board');
-  const may = await resumeActing(link, held, (v) => {
-    again = v;
-  });
-  await may.look(PROMPT.id);
-  await may.act({ do: 'stop', flight: 'f-1', startedAt: board.flights[0].startedAt });
-  may.end();
-  await link.next('acts');
-  link.socket.destroy();
-};
 const look = async () => {
   const link = await hello(it.port(), id, key, 'Test client');
   link.send({ type: 'ping' });
   await link.next('pong');
   await link.next('board');
-  for (let step = 0; step < 5; step++) {
+  for (let step = 0; step < 6; step++) {
     it.next();
     await link.next('board');
   }
@@ -148,8 +76,44 @@ const look = async () => {
   await it.apps.remove(id);
   await link.next('closing');
 };
-const second = await recorded({ looking: look, acting: acts, break: breaks }[what]);
-const third = what === 'break' ? await recorded(goesOn) : null;
+/** Every kind of answer, and every result: also with the switch turned off halfway. */
+const answering = async () => {
+  const link = await hello(it.port(), id, key, 'Test client');
+  await link.next('board');
+  const say = (card, what, heard, voice) => answer(link, card, what, heard, voice);
+  const step = async () => {
+    it.next();
+    await link.next('board');
+  };
+  await step();
+  await say('w-1', { do: 'allow' }, 'yes', 'user');
+  await it.answers(true);
+  await link.next('answers');
+  await say('w-1', { do: 'allow' }, 'yes, do it', 'user');
+  await say('w-1', { do: 'allow' }, 'yes, do it', 'user');
+  await say('w-1', { do: 'deny' }, 'no', 'user');
+  await step();
+  await say('w-2', { do: 'allow' }, 'yes', 'unsure');
+  await say('w-2', { do: 'pick', answers: [{ picks: [1] }] }, 'two', 'unsure');
+  await step();
+  const own = { other: 'whatever is quickest' };
+  const answers = [{ picks: [0] }, { picks: [0, 2] }, own, { picks: [7] }];
+  await say(
+    'w-3',
+    { do: 'pick', answers },
+    'one. one and three. tell it, whatever is quickest. eight',
+  );
+  await step();
+  await say('w-4', { do: 'allow' }, 'yes', 'user');
+  await say('w-4', { do: 'deny', note: 'keep the old page' }, 'no, keep the old page', 'user');
+  await step();
+  await say('w-6', { do: 'deny' }, 'no', 'user');
+  await it.answers(false);
+  await link.next('answers');
+  await say('w-5', { do: 'allow' }, 'yes', 'user');
+  link.socket.destroy();
+};
+const second = await recorded({ looking: look, answers: answering }[what]);
 await it.apps.dispose('quit');
 writeFileSync(
   file,
@@ -157,12 +121,7 @@ writeFileSync(
     {
       about: 'Made-up exchanges with connected apps, link 1. Bytes are base64url without padding.',
       pairing: { identity: 'pairing-1', values, lines: pairing.lines },
-      ...(acting
-        ? { acting: { identity: id, key: values.key, values: grant, lines: second.lines } }
-        : { looking: { identity: id, key: values.key, lines: second.lines } }),
-      ...(third && {
-        resumed: { identity: id, key: values.key, values: again, lines: third.lines },
-      }),
+      [what]: { identity: id, key: values.key, lines: second.lines },
     },
     null,
     2,

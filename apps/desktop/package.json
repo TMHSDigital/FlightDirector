@@ -13,8 +13,7 @@
   },
   "dependencies": {
     "@fd/daemon": "workspace:*",
-    "@fd/shared": "workspace:*",
-    "koffi": "3.5.1"
+    "@fd/shared": "workspace:*"
   },
   "devDependencies": {
     "electron": "45.7.0"

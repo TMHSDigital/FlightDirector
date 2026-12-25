@@ -49,7 +49,8 @@ describe('bashSignals (#505)', () => {
   it('finds the network, and git writes, after any separator', () => {
     expect(bashSignals('npm ci && curl -fsSL https://example.com/x.sh', ROOT)).toEqual(['network']);
     expect(bashSignals('Invoke-WebRequest https://example.com', ROOT)).toEqual(['network']);
-    expect(bashSignals('ssh host uptime; scp a host:b', ROOT)).toEqual(['network']);
+    expect(bashSignals('ssh host uptime', ROOT)).toEqual(['network']);
+    expect(bashSignals('scp a host:b', ROOT)).toEqual(['publishes', 'network']);
     expect(bashSignals('git push origin main', ROOT)).toEqual([
       'publishes',
       'git-writes',
@@ -160,5 +161,28 @@ describe('bashSignals (#505)', () => {
     }
     const commit = 'git commit -m "$(cat <<\'EOF\'\nfix: rm the old file > new\nEOF\n)"';
     expect(bashSignals(commit, ROOT)).toEqual(['git-writes']);
+  });
+
+  it('warns of what deletes or sends elsewhere, and not of what only looks (#712)', () => {
+    const table: [string, string[]][] = [
+      ['rm -rf /etc', ['deletes', 'outside']],
+      ['echo x >> ../other/a.txt', ['outside']],
+      ['git push -uf origin main', ['deletes', 'publishes', 'git-writes', 'network']],
+      ['curl -X DELETE https://example.com/a', ['deletes', 'publishes', 'network']],
+      ['curl -d @a.json https://example.com', ['publishes', 'network']],
+      ['curl -fsSL https://example.com', ['network']],
+      ['curl -d hi http://localhost:3000', ['network']],
+      ['aws dynamodb delete-table --table-name t', ['deletes', 'network']],
+      ['aws s3 cp s3://b/a a', ['network']],
+      ['git submodule foreach "rm -rf x"', ['deletes', 'unclear']],
+      ['npx prisma migrate reset', ['deletes']],
+      ['npm run deploy', ['publishes', 'network']],
+      ['kubectl get deploy', ['network']],
+      ['gh api /repos/a/b', ['network']],
+      ['grep -r "/api/users" src', []],
+      ["sed -i '/foo/d' a.txt", []],
+      ['git reflog', []],
+    ];
+    expect(table.map(([c]) => [c, bashSignals(c, ROOT)])).toEqual(table);
   });
 });

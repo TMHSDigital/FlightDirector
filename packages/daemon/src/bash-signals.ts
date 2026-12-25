@@ -20,7 +20,7 @@ const words = (text: string) => new Set(text.split(' '));
 
 /** Programs that delete or empty files, folders, or disks. */
 const DELETES = words(
-  'rm rmdir rd del erase unlink shred truncate rimraf remove-item ri clear-content clc set-content mkfs format diskpart clear-recyclebin wipefs',
+  'rm rmdir rd del erase unlink shred truncate rimraf remove-item ri clear-content clc set-content mkfs format diskpart clear-recyclebin wipefs dropdb',
 );
 
 /** Programs that reach the network. */
@@ -33,7 +33,7 @@ const GIT_NETWORK = words('push pull fetch clone ls-remote');
 
 /** git subcommands that change the history, the branches, or the working tree. */
 const GIT_WRITES = words(
-  'push pull reset checkout switch restore clean rebase merge commit cherry-pick revert stash am rm mv filter-branch filter-repo update-ref worktree reflog gc',
+  'push pull reset checkout switch restore clean rebase merge commit cherry-pick revert stash am rm mv filter-branch filter-repo update-ref worktree gc',
 );
 
 /** Package managers whose `publish` sends the package to everyone. */
@@ -42,18 +42,25 @@ const PACKAGES = words('npm pnpm yarn bun cargo poetry uv hatch pdm flit dart fl
 const DEPLOYS = words(
   'vercel netlify wrangler firebase heroku fly flyctl gcloud az aws kubectl terraform tofu pulumi serverless sls helm',
 );
-const DEPLOY_WORDS = words(
-  'deploy publish apply up release install upgrade create replace patch sync cp put put-object',
-);
-const DESTROY_WORDS = words(
-  'delete destroy uninstall terminate rm rb purge remove delete-object delete-bucket terminate-instances',
-);
+const DEPLOY_WORDS =
+  /^(?:deploy|publish|apply|up|release|install|upgrade|create|replace|patch|sync|cp|put|expose|scale|rollout|(?:put|create|update|modify|publish|send)-.+)$/;
+const DESTROY_WORDS =
+  /^(?:(?:delete|destroy|terminate|purge|remove|deregister)(?:-.+)?|uninstall|rm|rb)$/;
+/** A word after which such a program only looks: `kubectl get deploy`. */
+const LOOK_WORDS =
+  /^(?:(?:get|describe|list|head)(?:-.+)?|logs?|ls|status|show|diff|plan|info|version|help|top|explain|whoami|template|lint|history|validate|preview)$/;
 /** What gh does that only reads, or changes nothing at GitHub. */
 const GH_READS = words(
-  'list view status checks diff search download watch clone checkout browse completion help verify-asset verify token login logout refresh setup-git switch',
+  'list view status checks diff search download watch clone checkout browse completion help verify-asset verify token login logout refresh setup-git switch set-default',
 );
 const CONTAINERS = words('docker podman nerdctl docker-compose');
 const DATABASES = words('psql mysql mariadb sqlite3 sqlcmd duckdb clickhouse-client');
+/** Programs that take a request with a method of its own. */
+const REQUESTS = words('curl wget invoke-webrequest iwr invoke-restmethod irm');
+/** Programs that take a path as short as /etc, where another might take an option such as /s. */
+const PATH_TAKERS = words(
+  'rm rmdir unlink shred truncate cp mv tar chmod chown rsync tee touch mkdir ln',
+);
 
 /** In code another program runs: words that delete. */
 const DELETING_CODE =
@@ -68,6 +75,11 @@ const GIT_RUNS_MORE =
 const NO_FILE = words('/dev/null nul /dev/stdout /dev/stderr /dev/tty');
 /** A place only the shell knows, by a name that says it is not the flight's folder. */
 const FROM_VARIABLE = /(?:^|[\s"'=])(?:\$\{?home\b|\$env:\w+[\\/]|%\w+%[\\/])/i;
+
+/** A variable set for what comes after it. */
+const SETS_VARIABLE = /(?:^|[;&|(\n])\s*(?:export\s+)?[a-z_]\w*=|\$env:\w+\s*=/i;
+/** Text handed to the next program: `echo "..." | psql`, or PowerShell's own quoted text. */
+const PIPES_TEXT = /\b(?:echo|printf|write-output)\b[^|\n]*\|(?!\|)|^\s*@?["'][^|]*\|(?!\|)/i;
 
 /** The tags in the order a card shows them. */
 const ORDER: readonly BashSignal[] = [
@@ -121,9 +133,41 @@ export function gitCommand(args: readonly string[]): { sub: string; rest: string
   return { sub: (args[i] ?? '').toLowerCase(), rest: args.slice(i + 1) };
 }
 
-/** A push that overwrites or deletes something where it goes. */
-export const pushOverwrites = (rest: readonly string[]): boolean =>
-  rest.some((a) => /^(-f|--force\S*|-d|--delete|--mirror|--prune|[+:].+)$/.test(a));
+export interface Push {
+  remote: string | null;
+  /** The branches and tags it sends, and those it deletes there. */
+  sent: string[];
+  deleted: string[];
+  /** It may overwrite what is there. */
+  force: boolean;
+  tags: boolean;
+}
+
+/** What a `git push` does, from the words after it. */
+export function pushOf(rest: readonly string[]): Push {
+  const plain: string[] = [];
+  const push: Push = { remote: null, sent: [], deleted: [], force: false, tags: false };
+  let gone = false;
+  for (let i = 0; i < rest.length; i++) {
+    const word = rest[i] ?? '';
+    if (/^(-o|--push-option|--receive-pack|--exec)$/.test(word)) i++;
+    else if (/^--repo(=|$)/.test(word)) push.remote = word.slice(7) || (rest[++i] ?? null);
+    else if (/^--(force\S*|mirror|prune)$/.test(word)) push.force = true;
+    else if (/^--(tags|follow-tags)$/.test(word)) push.tags = true;
+    else if (word === '--delete') gone = true;
+    else if (/^-[a-z]+$/i.test(word)) {
+      push.force ||= word.includes('f');
+      gone ||= word.includes('d');
+    } else if (!word.startsWith('-')) plain.push(word);
+  }
+  push.remote ??= plain.shift() ?? null;
+  for (const ref of plain) {
+    push.force ||= ref.startsWith('+');
+    const name = ref.replace(/^\+?[^:]*:/, '').replace(/^\+/, '');
+    (gone || ref.startsWith(':') ? push.deleted : push.sent).push(name);
+  }
+  return push;
+}
 
 function gitSignals(args: readonly string[]): BashSignal[] {
   const { sub, rest } = gitCommand(args);
@@ -131,12 +175,14 @@ function gitSignals(args: readonly string[]): BashSignal[] {
   const found: BashSignal[] = [];
   if (GIT_NETWORK.has(sub)) found.push('network');
   const refs = (sub === 'branch' || sub === 'tag') && has(/^(-[dDfmM]|--delete|--force|--move)$/);
-  if ((GIT_WRITES.has(sub) && !(sub === 'worktree' && has(/^list$/))) || refs) {
+  const refLog = sub === 'reflog' && has(/^(expire|delete)$/);
+  if (refLog || (GIT_WRITES.has(sub) && !(sub === 'worktree' && has(/^list$/))) || refs) {
     found.push('git-writes');
   }
   if (sub === 'push' && !has(/^(-n|--dry-run)$/)) {
     found.push('publishes');
-    if (pushOverwrites(rest)) found.push('deletes');
+    const { force, deleted } = pushOf(rest);
+    if (force || deleted.length > 0) found.push('deletes');
   }
   if (
     (sub === 'clean' && !has(/^(-[a-z]*n[a-z]*|--dry-run)$/)) ||
@@ -147,10 +193,38 @@ function gitSignals(args: readonly string[]): BashSignal[] {
     (sub === 'stash' && has(/^(drop|clear)$/)) ||
     (sub === 'worktree' && has(/^remove$/)) ||
     sub === 'rm' ||
+    refLog ||
+    (sub === 'update-ref' && has(/^-d$/)) ||
     ((sub === 'branch' || sub === 'tag') && has(/^(-[dD]|--delete)$/))
   ) {
     found.push('deletes');
   }
+  // Its command runs in every submodule, and is not followed.
+  if (sub === 'submodule' && has(/^foreach$/)) {
+    found.push('unclear');
+    if (DELETING_CODE.test(rest.join(' '))) found.push('deletes');
+  }
+  return found;
+}
+
+/** What a request sends, but to this PC: curl, wget, and PowerShell's own. */
+function requestSignals(args: readonly string[]): BashSignal[] {
+  const found: BashSignal[] = [];
+  const line = args.join(' ');
+  if (/\/\/(localhost|127\.0\.0\.1|\[::1\])\b/i.test(line)) return found;
+  const method =
+    /(?:^| )-[a-zA-Z]*X ?(\w+)/.exec(line)?.[1] ??
+    /(?:^| )(?:--request|--method|-method)[ =:]?(\w+)/i.exec(line)?.[1];
+  const sends = args.some((a) =>
+    /^(-[a-zA-Z]*[dFT]|-d.+|--(data|form|json|upload-file|post-data|post-file|body)\S*|-(body|infile|form))$/.test(
+      /^-[a-z]{3,}$/i.test(a) ? a.toLowerCase() : a,
+    ),
+  );
+  if (/^delete$/i.test(method ?? '')) found.push('deletes');
+  const reads = method
+    ? /^(get|head|options)$/i.test(method)
+    : args.some((a) => /^(-G|--get)$/.test(a));
+  if (method ? !reads : sends && !reads) found.push('publishes');
   return found;
 }
 
@@ -158,11 +232,23 @@ function gitSignals(args: readonly string[]): BashSignal[] {
 export function commandSignals(program: string, args: readonly string[]): BashSignal[] {
   const lower = args.map((a) => a.toLowerCase());
   const plain = lower.filter((a) => !a.startsWith('-'));
-  const some = (set: ReadonlySet<string>) => plain.some((a) => set.has(a));
   const found: BashSignal[] = [];
   if (DELETES.has(program) || /^mkfs\./.test(program)) found.push('deletes');
   if (NETWORK.has(program)) found.push('network');
   if (program === 'git') found.push(...gitSignals(args));
+  if (REQUESTS.has(program)) found.push(...requestSignals(args));
+  // To `host:path`, which is no drive.
+  if (/^(scp|rsync)$/.test(program) && /^[^\\/\s:]{2,}:/.test(plain.at(-1) ?? '')) {
+    found.push('publishes');
+  }
+  if (
+    (program === 'prisma' && plain.includes('reset')) ||
+    (program === 'redis-cli' && plain.some((a) => /^(flushall|flushdb|del|unlink)$/.test(a))) ||
+    (/^mongo(sh)?$/.test(program) && /\b(drop\w*|delete\w*|remove)\s*\(/.test(lower.join(' '))) ||
+    (program === 'reg' && plain[0] === 'delete')
+  ) {
+    found.push('deletes');
+  }
   if (program === 'find' && args.includes('-delete')) found.push('deletes');
   if (program === 'out-file' && !lower.includes('-append')) found.push('deletes');
   if (program === 'tee' && !lower.some((a) => a === '-a' || a === '--append') && plain.length) {
@@ -186,6 +272,9 @@ export function commandSignals(program: string, args: readonly string[]): BashSi
       if (at !== 'pub' || plain[1] === 'publish') found.push('publishes', 'network');
       if (at === 'unpublish') found.push('deletes');
     }
+    if (at === 'run' && /^(deploy|publish|release)\b/.test(plain[1] ?? '')) {
+      found.push('publishes', 'network');
+    }
   }
   if (
     (program === 'gem' && plain[0] === 'push') ||
@@ -201,22 +290,44 @@ export function commandSignals(program: string, args: readonly string[]): BashSi
       const method = /(?:^| )(?:-x|--method)[ =]?(\w+)/.exec(lower.join(' '))?.[1];
       const fields = lower.some((a) => /^(-f|--field|--raw-field|--input)/.test(a));
       if (method === 'delete') found.push('deletes');
-      if (method ? method !== 'get' : fields) found.push('publishes');
+      const writes = plain[1] === 'graphql' ? /\bmutation\b/.test(lower.join(' ')) : fields;
+      if (method && plain[1] !== 'graphql' ? method !== 'get' : writes) found.push('publishes');
     } else if (plain[1] && !GH_READS.has(plain[1]) && plain[0] !== 'config') {
       found.push('publishes');
       if (/^(delete|remove|delete-asset)$/.test(plain[1])) found.push('deletes');
     }
   }
   if (DEPLOYS.has(program)) {
+    // The first word that says what it does counts, not a name after it.
+    const verb = plain.find(
+      (a) => LOOK_WORDS.test(a) || DEPLOY_WORDS.test(a) || DESTROY_WORDS.test(a),
+    );
+    const down =
+      program === 'aws' && /^(cp|sync)$/.test(verb ?? '') && !plain.at(-1)?.startsWith('s3:');
     // `vercel` alone deploys.
-    if (some(DEPLOY_WORDS) || (program === 'vercel' && plain.length === 0)) {
+    if ((verb && DEPLOY_WORDS.test(verb) && !down) || (program === 'vercel' && !plain.length)) {
       found.push('publishes');
     }
-    if (some(DESTROY_WORDS)) found.push('deletes');
+    if (verb && DESTROY_WORDS.test(verb)) found.push('deletes');
   }
   if (DATABASES.has(program) && args.some((a) => DELETING_SQL.test(a))) found.push('deletes');
   return found;
 }
+
+/** The words of a command that may name a place: no pattern to search for, no route of an API. */
+function placesIn(program: string, args: readonly string[]): readonly string[] {
+  if (program === 'gh') return args.filter((a) => !a.startsWith('/'));
+  if (!/^(sed|[gmn]?awk|[efz]?grep|rg|ag|ack)$/.test(program)) return args;
+  const given = args.findIndex((a) => /^(-e|-f|--regexp|--expression|--file)$/.test(a));
+  const at = given >= 0 ? given + 1 : args.findIndex((a) => !a.startsWith('-'));
+  return args.filter((_, i) => i !== at);
+}
+
+/** Whether a word is a short path from the root of the disk, as `/` and `/etc` are. */
+const nearRoot = (program: string, word: string): boolean =>
+  PATH_TAKERS.has(program) &&
+  /^\/[^/\s]*$/.test(word) &&
+  !(program === 'rmdir' && /^\/[sq]$/i.test(word));
 
 /** One command that is run, and what it may do. */
 export interface Step {
@@ -225,6 +336,8 @@ export interface Step {
   signals: BashSignal[];
   /** It may be only an argument of the program before it, which says it as well. */
   inner: boolean;
+  /** It runs somewhere else, or in cmd, and is said with the program that takes it there. */
+  within: boolean;
 }
 
 export interface CommandRead {
@@ -232,6 +345,10 @@ export interface CommandRead {
   steps: Step[];
   /** The files a `>` empties or overwrites. */
   overwrites: string[];
+  /** The files a `>>` adds to. */
+  appends: string[];
+  /** Some of what it is given (its input, a variable) is in no step. */
+  more: boolean;
   /** 'deletes' is only for those: nothing else in it deletes. */
   onlyOverwrites: boolean;
 }
@@ -245,6 +362,7 @@ export function readCommand(command: string, root?: string, shell: Shell = 'bash
   const overwrites = read.overwrites.filter((target) => !NO_FILE.has(target.toLowerCase()));
   if (unsure || opaque.length > 0) found.add('unclear');
   if (opaque.some((code) => DELETING_CODE.test(code))) found.add('deletes');
+  const appends = read.appends.filter((target) => !NO_FILE.has(target.toLowerCase()));
   if (root && FROM_VARIABLE.test(command)) found.add('outside');
   const steps = parts.map((part) => {
     const { program, args } = commandOf(part);
@@ -253,7 +371,13 @@ export function readCommand(command: string, root?: string, shell: Shell = 'bash
     // What it deletes, or where it sends something, only the shell knows.
     const risky = mine.includes('deletes') || mine.includes('publishes');
     if (risky && args.some((a) => a.includes(ANY) || a.includes(MANY))) found.add('unclear');
-    if (root && args.some((a) => namesOutside(a, root))) {
+    // Its input is not among its words: a here-document, or what is piped in.
+    if (DATABASES.has(program) && DELETING_SQL.test(command)) found.add('deletes');
+    if (program === 'ssh' && read.fed && DELETING_CODE.test(command)) found.add('deletes');
+    if (
+      root &&
+      placesIn(program, args).some((a) => namesOutside(a, root) || nearRoot(program, a))
+    ) {
       mine.push('outside');
       found.add('outside');
     }
@@ -261,12 +385,24 @@ export function readCommand(command: string, root?: string, shell: Shell = 'bash
       (p) =>
         p.words === part.words && p.from < part.from && !runsWhatItIsGiven(commandOf(p).program),
     );
-    return { program, args, signals: mine, inner: inner || !part.sure };
+    const within = parts.some(
+      (p) =>
+        p.words === part.words && p.from < part.from && /^(ssh|cmd)$/.test(commandOf(p).program),
+    );
+    return { program, args, signals: mine, inner: inner || !part.sure, within };
   });
-  if (root && overwrites.some((target) => namesOutside(target, root))) found.add('outside');
+  if (root && [...overwrites, ...appends].some((target) => namesOutside(target, root))) {
+    found.add('outside');
+  }
   const onlyOverwrites = overwrites.length > 0 && !found.has('deletes');
   if (onlyOverwrites) found.add('deletes');
-  return { signals: ORDER.filter((s) => found.has(s)), steps, overwrites, onlyOverwrites };
+  const signals = ORDER.filter((s) => found.has(s));
+  const commits = steps.some((s) => s.program === 'git' && gitCommand(s.args).sub === 'commit');
+  const more =
+    (read.fed && !commits) ||
+    SETS_VARIABLE.test(command) ||
+    PIPES_TEXT.test(command.slice(0, 4000));
+  return { signals, steps, overwrites, appends, more, onlyOverwrites };
 }
 
 /**

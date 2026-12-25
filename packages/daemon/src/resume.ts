@@ -240,7 +240,7 @@ interface StartAgainSource {
   worktree?: FlightWorktree | null;
   constellation?: ConstellationRef;
   role?: FlightRole | undefined;
-  startedBy?: 'assistant' | 'app' | undefined;
+  startedBy?: 'assistant' | undefined;
   touched?: string[];
   task?: string;
   issue?: number | undefined;

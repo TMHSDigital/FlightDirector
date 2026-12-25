@@ -6,7 +6,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { assistantEnabled, memberLabel, SIGN_IN_UNKNOWN } from '@fd/shared';
 import { AppAnswers } from './app-answers.js';
-import { appDoing } from './app-doing.js';
 import { AppFolders } from './app-folders.js';
 import { AppHostBridge } from './app-host.js';
 import { AppLooking } from './app-looking.js';
@@ -344,9 +343,6 @@ function wireLooking(
   permissions.onChange(changed);
   questions.onChange(changed);
   asks.onChange(changed);
-  apps.rev = (id) => looking.rev(id);
-  apps.run = appDoing(services);
-  apps.onActs = () => registry.announce({ type: 'app-acts', state: apps.acts.state() });
   apps.front = () => looking.front;
   apps.onFront = (front) => looking.setFront(front);
   const answers = new AppAnswers(

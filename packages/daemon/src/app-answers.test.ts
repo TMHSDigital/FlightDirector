@@ -1,9 +1,10 @@
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import type { AppAnswer, MissionInfo } from '@fd/shared';
+import type { AppAnswer, MissionInfo, QuestionCard } from '@fd/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { hello, pair } from '../../../scripts/app-link/client.mjs';
+import { AppAnswers, answersFor } from './app-answers.js';
 import type { AppHost } from './app-host.js';
 import { AppsService } from './apps.js';
 import { FileService } from './files.js';
@@ -29,14 +30,14 @@ async function setUp({ on = true } = {}) {
   const project = path.join(dir, 'shop');
   await mkdir(project);
   const kept: Record<string, string> = {};
-  const host = {
+  const host: AppHost = {
     keys: async () => ({ ...kept }),
-    keep: async (app: string, key: string) => {
+    keep: async (app, key) => {
       kept[app] = key;
       return true;
     },
-    ...{ forget: async () => true, show: async () => true, tell: async () => true },
-  } as unknown as AppHost;
+    ...{ forget: async () => true, show: async () => true },
+  };
   const file = path.join(dir, 'connected-apps.json');
   const logFile = path.join(dir, 'app-acts.jsonl');
   const apps = new AppsService({ file, linkFile: null, logFile, host, version: '1.0.0' });
@@ -276,7 +277,6 @@ describe('answering cards by voice (#712)', () => {
 });
 
 it('is no mission too many: a member\u2019s card is answered under its mission', async () => {
-  const { AppAnswers } = await import('./app-answers.js');
   const card = {
     id: 'c',
     flightId: 'f',
@@ -310,4 +310,31 @@ it('is no mission too many: a member\u2019s card is answered under its mission',
   // What the Assistant asks, and a landing, are no cards of a flight.
   await answers.answer(from, { ...given, card: 'ask' });
   expect(send).toHaveBeenLastCalledWith({ type: 'answered', card: 'ask', result: 'click' });
+});
+
+describe('answersFor', () => {
+  const options = [{ label: 'A' }, { label: 'B' }];
+  const card = (questions: object[]) => ({ questions }) as Pick<QuestionCard, 'questions'>;
+  it('takes only what fits the card exactly', () => {
+    const one = card([{ question: 'Q', options }]);
+    const many = card([{ question: 'Q', multiSelect: true, options }]);
+    expect(answersFor(one, [{ picks: [1] }])).toEqual({ answers: { Q: { labels: ['B'] } } });
+    expect(answersFor(many, [{ picks: [1, 0] }])).toEqual({
+      answers: { Q: { labels: ['B', 'A'] } },
+    });
+    expect(answersFor(one, [{ picks: [0, 1] }])).toBeNull();
+    expect(answersFor(many, [{ picks: [0, 0] }])).toBeNull();
+    expect(answersFor(one, [{ picks: [0] }, { picks: [0] }])).toBeNull();
+    expect(answersFor(one, [{ other: ' x' }])).toEqual({ answers: { Q: { other: 'x' } } });
+    expect(answersFor(one, [{ other: '  ' }])).toBeNull();
+    expect(answersFor(one, [{ other: 'x\u001b' }])).toBeNull();
+    const twice = [
+      { question: 'Q', options },
+      { question: 'Q', options },
+    ];
+    expect(answersFor(card(twice), [{ picks: [0] }, { picks: [1] }])).toBeNull();
+    const alike = card([{ question: 'Q', options: [{ label: 'A' }, { label: 'A' }] }]);
+    expect(answersFor(alike, [{ picks: [0] }])).toBeNull();
+    expect(answersFor(card([{ question: '__proto__', options }]), [{ picks: [0] }])).toBeNull();
+  });
 });

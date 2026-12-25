@@ -34,6 +34,10 @@ export interface ShellParts {
   opaque: string[];
   /** The files a `>` empties or overwrites, not one that only adds (`>>`). */
   overwrites: string[];
+  /** The files a `>>` adds to. */
+  appends: string[];
+  /** A command reads text written into the line (a here-document or a here-string). */
+  fed: boolean;
   /** Some of the line could not be followed: it may run anything. */
   unsure: boolean;
   /** Words looked at so far, to stop at MAX_LOOKED. */
@@ -63,6 +67,7 @@ abstract class Reader {
   unsure = false;
   commands: Command[] = [];
   overwrites: string[] = [];
+  appends: string[] = [];
 
   constructor(readonly src: string) {}
 
@@ -280,7 +285,8 @@ class BashReader extends Reader {
     const from = this.pos;
     while (/[<>|&]/.test(this.at()) && this.at()) this.pos++;
     // Not >> (it adds), nor >& (into another stream).
-    const over = /^(>\|?|&>|<>)$/.test(this.src.slice(from, this.pos));
+    const sign = this.src.slice(from, this.pos);
+    const over = /^(>\|?|&>|<>)$/.test(sign);
     this.#space(false);
     if (/[<>]/.test(this.at()) && this.at(1) === '(') {
       this.pos += 2;
@@ -290,6 +296,7 @@ class BashReader extends Reader {
     const word = this.#word();
     if (text) command.stdin = word.text;
     else if (over) this.overwrites.push(word.text);
+    else if (/^&?>>$/.test(sign)) this.appends.push(word.text);
   }
 
   #readHeredocs(): void {
@@ -323,6 +330,7 @@ class BashReader extends Reader {
     this.steps = inner.steps;
     this.commands.push(...inner.commands);
     this.overwrites.push(...inner.overwrites);
+    this.appends.push(...inner.appends);
     this.unsure ||= inner.unsure;
     return text;
   }
@@ -477,6 +485,7 @@ class BashReader extends Reader {
     this.steps = inner.steps;
     this.commands.push(...inner.commands);
     this.overwrites.push(...inner.overwrites);
+    this.appends.push(...inner.appends);
     this.unsure ||= inner.unsure;
     return MANY;
   }
@@ -558,13 +567,15 @@ class PowerShellReader extends Reader {
       } else if (c === '>' || (/[\d*]/.test(c) && this.at(1) === '>')) {
         const at = this.pos;
         while (/[\d*>&]/.test(this.at()) && this.at()) this.pos++;
-        const over = /^[\d*]?>$/.test(this.src.slice(at, this.pos));
+        const sign = this.src.slice(at, this.pos);
+        const over = /^[\d*]?>$/.test(sign);
         this.#space();
         if (!/[\n;|&)}]/.test(this.at()) && this.at()) {
           const from = this.pos;
           const { text } = this.#word();
           const nowhere = /^\$null$/i.test(this.src.slice(from, this.pos));
           if (over && !nowhere) this.overwrites.push(text);
+          else if (/^[\d*]?>>$/.test(sign) && !nowhere) this.appends.push(text);
         }
       } else if (c === '<') {
         this.unsure = true;
@@ -717,6 +728,7 @@ class PowerShellReader extends Reader {
     this.steps = inner.steps;
     this.commands.push(...inner.commands);
     this.overwrites.push(...inner.overwrites);
+    this.appends.push(...inner.appends);
     this.calls.push(...inner.calls);
     this.unsure ||= inner.unsure;
     return text;
@@ -782,7 +794,10 @@ export const programBase = (text: string): string =>
 
 /** The commands `command` would run. */
 export function shellParts(command: string, shell: Shell): ShellParts {
-  const out: ShellParts = { parts: [], opaque: [], overwrites: [], unsure: false, looked: 0 };
+  const out: ShellParts = {
+    ...{ parts: [], opaque: [], overwrites: [], appends: [] },
+    ...{ fed: false, unsure: false, looked: 0 },
+  };
   try {
     follow(command, shell, out, 0, true);
   } catch {
@@ -802,8 +817,10 @@ function follow(code: string, shell: Shell, out: ShellParts, depth: number, sure
     // What was found before it became too much still counts.
     out.unsure ||= reader.unsure;
     out.overwrites.push(...reader.overwrites);
+    out.appends.push(...reader.appends);
     if (reader instanceof PowerShellReader) out.opaque.push(...reader.calls);
     for (const { words, stdin } of reader.commands) {
+      out.fed ||= stdin !== undefined;
       look(words, 0, stdin, shell, out, depth + 1, sure);
     }
   }

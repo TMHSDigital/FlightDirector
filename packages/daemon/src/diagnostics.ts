@@ -129,6 +129,20 @@ const CREDENTIALS: readonly [RegExp, string][] = [
     ),
     '$1$2<token>',
   ],
+  // A flag and its value in quotes, with spaces in it.
+  [
+    /(--(?:token|secret|password|passwd|api[_-]?key|auth[_-]?token)[\s=]+(["']))(?:(?!\2)[^\r\n])+\2/gi,
+    '$1<token>$2',
+  ],
+  // docker login -p, sshpass -p, and the value of gh secret set.
+  [
+    /(\b(?:sshpass|(?:docker|podman)(?:\.exe)?\s+login)\b[^\r\n|;&]*?\s-p\s*["']?)[^\s"']+/gi,
+    '$1<token>',
+  ],
+  [
+    /(\bgh(?:\.exe)?\s+secret\s+set\b[^\r\n|;&]*?\s(?:-b|--body)[\s=]+)(?:"[^"\r\n]*"|'[^'\r\n]*'|\S+)/gi,
+    '$1<token>',
+  ],
   // A flag and its value after a space: --password hunter2, --token "abc".
   [
     /(--(?:token|secret|password|passwd|api[_-]?key|auth[_-]?token))(\s+["']?)(?!-)[^\s"',;&]+/gi,

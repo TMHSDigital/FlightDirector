@@ -10,7 +10,8 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ### Fixed
 
-- **The tags on a permission card miss much less.** A command inside another one (`bash -c "rm -rf src"`) had no tag, nor had `npm publish`, `gh pr merge`, or `docker system prune`. New are **publishes** and **cannot be checked**, and an edit's card now says when the file is outside the flight's folder (#712).
+- **The tags on a permission card miss much less.** A command inside another one (`bash -c "rm -rf src"`) had no tag, nor had `npm publish`, `gh pr merge`, or `docker system prune`. New are **publishes** and **cannot be checked**, and an edit's card now says when the file is outside the flight's folder. Everyday calls that only look (`kubectl get deploy`, `gh api /repos/...`, a `grep` for a path) are no longer marked (#712).
+- **Escape closes Settings again after a switch on the Connected apps page.** The switch lost the keyboard focus while it saved (#712).
 
 ## 1.29.0 (2026-12-25)
 

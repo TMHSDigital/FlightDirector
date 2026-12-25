@@ -158,17 +158,11 @@ it('an app that paired sees a flight start, wait, and go on, and nothing it coul
       kept[app] = key;
       return true;
     },
-    ...{ forget: async () => true, watch: async () => true, count: async () => true },
+    forget: async () => true,
     show: async (flight) => {
       shown.push(flight);
       return true;
     },
-    typed: async () => null,
-    presses: async () => true,
-    press: async () => false,
-    program: async () => null,
-    debugged: async () => false,
-    tell: async () => true,
   };
   const apps = new AppsService({ file: null, linkFile: null, host, version: '1.0.0' });
   undo.push(() => apps.dispose('quit'));

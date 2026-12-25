@@ -780,9 +780,7 @@ export class PermissionDesk {
       // A subagent's call says which agent asked (#681).
       ...(agent ? { agent: payload.agent_type ?? '' } : {}),
       askedAt: this.#now(),
-      ...(countsDown(payload) && signals.includes('deletes')
-        ? { waitsUntil: this.#now() + COUNTDOWN_MS }
-        : {}),
+      ...(countsDown(payload) && speech.removes ? { waitsUntil: this.#now() + COUNTDOWN_MS } : {}),
     };
     const answer = new Promise<HookAnswer>((resolve) => {
       const timer = setTimeout(() => this.#settle(id, {}, 'timeout'), this.#holdMs);

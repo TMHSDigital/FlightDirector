@@ -12,8 +12,7 @@ const dir = path.dirname(fileURLToPath(import.meta.url));
 describe('Electron main', () => {
   it('opens no listening socket and no DevTools port', () => {
     const forbidden = [
-      // Asking whether one was given is no opening.
-      /(?<!hasSwitch\(')remote-debugging-(port|pipe)/,
+      /remote-debugging-(port|pipe)/,
       /createServer\s*\(/,
       /\.listen\s*\(/,
       /debugger\.attach\s*\(/,

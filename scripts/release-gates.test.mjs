@@ -1,11 +1,11 @@
 // The checks a release makes after its tag is pushed (pnpm package, publish-release), made here as
 // well, so a change that would break them fails pnpm verify first (#422).
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { KOFFI_WIN32_FILES, NODE_PTY_WIN32_FILES } from './node-pty-files.mjs';
+import { NODE_PTY_WIN32_FILES } from './node-pty-files.mjs';
 import { allowed, BUNDLED, prodPackages } from './notices.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -23,16 +23,6 @@ describe('release gates', () => {
     const require = createRequire(path.join(root, 'packages', 'daemon', 'package.json'));
     const dir = path.dirname(require.resolve('node-pty/package.json'));
     const missing = NODE_PTY_WIN32_FILES.filter((f) => !existsSync(path.join(dir, f)));
-    expect(missing).toEqual([]);
-  });
-
-  it('has the files of koffi that the installed app loads', () => {
-    const desktop = createRequire(path.join(root, 'apps', 'desktop', 'package.json'));
-    const koffi = path.dirname(desktop.resolve('koffi'));
-    // koffi's own dependency, so found from its real folder.
-    const missing = KOFFI_WIN32_FILES.filter(
-      (f) => !existsSync(path.join(realpathSync(koffi), '..', f)),
-    );
     expect(missing).toEqual([]);
   });
 

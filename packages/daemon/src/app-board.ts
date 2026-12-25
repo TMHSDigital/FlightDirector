@@ -5,7 +5,14 @@ import { createHmac } from 'node:crypto';
 import path from 'node:path';
 import type { FlightInfo, MissionInfo, PermissionCard, QuestionCard } from '@fd/shared';
 import { handsOffFolder, promptRefusal } from './assistant-limits.js';
-import { type CardSpeech, sayCard, sayQuestions, speakable, spokenName } from './card-speech.js';
+import {
+  type CardSpeech,
+  MAX_QUESTION,
+  sayCard,
+  sayQuestions,
+  speakable,
+  spokenName,
+} from './card-speech.js';
 import { pathKey } from './path-list.js';
 import { resumableRecords } from './resume.js';
 
@@ -69,7 +76,7 @@ export function keptByUser(
   );
 }
 
-/** Why an app may do nothing with a flight, or null. The view and the acts both ask this. */
+/** Why an app may do nothing with a flight, or null. */
 export function actRefusal(
   f: FlightInfo,
   handsOff: readonly string[],
@@ -128,7 +135,10 @@ export function sayWait(
   const plain = { warnings: [], cut: false, full: null, until: null };
   if ('questions' in card) {
     return speakable(card)
-      ? { ...plain, say: sayQuestions(card, who), by: 'voice' }
+      ? {
+          ...{ ...plain, say: sayQuestions(card, who), by: 'voice' },
+          cut: card.questions.some((q) => q.question.length > MAX_QUESTION),
+        }
       : { ...plain, say: [`${who} asks something. Say open it to answer.`], by: 'click' };
   }
   if (!speech) return { ...plain, say: [`${who} asks for a permission.`], by: 'click' };

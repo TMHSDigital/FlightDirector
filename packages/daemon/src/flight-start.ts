@@ -224,12 +224,10 @@ export async function createFlight(
   body: CreateFlightRequest,
   /** What a request cannot say of itself: that the Assistant started it. */
   more: Pick<CreateOptions, 'startedBy'> = {},
-  /** Throws when it may no longer start, asked just before it does; not for one in a worktree. */
-  still?: () => void,
 ): Promise<FlightInfo> {
   const { cwd, worktree: spec, ...asked } = body;
   const options = { ...asked, ...more };
-  if (!spec) return startFlight(services, cwd, options, still && { still, take: () => {} });
+  if (!spec) return startFlight(services, cwd, options);
   // A worktree made for a flight that did not start is taken back out; the branch stays.
   return startInWorktree(
     services.worktrees,

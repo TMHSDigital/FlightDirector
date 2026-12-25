@@ -4,13 +4,7 @@
 // text of the card, and Claude's own description of the call is never said: the flight wrote it.
 import path from 'node:path';
 import type { BashSignal, QuestionCard } from '@fd/shared';
-import {
-  type CommandRead,
-  gitCommand,
-  pushOverwrites,
-  readCommand,
-  type Step,
-} from './bash-signals.js';
+import { type CommandRead, gitCommand, pushOf, readCommand, type Step } from './bash-signals.js';
 import { scrubSecrets } from './diagnostics.js';
 import { relativeBelow } from './path-list.js';
 import { oneLine, runsInlineCode, runtimeName, SHELL_TOOLS, showHidden } from './permissions.js';
@@ -30,6 +24,8 @@ export interface CardSpeech {
   after: string;
   /** Not all of the call is in the sentence. */
   cut: boolean;
+  /** It runs a plain removal (rm and the like), which Claude Code may ask about for two minutes. */
+  removes: boolean;
   /** The whole call on one line, when it is short enough to be read out. */
   full: string | null;
 }
@@ -39,6 +35,8 @@ const MAX_FULL = 1000;
 const MAX_STEP = 90;
 const MAX_TARGET = 80;
 const MAX_NAMED = 3;
+/** No more of a text is looked at than this: the longest that is said is far shorter. */
+const MAX_HEARD = 2000;
 const UNKNOWN = 'something only the shell knows';
 
 const text = (v: unknown) => (typeof v === 'string' ? v : '');
@@ -48,11 +46,12 @@ const text = (v: unknown) => (typeof v === 'string' ? v : '');
  * secrets, and with no end of a sentence in it, so it cannot sound like the next one.
  */
 function heard(raw: string): string {
-  const line = scrubSecrets(showHidden(raw))
+  const line = scrubSecrets(showHidden(raw.slice(0, MAX_HEARD)))
     .replaceAll('<token>', 'a secret')
     .replace(/\[U\+[0-9A-F]{4,6}\]/g, ' a hidden character ')
     .replaceAll(ANY, ` ${UNKNOWN} `)
     .replaceAll(MANY, ` ${UNKNOWN} `)
+    .replace(/[\u3002\uFF0E\uFF01\uFF1F\uFF61\u2026\u203D\uFF1A\uFF1B]/g, ', ')
     .replace(/[.!?;:]+(?=\s|$)/g, ',')
     .replace(/\s+/g, ' ')
     .trim();
@@ -72,6 +71,34 @@ const list = (items: readonly string[], last = 'and'): string =>
 const PLAIN_DELETES = new Set(
   'rm rmdir rd del erase unlink shred rimraf remove-item ri'.split(' '),
 );
+/** Words that are only signs, and would be lost to the ear. */
+const SIGNS: [RegExp, string][] = [
+  [/^\.[\\/]?$/, 'this whole folder'],
+  [/^\.\.[\\/]?$/, 'the folder above'],
+  [/^(\.[\\/])?\*$/, 'everything in this folder'],
+  [/^[\\/]\*?$/, 'the whole disk'],
+  [/^~[\\/]?\*?$/, 'your home folder'],
+];
+function target(word: string): string {
+  const drive = /^([a-z]):[\\/]?\*?$/i.exec(word) ?? /^\/([a-z])\/?$/i.exec(word);
+  if (drive) return `drive ${drive[1]?.toUpperCase()}`;
+  return SIGNS.find(([sign]) => sign.test(word))?.[1] ?? word;
+}
+/** The same in a command that is said word for word. */
+const word = (a: string) => a.replace(/^(\.{1,2})$/, (dots) => (dots === '.' ? 'dot' : 'dot dot'));
+
+/** A command's words to be said, without the secrets that only its options give away. */
+function wordsOf(program: string, args: readonly string[]): string {
+  const line = args.join(' ');
+  const flag =
+    program === 'sshpass' || (/^(docker|podman)$/.test(program) && /\blogin\b/.test(line))
+      ? /^-p$/
+      : program === 'gh' && /^secret set\b/.test(line)
+        ? /^(-b|--body)$/
+        : /^--(token|secret|password|passwd|api[_-]?key|auth[_-]?token)$/i;
+  return args.map((a, i) => (flag.test(args[i - 1] ?? '') ? '<token>' : word(a))).join(' ');
+}
+
 /** Said only when there is nothing else to say. */
 const QUIET = new Set(
   'cd pushd popd echo printf true set export sleep pwd write-host write-output'.split(' '),
@@ -79,33 +106,29 @@ const QUIET = new Set(
 
 /** One command as something a flight wants to do. */
 function stepText({ program, args }: Step): { said: string; cut: boolean } {
-  const named = args.filter((a) => !a.startsWith('-') && !/^\/[a-z]$/i.test(a));
+  const switches = /^(del|erase|rd|rmdir)$/.test(program) ? /^(-|\/[a-z]$)/i : /^-/;
+  const named = args.filter((a) => !switches.test(a));
   if (PLAIN_DELETES.has(program)) {
     if (named.length === 0) return { said: 'delete what it is given', cut: true };
-    const shown = named.slice(0, MAX_NAMED).map((a) => clip(heard(a), MAX_TARGET));
+    const shown = named.slice(0, MAX_NAMED).map((a) => clip(heard(target(a)), MAX_TARGET));
     const more = named.length - shown.length;
     const all = [...shown.map((t) => t.said), ...(more > 0 ? [`${more} more`] : [])];
     return { said: `delete ${list(all)}`, cut: more > 0 || shown.some((t) => t.cut) };
   }
   if (program === 'git') {
     const { sub, rest } = gitCommand(args);
-    const plain = rest.filter((a) => !a.startsWith('-'));
     if (sub === 'push') {
-      const [remote, ...refs] = plain;
-      const gone = rest.some((a) => /^(-d|--delete)$/.test(a));
-      const branches = refs.map((r) => heard(r.replace(/^\+/, '').replace(/^[^:]+:/, '')));
-      const deleted = gone || refs.some((r) => r.startsWith(':'));
-      const force = !deleted && pushOverwrites(rest) ? 'force push' : 'push';
-      const what = branches.map((b) => b.replace(/^:/, ''));
-      const said =
-        deleted && what.length > 0
-          ? `delete ${list(what)} at ${heard(remote ?? '')}`
-          : [
-              `${force} ${remote ? `to ${heard(remote)}` : 'with git'}`,
-              ...(what.length > 0 ? [`branch ${list(what)}`] : []),
-              ...(rest.includes('--tags') || rest.includes('--follow-tags') ? ['with tags'] : []),
-            ].join(', ');
-      return clip(said, 2 * MAX_STEP);
+      const push = pushOf(rest);
+      const at = push.remote ? heard(push.remote) : '';
+      const sends = [
+        `${push.force ? 'force push' : 'push'} ${at ? `to ${at}` : 'with git'}`,
+        ...(push.sent.length > 0 ? [`branch ${list(push.sent.map(heard))}`] : []),
+        ...(push.tags ? ['with tags'] : []),
+      ].join(', ');
+      const deletes = `delete ${list(push.deleted.map(heard))} at ${at || 'the remote'}`;
+      const all =
+        push.deleted.length === 0 ? [sends] : push.sent.length === 0 ? [deletes] : [deletes, sends];
+      return clip(all.join(', and '), 2 * MAX_STEP);
     }
     if (sub === 'commit') {
       const at = rest.findIndex((a) => /^(-[a-z]*m|--message)$/.test(a));
@@ -114,45 +137,61 @@ function stepText({ program, args }: Step): { said: string; cut: boolean } {
       const amend = rest.includes('--amend') ? 'amend the last git commit' : 'make a git commit';
       return { said: known ? `${amend}, ${clip(message, MAX_STEP).said}` : amend, cut: false };
     }
-    const { said, cut } = clip(heard(['git', sub, ...rest].join(' ')), MAX_STEP);
+    const { said, cut } = clip(heard(`git ${sub} ${wordsOf('git', rest)}`), MAX_STEP);
     return { said: `run ${said}`, cut };
   }
   if (runtimeName(program) && runsInlineCode([program, ...args])) {
     return { said: `run ${program} code that is written into the command`, cut: true };
   }
-  const { said, cut } = clip(heard([program, ...args].join(' ')), MAX_STEP);
+  const { said, cut } = clip(heard(`${program} ${wordsOf(program, args)}`), MAX_STEP);
   return { said: `run ${said || 'a command'}`, cut };
 }
 
 /** A command as what it does: each step in words, or how many there are and the ones that matter. */
 function commandText(read: CommandRead, root?: string): { said: string; cut: boolean } {
   const risky = (s: Step) => s.signals.some((x) => x !== 'network');
-  const given = read.steps.filter((s) => !s.inner || risky(s));
-  // `bash -c "rm x"` is said as what it runs.
-  const real = given.filter((s) => !runsWhatItIsGiven(s.program) || s === given.at(-1));
+  const given = read.steps.filter((s) => !s.within && (!s.inner || risky(s)));
+  // `bash -c "rm x"` is said as what it runs, but not what runs on another computer.
+  const real = given.filter(
+    (s) => !runsWhatItIsGiven(s.program) || /^(ssh|cmd)$/.test(s.program) || s === given.at(-1),
+  );
   const loud = real.filter((s) => !QUIET.has(s.program) || risky(s));
   const files = read.overwrites.map((f) => place(f, root));
-  const writes = files.length > 0 ? `write over ${list(files.slice(0, 2).map((f) => f.said))}` : '';
-  const steps = loud.length > 0 || writes ? loud : real;
-  const said = new Map<string, { said: string; cut: boolean; risky: boolean }>();
+  const added = read.appends.map((f) => place(f, root));
+  const writes = [
+    ...(files.length > 0 ? [`write over ${list(files.slice(0, 2).map((f) => f.said))}`] : []),
+    ...(added.length > 0 ? [`add to ${list(added.slice(0, 2).map((f) => f.said))}`] : []),
+  ];
+  const admin = read.steps.some((s) => /^(sudo|doas|runas)$/.test(s.program))
+    ? ', as administrator'
+    : '';
+  const steps = loud.length > 0 || writes.length > 0 ? loud : real;
+  const said = new Map<string, { said: string; cut: boolean; signals: BashSignal[] }>();
   for (const step of steps) {
     const one = stepText(step);
     const was = said.get(one.said);
-    said.set(one.said, { ...one, risky: risky(step) || was?.risky === true });
+    said.set(one.said, { ...one, signals: [...step.signals, ...(was?.signals ?? [])] });
   }
   const all = [...said.values()];
-  const cutFiles = files.length > 2 || files.some((f) => f.cut);
+  const cutFiles =
+    read.more || files.length > 2 || added.length > 2 || [...files, ...added].some((f) => f.cut);
   if (all.length <= MAX_NAMED) {
-    const parts = [...all.map((s) => s.said), ...(writes ? [writes] : [])];
+    const parts = [...all.map((s) => s.said), ...writes];
     return {
-      said: parts.join(', then ') || 'run a command',
+      said: `${parts.join(', then ') || 'run a command'}${admin}`,
       cut: cutFiles || all.some((s) => s.cut) || parts.length === 0,
     };
   }
-  // Those that can do harm are named first, whatever their place in the line.
-  const named = [...all.filter((s) => s.risky), ...all.filter((s) => !s.risky)];
-  const parts = [...named.slice(0, MAX_NAMED).map((s) => s.said), ...(writes ? [writes] : [])];
-  return { said: `run ${all.length} commands in one go, among them: ${list(parts)}`, cut: true };
+  // Those that can do harm are named first, whatever their place in the line: one of each kind,
+  // so that three deletes do not hide a push.
+  const kinds = (['deletes', 'publishes', 'outside', 'unclear', 'git-writes'] as const).flatMap(
+    (kind) => all.find((s) => s.signals.includes(kind)) ?? [],
+  );
+  const harm = all.filter((s) => s.signals.some((x) => x !== 'network'));
+  const named = [...new Set([...kinds, ...harm, ...all])];
+  const parts = [...named.slice(0, MAX_NAMED).map((s) => s.said), ...writes];
+  const said3 = `run ${all.length} commands in one go, among them: ${list(parts)}${admin}`;
+  return { said: said3, cut: true };
 }
 
 /** A file or folder: from the flight's folder on when it is inside, else in full. */
@@ -205,10 +244,10 @@ function carefulText(signals: readonly BashSignal[], read: CommandRead | null): 
   const pushed = pushes.every((s) => s.program === 'git');
   const overwritten = read?.steps
     .filter((s) => s.signals.includes('deletes'))
-    .every(
-      (s) =>
-        s.program === 'git' && gitCommand(s.args).sub === 'push' && !/^:/.test(s.args.at(-1) ?? ''),
-    );
+    .every((s) => {
+      const { sub, rest } = gitCommand(s.args);
+      return s.program === 'git' && sub === 'push' && pushOf(rest).deleted.length === 0;
+    });
   const said = [
     ...(has('deletes') && !read?.onlyOverwrites
       ? [
@@ -235,7 +274,7 @@ export function cardSpeech(
   const { tool, input } = call;
   const after = rule ? ` ${clip(heard(rule), 200).said}.` : '';
   if (tool === 'ExitPlanMode') {
-    return { what: null, signals: [], careful: '', after, cut: false, full: null };
+    return { what: null, signals: [], careful: '', after, cut: false, removes: false, full: null };
   }
   const command = SHELL_TOOLS.has(tool) ? text(input?.command) : '';
   const shell = tool === 'PowerShell' ? 'powershell' : 'bash';
@@ -246,15 +285,20 @@ export function cardSpeech(
     : EDIT_TOOLS.has(tool)
       ? editText(tool, input, root)
       : otherText(tool, input);
-  const whole = command || (cut && input ? JSON.stringify(input) : '');
-  const line = scrubSecrets(showHidden(oneLine(whole))).replaceAll('<token>', 'a secret');
+  const whole = !cut ? '' : command || JSON.stringify(input ?? {});
+  // Far too long to be read out: not worth the look for its secrets.
+  const line =
+    whole.length > 4 * MAX_FULL
+      ? ''
+      : scrubSecrets(showHidden(oneLine(whole))).replaceAll('<token>', 'a secret');
   return {
     what: said,
     signals,
     careful: carefulText(signals, read),
     after: `${signals.includes('network') && !signals.includes('publishes') ? ' It uses the network.' : ''}${after}`,
     cut,
-    full: cut && line && line.length <= MAX_FULL ? line : null,
+    removes: read?.steps.some((s) => PLAIN_DELETES.has(s.program)) ?? false,
+    full: line && line.length <= MAX_FULL ? line : null,
   };
 }
 
@@ -289,6 +333,8 @@ export function spokenName(name: string | null, project: string, twice: boolean)
   return twice && where ? `${name}${where}` : name;
 }
 
+/** The longest question that is read out whole. */
+export const MAX_QUESTION = 400;
 const NUMBERS = 'One Two Three Four Five Six Seven Eight'.split(' ');
 
 /** Each question of a card with its options, to be read out one after another. */
@@ -296,9 +342,10 @@ export function sayQuestions(card: Pick<QuestionCard, 'questions'>, who: string)
   const many = card.questions.length;
   return card.questions.map((q, i) => {
     const lead = i === 0 ? `${who} asks${many > 1 ? ` ${many} questions` : ''}: ` : 'Next: ';
-    const asked = clip(heardQuestion(q.question), 400).said;
+    const asked = clip(heardQuestion(q.question), MAX_QUESTION).said;
     const options = q.options.map(
-      (o, n) => `${NUMBERS[n] ?? n + 1}, ${clip(heard(o.label), MAX_TARGET).said}.`,
+      (o, n) =>
+        `${NUMBERS[n] ?? n + 1}, ${clip(heard(o.label), MAX_TARGET).said || 'an option without words'}.`,
     );
     const several = q.multiSelect ? ' You can pick several.' : '';
     const own = options.length > 0 ? 'Or say tell it, and' : 'Say tell it, and';
@@ -308,7 +355,9 @@ export function sayQuestions(card: Pick<QuestionCard, 'questions'>, who: string)
 
 /** A question keeps its own punctuation, and ends with some. */
 function heardQuestion(raw: string): string {
-  const line = scrubSecrets(showHidden(raw)).replaceAll('<token>', 'a secret').replace(/\s+/g, ' ');
+  const line = scrubSecrets(showHidden(raw.slice(0, MAX_HEARD)))
+    .replaceAll('<token>', 'a secret')
+    .replace(/\s+/g, ' ');
   return /[.?!]$/.test(line.trim()) ? line.trim() : `${line.trim()}.`;
 }
 

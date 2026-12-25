@@ -20,17 +20,10 @@ export function hello(
   app: string,
   links?: number[],
 ): Promise<Link & { hello: Message }>;
-export interface Acting {
-  act(what: object): Promise<Message>;
-  look(id: string): Promise<Message>;
-  end(): void;
-}
-export function askToAct(
+export function answer(
   link: Link,
-  show: (digits: string) => void,
-): Promise<(Acting & { left: number; grant: Buffer }) | null>;
-export function resumeActing(
-  link: Link,
-  grant: Buffer,
-  note?: (values: { bind: string }) => void,
-): Promise<Acting | null>;
+  card: string,
+  what: object,
+  heard: string,
+  voice?: 'user' | 'unsure' | 'off',
+): Promise<string | null>;

@@ -16,10 +16,7 @@
     "!node_modules/node-pty/**/*.pdb",
     "!node_modules/node-pty/{deps,src,third_party,scripts}/**",
     "!node_modules/node-pty/binding.gyp",
-    "!node_modules/node-addon-api/**",
-    "!node_modules/koffi/{doc,vendor}/**",
-    "!node_modules/koffi/**/*.{cc,hh,inc,S,asm}",
-    "!node_modules/@koromix/koffi-win32-x64/**/*.lib"
+    "!node_modules/node-addon-api/**"
   ],
   "win": {
     "target": "nsis",

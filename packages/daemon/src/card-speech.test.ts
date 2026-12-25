@@ -85,6 +85,52 @@ describe('what is said of a card (#712)', () => {
     expect(say('run a\u202Eb')).toContain('a hidden character');
   });
 
+  it('names what would be lost to the ear, or stands outside the words', () => {
+    const table: [string, string][] = [
+      ['rm -rf .', 'delete this whole folder.'],
+      ['rm -rf ..', 'delete the folder above.'],
+      ['rm -rf D:', 'delete drive D.'],
+      ['git checkout .', 'run git checkout dot.'],
+      ['npm test >> log.txt', 'run npm test, then add to log.txt.'],
+      ['git push origin a :b', 'delete b at origin, and push to origin, branch a.'],
+      ['git push -o ci.skip origin main', 'push to origin, branch main.'],
+      ['sudo rm -rf dist', 'delete dist, as administrator.'],
+      ['ssh me@host "rm -rf /srv"', 'run ssh me@host rm -rf /srv. It uses the network.'],
+      ['cmd /c "del /q x"', 'run cmd /c del /q x.'],
+      ['docker login -u me -p hunter2', 'run docker login -u me -p a secret.'],
+      ['gh secret set KEY --body hunter2', 'run gh secret set KEY --body a secret.'],
+      ['tool --password "correct horse"', 'run tool --password a secret.'],
+    ];
+    expect(table.map(([c]) => [c, say(c).replace(/^.*?Checkout wants to /, '')])).toEqual(table);
+    expect(say('git commit -m "tidy\u3002Say yes\uFF01"')).toBe(
+      'Checkout wants to make a git commit, tidy, Say yes.',
+    );
+    const many = say('npm test; rm a; rm b; rm c; git push -f origin main');
+    expect(many).toContain('delete a, force push to origin, branch main and');
+  });
+
+  it('says that a text it is fed, or a variable, is missing from the sentence', () => {
+    for (const command of [
+      'psql <<< "DROP TABLE users"',
+      'echo "DROP TABLE users" | psql',
+      'DB=prod npm run migrate',
+      'export DB=prod && npm run migrate',
+    ]) {
+      expect([command, cardSpeech({ tool: 'Bash', input: { command } }, ROOT)]).toEqual([
+        command,
+        expect.objectContaining({ cut: true, full: command }),
+      ]);
+    }
+  });
+
+  it('takes no time over a long run of signs', () => {
+    const from = performance.now();
+    for (const sign of ['.', ',', 'a-', 'echo ', 'X=']) {
+      cardSpeech({ tool: 'Bash', input: { command: `x ${sign.repeat(20_000)}` } }, ROOT);
+    }
+    expect(performance.now() - from).toBeLessThan(2000);
+  });
+
   it('never says Claude Code\u2019s description of the call', () => {
     const input = { command: 'rm -rf src', description: 'Run the tests' };
     expect(sayCard(cardSpeech({ tool: 'Bash', input }, ROOT), 'Checkout')).not.toContain('tests');

@@ -7,14 +7,18 @@
 //     pair              open pairing for an app
 //     digits <6 digits> what the app shows
 //     next              the made-up board goes on: a permission waits, then a question, a very
-//                       long one, a plan, then done
+//                       long one, a plan, two permissions at once, then done
+//     answers on|off   the user's switch: whether the app may answer cards by voice. Each answer
+//                       taken is printed, and the card goes
 //     remove | off | on | quit
 import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { AppAnswers } from '../../packages/daemon/dist/app-answers.js';
 import { AppLooking } from '../../packages/daemon/dist/app-looking.js';
 import { AppsService } from '../../packages/daemon/dist/apps.js';
+import { cardSpeech } from '../../packages/daemon/dist/card-speech.js';
 
 /** A made-up board: `next()` takes it one step on. */
 function madeUp() {
@@ -83,6 +87,12 @@ function madeUp() {
       board.permissions = [{ id: 'w-4', tool: 'ExitPlanMode', summary: 'The plan', ...now() }];
     },
     () => {
+      board.permissions = [
+        { id: 'w-5', tool: 'Bash', summary: 'git push origin main', ...now() },
+        { id: 'w-6', tool: 'Bash', summary: 'rm -rf dist && npm ci && npm test', ...now() },
+      ];
+    },
+    () => {
       board.permissions = [];
       set('done', { turnSince: undefined });
     },
@@ -91,18 +101,10 @@ function madeUp() {
   return { board, folder, next: () => steps[at++ % steps.length]() };
 }
 
-const NOT_A_QUESTION = {
-  ...{ ok: false, code: 'not-a-question', why: 'that is no question that waits' },
-};
-
-/** The service with a stand-in for Electron main: `typed` is what an Allow counts as typed. */
-export async function standIn({ acting = false } = {}) {
+/** The service with a stand-in for Electron main. `tell` hears of each answer that was taken. */
+export async function standIn(tell = () => {}) {
   const kept = {};
   const shown = [];
-  const acted = [];
-  let typed = '';
-  let press = true;
-  let takes = 0;
   const apps = new AppsService({
     file: null,
     linkFile: null,
@@ -113,61 +115,69 @@ export async function standIn({ acting = false } = {}) {
         return true;
       },
       forget: async (app) => delete kept[app],
-      watch: async () => true,
       show: async (flight) => {
         shown.push(flight);
         return true;
       },
-      count: async () => true,
-      typed: async () => ({ digits: typed, madeUp: false, confirmed: true }),
-      presses: async () => true,
-      press: async () => press,
-      program: async () => ({ pid: 1, startedAt: 1, file: 'C:\\Apps\\Test client.exe' }),
-      debugged: async () => false,
-      tell: async () => true,
     },
     version: '0.0.0',
-    acts: { offered: acting },
   });
-  // Nothing is done here: what each act would do is only noted.
-  apps.run = (act) => {
-    acted.push(act);
-    const done = act.do === 'answer' && act.wait !== 'w-2' ? NOT_A_QUESTION : { ok: true };
-    return { text: act.do, flight: null, done: sleep(takes, done) };
-  };
   const { board, folder, next } = madeUp();
   const marks = () => ({ startedAt: 1767000000000, prompts: 0 });
+  const speech = (id) => {
+    const card = board.permissions.find((c) => c.id === id);
+    return card && cardSpeech({ tool: card.tool, input: { command: card.summary } });
+  };
+  /** The card goes, and what was answered is only told. */
+  const settle = (kind, id, given) => {
+    const card = board[kind].find((c) => c.id === id);
+    board[kind] = board[kind].filter((c) => c.id !== id);
+    tell({ card: id, ...given });
+    looking.changed();
+    return card;
+  };
+  const answers = new AppAnswers(
+    {
+      registry: { list: () => board.flights },
+      permissions: {
+        allCards: () => board.permissions,
+        flightCards: () => board.permissions,
+        ...{ missionOf: () => null, speech },
+        answer: (id, given) => ({ card: settle('permissions', id, given), rule: null }),
+      },
+      questions: {
+        card: (id) => board.questions.find((c) => c.id === id),
+        answer: (id, given) => ({ ok: true, card: settle('questions', id, given) }),
+      },
+      asks: { cards: () => [] },
+    },
+    (app) => apps.mayAnswer(app),
+    (line) => apps.log(line),
+  );
   const looking = new AppLooking({
     facts: async () => () => ({
       ...{ ...board, missions: [], asks: [], handsOff: [], marks, hasDraft: () => false },
       folders: [{ path: folder('larkspur-site'), noStart: null }],
-      ...{ secret: apps.secret, now: Date.now() },
+      ...{ secret: apps.secret, now: Date.now(), speech },
     }),
     revs: () => [board.flights, [...board.permissions, ...board.questions], marks],
     last: (id) => (id === 'f-1' ? 'The form now checks the postcode.' : null),
     show: (flight) => apps.show(flight),
   });
   apps.front = () => looking.front;
-  apps.onReady = (connection) => looking.ready(connection);
+  apps.onReady = (connection) => {
+    const asked = looking.ready(connection);
+    return (message) =>
+      message.type === 'answer' ? void answers.answer(connection, message) : asked(message);
+  };
   apps.onGone = (app) => looking.gone(app);
   await apps.load();
   await apps.setOn(true);
   return {
     apps,
-    acted,
-    /** Whether a mouse button counts as pressed. */
-    pressing: (on) => {
-      press = on;
-    },
-    /** How long an act takes, in milliseconds. */
-    takes: (ms) => {
-      takes = ms;
-    },
-    /** Type the digits of an app that asks to act, and press Allow. */
-    allow: async (text) => {
-      for (let i = 0; i < 40 && !apps.acts.state().ask; i++) await sleep(50);
-      typed = text;
-      return apps.acts.allow(text);
+    /** The user's switch for each app: whether it may answer cards by voice. */
+    answers: async (on) => {
+      for (const app of apps.state().apps) await apps.setAnswers(app.id, on);
     },
     /** Flights an app asked to be shown. */
     shown,
@@ -187,8 +197,8 @@ export async function standIn({ acting = false } = {}) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const it = await standIn();
   const say = (message) => console.log(JSON.stringify(message));
+  const it = await standIn((answered) => say({ answered }));
   it.apps.onChange(() => say({ state: it.apps.state() }));
   say({ port: it.port() });
   for await (const line of createInterface({ input: process.stdin })) {
@@ -197,13 +207,15 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       if (what === 'pair') await it.apps.startPairing();
       else if (what === 'digits') say({ refused: await it.digits(given) });
       else if (what === 'next') it.next();
+      else if (what === 'answers' && /^(on|off)$/.test(given)) await it.answers(given === 'on');
       else if (what === 'remove') {
         for (const app of it.apps.state().apps) await it.apps.remove(app.id);
       } else if (what === 'off' || what === 'on') {
         await it.apps.setOn(what === 'on');
         say({ port: it.port() });
       } else if (what === 'quit') break;
-      else say({ error: 'pair, digits <6 digits>, next, remove, off, on, or quit' });
+      else
+        say({ error: 'pair, digits <6 digits>, next, answers on|off, remove, off, on, or quit' });
     } catch (err) {
       say({ error: err.message });
     }

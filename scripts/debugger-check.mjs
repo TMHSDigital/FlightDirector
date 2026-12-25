@@ -1,5 +1,5 @@
 // The packaged app must not let another program open Node's debugger on it (docs/SPEC.md,
-// Connected apps, Acting; #691): a debugger can do all that FlightDirector can. Run by
+// Connected apps; #691): a debugger can do all that FlightDirector can. Run by
 // scripts/package.mjs with the packaged FlightDirector.exe. It only starts that exe as plain
 // Node, as the daemon runs, so no window opens and no data is touched.
 import { spawn } from 'node:child_process';

@@ -133,10 +133,7 @@ export function attachWebSocket(
       // memory; attaching again once it has caught up sends the snapshot that replaces it.
       const gate = outputGate(ws, (flightId) => registry.attach(flightId, sub));
       const sub: Subscriber = {
-        send: (msg: ServerMessage) => {
-          // What a connected app may do is for the PC alone.
-          if (!granted.viewer || msg.type !== 'app-acts') gate.send(msg);
-        },
+        send: (msg: ServerMessage) => gate.send(msg),
         ...(granted.viewer ? { viewer: true } : {}),
       };
       ws.on('message', (raw) => {
@@ -182,8 +179,6 @@ export function attachWebSocket(
             sub.send({ type: 'assistant-repeat', state: services.repeat.state() });
             sub.send({ type: 'daemon-errors', unseen: services.errorLog.unseen() });
             sub.send({ type: 'recording', state: services.recording.state() });
-            const { acts } = services.apps;
-            if (acts.offered) sub.send({ type: 'app-acts', state: acts.state() });
           }
         } catch (err) {
           // One flight's failure must never take down the daemon and every other flight.

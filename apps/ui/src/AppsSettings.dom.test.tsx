@@ -80,17 +80,6 @@ describe('Settings, Connected apps (#691)', () => {
     expect(button('Connect an app')).toBeDefined();
   });
 
-  it('lists what apps did or tried, with the words they sent', async () => {
-    const { host } = await show(ON, [
-      { at: 2, app: 'Helper', text: 'prompted api', said: 'fix the tests' },
-      { at: 1, app: 'Helper', text: 'stopped web', refused: 'the flight has changed since' },
-    ]);
-    expect(host.querySelector('summary')?.textContent).toBe('What apps did (2)');
-    const [first, second] = [...host.querySelectorAll('.app-acts-list li')];
-    expect(first?.textContent).toContain('Helper: prompted apifix the tests');
-    expect(second?.textContent).toContain('(not done: the flight has changed since)');
-  });
-
   it('lets one app answer cards by voice, off until the user turns it on (#712)', async () => {
     const { api, host } = await show({ ...ON, apps: [HELPER] });
     const box = host.querySelector('.app-answers input') as HTMLInputElement;
@@ -102,10 +91,26 @@ describe('Settings, Connected apps (#691)', () => {
     expect(host.textContent).toContain('it trusts Helper to send only what you said');
   });
 
+  it('keeps the focus on the switch while it saves, so Escape still closes Settings', async () => {
+    const { api, host } = await show({ ...ON, apps: [HELPER] });
+    vi.mocked(api.setAnswers).mockReturnValue(new Promise(() => {}));
+    const box = host.querySelector('.app-answers input') as HTMLInputElement;
+    await click(box);
+    expect(box.disabled).toBe(false);
+    await click(box);
+    expect(api.setAnswers).toHaveBeenCalledTimes(1);
+  });
+
   it('lists what was read out and heard, and clears the list', async () => {
     const line = { at: 2, app: 'Helper', text: 'yes to api', read: 'Api wants to run npm test.' };
-    const { api, host, button } = await show(ON, [{ ...line, heard: 'do it', voice: 'unsure' }]);
-    const item = host.querySelector('.app-acts-list li');
+    const refused = 'the card no longer waited';
+    const { api, host, button } = await show(ON, [
+      { ...line, heard: 'do it', voice: 'unsure' },
+      { ...line, at: 1, heard: 'yes', voice: 'user', refused },
+    ]);
+    expect(host.querySelector('summary')?.textContent).toBe('What apps did (2)');
+    const [item, late] = [...host.querySelectorAll('.app-acts-list li')];
+    expect(late?.textContent).toContain('(not done: the card no longer waited)');
     expect(item?.textContent).toContain('Api wants to run npm test.');
     expect(item?.textContent).toContain('Heard: "do it" (not sure whose voice)');
     await click(button('Clear'));

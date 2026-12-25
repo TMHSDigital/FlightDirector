@@ -1,13 +1,7 @@
 // The daemon's line to Electron main for connected apps (docs/SPEC.md, Connected apps; #691): main
-// keeps each app's key in Windows' protected storage and, for acting alone, says which digits real
-// keys typed. It goes over the daemon's own stdio, as window control does, never the environment or a socket.
-import {
-  AppHostAnswer,
-  AppHostFront,
-  type AppHostRequest,
-  AppHostStopping,
-  type AppProgram,
-} from '@fd/shared';
+// keeps each app's key in Windows' protected storage. It
+// goes over the daemon's own stdio, as window control does, never the environment or a socket.
+import { AppHostAnswer, AppHostFront, type AppHostRequest, AppHostStopping } from '@fd/shared';
 
 /** Why the daemon is about to stop, if `line` says so. */
 export function stoppingWhy(line: string): 'quit' | 'update' | null {
@@ -41,21 +35,8 @@ export interface AppHost {
   keys(): Promise<Record<string, string> | null>;
   keep(app: string, key: string): Promise<boolean>;
   forget(app: string): Promise<boolean>;
-  watch(on: boolean): Promise<boolean>;
-  /** Whether the digits field has the focus. */
-  count(on: boolean): Promise<boolean>;
   /** Bring the board to the front, at a flight or as it is. */
   show(flight: string | null): Promise<boolean>;
-  typed(): Promise<{ digits: string; madeUp: boolean; confirmed: boolean } | null>;
-  /** Watch for presses of a real mouse button, or stop. */
-  presses(on: boolean): Promise<boolean>;
-  /** Whether one came just now that has not counted yet; null when it does not watch. */
-  press(): Promise<boolean | null>;
-  /** The program that holds the other end of a connection. */
-  program(port: number, ours: number): Promise<AppProgram | null>;
-  /** Whether a debugger is, or can be, on Electron main; true when it cannot be told. */
-  debugged(): Promise<boolean>;
-  tell(text: string): Promise<boolean>;
 }
 
 export class AppHostBridge implements AppHost {
@@ -108,31 +89,7 @@ export class AppHostBridge implements AppHost {
   async forget(app: string) {
     return (await this.#ask({ do: 'forget', app })) !== null;
   }
-  async watch(on: boolean) {
-    return (await this.#ask({ do: on ? 'watch' : 'unwatch' })) !== null;
-  }
-  async count(on: boolean) {
-    return (await this.#ask({ do: 'count', on })) !== null;
-  }
   async show(flight: string | null) {
     return (await this.#ask({ do: 'show', flight })) !== null;
-  }
-  async typed() {
-    return (await this.#ask({ do: 'typed' }))?.typed ?? null;
-  }
-  async presses(on: boolean) {
-    return (await this.#ask({ do: 'presses', on })) !== null;
-  }
-  async press() {
-    return (await this.#ask({ do: 'press' }))?.press ?? null;
-  }
-  async program(port: number, ours: number) {
-    return (await this.#ask({ do: 'program', port, ours }))?.program ?? null;
-  }
-  async debugged() {
-    return (await this.#ask({ do: 'debugged' }))?.debugged ?? true;
-  }
-  async tell(text: string) {
-    return (await this.#ask({ do: 'tell', text: text.slice(0, 300) })) !== null;
   }
 }

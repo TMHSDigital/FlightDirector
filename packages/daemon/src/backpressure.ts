@@ -39,7 +39,6 @@ function replaces(msg: ServerMessage): string | null {
     case 'assistant-repeat':
     case 'settings':
     case 'sign-in':
-    case 'app-acts':
     case 'resume-unsaved':
       return msg.type;
     case 'board-notes':

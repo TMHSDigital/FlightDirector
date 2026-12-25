@@ -79,10 +79,11 @@ export function AppsSettings({ api, shown }: { api: AppsApi; shown: boolean }) {
         <input
           type="checkbox"
           checked={state.on}
-          disabled={busy}
+          // Not disabled, which would take the focus from it.
+          aria-disabled={busy}
           onChange={(e) => {
             const on = e.target.checked;
-            void run(() => api.setOn(on));
+            if (!busy) void run(() => api.setOn(on));
           }}
         />
         Let connected apps look in
@@ -158,10 +159,11 @@ export function AppsSettings({ api, shown }: { api: AppsApi; shown: boolean }) {
                     <input
                       type="checkbox"
                       checked={a.answers}
-                      disabled={busy}
+                      // Not disabled, which would take the focus from it.
+                      aria-disabled={busy}
                       onChange={(e) => {
                         const on = e.target.checked;
-                        void run(() => api.setAnswers(a.id, on));
+                        if (!busy) void run(() => api.setAnswers(a.id, on));
                       }}
                     />
                     Answer cards by voice
@@ -336,7 +338,6 @@ function ActsList({ api }: { api: AppsApi }) {
             </span>{' '}
             {line.app}: {line.text}
             {line.refused && <span className="muted"> (not done: {line.refused})</span>}
-            {line.said && <blockquote>{line.said}</blockquote>}
             {line.read && <blockquote>{line.read}</blockquote>}
             {line.heard !== undefined && (
               <span className="muted">

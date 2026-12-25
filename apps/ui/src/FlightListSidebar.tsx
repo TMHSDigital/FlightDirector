@@ -60,7 +60,14 @@ export function SidebarPermissions({
   );
   const waiting = cards.length + inTile.length + questions.length + askedInTile.length;
   const lapsed = flights.filter((f) => f.lapsed);
-  if (waiting === 0) return <Lapsed flights={lapsed} onShow={onShow} onDismiss={onDismiss} />;
+  if (waiting === 0 && lapsed.length === 0) return null;
+  if (waiting === 0) {
+    return (
+      <section className="flight-permissions">
+        <Lapsed flights={lapsed} onShow={onShow} onDismiss={onDismiss} />
+      </section>
+    );
+  }
   return (
     <section className="flight-permissions">
       <div className="section-label">

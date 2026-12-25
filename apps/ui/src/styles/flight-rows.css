@@ -662,6 +662,17 @@
   color: var(--red-text);
 }
 
+/* What was not run waits on nobody, so its heading is not red. */
+.flight-permissions .permission-lapsed .section-label {
+  color: var(--text-2);
+}
+
+.permission-lapsed .row {
+  display: flex;
+  gap: 6px;
+}
+
+.flight-permissions .permission-expired,
 .flight-permissions .permission-cards {
   margin: 2px 12px 10px;
 }

@@ -75,6 +75,75 @@ function centeredWall(cx, cy, W) {
   return wall(cx - W / 2, cy - height / 2, W).svg;
 }
 
+// The social card's board, as the app draws it: four flights in tiles, one flagged. [name, its
+// color, status, lines], each line [color, text].
+const DIM = '#8D959F';
+const CARD = [
+  [
+    'deploy-cli',
+    '#4EC9B0',
+    'working',
+    [
+      [C.text, '> Add a --dry-run flag to release'],
+      [DIM, 'Read(src/commands/release.ts)'],
+      [DIM, 'Update(src/commands/release.ts)'],
+    ],
+  ],
+  [
+    'docs-site',
+    '#DCDCAA',
+    'working',
+    [
+      [C.text, '> Fix the links that still point at /guide'],
+      [DIM, 'Grep(/guide/)'],
+      [DIM, 'Update(docs/getting-started.md)'],
+    ],
+  ],
+  [
+    'mobile-app',
+    '#C586C0',
+    'working',
+    [
+      [C.text, '> Add dark mode to the settings screen'],
+      [DIM, 'Read(src/theme.ts)'],
+      [DIM, 'Update(src/theme.ts)'],
+    ],
+  ],
+  [
+    'billing-service',
+    '#CE9178',
+    'needs you',
+    [
+      [C.text, '> Fix the rounding drift on invoices'],
+      [C.text, 'Run npm run migrate?'],
+      [C.text, '1. Yes   2. No'],
+    ],
+  ],
+];
+
+function tile(x, y, w, h, [name, color, status, lines]) {
+  const flag = status === 'needs you';
+  const sans = (tx, size, fill, text, more = '') =>
+    `<text x="${tx}" y="${y + 34}" font-family="'Segoe UI', sans-serif" font-size="${size}" fill="${fill}" ${more}>${text}</text>`;
+  const text = lines
+    .map(
+      ([fill, line], i) =>
+        `<text x="${x + 22}" y="${y + 92 + i * 34}" font-family="'Cascadia Mono', Consolas, monospace" font-size="21" fill="${fill}" xml:space="preserve">${line.replaceAll('>', '&gt;')}</text>`,
+    )
+    .join('');
+  const frame = flag ? 4 : 2;
+  return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="10" fill="#0F1114"/><path d="M${x} ${y + 52}V${y + 10}a10 10 0 0 1 10-10H${x + w - 10}a10 10 0 0 1 10 10V${y + 52}Z" fill="${C.screen}"/><rect x="${x + 2}" y="${y + 8}" width="5" height="44" fill="${color}"/><circle cx="${x + 28}" cy="${y + 27}" r="7" fill="${flag ? C.flag : '#4E94CE'}"/>${sans(x + 46, 23, C.text, name)}${sans(x + w - 18, 21, flag ? '#FF7B72' : DIM, status, 'text-anchor="end"')}${text}<rect x="${x + frame / 2}" y="${y + frame / 2}" width="${w - frame}" height="${h - frame}" rx="${10 - frame / 2}" fill="none" stroke="${flag ? C.flag : C.bezel}" stroke-width="${frame}"/>`;
+}
+
+/** The card: the lockup over the board. */
+function socialCard() {
+  const [w, h, gap] = [588, 212, 14];
+  const tiles = CARD.map((t, i) =>
+    tile(45 + (i % 2) * (w + gap), 148 + (i >> 1) * (h + gap), w, h, t),
+  );
+  return `${lockup(47, 38, 0.6)}${tiles.join('')}`;
+}
+
 const MARK_H = Math.round(wall(0, 0, 480).height + 32);
 const BANNER_W = 1830;
 const BANNER_H = 304;
@@ -89,8 +158,9 @@ const files = {
   // dark theme, Ops Black text for its light theme. The README picks one with <picture>.
   'banner-dark.svg': svgDoc(BANNER_W, BANNER_H, lockup(32, 32, 1.9), false),
   'banner-light.svg': svgDoc(BANNER_W, BANNER_H, lockup(32, 32, 1.9, C.ground), false),
-  // GitHub's social preview card (1280x640): the lockup, centred on Ops Black.
-  'social-preview.svg': svgDoc(1280, 640, lockup(640 - 465 * 1.15, 320 - 63 * 1.15, 1.15)),
+  // The website's and GitHub's social preview card (1280x640): the lockup over the board, one
+  // flight red.
+  'social-preview.svg': svgDoc(1280, 640, socialCard()),
 };
 for (const [name, svg] of Object.entries(files)) writeFileSync(path.join(out, name), svg);
 

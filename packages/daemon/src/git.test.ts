@@ -22,6 +22,7 @@ import {
   ROOT_REUSE_MS,
   type RunGit,
   repoFilterDrivers,
+  runGit,
   spawnGit,
 } from './git.js';
 import { isInside } from './path-list.js';
@@ -216,6 +217,20 @@ describe('a failed git run (#462)', () => {
     } finally {
       trace.setLevel(undefined);
     }
+  });
+
+  it('counts the paths of a check-ignore in the trace, and lists them at Trace (#708)', async () => {
+    const seen = async (level: 'debug' | 'trace') => {
+      trace.setLevel({ level });
+      const since = Date.now();
+      await runGit(repo, ['check-ignore', '--', 'a.txt', 'b.txt']).catch(() => {});
+      const all = trace.recent(Date.now() - since + 1000).filter((l) => l.c === 'git');
+      trace.setLevel(undefined);
+      return all.at(-1)?.d;
+    };
+    const counted = await seen('debug');
+    expect(counted).toMatchObject({ argv: ['check-ignore', '--'], paths: 2 });
+    expect(await seen('trace')).toMatchObject({ argv: ['check-ignore', '--', 'a.txt', 'b.txt'] });
   });
 
   it("knows the daemon's own git writes from its reads", () => {

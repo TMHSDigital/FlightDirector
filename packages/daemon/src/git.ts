@@ -241,14 +241,18 @@ export async function spawnGit(
 /**
  * A git run in the detailed trace (#466): its folder, arguments (a URL's credentials taken out),
  * how it ended, and how long it took. The daemon's own writes at Info, every other run at Debug.
- * The arguments go under `argv`: `args` is how the trace names what a model wrote.
+ * The arguments go under `argv`: `args` is how the trace names what a model wrote. The paths a
+ * check-ignore asks about are only counted below Trace: there can be hundreds (#708).
  */
 function traceGit(cwd: string, args: readonly string[], err: ExecFileException | null, ms: number) {
   const at = isGitWrite(args) ? 'info' : 'debug';
   if (!trace.on(at)) return;
+  const paths =
+    args.includes('check-ignore') && !trace.on('trace') ? args.indexOf('--') + 1 : args.length;
   trace.emit(at, 'daemon', 'git', args[0] ?? 'git', {}, () => ({
     cwd,
-    argv: args.map((a) => a.replace(/\/\/[^/@\s]*@/, '//<credentials>@')),
+    argv: args.slice(0, paths).map((a) => a.replace(/\/\/[^/@\s]*@/, '//<credentials>@')),
+    ...(paths < args.length ? { paths: args.length - paths } : {}),
     // Not `code`: the trace takes that name for a pairing code and never writes it.
     exit: err ? (err.code ?? err.signal ?? 'failed') : 0,
     ms,

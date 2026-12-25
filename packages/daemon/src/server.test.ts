@@ -54,7 +54,7 @@ import {
   mcpFailureText,
   missionHookAnswer,
 } from './routes/hooks.js';
-import { answerFailure, createDaemonServer, FIXED_ROUTE_METHODS } from './server.js';
+import { answerFailure, createDaemonServer, FIXED_ROUTE_METHODS, traceRequest } from './server.js';
 import { SignInWatch } from './sign-in.js';
 import { trace } from './trace.js';
 import { WorktreeRepoStore, WorktreeService } from './worktrees.js';
@@ -4740,6 +4740,50 @@ describe('detailed logging (#406)', () => {
   afterEach(async () => {
     trace.setLevel(undefined);
     trace.configure(null);
+    vi.useRealTimers();
+  });
+
+  /** One request through traceRequest, and the lines it left. */
+  const traced = (
+    pathname: string,
+    { status = 200, ms = 5, answered = true, level = 'debug' as 'debug' | 'trace' } = {},
+  ) => {
+    vi.useFakeTimers();
+    // Drops what earlier requests left.
+    trace.setLevel(undefined);
+    trace.setLevel({ level });
+    const res = Object.assign(new EventEmitter(), {
+      statusCode: status,
+      writableFinished: answered,
+    });
+    traceRequest({ method: 'POST' } as never, res as never, pathname, 'other');
+    vi.advanceTimersByTime(ms);
+    res.emit('close');
+    return trace.recent(3_600_000).filter((l) => l.c === 'http');
+  };
+
+  it('writes one line for a request, and none for a routine one that went well (#708)', () => {
+    const [line, ...more] = traced('/flights');
+    expect(more).toEqual([]);
+    expect(line).toMatchObject({
+      e: 'answer',
+      d: { method: 'POST', path: '/flights', auth: 'other', status: 200, ms: 5 },
+    });
+    for (const quiet of ['/hooks/a', '/status-line/a', '/trace']) {
+      expect(traced(quiet)).toEqual([]);
+      expect(traced(quiet, { status: 401 })).toHaveLength(1);
+      expect(traced(quiet, { ms: 1500 })).toHaveLength(1);
+      expect(traced(quiet, { level: 'trace' })).toHaveLength(1);
+    }
+  });
+
+  it('still shows a request that never got an answer (#708)', () => {
+    expect(traced('/hooks/a', { answered: false }).map((l) => l.e)).toEqual(['never answered']);
+    // Said while it still waits, too.
+    expect(traced('/hooks/a', { ms: 40_000, answered: false }).map((l) => l.e)).toEqual([
+      'not answered yet',
+      'never answered',
+    ]);
   });
 
   it('traces a session at its most detailed, with no token and nothing typed in the file', async () => {

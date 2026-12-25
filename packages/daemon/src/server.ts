@@ -576,9 +576,17 @@ export async function routeApi(call: Call, pathname: string): Promise<void> {
 }
 
 let requests = 0;
+/** Posts that say nothing the trace does not hold already: a hook has its own line (#708). */
+const ROUTINE = /^\/(hooks|status-line)\/|^\/trace$/;
+/** How long an answer took to be worth a line whatever was asked. */
+const SLOW_MS = 1000;
+/** A request with no answer after this long gets a line, in case it never gets one. */
+const UNANSWERED_MS = 30_000;
 /**
- * One request in the trace (debug): its method, path, which token opened it (never the token),
- * and its status and time once answered. Ids in the path are kept; query values are not.
+ * One request in the trace (debug), in one line once it is answered (#708): its method, path, which
+ * token opened it (never the token), its status, and its time. Ids in the path are kept; query
+ * values are not. The routine posts are left out unless they failed or were slow, or the level is
+ * Trace. One not answered yet is said after UNANSWERED_MS, and one never answered when it closes.
  */
 export function traceRequest(
   req: http.IncomingMessage,
@@ -589,10 +597,23 @@ export function traceRequest(
   if (!trace.on('debug')) return;
   const reqId = `r${++requests}`;
   const started = Date.now();
-  trace.debug('http', 'request', { reqId }, { method: req.method, path: pathname, auth });
-  res.once('finish', () =>
-    trace.debug('http', 'answer', { reqId }, { status: res.statusCode, ms: Date.now() - started }),
-  );
+  const line = (event: string, status?: number) =>
+    trace.debug('http', event, { reqId }, () => ({
+      method: req.method,
+      path: pathname,
+      auth,
+      ...(status === undefined ? {} : { status }),
+      ms: Date.now() - started,
+    }));
+  const waiting = setTimeout(() => line('not answered yet'), UNANSWERED_MS);
+  waiting.unref();
+  res.once('close', () => {
+    clearTimeout(waiting);
+    if (!res.writableFinished) return line('never answered');
+    const quiet = ROUTINE.test(pathname) && !trace.on('trace');
+    if (quiet && res.statusCode < 400 && Date.now() - started < SLOW_MS) return;
+    line('answer', res.statusCode);
+  });
 }
 
 /** Answer a request that failed in a handler: a refusal with its own status, or a 500. */

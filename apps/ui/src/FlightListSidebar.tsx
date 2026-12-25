@@ -406,7 +406,7 @@ export function SidebarTop({
           <button
             type="button"
             className="primary new-flight icon-only"
-            onClick={onAddFlight}
+            onClick={() => onAddFlight()}
             aria-label="+ Flight"
             title="+ Flight: start a flight in a folder"
           >

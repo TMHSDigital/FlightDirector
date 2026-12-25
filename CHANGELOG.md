@@ -2,6 +2,12 @@
 
 What changed in each FlightDirector release, newest first. Versions match the installer and the version under **Settings**, and each has a git tag (`v0.1.6` and so on). The design behind all of it is in [`docs/SPEC.md`](docs/SPEC.md).
 
+## Unreleased
+
+### Fixed
+
+- **+ Flight between Launch and Mission starts a flight again.** After you picked the folder it showed "Converting circular structure to JSON" and started nothing. This was broken since 1.26.0 (#703).
+
 ## 1.28.0 (2026-12-24)
 
 ### Added

@@ -585,10 +585,12 @@ export function Board({
     });
   }, [git, onOpenFile]);
 
-  const onAddFlight = async (conversation?: PastConversation) => {
+  // Its argument is never optional: a button given this as its onClick would send its click event as
+  // the conversation, and now does not compile (#703).
+  const onAddFlight = async (conversation: PastConversation | null) => {
     setAddError(null);
     try {
-      const flight = await addFlight(conversation);
+      const flight = await addFlight(conversation ?? undefined);
       if (flight) onFlightStarted(flight);
     } catch (err) {
       setAddError(errorText(err));
@@ -1074,7 +1076,7 @@ export function Board({
                       size={sidebarSize}
                       starts={{
                         openLaunch,
-                        onAddFlight,
+                        onAddFlight: () => void onAddFlight(null),
                         addError,
                         launchOpen,
                         onLaunched,
@@ -1156,7 +1158,7 @@ export function Board({
                       )}
                       <StartContext.Provider
                         value={{
-                          addFlight: () => void onAddFlight(),
+                          addFlight: () => void onAddFlight(null),
                           continuePast: () => void onAddFlight('pick'),
                           launch: () => openLaunch('flights'),
                           mission: () => openLaunch('mission'),

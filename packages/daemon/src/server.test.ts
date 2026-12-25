@@ -4749,7 +4749,8 @@ describe('detailed logging (#406)', () => {
     { status = 200, ms = 5, answered = true, level = 'debug' as 'debug' | 'trace' } = {},
   ) => {
     vi.useFakeTimers();
-    // Drops what earlier requests left.
+    // Turning it off drops what earlier requests left.
+    trace.setLevel({ level });
     trace.setLevel(undefined);
     trace.setLevel({ level });
     const res = Object.assign(new EventEmitter(), {

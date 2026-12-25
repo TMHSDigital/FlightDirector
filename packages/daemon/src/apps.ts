@@ -67,6 +67,7 @@ const AppsFile = z.object({
         name: AppName,
         pairedAt: z.number(),
         lastSeenAt: z.number().nullable(),
+        answers: z.boolean().default(false),
       }),
     )
     .max(MAX_APPS),
@@ -115,6 +116,8 @@ export class AppsService {
   readonly #startedAt: number;
   readonly #listeners = new Set<() => void>();
   readonly #live = new Map<string, AppSocket>();
+  /** Those of them that have said hello. */
+  readonly #greeted = new Set<string>();
   #file: AppsFile = EMPTY;
   #loaded = false;
   #keys = new Map<string, Buffer>();
@@ -154,6 +157,33 @@ export class AppsService {
   /** What apps did lately, the newest first. */
   actsLog(): Promise<ActsLogLine[]> {
     return this.#log.last();
+  }
+  clearLog(): Promise<void> {
+    return this.#log.clear();
+  }
+  log(line: ActsLogLine): void {
+    this.#log.add(line);
+  }
+
+  /** Whether this app may pass on the user's spoken answers to cards (#712). */
+  mayAnswer(id: string): boolean {
+    return this.#file.on && this.#file.apps.some((a) => a.id === id && a.answers);
+  }
+
+  /** The user's switch for one app. It holds from here on, before it is on the disk. */
+  async setAnswers(id: string, on: boolean): Promise<boolean> {
+    if (!this.#file.apps.some((a) => a.id === id)) return false;
+    const apps = this.#file.apps.map((a) => (a.id === id ? { ...a, answers: on } : a));
+    const saved = this.#save({ ...this.#file, apps });
+    this.send(id, { type: 'answers', on });
+    this.#changed();
+    await saved;
+    return true;
+  }
+
+  /** Tell one app something, if it is here and has said hello. */
+  send(id: string, message: unknown): void {
+    if (this.#greeted.has(id)) this.#live.get(id)?.send(message);
   }
 
   constructor(options: AppsOptions) {
@@ -376,8 +406,8 @@ export class AppsService {
   }
 
   /**
-   * The digits, typed or pasted: where they come from is not checked, as an app can only look
-   * (docs/SPEC.md, Connected apps). Resolves to why they were not taken, or null.
+   * The digits, typed or pasted: where they come from is not checked (docs/SPEC.md,
+   * Connected apps). Resolves to why they were not taken, or null.
    */
   async digits(digits: string): Promise<string | null> {
     const pairing = this.#pairing;
@@ -431,7 +461,7 @@ export class AppsService {
       return this.#ended;
     }
     this.#keys.set(appId, agreed.key);
-    const added = { id: appId, name: app, pairedAt: this.#now(), lastSeenAt: null };
+    const added = { id: appId, name: app, pairedAt: this.#now(), lastSeenAt: null, answers: false };
     // It is paired from here on: nothing that ends the pairing now may say otherwise.
     const saved = this.#save({ ...this.#file, apps: [...this.#file.apps, added] });
     this.#endPairing(null);
@@ -580,6 +610,7 @@ export class AppsService {
       clearTimeout(late);
       clearInterval(ping);
       this.#live.delete(app.id);
+      this.#greeted.delete(app.id);
       this.#seen(app.id);
       this.acts.disconnected(link);
       if (handle) this.onGone(app.id);
@@ -599,10 +630,11 @@ export class AppsService {
           version: this.#options.version,
           startedAt: this.#startedAt,
           computer: { id: this.#file.computer, label: this.#file.label },
-          // None: it can look, and nothing it sends will let it do more.
           acts: this.acts.offered ? 'closed' : 'none',
+          answers: this.mayAnswer(app.id) ? 'on' : 'off',
           front: this.front(),
         });
+        this.#greeted.add(app.id);
         handle = this.onReady({
           app: app.id,
           name: app.name,

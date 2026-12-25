@@ -5,6 +5,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { assistantEnabled, memberLabel, SIGN_IN_UNKNOWN } from '@fd/shared';
+import { AppAnswers } from './app-answers.js';
 import { appDoing } from './app-doing.js';
 import { AppFolders } from './app-folders.js';
 import { AppHostBridge } from './app-host.js';
@@ -63,7 +64,7 @@ const QUESTION_BY = {
   app: 'in the app',
   phone: 'from a phone',
   assistant: 'by the Assistant',
-  'connected-app': 'in a connected app',
+  'connected-app': 'by voice, in a connected app',
 } as const;
 const QUESTION_END = {
   tile: 'answered in the tile',
@@ -320,6 +321,7 @@ function wireLooking(
         hasDraft: (id) => registry.hasDraft(id),
         missions: missions(),
         permissions: permissions.allCards(),
+        speech: (id) => permissions.speech(id),
         questions: questions.cards(),
         asks: asks.cards().map((a) => a.id),
         handsOff: kept,
@@ -347,7 +349,17 @@ function wireLooking(
   apps.onActs = () => registry.announce({ type: 'app-acts', state: apps.acts.state() });
   apps.front = () => looking.front;
   apps.onFront = (front) => looking.setFront(front);
-  apps.onReady = (connection) => looking.ready(connection);
+  const answers = new AppAnswers(
+    services,
+    (app) => apps.mayAnswer(app),
+    (line) => apps.log(line),
+  );
+  permissions.onLapse((l) => answers.lapsed(l, (app, message) => apps.send(app, message)));
+  apps.onReady = (connection) => {
+    const asked = looking.ready(connection);
+    return (message) =>
+      message.type === 'answer' ? void answers.answer(connection, message) : asked(message);
+  };
   apps.onGone = (app) => looking.gone(app);
 }
 

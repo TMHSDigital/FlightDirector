@@ -2,6 +2,7 @@ import path from 'node:path';
 import { FlightInfo, type MissionInfo, type PermissionCard, type QuestionCard } from '@fd/shared';
 import { describe, expect, it } from 'vitest';
 import { appBoard, type BoardFacts, cutText, FlightRevs, projectId } from './app-board.js';
+import { cardSpeech } from './card-speech.js';
 
 const at = (...parts: string[]) => path.resolve('/work', ...parts);
 const flight = (more: Partial<FlightInfo> = {}): FlightInfo => ({
@@ -17,6 +18,7 @@ const facts = (more: Partial<BoardFacts> = {}): BoardFacts => ({
   marks: () => ({ startedAt: 5, prompts: 0 }),
   rev: () => 3,
   hasDraft: () => false,
+  speech: () => undefined,
   ...more,
 });
 // biome-ignore lint/suspicious/noExplicitAny: the view is read as an app reads it, as plain JSON.
@@ -77,12 +79,28 @@ describe('what a connected app sees', () => {
         card({ id: 'c3', flightId: 'other' }),
       ],
       questions: [question()],
+      speech: (id) =>
+        id === 'c1'
+          ? cardSpeech({ tool: 'Bash', input: { command: 'npm test' } })
+          : cardSpeech({ tool: 'ExitPlanMode', input: {} }),
     });
+    const ask = { warnings: [], cut: false, full: null, until: null, by: 'voice' };
+    const plan =
+      'A flight in site has a plan for you to read. Say open it, or say no and what to change.';
+    const asks =
+      'A flight in site asks: Which? One, A. Two, B. Or say tell it, and your own answer.';
     expect(seen.flights[0].waits).toEqual([
-      { id: 'c1', kind: 'permission', since: 20, tool: 'Bash', summary: 'npm test' },
-      { id: 'c2', kind: 'plan', since: 21 },
       {
-        ...{ id: 'q1', kind: 'question', since: 30 },
+        id: 'c1',
+        kind: 'permission',
+        since: 20,
+        tool: 'Bash',
+        summary: 'npm test',
+        ask: { ...ask, say: ['A flight in site wants to run npm test.'] },
+      },
+      { id: 'c2', kind: 'plan', since: 21, ask: { ...ask, say: [plan], by: 'click' } },
+      {
+        ...{ id: 'q1', kind: 'question', since: 30, ask: { ...ask, say: [asks] } },
         questions: [
           {
             ...{ question: 'Which?', header: null, multiSelect: false },

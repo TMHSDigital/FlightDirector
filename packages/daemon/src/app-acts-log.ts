@@ -1,5 +1,5 @@
-// What connected apps did or tried (docs/SPEC.md, Connected apps, Acting; #691), for the user to
-// read, also after the Allow has ended. One line for each, the oldest dropped.
+// What connected apps did or tried (docs/SPEC.md, Connected apps, Answering by voice; #712), for
+// the user to read and to clear. One line for each, the oldest dropped.
 import { appendFile, readFile } from 'node:fs/promises';
 import { ActsLogLine, parseMessage } from '@fd/shared';
 import { writeFlushed } from './json-file.js';
@@ -29,6 +29,22 @@ export class ActsLog {
         this.#written = lines.length;
       } else await appendFile(this.#file, toLine(line));
     });
+  }
+
+  /** Empty the list, on the disk too: also one that could not be read. */
+  async clear(): Promise<void> {
+    let failed: unknown;
+    await this.#queue(async () => {
+      try {
+        if (this.#file) await writeFlushed(this.#file, '');
+        this.#lines = [];
+        this.#written = 0;
+        this.#unread = false;
+      } catch (err) {
+        failed = err;
+      }
+    });
+    if (failed) throw failed;
   }
 
   /** The newest first. */

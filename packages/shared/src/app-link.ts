@@ -1,6 +1,7 @@
 // Connected apps (docs/SPEC.md, Connected apps; #691): what an app on this PC and FlightDirector
-// say to each other, one JSON object on each line, and what Settings shows. There is on purpose no
-// message here that answers a permission, approves a plan, or answers what the Assistant asks.
+// say to each other, one JSON object on each line, and what Settings shows. An app may pass on the
+// user's spoken answer to one card once its switch is on (#712). There is on purpose no message
+// here that approves a plan, answers what the Assistant asks, or changes a setting.
 import { z } from 'zod';
 import { FlightId, FlightName } from './protocol.js';
 
@@ -126,6 +127,11 @@ export const ActsLogLine = z.object({
   app: z.string(),
   /** What it was, in words. */
   text: z.string(),
+  /** For an answer by voice (#712): what the app was given to read out, and what it heard. */
+  read: z.string().optional(),
+  heard: z.string().optional(),
+  /** Whether the app knew the voice: the user's, unsure, or it does not look at voices. */
+  voice: z.enum(['user', 'unsure', 'off']).optional(),
   /** The words it sent, for a prompt, an answer, or a start. */
   said: z.string().optional(),
   /** Why it was not done; absent when it was. */
@@ -133,8 +139,45 @@ export const ActsLogLine = z.object({
 });
 export type ActsLogLine = z.infer<typeof ActsLogLine>;
 
+// The user's spoken answer to one card (docs/SPEC.md, Connected apps, Answering by voice; #712).
+// The app makes it in code from the words it heard, never with a model.
+const spokenAnswer = {
+  type: z.literal('answer'),
+  /** The wait it answers, by its id on the board. */
+  card: z.string().min(1).max(64),
+  /** The user's words as the app heard them, for the list in Settings. */
+  heard: z.string().max(4000),
+  voice: z.enum(['user', 'unsure', 'off']),
+};
+export const AppAnswer = z.discriminatedUnion('do', [
+  z.strictObject({ ...spokenAnswer, do: z.literal('allow') }),
+  // The note is told to the flight. Longer than 1000 characters it is `unfit`.
+  z.strictObject({ ...spokenAnswer, do: z.literal('deny'), note: z.string().max(4000).optional() }),
+  z.strictObject({
+    ...spokenAnswer,
+    do: z.literal('pick'),
+    /** One for each question, in order: options by their place from 0, or the user's own words. */
+    answers: z
+      .array(
+        z.union([
+          z.strictObject({ picks: z.array(z.number().int().min(0).max(100)).min(1).max(100) }),
+          z.strictObject({ other: z.string().min(1).max(4000) }),
+        ]),
+      )
+      .min(1)
+      .max(20),
+  }),
+]);
+export type AppAnswer = z.infer<typeof AppAnswer>;
+/**
+ * What became of an answer: done; the card no longer waits; the switch is off; only a click in
+ * FlightDirector answers that; or it does not fit the card.
+ */
+export type AppAnswerResult = 'done' | 'gone' | 'off' | 'click' | 'unfit';
+
 /** What an app may send once it said hello. */
 export const AppMessage = z.discriminatedUnion('type', [
+  AppAnswer,
   z.strictObject({ type: z.literal('ping') }),
   z.strictObject({ type: z.literal('pong') }),
   z.strictObject({ type: z.literal('bye') }),
@@ -167,6 +210,8 @@ export const AppsState = z.object({
       pairedAt: z.number(),
       lastSeenAt: z.number().nullable(),
       connected: z.boolean(),
+      /** The user lets it answer cards by voice (#712). */
+      answers: z.boolean(),
     }),
   ),
   /** While pairing: `app` once one asked, and then the digits it shows are to be entered. */
@@ -180,6 +225,7 @@ export const AppsState = z.object({
 });
 export type AppsState = z.infer<typeof AppsState>;
 export const AppsOnRequest = z.object({ on: z.boolean() });
+export const AppAnswersRequest = z.object({ on: z.boolean() });
 export const AppsLabelRequest = z.object({ label: ComputerLabel });
 export const AppsFieldRequest = z.object({ focused: z.boolean() });
 export const AppDigitsRequest = z.object({ digits: z.string().regex(/^\d{6}$/) });

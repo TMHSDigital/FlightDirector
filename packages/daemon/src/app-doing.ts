@@ -3,14 +3,9 @@
 // question. Whether it may act at all is app-acts.ts. Each is checked again here in the step that
 // does it. Never a permission or a plan: those are no questions, and nothing here reaches them.
 import { realpath } from 'node:fs/promises';
-import {
-  type AppAct,
-  type FlightInfo,
-  type QuestionAnswer,
-  type QuestionCard,
-  showHidden,
-} from '@fd/shared';
+import { type AppAct, type FlightInfo, type QuestionAnswer, showHidden } from '@fd/shared';
 import { type ActOutcome, no } from './app-acts.js';
+import { answersFor } from './app-answers.js';
 import { actRefusal, projectId } from './app-board.js';
 import { startRefusal } from './app-folders.js';
 import { commandStart, handsOffFolder, promptRefusal } from './assistant-limits.js';
@@ -237,32 +232,3 @@ export function appDoing(services: Needs): (act: AppAct, still: () => boolean) =
 
 const said = (a: QuestionAnswer['answers'][string]) =>
   'other' in a ? a.other : a.labels.join(', ');
-
-/** The card's own words for what was picked, or null when the answers do not fit it exactly. */
-export function answersFor(
-  card: Pick<QuestionCard, 'questions'>,
-  given: Extract<AppAct, { do: 'answer' }>['answers'],
-): QuestionAnswer | null {
-  const { questions } = card;
-  const texts = questions.map((q) => q.question);
-  // Claude Code tells them apart by their text alone.
-  if (given.length !== questions.length || new Set(texts).size !== texts.length) return null;
-  const answers: [string, QuestionAnswer['answers'][string]][] = [];
-  for (const [i, q] of questions.entries()) {
-    const one = given[i];
-    if (!one || q.question in Object.prototype) return null;
-    if ('other' in one) {
-      if (one.other !== one.other.trim() || hides(one.other)) return null;
-      answers.push([q.question, { other: one.other }]);
-      continue;
-    }
-    const labels = q.options.map((o) => o.label);
-    const picks = new Set(one.picks);
-    if (new Set(labels).size !== labels.length || picks.size !== one.picks.length) return null;
-    if (picks.size > 1 && !q.multiSelect) return null;
-    const picked = one.picks.map((p) => labels[p]);
-    if (picked.some((label) => label === undefined)) return null;
-    answers.push([q.question, { labels: picked as string[] }]);
-  }
-  return { answers: Object.fromEntries(answers) };
-}

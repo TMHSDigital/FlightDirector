@@ -246,7 +246,6 @@ function App() {
             })),
           onUsage: (usage) => useBoard.setState({ usage }),
           onSignIn: (signIn) => useBoard.setState({ signIn }),
-          onAppActs: (appActs) => useBoard.setState({ appActs }),
           onAssistantAsks: (assistantAsks) => useBoard.setState({ assistantAsks }),
           onAssistantLevel: (assistantLevel) => useBoard.setState({ assistantLevel }),
           onAssistantRepeat: (assistantRepeat) => useBoard.setState({ assistantRepeat }),

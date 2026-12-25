@@ -91,8 +91,8 @@ export function AppsSettings({ api, shown }: { api: AppsApi; shown: boolean }) {
         Another app on this PC, such as a personal assistant, can then show your flights: their
         names, projects, and status, what waits for you with the command or question, and the start
         of Claude's last message. It gets no other terminal text, and no folder paths except where a
-        command or message names one. It cannot change anything or answer a permission. Only apps
-        you connect here get in, and only from this PC.
+        command or message names one. It cannot change anything, except answer cards for you once
+        you turn that on for it. Only apps you connect here get in, and only from this PC.
       </p>
       {state.error && (
         <p className="error" role="alert">
@@ -154,6 +154,25 @@ export function AppsSettings({ api, shown }: { api: AppsApi; shown: boolean }) {
                   >
                     Remove
                   </button>
+                  <label className="row app-answers">
+                    <input
+                      type="checkbox"
+                      checked={a.answers}
+                      disabled={busy}
+                      onChange={(e) => {
+                        const on = e.target.checked;
+                        void run(() => api.setAnswers(a.id, on));
+                      }}
+                    />
+                    Answer cards by voice
+                  </label>
+                  {a.answers && (
+                    <p className="muted app-answers">
+                      {a.name} reads out what a flight asks and passes on your spoken answer. A plan
+                      still needs a click to approve. FlightDirector cannot hear you, so it trusts{' '}
+                      {a.name} to send only what you said.
+                    </p>
+                  )}
                 </li>
               ))}
             </ul>
@@ -261,9 +280,17 @@ export function AppsSettings({ api, shown }: { api: AppsApi; shown: boolean }) {
   );
 }
 
+/** What the app said of the voice it heard. */
+const VOICE = {
+  user: 'your voice',
+  unsure: 'not sure whose voice',
+  off: 'voice not checked',
+} as const;
+
 /** What apps did or tried, the newest first; nothing shows while there is nothing. */
 function ActsList({ api }: { api: AppsApi }) {
   const [lines, setLines] = useState<ActsLogLine[]>([]);
+  const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     let here = true;
     const read = () =>
@@ -282,6 +309,25 @@ function ActsList({ api }: { api: AppsApi }) {
   return (
     <details>
       <summary>What apps did ({lines.length})</summary>
+      <button
+        type="button"
+        onClick={() =>
+          void api.clearActsLog().then(
+            () => {
+              setLines([]);
+              setError(null);
+            },
+            (err: unknown) => setError(errorText(err)),
+          )
+        }
+      >
+        Clear
+      </button>
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
       <ul className="app-acts-list">
         {lines.map((line) => (
           <li key={`${line.at} ${line.text}`}>
@@ -291,6 +337,12 @@ function ActsList({ api }: { api: AppsApi }) {
             {line.app}: {line.text}
             {line.refused && <span className="muted"> (not done: {line.refused})</span>}
             {line.said && <blockquote>{line.said}</blockquote>}
+            {line.read && <blockquote>{line.read}</blockquote>}
+            {line.heard !== undefined && (
+              <span className="muted">
+                Heard: "{line.heard}"{line.voice && ` (${VOICE[line.voice]})`}
+              </span>
+            )}
           </li>
         ))}
       </ul>

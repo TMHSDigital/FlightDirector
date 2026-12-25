@@ -31,7 +31,13 @@ describe('showing the board to an app', () => {
     const looking = new AppLooking({
       facts: async () => () => ({
         ...{ flights: [], missions: [], permissions: [], questions: [], asks: [], folders: [] },
-        ...{ handsOff: [], secret: Buffer.alloc(32), now: 0, hasDraft: () => false },
+        ...{
+          handsOff: [],
+          secret: Buffer.alloc(32),
+          now: 0,
+          hasDraft: () => false,
+          speech: () => undefined,
+        },
         marks: () => ({ startedAt: 0, prompts: 0 }),
       }),
       revs: () => [[], [], () => ({ startedAt: 0, prompts: 0 })],
@@ -85,7 +91,14 @@ describe('showing the board to an app', () => {
         });
         return () => ({
           ...{ missions: [], permissions: [], questions: [], asks: [], folders: [], handsOff: [] },
-          ...{ flights: flights(), secret: Buffer.alloc(32), now: 0, hasDraft: () => false, marks },
+          ...{
+            flights: flights(),
+            secret: Buffer.alloc(32),
+            now: 0,
+            hasDraft: () => false,
+            speech: () => undefined,
+            marks,
+          },
         });
       },
       revs: () => [flights(), [], marks],

@@ -145,8 +145,8 @@ describe('what is said of a card (#712)', () => {
       },
     ];
     expect(sayQuestions({ questions }, 'Checkout')).toEqual([
-      'Checkout asks 2 questions: Which database? One, Postgres. Two, SQLite.',
-      'Next: Which pages. One, Home. Two, Cart. You can pick several.',
+      'Checkout asks 2 questions: Which database? One, Postgres. Two, SQLite. Or say tell it, and your own answer.',
+      'Next: Which pages. One, Home. Two, Cart. You can pick several. Or say tell it, and your own answer.',
     ]);
   });
 });

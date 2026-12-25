@@ -28,7 +28,14 @@ const OFF: AppsState = {
 };
 const ON: AppsState = { ...OFF, on: true, listening: true };
 
-const HELPER = { id: 'a', name: 'Helper', pairedAt: 1, lastSeenAt: null, connected: true };
+const HELPER = {
+  id: 'a',
+  name: 'Helper',
+  pairedAt: 1,
+  lastSeenAt: null,
+  connected: true,
+  answers: false,
+};
 
 const show = async (state: AppsState, log: ActsLogLine[] = []) => {
   let now = state;
@@ -49,9 +56,12 @@ const show = async (state: AppsState, log: ActsLogLine[] = []) => {
       return now;
     }),
     remove: to({ apps: [] }),
+    setAnswers: vi.fn(async (_id: string, answers: boolean) => {
+      now = { ...now, apps: now.apps.map((a) => ({ ...a, answers })) };
+      return now;
+    }),
+    clearActsLog: vi.fn(async () => {}),
     dismissNotice: to({ notice: null }),
-    ...{ allowActs: vi.fn(async () => {}), endActs: vi.fn(async () => {}) },
-    ...{ actsFieldFocused: vi.fn(async () => {}), letAskAgain: vi.fn(async () => {}) },
     actsLog: vi.fn(async () => log),
   };
   const { host } = render(<AppsSettings api={api} shown />);
@@ -79,6 +89,28 @@ describe('Settings, Connected apps (#691)', () => {
     const [first, second] = [...host.querySelectorAll('.app-acts-list li')];
     expect(first?.textContent).toContain('Helper: prompted apifix the tests');
     expect(second?.textContent).toContain('(not done: the flight has changed since)');
+  });
+
+  it('lets one app answer cards by voice, off until the user turns it on (#712)', async () => {
+    const { api, host } = await show({ ...ON, apps: [HELPER] });
+    const box = host.querySelector('.app-answers input') as HTMLInputElement;
+    expect(box.checked).toBe(false);
+    expect(host.textContent).not.toContain('reads out what a flight asks');
+    await click(box);
+    expect(api.setAnswers).toHaveBeenCalledWith('a', true);
+    expect((host.querySelector('.app-answers input') as HTMLInputElement).checked).toBe(true);
+    expect(host.textContent).toContain('it trusts Helper to send only what you said');
+  });
+
+  it('lists what was read out and heard, and clears the list', async () => {
+    const line = { at: 2, app: 'Helper', text: 'yes to api', read: 'Api wants to run npm test.' };
+    const { api, host, button } = await show(ON, [{ ...line, heard: 'do it', voice: 'unsure' }]);
+    const item = host.querySelector('.app-acts-list li');
+    expect(item?.textContent).toContain('Api wants to run npm test.');
+    expect(item?.textContent).toContain('Heard: "do it" (not sure whose voice)');
+    await click(button('Clear'));
+    expect(api.clearActsLog).toHaveBeenCalled();
+    expect(host.querySelector('.app-acts-list')).toBeNull();
   });
 
   it('asks for the digits the app shows, and never shows any itself', async () => {

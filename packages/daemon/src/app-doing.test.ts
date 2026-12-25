@@ -11,7 +11,7 @@ import {
   pair,
   resumeActing,
 } from '../../../scripts/app-link/client.mjs';
-import { answersFor } from './app-doing.js';
+import { answersFor } from './app-answers.js';
 import type { AppHost } from './app-host.js';
 import { AppsService } from './apps.js';
 import { FileService } from './files.js';
@@ -411,7 +411,8 @@ describe('answersFor', () => {
     expect(answersFor(one, [{ picks: [0, 1] }])).toBeNull();
     expect(answersFor(many, [{ picks: [0, 0] }])).toBeNull();
     expect(answersFor(one, [{ picks: [0] }, { picks: [0] }])).toBeNull();
-    expect(answersFor(one, [{ other: ' x' }])).toBeNull();
+    expect(answersFor(one, [{ other: ' x' }])).toEqual({ answers: { Q: { other: 'x' } } });
+    expect(answersFor(one, [{ other: '  ' }])).toBeNull();
     expect(answersFor(one, [{ other: 'x\u001b' }])).toBeNull();
     const twice = [
       { question: 'Q', options },

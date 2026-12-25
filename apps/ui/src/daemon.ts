@@ -325,14 +325,11 @@ export interface AppsApi {
   /** The digits the app shows, typed or pasted; rejects with why they are not taken. */
   digits(digits: string): Promise<AppsState>;
   remove(id: string): Promise<AppsState>;
+  /** Whether that app may answer cards by voice. */
+  setAnswers(id: string, on: boolean): Promise<AppsState>;
   dismissNotice(): Promise<AppsState>;
-  /** Let the app that asks act, with the digits it shows; rejects with why not. */
-  allowActs(digits: string): Promise<void>;
-  /** Don't allow, or End now. */
-  endActs(): Promise<void>;
-  actsFieldFocused(focused: boolean): Promise<void>;
-  letAskAgain(): Promise<void>;
   actsLog(): Promise<ActsLogLine[]>;
+  clearActsLog(): Promise<void>;
 }
 
 export function appsApi(conn: DaemonConnection): AppsApi {
@@ -346,18 +343,10 @@ export function appsApi(conn: DaemonConnection): AppsApi {
     cancelPairing: () => ask('DELETE', '/apps/pairing'),
     digits: (digits) => ask('POST', '/apps/pairing/digits', { digits }),
     remove: (id) => ask('DELETE', `/apps/paired/${encodeURIComponent(id)}`),
+    setAnswers: (id, on) => ask('POST', `/apps/paired/${encodeURIComponent(id)}/answers`, { on }),
     dismissNotice: () => ask('DELETE', '/apps/notice'),
-    allowActs: async (digits) => {
-      await request(conn, 'POST', '/apps/acts', { digits });
-    },
-    endActs: async () => {
-      await request(conn, 'DELETE', '/apps/acts');
-    },
-    actsFieldFocused: async (focused) => {
-      await request(conn, 'POST', '/apps/acts/field', { focused });
-    },
-    letAskAgain: async () => {
-      await request(conn, 'POST', '/apps/acts/again');
+    clearActsLog: async () => {
+      await request(conn, 'DELETE', '/apps/acts/log');
     },
     actsLog: async () => ActsLogLine.array().parse(await request(conn, 'GET', '/apps/acts/log')),
   };

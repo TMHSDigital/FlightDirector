@@ -39,8 +39,12 @@ export async function handleCreateMission(
 }
 
 /** Who acted: the user in the app, or the Assistant for them in Full (docs/SPEC.md, Assistant). */
-export type Actor = 'user' | 'assistant';
-const WHO: Record<Actor, string> = { user: 'You', assistant: 'The Assistant (for you)' };
+export type Actor = 'user' | 'assistant' | 'voice';
+const WHO: Record<Actor, string> = {
+  user: 'You',
+  assistant: 'The Assistant (for you)',
+  voice: 'You, by voice,',
+};
 
 /**
  * Approve a mission's plan, for the app's Approve and for the Assistant in Full. `sameAsRead`
@@ -129,7 +133,7 @@ export async function answerMissionCard(
 ): Promise<boolean> {
   // Only a card of this mission: one of a flight in no mission is answered on its own route.
   const done = services.permissions.cards(missionId).some((c) => c.id === cardId)
-    ? services.permissions.answer(cardId, body)
+    ? services.permissions.answer(cardId, body, by === 'voice' ? 'by voice' : undefined)
     : null;
   if (!done) return false;
   const rule = done.rule;
@@ -286,10 +290,11 @@ export function answerFlightCard(
   services: Pick<Services, 'permissions'>,
   cardId: string,
   answer: PermissionAnswer,
+  how?: 'by voice',
 ): boolean {
   if (answer.decision === 'allow-mission' || answer.decision === 'allow-flight') return false;
   const mine = services.permissions.flightCards().some((c) => c.id === cardId);
-  return mine && services.permissions.answer(cardId, answer) !== null;
+  return mine && services.permissions.answer(cardId, answer, how) !== null;
 }
 
 /**

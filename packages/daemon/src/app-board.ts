@@ -5,6 +5,7 @@ import { createHmac } from 'node:crypto';
 import path from 'node:path';
 import type { FlightInfo, MissionInfo, PermissionCard, QuestionCard } from '@fd/shared';
 import { handsOffFolder, promptRefusal } from './assistant-limits.js';
+import { type CardSpeech, sayCard, sayQuestions, speakable, spokenName } from './card-speech.js';
 import { pathKey } from './path-list.js';
 import { resumableRecords } from './resume.js';
 
@@ -34,6 +35,8 @@ export interface BoardFacts {
   /** Every waiting permission card, a mission's included. */
   permissions: readonly PermissionCard[];
   questions: readonly QuestionCard[];
+  /** What is said aloud of a waiting permission (#712). */
+  speech: (card: string) => CardSpeech | undefined;
   /** The ids of the "Assistant asks" cards. */
   asks: readonly string[];
   handsOff: readonly string[];
@@ -92,22 +95,69 @@ function modeOf(args: readonly string[]): string | null {
   return at === -1 ? null : (args[at + 1] ?? null);
 }
 
+/** What a flight is called aloud: its name, with its project when another has the same one. */
+export function spoken(f: FlightInfo, flights: readonly FlightInfo[]): string {
+  const name = f.name?.toLowerCase();
+  const twice = flights.some((o) => o.id !== f.id && o.name?.toLowerCase() === name);
+  return spokenName(f.name, lastPart(homeOf(f)), twice);
+}
+
+/** What an app reads out for a card, word for word, and how it may be answered (#712). */
+export interface Ask {
+  /** One text for each thing to answer: a question with several parts has several. */
+  say: string[];
+  /** What the call may do, as the card's tags. */
+  warnings: string[];
+  /** Not all of the call is in `say`. */
+  cut: boolean;
+  /** The whole call on one line, when it is short enough to be read out. */
+  full: string | null;
+  /** Until when Claude Code may wait, when its own prompt counts down. */
+  until: number | null;
+  /** 'click': a yes is given in FlightDirector only. A no is taken by voice for a plan. */
+  by: 'voice' | 'click';
+}
+
+export function sayWait(
+  card: PermissionCard | QuestionCard,
+  f: FlightInfo,
+  flights: readonly FlightInfo[],
+  speech: CardSpeech | undefined,
+): Ask {
+  const who = spoken(f, flights);
+  const plain = { warnings: [], cut: false, full: null, until: null };
+  if ('questions' in card) {
+    return speakable(card)
+      ? { ...plain, say: sayQuestions(card, who), by: 'voice' }
+      : { ...plain, say: [`${who} asks something. Say open it to answer.`], by: 'click' };
+  }
+  if (!speech) return { ...plain, say: [`${who} asks for a permission.`], by: 'click' };
+  return {
+    say: [sayCard(speech, who, card.agent !== undefined)],
+    ...{ warnings: speech.signals, cut: speech.cut, full: speech.full },
+    until: card.waitsUntil ?? null,
+    by: speech.what === null ? 'click' : 'voice',
+  };
+}
+
 function waitsOf(f: FlightInfo, facts: BoardFacts) {
+  const ask = (c: PermissionCard | QuestionCard) =>
+    sayWait(c, f, facts.flights, facts.speech(c.id));
   return [
     ...facts.permissions
       .filter((c) => c.flightId === f.id)
       .map((c) =>
         c.tool === 'ExitPlanMode'
-          ? { id: c.id, kind: 'plan' as const, since: c.askedAt }
+          ? { id: c.id, kind: 'plan' as const, since: c.askedAt, ask: ask(c) }
           : {
               ...{ id: c.id, kind: 'permission' as const, since: c.askedAt },
-              ...{ tool: c.tool, summary: c.summary },
+              ...{ tool: c.tool, summary: c.summary, ask: ask(c) },
             },
       ),
     ...facts.questions
       .filter((c) => c.flightId === f.id)
       .map((c) => ({
-        ...{ id: c.id, kind: 'question' as const, since: c.askedAt },
+        ...{ id: c.id, kind: 'question' as const, since: c.askedAt, ask: ask(c) },
         questions: c.questions.map((q) => ({
           ...{ question: q.question, header: q.header ?? null, multiSelect: !!q.multiSelect },
           options: q.options.map((o) => ({ label: o.label, description: o.description ?? null })),
@@ -167,12 +217,17 @@ function flightOf(f: FlightInfo, facts: BoardFacts, project: (folder: string) =>
 export const cutText = (text: string, max: number): string =>
   text.length <= max ? text : text.slice(0, max).replace(/[\uD800-\uDBFF]$/, '');
 
-/** Every text cut short, for the rare board that would not fit in one message. */
+/**
+ * Every text cut short, for the rare board that would not fit in one message. What is read out
+ * before an answer stays whole.
+ */
 function cut(value: unknown): unknown {
   if (typeof value === 'string') return value.length > 200 ? `${cutText(value, 199)}…` : value;
   if (Array.isArray(value)) return value.map(cut);
   if (typeof value !== 'object' || value === null) return value;
-  return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, cut(v)]));
+  return Object.fromEntries(
+    Object.entries(value).map(([k, v]) => [k, k === 'say' ? v : k === 'full' ? null : cut(v)]),
+  );
 }
 
 const tooLong = (board: object) => Buffer.byteLength(JSON.stringify(board)) > MAX_BOARD_BYTES;

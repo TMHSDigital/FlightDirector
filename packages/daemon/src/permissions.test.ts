@@ -531,7 +531,13 @@ describe('what a permission is for', () => {
       }
       expect(waiting).toHaveLength(0);
       expect(lapses).toEqual([
-        { flightId: 'f1', tool: 'Bash', summary: 'rm -rf "$DIR"/*', allowed: false },
+        {
+          card: expect.any(String),
+          flightId: 'f1',
+          tool: 'Bash',
+          summary: 'rm -rf "$DIR"/*',
+          allowed: false,
+        },
       ]);
       expect(ends).toEqual(['no answer in time']);
       // An Allow pressed as it went is refused, not taken for nothing.
@@ -583,7 +589,15 @@ describe('what a permission is for', () => {
       expect(lapses).toEqual([]);
       allow('ignored');
       settlePermissions(desk, 'f1', hook('PostToolBatch'));
-      expect(lapses).toEqual([{ flightId: 'f1', tool: 'Bash', summary: 'ignored', allowed: true }]);
+      expect(lapses).toEqual([
+        {
+          card: expect.any(String),
+          flightId: 'f1',
+          tool: 'Bash',
+          summary: 'ignored',
+          allowed: true,
+        },
+      ]);
       // A turn that was ended leaves nothing to tell of.
       allow('stopped');
       settlePermissions(desk, 'f1', hook('Interrupt'));

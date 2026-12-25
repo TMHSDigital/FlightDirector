@@ -1,10 +1,30 @@
 // Connected apps, as Settings at the PC drives them (docs/SPEC.md, Connected apps; #691). These
 // carry the app's own token, and none is on the phone listener's list.
-import { AppDigitsRequest, AppsFieldRequest, AppsLabelRequest, AppsOnRequest } from '@fd/shared';
+import {
+  AppAnswersRequest,
+  AppDigitsRequest,
+  AppsFieldRequest,
+  AppsLabelRequest,
+  AppsOnRequest,
+} from '@fd/shared';
 import { readJson, sendJson } from '../http-body.js';
 import type { FixedRoute, Route } from './types.js';
 
 export const APPS_ROUTES: Route[] = [
+  // Whether this app may answer cards by voice (#712): the user's switch.
+  {
+    pattern: /^\/apps\/paired\/([^/]+)\/answers$/,
+    takes: (method) => method === 'POST',
+    handle: async ({ req, res, services }, match) => {
+      const body = await readJson(req, res, AppAnswersRequest);
+      if (!body) return;
+      if (!(await services.apps.setAnswers(decodeURIComponent(match[1] as string), body.on))) {
+        sendJson(res, 404, { error: 'That app is not connected.' });
+        return;
+      }
+      sendJson(res, 200, services.apps.state());
+    },
+  },
   {
     pattern: /^\/apps\/paired\/([^/]+)$/,
     takes: (method) => method === 'DELETE',
@@ -69,6 +89,10 @@ export const APPS_PATHS: Record<string, FixedRoute> = {
   },
   '/apps/acts/log': {
     GET: async ({ res, services }) => sendJson(res, 200, await services.apps.actsLog()),
+    DELETE: async ({ res, services }) => {
+      await services.apps.clearLog();
+      sendJson(res, 200, {});
+    },
   },
   '/apps/notice': {
     DELETE: ({ res, services }) => {

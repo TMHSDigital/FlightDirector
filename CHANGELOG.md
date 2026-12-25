@@ -4,6 +4,10 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+### Added
+
+- **Answer cards by voice.** An app you connected, such as a personal assistant, can now read out what a flight asks and pass on your spoken yes, no, "no, do it this way", or your pick in a question. **Settings, Connected apps** has the switch, one for each app, off until you turn it on. FlightDirector writes the sentence itself and puts a warning first when a call deletes, publishes, reaches outside the project, or cannot be checked. Approving a plan still needs a click. A list shows what was read out and what was heard. The app must support this too (#712).
+
 ### Fixed
 
 - **The tags on a permission card miss much less.** A command inside another one (`bash -c "rm -rf src"`) had no tag, nor had `npm publish`, `gh pr merge`, or `docker system prune`. New are **publishes** and **cannot be checked**, and an edit's card now says when the file is outside the flight's folder (#712).

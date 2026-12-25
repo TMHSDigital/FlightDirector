@@ -436,17 +436,18 @@ html.phone .row-quick > button:not(.row-more) {
   letter-spacing: 0.2em;
 }
 
-/* What a connected app may do (#691). */
-.app-acts-bar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+/* An app's switch and what it means, below its name (#712). */
+.phone-devices li:has(> .app-answers) {
+  flex-wrap: wrap;
 }
 
-.app-acts-file {
-  overflow-wrap: anywhere;
+.phone-devices li > .app-answers {
+  flex: 0 0 100%;
+  margin: 0;
+  white-space: normal;
 }
 
+/* What connected apps did (#712). */
 .app-acts-list {
   max-height: 260px;
   margin: 8px 0;

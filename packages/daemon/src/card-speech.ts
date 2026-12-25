@@ -301,7 +301,8 @@ export function sayQuestions(card: Pick<QuestionCard, 'questions'>, who: string)
       (o, n) => `${NUMBERS[n] ?? n + 1}, ${clip(heard(o.label), MAX_TARGET).said}.`,
     );
     const several = q.multiSelect ? ' You can pick several.' : '';
-    return `${lead}${asked} ${options.join(' ')}${several}`;
+    const own = options.length > 0 ? 'Or say tell it, and' : 'Say tell it, and';
+    return [lead + asked, ...options, `${several.trim()} ${own} your own answer.`.trim()].join(' ');
   });
 }
 
@@ -309,4 +310,15 @@ export function sayQuestions(card: Pick<QuestionCard, 'questions'>, who: string)
 function heardQuestion(raw: string): string {
   const line = scrubSecrets(showHidden(raw)).replaceAll('<token>', 'a secret').replace(/\s+/g, ' ');
   return /[.?!]$/.test(line.trim()) ? line.trim() : `${line.trim()}.`;
+}
+
+/** Whether a card's questions and options can be told apart, as Claude Code does by their text. */
+export function speakable({ questions }: Pick<QuestionCard, 'questions'>): boolean {
+  const alike = (texts: string[]) => new Set(texts).size !== texts.length;
+  return (
+    !alike(questions.map((q) => q.question)) &&
+    questions.every(
+      (q) => !(q.question in Object.prototype) && !alike(q.options.map((o) => o.label)),
+    )
+  );
 }

@@ -46,7 +46,6 @@ import {
   useUnsavedSync,
   useUpdateStatusSync,
 } from './boardHooks';
-import { ConnectedActs } from './ConnectedActs';
 import type { DaemonClient } from './client';
 import { type Command, paletteCommands } from './commands';
 import {
@@ -1122,15 +1121,6 @@ export function Board({
                     />
                     <div className="main">
                       <MovedCutOff api={actions} />
-                      <ConnectedActs
-                        api={actions.apps}
-                        open={(id) => {
-                          const flight = flights.find((f) => f.id === id);
-                          if (!flight || !api) return;
-                          setListView(false);
-                          revealFlight(api, flight);
-                        }}
-                      />
                       <BoardNotices
                         onReconnect={onReconnect}
                         onAssistantNoted={() => patchLayouts({ assistantNoted: true })}

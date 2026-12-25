@@ -605,8 +605,13 @@ const LAPSED = 'no answer in time';
 /** The most allowed calls remembered until they have run. */
 const MAX_ALLOWED = 100;
 
+/** Where the user answers a card, for its flight's activity record: unless it was by voice (#712). */
+const IN_APP = 'in the app';
+
 /** A call that asked the user and was not run (#704, #705). */
 export interface Lapse {
+  /** The card it asked with. */
+  card: string;
   flightId: string;
   tool: string;
   summary: string;
@@ -671,6 +676,11 @@ export class PermissionDesk {
   /** Every waiting card, in a mission or not. */
   allCards(): PermissionCard[] {
     return [...this.#pending.values()].map((p) => p.card);
+  }
+
+  /** The mission whose card it is, or null for a flight's in no mission. */
+  missionOf(id: string): string | null {
+    return this.#pending.get(id)?.missionId ?? null;
   }
 
   /** What is said aloud of a waiting card (#712). */
@@ -802,6 +812,7 @@ export class PermissionDesk {
   answer(
     id: string,
     a: PermissionAnswer,
+    how = IN_APP,
   ): { missionId: string | null; card: PermissionCard; rule: PermissionRule | null } | null {
     const p = this.#pending.get(id);
     if (!p) return null;
@@ -812,7 +823,7 @@ export class PermissionDesk {
         : null;
     if (a.decision !== 'deny' && SHELL_TOOLS.has(p.card.tool)) {
       const { flightId, tool, summary } = p.card;
-      const call = { flightId, tool, summary, agent: p.agent, at: this.#now() };
+      const call = { card: id, flightId, tool, summary, agent: p.agent, at: this.#now() };
       this.#allowed = [...this.#allowed, call].slice(-MAX_ALLOWED);
     }
     trace.info('cards', 'answered', { cardId: id, flightId: p.card.flightId }, () => ({
@@ -824,7 +835,7 @@ export class PermissionDesk {
       a.decision === 'deny'
         ? denyPermission(a.reason || 'The user denied this. Do not try to get around it.')
         : allowAnswer(),
-      'answered',
+      how,
       a.decision === 'deny' ? 'deny' : 'allow',
     );
     return { missionId: p.missionId, card: p.card, rule };
@@ -870,7 +881,7 @@ export class PermissionDesk {
     if (!p) return;
     const { flightId, tool, summary } = p.card;
     this.#settle(id, {}, LAPSED);
-    this.#lapsed({ flightId, tool, summary, allowed: false });
+    this.#lapsed({ card: id, flightId, tool, summary, allowed: false });
   }
 
   /** A call of this tool has run (or failed): one the user allowed is done with. */
@@ -905,12 +916,14 @@ export class PermissionDesk {
     this.forget(flightId, agent);
     for (const c of missed) {
       if (typed(c.at)) continue;
-      this.#lapsed({ flightId, tool: c.tool, summary: c.summary, allowed: true });
+      const { card, tool, summary } = c;
+      this.#lapsed({ card, flightId, tool, summary, allowed: true });
     }
   }
 
   /** Calls allowed on a card whose tool has not run yet. */
   #allowed: readonly {
+    card: string;
     flightId: string;
     agent: string;
     tool: string;
@@ -959,11 +972,11 @@ export class PermissionDesk {
       tool: p.card.tool,
       summary: p.card.summary,
       decision,
-      how: how === 'answered' ? 'in the app' : how,
+      how,
     });
     // Every card's end in the trace, so none is seen raised and never finished (#466). The user's
     // answer has its own event, `answered`, with the decision.
-    if (how !== 'answered') {
+    if (decision === null) {
       trace.info('cards', 'ended', { cardId: id, flightId: p.card.flightId }, () => ({
         how,
         waitedMs: this.#now() - p.card.askedAt,

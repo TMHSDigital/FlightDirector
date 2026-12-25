@@ -106,6 +106,11 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
     label: "Show the plan's usage",
     words: 'usage limit rate 5-hour weekly status line meter',
   },
+  {
+    page: 'claude',
+    label: 'Run what flights start at low priority',
+    words: 'cpu slow pc performance tests builds background priority',
+  },
   { page: 'updates', label: 'Updates', words: 'update version check release' },
   { page: 'logs', label: 'Detailed logging', words: 'trace debug' },
   { page: 'logs', label: 'Level', words: 'detailed logging trace debug' },

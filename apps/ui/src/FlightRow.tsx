@@ -43,6 +43,8 @@ import type { SelectHow } from './useSelection';
 
 /** How long the pointer rests on a row before its buttons show (#147). */
 const HOVER_DELAY_MS = 100;
+const CPU_TITLE =
+  "How much of this PC's CPU the flight and everything it started use now: tests, builds, helpers";
 
 /** What a member's row says once its work is in the Director's (landing) branch. */
 export const MERGED_NOTE = "Merged into the Director's branch";
@@ -273,6 +275,11 @@ export function FlightRow({
             {flight.muted && !flight.exit ? ' · muted' : ''}
             {flight.handsOff ? ' · hands off' : ''}
           </span>
+          {flight.cpu !== undefined && !flight.exit && (
+            <span className="started-by" title={CPU_TITLE}>
+              CPU {flight.cpu}%
+            </span>
+          )}
           {flight.pr && (
             <span className={prChipClass(flight.pr)} title={PR_CHIP_TITLE}>
               {prText(flight.pr)}

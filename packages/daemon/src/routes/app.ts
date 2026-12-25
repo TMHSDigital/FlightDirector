@@ -60,7 +60,7 @@ async function handleAssistantAsk(
  * holds it (assistant.ts), whatever the caller sent, so no save can turn Full on or off.
  */
 export async function saveSettings(
-  services: Pick<Services, 'settings' | 'registry' | 'assistant' | 'repeat'>,
+  services: Pick<Services, 'settings' | 'registry' | 'assistant' | 'repeat' | 'load'>,
   body: Settings,
 ): Promise<Settings> {
   // Neither the level nor the repeat is taken from what is saved: both as the daemon holds them.
@@ -90,6 +90,7 @@ export async function saveSettings(
   }
   // Detailed logging follows the user's setting at once (docs/SPEC.md, Detailed logging).
   trace.setLevel(next.logging);
+  services.load?.setLow(next.lowPriority !== false);
   services.registry.announce({ type: 'settings', settings: next });
   // The Assistant follows its switch: off stops it, on starts it.
   void services.assistant

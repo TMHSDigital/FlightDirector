@@ -1252,6 +1252,11 @@ export const FlightInfo = z.object({
    * that is not known: no gh, no repo on GitHub, the default branch. Memory only.
    */
   pr: FlightPr.nullable().optional(),
+  /**
+   * How much of the PC's CPU the flight and everything it started use now, in percent, when that
+   * is worth showing (#715). Memory only.
+   */
+  cpu: z.number().int().min(1).max(100).optional(),
 });
 export type FlightInfo = z.infer<typeof FlightInfo>;
 export type AssistantWorkInfo = z.infer<typeof AssistantWorkInfo>;

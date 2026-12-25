@@ -21,6 +21,7 @@ import { checkDataVersion } from './data-version.js';
 import { ErrorLog, toolVersion } from './diagnostics.js';
 import { lookUpProgramsOnPathOnly } from './exe-lookup.js';
 import { FileService } from './files.js';
+import { FlightLoad } from './flight-load.js';
 import { FlightRegistry } from './flights.js';
 import { GitService, runGit } from './git.js';
 import { GitWatch, gitIgnoresWith, wireGitWatch } from './git-watch.js';
@@ -142,6 +143,12 @@ trace.info('daemon', 'started', {}, () => ({
   version: process.env.FD_APP_VERSION ?? null,
   pid: process.pid,
 }));
+// What flights start runs at low priority, and each flight's use of the CPU is on its row (#714,
+// #715). Both are Windows' own means.
+const load =
+  process.platform === 'win32'
+    ? new FlightLoad(registry, settings.held()?.lowPriority !== false)
+    : undefined;
 const launches = new LaunchStore(dataDir ? path.join(dataDir, 'launches.json') : null);
 const worktreeRepos = new WorktreeRepoStore(
   dataDir ? path.join(dataDir, 'worktree-repos.json') : null,
@@ -279,6 +286,7 @@ const server = createDaemonServer(token, {
   recent,
   repoDefaults,
   conflictWatch,
+  load,
   mission,
   preflight,
   signIn,

@@ -184,6 +184,8 @@ export const Settings = z.object({
    * daemon, in place of the user's own status line in that flight. On unless false.
    */
   usageStatusLine: z.boolean().optional(),
+  /** Programs that flights' commands start run at Below Normal priority (#714). On unless false. */
+  lowPriority: z.boolean().optional(),
   /**
    * The user's reusable prompts for flights (#607): chips above the prompt boxes fill one in,
    * never sending it. They hold no power, so the Assistant's set_settings may change them.

@@ -798,6 +798,23 @@ export function SettingsDialog({
                 takes the place of your own status line inside flights. Claude Code reports this for
                 claude.ai plans only.
               </p>
+              <label className="row">
+                <input
+                  type="checkbox"
+                  checked={settings.lowPriority !== false}
+                  onChange={(e) => {
+                    const { lowPriority: _old, ...rest } = settings;
+                    void save(e.target.checked ? rest : { ...rest, lowPriority: false });
+                  }}
+                />
+                <span>Run what flights start at low priority</span>
+              </label>
+              <p className="muted">
+                Tests, builds, and scripts that a flight's commands start give way to your own
+                programs, so the PC stays quick while flights work. They take longer only while
+                something else needs the CPU. Claude Code and the terminals keep their normal
+                priority. A change applies at once.
+              </p>
             </section>
 
             <div className="settings-brand" hidden={page !== 'updates' && page !== 'about'}>

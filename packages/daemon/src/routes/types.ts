@@ -41,6 +41,8 @@ export interface DaemonServices extends MissionBase {
   worktreeRepos: WorktreeRepoStore;
   /** Conflict checks, run again after a merge so the board shows it as merged. */
   conflictWatch?: { schedule(constellationId: string): void };
+  /** Runs what flights start at low priority, as the user's setting says (#714). */
+  load?: { setLow(on: boolean): void } | undefined;
   /** The programs not found when the daemon started; none when omitted. */
   preflight?: Preflight;
   /** What changed on the board, for the Assistant's checks; one that keeps nothing when omitted. */

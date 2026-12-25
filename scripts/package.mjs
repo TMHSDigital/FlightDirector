@@ -22,7 +22,7 @@ import {
 } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { NODE_PTY_WIN32_FILES } from './node-pty-files.mjs';
+import { KOFFI_WIN32_FILES, NODE_PTY_WIN32_FILES } from './node-pty-files.mjs';
 import { writeNotices } from './notices.mjs';
 import { updateManifest } from './release-notes.mjs';
 
@@ -92,6 +92,7 @@ for (const required of [
   'node_modules/node-pty',
   'node_modules/@fd/daemon/dist/main.js',
   'node_modules/@fd/daemon/dist/watch-worker.js',
+  'node_modules/@fd/daemon/dist/load-worker.js',
 ]) {
   if (!existsSync(path.join(stage, required))) {
     console.error(`staging is missing ${required}`);
@@ -108,12 +109,20 @@ run(
 // electron-builder.json leaves out node-pty's other platforms, symbols, and sources. What node-pty
 // loads on win32-x64 must still be in the build.
 const unpacked = path.join(out, 'win-unpacked', 'resources', 'app', 'node_modules');
-for (const required of NODE_PTY_WIN32_FILES.map((f) => path.join('node-pty', f))) {
+for (const required of [
+  ...NODE_PTY_WIN32_FILES.map((f) => path.join('node-pty', f)),
+  ...KOFFI_WIN32_FILES,
+]) {
   if (!existsSync(path.join(unpacked, required))) {
     console.error(`the build is missing ${required}`);
     process.exit(1);
   }
 }
+
+// Every file is no proof that it loads: koffi reads more of its own.
+run(
+  `node -e "require(process.argv[1]).load('kernel32.dll')" ${JSON.stringify(path.join(unpacked, 'koffi'))}`,
+);
 
 // No other program may open a debugger on it.
 run(

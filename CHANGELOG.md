@@ -4,6 +4,11 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+### Added
+
+- **Flights no longer slow down your PC.** Tests, builds, and scripts that a flight's commands start now run at low priority, so your own programs come first; Claude Code and the terminals stay as quick as before. On by default, with a switch in **Settings, Claude Code** (#714).
+- **See which flight uses the CPU.** A flight's row says "CPU 35%" while it and what it started use a good part of the PC's processor (#715).
+
 ### Fixed
 
 - **Flights come back after you restart Windows.** When you restarted, shut down, or signed out with flights open, Windows could end them before FlightDirector, which took that for crashes: at the next start there was nothing to resume. They are now offered as after Quit (#713).

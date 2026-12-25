@@ -147,6 +147,12 @@ const tabStops = () =>
     .map((el) => el.dataset.row);
 const key = (name: string) => press(document.activeElement as HTMLElement, name);
 
+it('says how much of the CPU a flight uses, while it runs (#715)', () => {
+  const busy = [flight('api', { cpu: 35 }), flight('web')];
+  const { host } = render(<List flights={busy} />);
+  expect(host.textContent?.match(/CPU \d+%/g)).toEqual(['CPU 35%']);
+});
+
 describe("a flight's pull request (#643)", () => {
   const pr = { number: 123, state: 'open', checks: 'failing' } as const;
 

@@ -804,6 +804,11 @@ export class FlightRegistry {
     // so a newly attached subscriber neither misses nor repeats output.
     pty.onData((data) => {
       flight.drawn = true;
+      // node-pty on Windows knows it only once its terminal has connected, just before this.
+      if (!flight.info.pid && pty.pid) {
+        flight.info.pid = pty.pid;
+        this.#pushList(flight);
+      }
       const parsed = loopTime.terminalWrite(id, data.length);
       loopTime.time('terminal output', () =>
         term.write(data, () => {
@@ -848,6 +853,7 @@ export class FlightRegistry {
         this.#setRemembered(flight, []);
         this.#settle(flight, 'the flight ended');
         delete flight.info.notTaken;
+        delete flight.info.cpu;
         // Esc in Claude Code's list of past conversations ends it with code 1: no crash (#645).
         // So does a No to a question before the session starts (#706).
         const stopped =
@@ -1666,6 +1672,15 @@ export class FlightRegistry {
     const flight = this.#flights.get(flightId);
     if (!flight || JSON.stringify(flight.info.pr) === JSON.stringify(pr)) return;
     flight.info.pr = pr;
+    this.#pushList(flight);
+  }
+
+  /** How much of the CPU a flight uses, in percent, 0 for nothing worth showing (#715). */
+  setCpu(flightId: string, percent: number): void {
+    const flight = this.#flights.get(flightId);
+    if (!flight || (flight.info.cpu ?? 0) === percent) return;
+    if (percent > 0) flight.info.cpu = percent;
+    else delete flight.info.cpu;
     this.#pushList(flight);
   }
 

@@ -481,6 +481,21 @@ describe('FlightRegistry', () => {
     ]);
   });
 
+  it('has the process id once node-pty knows it', () => {
+    const { registry, ptys } = setup();
+    const pty = new FakePty();
+    pty.pid = 0;
+    const late = new FlightRegistry(() => pty, { isDirectory: () => true, soon: (fn) => fn() });
+    late.create(CWD);
+    expect(late.list()[0]?.pid).toBe(0);
+    pty.pid = 4321;
+    pty.emitData('x');
+    expect(late.list()[0]?.pid).toBe(4321);
+    registry.create(CWD);
+    ptys[0]?.emitData('x');
+    expect(registry.list()[0]?.pid).toBe(1234);
+  });
+
   it('keeps flights that Windows ends at sign-out for Resume, and no crash (#713)', async () => {
     const { registry, ptys, clock } = setup();
     const session = (n: number) => `deadbeef-0000-4000-8000-00000000000${n}`;

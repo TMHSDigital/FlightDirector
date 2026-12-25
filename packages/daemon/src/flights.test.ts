@@ -28,7 +28,7 @@ import {
   type Subscriber,
   summarize,
 } from './flights.js';
-import { restartOptions } from './resume.js';
+import { restartOptions, resumableRecords } from './resume.js';
 
 class FakePty implements PtyLike {
   pid = 1234;
@@ -479,6 +479,45 @@ describe('FlightRegistry', () => {
       [stopped.id, { exitCode: 0 }],
       [crashed.id, { exitCode: 1 }],
     ]);
+  });
+
+  it('keeps flights that Windows ends at sign-out for Resume, and no crash (#713)', async () => {
+    const { registry, ptys, clock } = setup();
+    const session = (n: number) => `deadbeef-0000-4000-8000-00000000000${n}`;
+    const start = (n: number) => registry.create(CWD, { resumeSessionId: session(n) });
+    const exited = (n: number) =>
+      vi.waitFor(() => expect(registry.list().filter((f) => f.exit)).toHaveLength(n));
+    const idle = start(1);
+    const busy = start(2);
+    const crashed = start(3);
+    registry.hook(idle.id, { hook_event_name: 'SessionStart', session_id: session(1) });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    // DBG_TERMINATE_PROCESS, as five flights ended when the PC was restarted.
+    ptys[0]?.emitExit(0x40010004);
+    ptys[1]?.emitExit(0x40010004);
+    ptys[2]?.emitExit(1);
+    await exited(3);
+    expect(registry.list().map((f) => f.status)).toEqual(['exited', 'exited', 'error']);
+    const kept = () => resumableRecords(registry.list(), 1).map((r) => [r.id, r.busy]);
+    expect(kept()).toEqual([
+      [idle.id, undefined],
+      [busy.id, true],
+    ]);
+    registry.remove(idle.id);
+    registry.remove(busy.id);
+    registry.remove(crashed.id);
+
+    // Announced by Windows, any code counts (node-pty can miss it), until that is long over.
+    registry.windowsEnding();
+    const announced = start(4);
+    ptys[3]?.emitExit(undefined);
+    await exited(1);
+    clock.now += 10 * 60_000;
+    start(5);
+    ptys[4]?.emitExit(undefined);
+    await exited(2);
+    expect(kept()).toEqual([[announced.id, true]]);
+    warn.mockRestore();
   });
 
   it('repairs a bad exit, or leaves one flight out, so the rest of the list arrives', () => {

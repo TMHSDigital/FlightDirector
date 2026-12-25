@@ -198,6 +198,8 @@ export const AppHostAnswer = z.object({
 export type AppHostAnswer = z.infer<typeof AppHostAnswer>;
 /** Main says whether one of FlightDirector's windows has the focus. */
 export const AppHostFront = z.object({ type: z.literal('front'), front: z.boolean() });
+/** Windows is about to sign the user out, and ends the programs in an order of its own (#713). */
+export const AppHostSessionEnding = z.object({ type: z.literal('session-ending') });
 /** Main says why the daemon is about to stop: the daemon cannot tell a quit from an update. */
 export const AppHostStopping = z.object({
   type: z.literal('stopping'),

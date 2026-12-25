@@ -355,7 +355,10 @@ export class AssistantService {
     // new one. The record stays until the new conversation replaces it, since the failure may
     // have been something that passes (a sign-in that ran out), and the next run tries it again.
     const failed =
-      !flight.stopped && flight.exit.exitCode !== 0 && this.#now() - at < RESUME_FAIL_MS;
+      !flight.stopped &&
+      !flight.endedByWindows &&
+      flight.exit.exitCode !== 0 &&
+      this.#now() - at < RESUME_FAIL_MS;
     if (!failed) return;
     registry.remove(flight.id);
     void this.#startOnce(true).catch(logged('the Assistant could not start again'));

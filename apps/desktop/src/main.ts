@@ -254,6 +254,11 @@ app
     // output; shown again, they reattach from the daemon's snapshot.
     win.on('hide', () => win.webContents.send('fd:board-hidden', true));
     win.on('show', () => win.webContents.send('fd:board-hidden', false));
+    // Restart, shut down, or sign out: Windows can end the flights before the daemon, which has to
+    // know that they did not crash, or they are not offered for Resume (#713).
+    win.on('query-session-end', () => {
+      if (daemon.child.stdin.writable) daemon.child.stdin.write('{"type":"session-ending"}\n');
+    });
     let quitting = false;
     let toldAboutTray = false;
     win.on('close', (event) => {

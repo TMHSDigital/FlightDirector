@@ -1141,6 +1141,8 @@ export const FlightInfo = z.object({
     .optional(),
   /** Ended with Stop: it exits as `exited` and stays resumable, like a flight stopped by Quit. */
   stopped: z.boolean(),
+  /** Windows ended it as the user signed out or restarted the PC (#713): it stays resumable. */
+  endedByWindows: z.literal(true).optional(),
   /**
    * The flight crashed (status error) and the user has since focused it. Until then "next flight"
    * visits it, like an unseen done flight.

@@ -2,7 +2,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { type DaemonReady, remoteSessionName, SIGN_IN_UNKNOWN } from '@fd/shared';
-import { AppHostBridge, frontOf, stoppingWhy } from './app-host.js';
+import { AppHostBridge, frontOf, sessionEnding, stoppingWhy } from './app-host.js';
 import { AppsService } from './apps.js';
 import { AssistantService, AssistantStore } from './assistant.js';
 import { AssistantAsks } from './assistant-asks.js';
@@ -222,6 +222,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   windowBridge.receive(line);
   appHost.receive(line);
   stoppingFor = stoppingWhy(line) ?? stoppingFor;
+  if (sessionEnding(line)) registry.windowsEnding();
   const front = frontOf(line);
   if (front !== null) apps.onFront(front);
 });

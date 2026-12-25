@@ -298,7 +298,7 @@ export function resumableRecords(flights: readonly FlightInfo[], now: number): F
   return flights
     .filter(
       (f) =>
-        (f.stopped || (f.status !== 'exited' && f.status !== 'error')) &&
+        (f.stopped || f.endedByWindows || (f.status !== 'exited' && f.status !== 'error')) &&
         f.sessionId !== null &&
         f.hasConversation &&
         !f.worktreeRemoved &&
@@ -323,11 +323,13 @@ export function resumableRecords(flights: readonly FlightInfo[], now: number): F
       ...(f.moved ? { moved: f.moved } : {}),
       // A member resumed after a cut-off turn and not sent on since is still cut off: a second
       // Quit before then must not lose that (#553).
-      // An open menu or a local command is no turn (#682).
-      ...((IN_A_TURN.includes(f.status) && !f.local) || f.interrupted ? { busy: true } : {}),
+      ...(inATurn(f) || f.interrupted ? { busy: true } : {}),
       savedAt: now,
     }));
 }
 
 /** Statuses of a flight in the middle of a turn, whose turn a run's end cuts off (#553). */
 const IN_A_TURN: readonly FlightStatus[] = ['working', 'starting', 'needs-you', 'background'];
+/** Whether its end now would cut off a turn. An open menu or a local command is none (#682). */
+export const inATurn = (f: Pick<FlightInfo, 'status' | 'local'>): boolean =>
+  IN_A_TURN.includes(f.status) && !f.local;

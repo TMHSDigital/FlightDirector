@@ -45,6 +45,7 @@ import { isInside, samePath } from './path-list.js';
 import { type PermissionRule, SHELL_TOOLS, sameRule } from './permissions.js';
 import { lookAtPrompt, type PromptLook, startupQuestion } from './prompt-box.js';
 import { rememberText } from './remember.js';
+import { inATurn } from './resume.js';
 import { loopTime } from './stall-watch.js';
 import {
   ASK_TOOL,
@@ -586,6 +587,8 @@ export class FlightRegistry {
   /** Each flight's tokens, from its transcript (#611); none counted when omitted. */
   readonly #tokens: TranscriptTokens | undefined;
   #colorIndex = 0;
+  /** Until when an exit counts as Windows' doing: see windowsEnding (#713). */
+  #endingUntil = 0;
 
   constructor(
     spawn: SpawnPty,
@@ -817,6 +820,14 @@ export class FlightRegistry {
       term.write('', () => {
         const exitCode = exitCodeOr(code, flight.info.stopped);
         const exit: FlightExit = signal ? { exitCode, signal } : { exitCode };
+        // Before the exit is told: what is kept for Resume is read from it (#713).
+        if (
+          !flight.info.stopped &&
+          (exitCode === ENDED_BY_WINDOWS || (exitCode !== 0 && this.#now() < this.#endingUntil))
+        ) {
+          flight.info.endedByWindows = true;
+          if (inATurn(flight.info)) flight.info.interrupted = true;
+        }
         flight.info.exit = exit;
         // A crash, kept in daemon.log after its row is closed (#462). Not a stop, not a clean
         // exit, and not the sign-in flight, whose `claude auth login` ends however the user left.
@@ -841,6 +852,7 @@ export class FlightRegistry {
         // So does a No to a question before the session starts (#706).
         const stopped =
           flight.info.stopped ||
+          flight.info.endedByWindows === true ||
           flight.info.choosing === true ||
           (!flight.hooked && flight.local !== undefined);
         this.#transition(flight, { type: 'exit', exitCode, stopped });
@@ -2052,6 +2064,14 @@ export class FlightRegistry {
     this.#pushList();
   }
 
+  /**
+   * Windows is signing the user out: it may end the flights before the daemon, and a flight that
+   * ends from here on ends for that, whatever its exit code (#713). The user can still cancel it.
+   */
+  windowsEnding(): void {
+    this.#endingUntil = this.#now() + WINDOWS_ENDING_MS;
+  }
+
   shutdown(): void {
     for (const flight of this.#flights.values()) {
       // One PTY that cannot be killed must not leave the others running or cut off the
@@ -2408,6 +2428,11 @@ export function hasPrintable(data: string): boolean {
   }
   return false;
 }
+
+/** DBG_TERMINATE_PROCESS: what Windows ends programs with when the user signs out (#713). */
+const ENDED_BY_WINDOWS = 0x40010004;
+/** How long a sign-out that Windows announced can take, with a program that holds it up. */
+const WINDOWS_ENDING_MS = 2 * 60_000;
 
 /** How long unsent typing counts as a draft (see FlightRegistry.hasDraft). */
 export const DRAFT_MS = 60_000;

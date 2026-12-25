@@ -1,7 +1,13 @@
 // The daemon's line to Electron main for connected apps (docs/SPEC.md, Connected apps; #691): main
 // keeps each app's key in Windows' protected storage. It
 // goes over the daemon's own stdio, as window control does, never the environment or a socket.
-import { AppHostAnswer, AppHostFront, type AppHostRequest, AppHostStopping } from '@fd/shared';
+import {
+  AppHostAnswer,
+  AppHostFront,
+  type AppHostRequest,
+  AppHostSessionEnding,
+  AppHostStopping,
+} from '@fd/shared';
 
 /** Why the daemon is about to stop, if `line` says so. */
 export function stoppingWhy(line: string): 'quit' | 'update' | null {
@@ -10,6 +16,16 @@ export function stoppingWhy(line: string): 'quit' | 'update' | null {
     return AppHostStopping.safeParse(JSON.parse(line)).data?.why ?? null;
   } catch {
     return null;
+  }
+}
+
+/** Whether `line` says that Windows is about to sign the user out (#713). */
+export function sessionEnding(line: string): boolean {
+  if (!line.includes('"session-ending"')) return false;
+  try {
+    return AppHostSessionEnding.safeParse(JSON.parse(line)).success;
+  } catch {
+    return false;
   }
 }
 

@@ -2,6 +2,12 @@
 
 What changed in each FlightDirector release, newest first. Versions match the installer and the version under **Settings**, and each has a git tag (`v0.1.6` and so on). The design behind all of it is in [`docs/SPEC.md`](docs/SPEC.md).
 
+## Unreleased
+
+### Fixed
+
+- **Flights come back after you restart Windows.** When you restarted, shut down, or signed out with flights open, Windows could end them before FlightDirector, which took that for crashes: at the next start there was nothing to resume. They are now offered as after Quit (#713).
+
 ## 1.30.0 (2026-12-25)
 
 ### Added

@@ -5,8 +5,9 @@
 //   mission.gif    the mission, from goal to landing (top of the README)
 //   demo.gif       the flights: Recent, a saved launch, a card, the Git view
 //   assistant.gif  the Assistant: what needs me, and a start it asks about first
-//   trailer.mp4    all of it
+//   trailer.mp4    a minute of it, in the order of the website, and site/trailer.vtt, its captions
 //
+// pnpm demo:media trailer.mp4 retakes only the files named.
 // Look at every file before committing it. Run `pnpm build` first.
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -17,6 +18,9 @@ import { DEMO_PORT, demoRunning } from './lib.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const images = path.resolve(here, '..', '..', 'docs', 'images');
+const site = path.resolve(here, '..', '..', 'site');
+const only = process.argv.slice(2);
+const wanted = (file) => only.length === 0 || only.includes(file);
 
 // Where each clip starts and ends: the first marker that starts with the text (null: the edge).
 const CLIPS = [
@@ -25,6 +29,59 @@ const CLIPS = [
   { file: 'assistant.gif', from: 'The Assistant,', to: null, width: 1100 },
 ];
 const GIF_FPS = 10;
+// The trailer's cuts: from a marker (and seconds after it) to another, how fast, and a caption.
+const TRAILER = [
+  { from: 'Four more:', to: 'billing-service needs', text: 'One click starts four flights.' },
+  {
+    from: 'billing-service needs',
+    to: 'Allowed on the card',
+    speed: 0.7,
+    text: 'One needs you. It turns red, with its question on a card.',
+  },
+  { from: 'Allowed on the card', to: 'Git panel:', text: 'Allow it, and it goes on.' },
+  {
+    from: 'Git panel:',
+    to: 'The Assistant,',
+    text: 'Read what changed beside the flight that changed it.',
+  },
+  {
+    from: 'The Assistant,',
+    to: 'It reads the board',
+    after: 1,
+    text: 'Ask the Assistant what needs you.',
+  },
+  {
+    from: 'It reads the board',
+    to: 'Past its limits',
+    speed: 1.4,
+    text: 'Or ask it to start a flight.',
+  },
+  {
+    from: 'Past its limits',
+    to: 'Allowed: the flight',
+    plus: 2,
+    text: 'Past your limits, it asks you first.',
+  },
+  {
+    from: 'A mission:',
+    to: 'The Flight Director',
+    after: 1,
+    speed: 1.6,
+    text: 'For bigger work, hand over a goal.',
+  },
+  {
+    from: 'The Flight Director',
+    to: 'Approved:',
+    text: 'A Flight Director plans it. You approve the plan.',
+  },
+  {
+    from: 'Approved:',
+    to: 'Landed on main',
+    speed: 1.4,
+    text: 'Its crew works. You answer only what comes up.',
+  },
+  { from: 'Landed on main', to: 'The board:', text: 'It lands on your branch.' },
+];
 
 if (await demoRunning(DEMO_PORT)) {
   console.error('Stop pnpm demo first: the recording needs a fresh instance of its own.');
@@ -48,19 +105,23 @@ try {
 
   /** An ffmpeg concat list of the frames from `from` to `to` (seconds, null for the edge). */
   function list(name, from, to) {
+    const file = path.join(work, `${name}.txt`);
+    writeFileSync(file, concat(entries(name, from, to)));
+    return file;
+  }
+  function entries(name, from, to, speed = 1) {
     const shown = frames.filter(
       (f) => (from === null || f.at >= from) && (to === null || f.at < to),
     );
     if (shown.length === 0) throw new Error(`No frames for ${name}.`);
-    const lines = shown.map((f, i) => {
-      const next = shown[i + 1]?.at ?? f.at + 2;
-      return `file 'frames/${f.name}'\nduration ${Math.max(0.01, next - f.at).toFixed(3)}`;
+    return shown.map((f, i) => {
+      const next = shown[i + 1]?.at ?? to ?? f.at + 2;
+      const start = i === 0 ? (from ?? f.at) : f.at;
+      return `file 'frames/${f.name}'\nduration ${Math.max(0.01, (next - start) / speed).toFixed(3)}`;
     });
-    lines.push(`file 'frames/${shown.at(-1).name}'`);
-    const file = path.join(work, `${name}.txt`);
-    writeFileSync(file, `${lines.join('\n')}\n`);
-    return file;
   }
+  // The last frame is named again, or ffmpeg drops its duration.
+  const concat = (lines) => `${lines.join('\n')}\n${lines.at(-1).split('\n')[0]}\n`;
   const ffmpeg = (...args) =>
     execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...args], {
       stdio: 'inherit',
@@ -70,7 +131,7 @@ try {
     console.log(`saved docs/images/${file} (${mb.toFixed(1)} MB)`);
   };
 
-  for (const clip of CLIPS) {
+  for (const clip of CLIPS.filter((c) => wanted(c.file))) {
     const input = list(clip.file, at(clip.from), at(clip.to));
     ffmpeg(
       ...['-f', 'concat', '-safe', '0', '-i', input],
@@ -80,13 +141,30 @@ try {
     );
     saved(clip.file);
   }
-  ffmpeg(
-    ...['-f', 'concat', '-safe', '0', '-i', list('trailer', null, null)],
-    ...['-vf', 'fps=30,format=yuv420p', '-c:v', 'libx264', '-crf', '26', '-preset', 'slow'],
-    ...['-movflags', '+faststart'],
-    path.join(images, 'trailer.mp4'),
-  );
-  saved('trailer.mp4');
+  if (wanted('trailer.mp4')) {
+    const cuts = TRAILER.map((c) => {
+      const from = at(c.from) + (c.after ?? 0);
+      const to = at(c.to) + (c.plus ?? 0);
+      return { ...c, from, to, seconds: (to - from) / (c.speed ?? 1) };
+    });
+    const input = path.join(work, 'trailer.txt');
+    writeFileSync(input, concat(cuts.flatMap((c) => entries('trailer', c.from, c.to, c.speed))));
+    ffmpeg(
+      ...['-f', 'concat', '-safe', '0', '-i', input],
+      ...['-vf', 'fps=30,format=yuv420p', '-c:v', 'libx264', '-crf', '26', '-preset', 'slow'],
+      ...['-movflags', '+faststart'],
+      path.join(images, 'trailer.mp4'),
+    );
+    saved('trailer.mp4');
+    const time = (s) => new Date(s * 1000).toISOString().slice(11, 23);
+    let t = 0;
+    const cues = cuts.map((c) => {
+      const start = t;
+      t += c.seconds;
+      return `${time(start)} --> ${time(t)}\n${c.text}\n`;
+    });
+    writeFileSync(path.join(site, 'trailer.vtt'), `WEBVTT\n\n${cues.join('\n')}`);
+  }
 } finally {
   rmSync(work, { recursive: true, force: true });
 }

@@ -18,7 +18,7 @@
 
 <p align="center"><img src="docs/images/mission.gif" width="860" alt="A mission from start to finish: a goal is typed, the Flight Director proposes a crew of three, the plan is approved, the members work in their own tiles, one permission is allowed on its card, and the work lands on main."></p>
 
-<p align="center"><i>A whole mission in under 40 seconds, with demo projects and a stand-in for Claude so the wait is short. The <a href="docs/images/trailer.mp4">full trailer</a> adds the flights tour and the Assistant.</i></p>
+<p align="center"><i>A whole mission in under 40 seconds, with demo projects and a stand-in for Claude so the wait is short. The <a href="docs/images/trailer.mp4">one-minute trailer</a> shows the flights and the Assistant too.</i></p>
 
 ## Why
 
@@ -133,7 +133,7 @@ FlightDirector runs agents on your machine, so what it will and will not do is f
 
 The [full security model](docs/SECURITY-MODEL.md) has the rest. Report a problem privately, as [`SECURITY.md`](SECURITY.md) says.
 
-## Support and licence
+## Support and license
 
 Questions go to Discussions, and bugs and ideas to Issues; [`SUPPORT.md`](SUPPORT.md) says what to put in a bug report. Support is best effort. FlightDirector is free and funded by donations, through [GitHub Sponsors](https://github.com/sponsors/TMHSDigital) or [Buy Me a Coffee](https://buymeacoffee.com/tmhospitalj).
 
@@ -145,4 +145,4 @@ FlightDirector is source-available, not open source: it is under the [PolyForm S
 - You may not share builds or copies, make a changed version or build on it, incorporate it or any part of it into another product, or offer it to others as a product or service.
 - You may change it to send those changes back as a pull request or issue here. [`CONTRIBUTING.md`](CONTRIBUTING.md) says how a contribution is licensed.
 
-The installer carries the licences of the software FlightDirector ships with in `THIRD-PARTY-NOTICES.txt`, in the install folder.
+The installer carries the licenses of the software FlightDirector ships with in `THIRD-PARTY-NOTICES.txt`, in the install folder.

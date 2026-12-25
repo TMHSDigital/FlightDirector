@@ -10,10 +10,11 @@ import type {
   PermissionCard,
 } from '@fd/shared';
 import type { DockviewApi } from 'dockview-react';
-import type { ReactNode } from 'react';
+import { type ReactNode, useContext } from 'react';
 import { AssistantListPanel } from './AssistantListPanel';
 import { AssistantRow } from './AssistantRow';
 import { BulkBar } from './BulkBar';
+import { ClientContext } from './boardContext';
 import { ConstellationHead } from './ConstellationHead';
 import { pastMissions } from './constellation';
 import type { FlightActions, LaunchApi } from './daemon';
@@ -131,6 +132,7 @@ export function FlightListAside({
   poppedOut: readonly string[];
   foot: AsideFoot;
 }) {
+  const client = useContext(ClientContext);
   const {
     openLaunch,
     onAddFlight,
@@ -230,6 +232,7 @@ export function FlightListAside({
         onAnswer={actions.answerFlightPermission}
         onAnswerQuestion={actions.answerQuestion}
         onShow={missionActions.showFlight}
+        onDismiss={(flightId) => client?.dismissLapsed(flightId)}
       />
       {/* Saved launches, Recent, Mission history, and the flights: one scroll area, never a list
           scrolled inside another (#666). */}

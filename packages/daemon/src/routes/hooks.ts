@@ -50,6 +50,8 @@ import {
 import { MOVED_AWAY } from '../move.js';
 import { denyAnswer, type RefusedEdits, refusedEdit } from '../ownership.js';
 import {
+  COUNTDOWN_MS,
+  countsDown,
   denyPermission,
   editsInsideWithin,
   type PermissionDesk,
@@ -265,7 +267,9 @@ export async function answerPermission(
   res.on('close', () => {
     if (id && !res.writableEnded) services.permissions.drop(id);
   });
+  const stopWatch = id ? watchCountdown(services, flightId, payload, id) : null;
   const answer = await asked.answer;
+  stopWatch?.();
   // Decided in the app (a card's Allow or Deny, or an earlier "Allow like this"): the call no
   // longer waits on the user, though its PostToolUse comes only once the tool has run, and never
   // for a denied call. With no decision the tile's prompt is still open, so it goes on waiting.
@@ -273,24 +277,66 @@ export async function answerPermission(
   sendJson(res, 200, answer);
 }
 
+/** How often the terminal is looked at once Claude Code's countdown is over, and how many times. */
+const COUNTDOWN_LOOK_MS = 500;
+const COUNTDOWN_LOOKS = 20;
+
 /**
- * A flight's later hooks show a held permission was answered in its tile: its tool ran (that
- * call's card), its turn ended or a new one began (the main agent's cards; a subagent's outlives
- * the turn, #681), its subagent stopped (that agent's cards), or the session ended (all its cards).
+ * Claude Code's prompt for some calls counts down and then denies the call (COUNTDOWN_MS), which
+ * no hook says until every call of the batch is over. So once the time is up and no key stopped
+ * it, the terminal is looked at: with the prompt gone from it, twice in a row, the card lapses at
+ * once and its Allow cannot be pressed for nothing (#704). Returns what ends the watch.
+ */
+export function watchCountdown(
+  services: Pick<Services, 'registry' | 'permissions'>,
+  flightId: string,
+  payload: HookPayload,
+  cardId: string,
+): () => void {
+  if (!countsDown(payload)) return () => undefined;
+  const { registry, permissions } = services;
+  const askedAt = Date.now();
+  let looks = 0;
+  let gone = 0;
+  const look = () => {
+    if (!permissions.waits(cardId) || registry.typedSince(flightId, askedAt)) return;
+    gone = registry.promptGone(flightId) ? gone + 1 : 0;
+    if (gone === 2) {
+      permissions.lapse(cardId);
+      registry.permissionAnswered(flightId, payload);
+    } else if (++looks < COUNTDOWN_LOOKS) timer = setTimeout(look, COUNTDOWN_LOOK_MS);
+  };
+  let timer = setTimeout(look, COUNTDOWN_MS + COUNTDOWN_LOOK_MS);
+  return () => clearTimeout(timer);
+}
+
+/**
+ * A flight's later hooks show a held permission waits no longer: its tool ran (that call's card),
+ * its agent's batch of calls is over (that agent's cards, #704: a call not allowed sends nothing
+ * else), its turn ended or a new one began (the main agent's cards; a subagent's outlives the
+ * turn, #681), its subagent stopped (that agent's cards), or the session ended (all its cards).
+ * In step with nextWaiting (status.ts), which the flight's status follows.
  */
 export function settlePermissions(
   desk: PermissionDesk,
   flightId: string,
   payload: HookPayload,
+  /** Whether a key was pressed in the flight's terminal since a time. */
+  typed: (since: number) => boolean = () => false,
 ): void {
   const event = payload.hook_event_name;
-  if (event === 'PostToolUse' && payload.tool_name) {
+  const agent = payload.agent_id ?? '';
+  if ((event === 'PostToolUse' || event === 'PostToolUseFailure') && payload.tool_name) {
+    desk.ran(flightId, agent, payload.tool_name);
     desk.clear(flightId, {
       tool: payload.tool_name,
       input: payload.tool_input as Record<string, unknown> | undefined,
     });
+  } else if (event === 'PostToolBatch') {
+    desk.batchEnded(flightId, agent, typed);
   } else if (event === 'SessionEnd') {
     desk.clear(flightId);
+    desk.forget(flightId);
   } else if (
     event === 'Stop' ||
     event === 'StopFailure' ||
@@ -299,8 +345,10 @@ export function settlePermissions(
   ) {
     // The main agent's cards only: a background agent's prompt outlives the turn (#681).
     desk.clearTurn(flightId);
+    desk.forget(flightId, '');
   } else if (event === 'SubagentStop' && payload.agent_id) {
     desk.clearAgent(flightId, payload.agent_id);
+    desk.forget(flightId, payload.agent_id);
   }
 }
 
@@ -403,6 +451,7 @@ export async function handleHook(
     sendJson(res, 401, { error: 'unauthorized' });
     return;
   }
+  const typed = (since: number) => registry.typedSince(id, since);
   const { text: raw, head } = await readBodyOrHead(req, MAX_HOOK_BODY, HOOK_HEAD);
   // Even an oversized post gets 200, so the hook never reports an error in the session. Its
   // event still counts (a Stop still makes the flight done), read from the start of the post;
@@ -411,7 +460,7 @@ export async function handleHook(
     const event = HookPayload.safeParse({ hook_event_name: hookEventInHead(head) });
     if (event.success) {
       registry.hook(id, event.data);
-      settlePermissions(services.permissions, id, event.data);
+      settlePermissions(services.permissions, id, event.data, typed);
     }
     sendJson(res, 200, {});
     if (event.success) timed(event.data.hook_event_name);
@@ -438,7 +487,7 @@ export async function handleHook(
     await answerPermission(services, id, body, res);
     return;
   }
-  settlePermissions(services.permissions, id, body);
+  settlePermissions(services.permissions, id, body, typed);
   settleQuestions(services.questions, id, body);
   sendJson(res, 200, await preToolAnswer(services, id, body, started));
   timed(body.hook_event_name, body.tool_name);

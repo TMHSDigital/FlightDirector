@@ -191,6 +191,13 @@ function PermissionItem({
       {card.signals && <CardSignals signals={card.signals} />}
       {card.change && <CardChange change={card.change} />}
       {card.description && <p className="permission-why">{card.description}</p>}
+      {card.waitsUntil !== undefined && (
+        <p className="permission-why">
+          Claude Code may wait only two minutes for this, until{' '}
+          {new Date(card.waitsUntil).toLocaleTimeString([], { timeStyle: 'short' })}. Press an arrow
+          key in its tile to keep it waiting.
+        </p>
+      )}
       {denying ? (
         <form
           className="row"

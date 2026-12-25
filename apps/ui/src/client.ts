@@ -244,6 +244,11 @@ export class DaemonClient {
     this.#send({ type: 'set-muted', flightId, muted });
   }
 
+  /** The user has read that a call of this flight's was not run (#705). */
+  dismissLapsed(flightId: FlightId): void {
+    this.#send({ type: 'dismiss-lapsed', flightId });
+  }
+
   /** Keep a flight to the user, or give it back to the Assistant (#538). */
   setHandsOff(flightId: FlightId, handsOff: boolean): void {
     this.#send({ type: 'set-hands-off', flightId, handsOff });

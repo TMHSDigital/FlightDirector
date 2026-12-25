@@ -5,10 +5,12 @@ import { flightRoot } from './flights.js';
 import {
   addRule,
   allowAnswer,
+  COUNTDOWN_MS,
   cutSummary,
   denyPermission,
   editsInside,
   editsInsideWithin,
+  type Lapse,
   MAX_RULES,
   matchesRule,
   PermissionDesk,
@@ -19,6 +21,8 @@ import {
   runsInlineCode,
   salvageRules,
 } from './permissions.js';
+import { settlePermissions, watchCountdown } from './routes/hooks.js';
+import { nextWaiting } from './status.js';
 import { RealPathTimeout } from './touched.js';
 import { trace } from './trace.js';
 
@@ -492,6 +496,151 @@ describe('what a permission is for', () => {
       ),
     ).toBe(false);
     expect(await editsInsideWithin(undefined, { file_path })).toBe(false);
+  });
+
+  describe('a call Claude Code went on without (#704, #705)', () => {
+    const START = 1_000_000;
+    const asks = (command = 'rm -rf "$DIR"/*', more: Partial<HookPayload> = {}): HookPayload => ({
+      hook_event_name: 'PermissionRequest',
+      tool_name: 'Bash',
+      tool_input: { command },
+      ...more,
+    });
+    const hook = (hook_event_name: string, more: Partial<HookPayload> = {}) =>
+      ({ hook_event_name, ...more }) as HookPayload;
+    const setup = () => {
+      let now = START;
+      const desk = new PermissionDesk(86_400_000, () => now);
+      const lapses: Lapse[] = [];
+      const ends: string[] = [];
+      desk.onLapse((l) => lapses.push(l));
+      desk.onOutcome((o) => ends.push(o.how));
+      return { desk, lapses, ends, later: (ms: number) => (now += ms) };
+    };
+    const f = flight('f1', 'api');
+
+    it('ends the card with its batch, in step with the status, and tells of it', () => {
+      const { desk, lapses, ends, later } = setup();
+      let waiting = nextWaiting([], asks());
+      const { id } = desk.ask(null, f, asks());
+      later(120_000);
+      for (const e of [hook('PreToolUse', { tool_name: 'Read' }), hook('PostToolBatch')]) {
+        waiting = nextWaiting(waiting, e);
+        settlePermissions(desk, 'f1', e);
+        expect(desk.flightCards()).toHaveLength(waiting.length);
+      }
+      expect(waiting).toHaveLength(0);
+      expect(lapses).toEqual([
+        { flightId: 'f1', tool: 'Bash', summary: 'rm -rf "$DIR"/*', allowed: false },
+      ]);
+      expect(ends).toEqual(['no answer in time']);
+      // An Allow pressed as it went is refused, not taken for nothing.
+      expect(desk.answer(id as string, { decision: 'allow' })).toBeNull();
+    });
+
+    it('keeps another agent’s card when a batch ends', () => {
+      const { desk, lapses, later } = setup();
+      const agent = { agent_id: 'a1', agent_type: 'general-purpose' };
+      desk.ask(null, f, asks('one'));
+      desk.ask(null, f, asks('two', agent));
+      later(130_000);
+      settlePermissions(desk, 'f1', hook('PostToolBatch', agent));
+      expect(desk.flightCards().map((c) => c.summary)).toEqual(['one']);
+      settlePermissions(desk, 'f1', hook('PostToolBatch'));
+      expect(desk.flightCards()).toEqual([]);
+      expect(lapses.map((l) => l.summary)).toEqual(['two', 'one']);
+    });
+
+    it('says nothing when the user answered in the tile, or something else decided at once', () => {
+      const { desk, lapses, ends, later } = setup();
+      desk.ask(null, f, asks());
+      later(130_000);
+      settlePermissions(desk, 'f1', hook('PostToolBatch'), (since) => since <= START);
+      desk.ask(null, f, asks());
+      later(2_000);
+      settlePermissions(desk, 'f1', hook('PostToolBatch'));
+      expect(ends).toEqual(['answered in the tile', 'flight moved on']);
+      expect(lapses).toEqual([]);
+    });
+
+    it('ends the card of a call that ran and failed', () => {
+      const { desk, lapses } = setup();
+      desk.ask(null, f, asks());
+      settlePermissions(desk, 'f1', { ...asks(), hook_event_name: 'PostToolUseFailure' });
+      expect(desk.flightCards()).toEqual([]);
+      expect(lapses).toEqual([]);
+    });
+
+    it('tells when Claude Code did not take an Allow, and only then', () => {
+      const { desk, lapses } = setup();
+      const allow = (command: string) =>
+        desk.answer(desk.ask(null, f, asks(command)).id as string, { decision: 'allow' });
+      for (const event of ['PostToolUse', 'PostToolUseFailure']) {
+        allow('ran');
+        settlePermissions(desk, 'f1', { ...asks('ran'), hook_event_name: event } as HookPayload);
+        settlePermissions(desk, 'f1', hook('PostToolBatch'));
+      }
+      expect(lapses).toEqual([]);
+      allow('ignored');
+      settlePermissions(desk, 'f1', hook('PostToolBatch'));
+      expect(lapses).toEqual([{ flightId: 'f1', tool: 'Bash', summary: 'ignored', allowed: true }]);
+      // A turn that was ended leaves nothing to tell of.
+      allow('stopped');
+      settlePermissions(desk, 'f1', hook('Interrupt'));
+      settlePermissions(desk, 'f1', hook('PostToolBatch'));
+      expect(lapses).toHaveLength(1);
+    });
+
+    it('says on the card when Claude Code may wait only two minutes', () => {
+      const { desk } = setup();
+      desk.ask(null, f, asks(undefined, { permission_mode: 'bypassPermissions' }));
+      desk.ask(null, f, asks(undefined, { permission_mode: 'default' }));
+      desk.ask(null, f, asks('npm test', { permission_mode: 'auto' }));
+      desk.ask(null, f, asks(undefined, { permission_mode: 'auto', agent_id: 'a1' }));
+      expect(desk.flightCards().map((c) => c.waitsUntil)).toEqual([
+        START + COUNTDOWN_MS,
+        undefined,
+        undefined,
+        undefined,
+      ]);
+    });
+
+    it('ends the card once the prompt left the screen, before the batch is over', () => {
+      vi.useFakeTimers();
+      try {
+        const desk = new PermissionDesk();
+        const lapses: Lapse[] = [];
+        desk.onLapse((l) => lapses.push(l));
+        let typed = false;
+        let gone = false;
+        const permissionAnswered = vi.fn();
+        const services = {
+          permissions: desk,
+          registry: { typedSince: () => typed, promptGone: () => gone, permissionAnswered },
+        } as unknown as Parameters<typeof watchCountdown>[0];
+        const payload = asks(undefined, { permission_mode: 'bypassPermissions' });
+        const ask = () => {
+          const id = desk.ask(null, f, payload).id as string;
+          watchCountdown(services, 'f1', payload, id);
+        };
+        ask();
+        // Another call's prompt is on the screen for a moment first.
+        vi.advanceTimersByTime(COUNTDOWN_MS + 1_000);
+        expect(desk.flightCards()).toHaveLength(1);
+        gone = true;
+        vi.advanceTimersByTime(1_000);
+        expect(desk.flightCards()).toEqual([]);
+        expect(lapses).toHaveLength(1);
+        expect(permissionAnswered).toHaveBeenCalledTimes(1);
+        // A key pressed in the tile stopped the countdown: the card stays.
+        ask();
+        typed = true;
+        vi.advanceTimersByTime(COUNTDOWN_MS * 3);
+        expect(desk.flightCards()).toHaveLength(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 
   it('uses the flight’s worktree, or its folder, as where it works', async () => {

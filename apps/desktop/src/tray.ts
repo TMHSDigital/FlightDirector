@@ -113,6 +113,7 @@ export function startHouston(win: BrowserWindow, tray: AppTray): void {
     const nowNews = [
       ...parsed.data.missions.map((m) => ({ ...m, flightId: m.directorId })),
       ...parsed.data.prs,
+      ...parsed.data.lapsed,
     ];
 
     if (!win.isFocused() && Notification.isSupported()) {

@@ -242,6 +242,7 @@ function wireFlightRecords(
     if (flight && !flight.exit && !flight.signIn) flightRecords.hook(flight, payload);
   });
   permissions.onOutcome((o) => flightRecords.permission(o));
+  permissions.onLapse((l) => registry.setLapsed(l.flightId, l));
   let known = new Set(registry.list().map((f) => f.id));
   registry.onChange(() => {
     const now = new Set(registry.list().map((f) => f.id));

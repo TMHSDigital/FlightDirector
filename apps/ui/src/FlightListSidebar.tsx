@@ -19,7 +19,7 @@ import { InlineConfirm } from './InlineConfirm';
 import { LayoutPicker } from './LayoutPicker';
 import { flightLabel, PRESETS, type Preset } from './layout';
 import { NewFlightIcon } from './NewFlightIcon';
-import { PermissionCards } from './PermissionCards';
+import { commandWords, PermissionCards } from './PermissionCards';
 import { clearExitedTitle } from './pendingClose';
 import { QuestionCards } from './QuestionCards';
 import { RecordingLeft } from './RecordingLeft';
@@ -40,6 +40,7 @@ export function SidebarPermissions({
   onAnswer,
   onAnswerQuestion,
   onShow,
+  onDismiss,
 }: {
   cards: PermissionCard[];
   inTile: PermissionCard[];
@@ -47,6 +48,8 @@ export function SidebarPermissions({
   /** Answer a question card (#637). */
   onAnswerQuestion: (cardId: string, answer: QuestionAnswer) => Promise<void>;
   onShow: (flightId: string) => void;
+  /** The user has read that a call was not run (#705). */
+  onDismiss: (flightId: string) => void;
 }) {
   const flights = useBoard((s) => s.flights);
   const questions = useBoard((s) => s.questions);
@@ -56,7 +59,8 @@ export function SidebarPermissions({
     flights,
   );
   const waiting = cards.length + inTile.length + questions.length + askedInTile.length;
-  if (waiting === 0) return null;
+  const lapsed = flights.filter((f) => f.lapsed);
+  if (waiting === 0) return <Lapsed flights={lapsed} onShow={onShow} onDismiss={onDismiss} />;
   return (
     <section className="flight-permissions">
       <div className="section-label">
@@ -102,7 +106,70 @@ export function SidebarPermissions({
           })}
         </ul>
       )}
+      <Lapsed flights={lapsed} onShow={onShow} onDismiss={onDismiss} />
     </section>
+  );
+}
+
+/**
+ * Calls that asked the user and were not run (#705): which flight, what it was, and why, until
+ * read. Not red, since nothing waits on the user any more.
+ */
+function Lapsed({
+  flights,
+  onShow,
+  onDismiss,
+}: {
+  flights: readonly FlightInfo[];
+  onShow: (flightId: string) => void;
+  onDismiss: (flightId: string) => void;
+}) {
+  if (flights.length === 0) return null;
+  return (
+    <div className="permission-lapsed" role="status">
+      <div className="section-label">
+        Not run <span className="count">{flights.length}</span>
+      </div>
+      <ul className="permission-expired">
+        {flights.map(({ lapsed, ...flight }) =>
+          lapsed ? (
+            <li key={flight.id}>
+              <span>
+                {lapsed.allowed ? (
+                  <>
+                    Claude Code did not take your Allow for <strong>{flightLabel(flight)}</strong>,
+                    so this was not run:
+                  </>
+                ) : (
+                  <>
+                    Nobody answered <strong>{flightLabel(flight)}</strong> within two minutes, so
+                    Claude Code went on without running this:
+                  </>
+                )}
+              </span>
+              <code className="permission-what" title={lapsed.summary}>
+                {lapsed.summary ? commandWords(lapsed.summary) : lapsed.tool}
+              </code>
+              <div className="row">
+                <button
+                  type="button"
+                  title="Show this flight. Tell it there if you still want this."
+                  onClick={() => {
+                    onShow(flight.id);
+                    onDismiss(flight.id);
+                  }}
+                >
+                  Go to tile
+                </button>
+                <button type="button" onClick={() => onDismiss(flight.id)}>
+                  Dismiss
+                </button>
+              </div>
+            </li>
+          ) : null,
+        )}
+      </ul>
+    </div>
   );
 }
 

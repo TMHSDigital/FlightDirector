@@ -2,6 +2,16 @@
 
 What changed in each FlightDirector release, newest first. Versions match the installer and the version under **Settings**, and each has a git tag (`v0.1.6` and so on). The design behind all of it is in [`docs/SPEC.md`](docs/SPEC.md).
 
+## Unreleased
+
+### Added
+
+- **You are told when a permission ran out of time.** Claude Code waits only two minutes for some removals (`rm -rf "$DIR"/*`, for example) and then goes on without them. **Not run** at the top of the flight list now says which flight that was and what it did not run, with a toast, and the card says beforehand until when Claude Code waits (#705).
+
+### Fixed
+
+- **A permission card goes when Claude Code no longer waits for it.** It stayed for up to a few minutes after, and Allow then did nothing. If Claude Code does not take an Allow, you are told that too (#704).
+
 ## 1.28.1 (2026-12-25)
 
 ### Fixed

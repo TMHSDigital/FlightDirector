@@ -145,6 +145,7 @@ export function houstonState(
     signIn: signInNews(signIn, active, now),
     usage: usageNews(usage, now),
     prs: toastPrFail ? prNews(own, now) : [],
+    lapsed: lapsedNews(own),
   };
 }
 
@@ -189,6 +190,23 @@ export function usageNews(usage: PlanUsage | null, now: number): HoustonState['u
     body: `It resets in ${timeLeft(top.window.resetsAt - now)}. Flights stop when it runs out: hold new launches, or stop flights you can wait on.`,
   };
 }
+
+/** Calls that asked the user and were not run (#705), a toast each, except of a muted flight. */
+export const lapsedNews = (flights: readonly FlightInfo[]): HoustonState['lapsed'] =>
+  flights.flatMap((f) =>
+    f.lapsed && !f.muted
+      ? [
+          {
+            key: `lapsed:${f.id}:${f.lapsed.at}`,
+            flightId: f.id,
+            title: f.lapsed.allowed
+              ? `${flightLabel(f)} did not run what you allowed`
+              : `${flightLabel(f)} went on without your answer`,
+            body: `Not run: ${f.lapsed.tool} ${f.lapsed.summary}`.slice(0, 1000),
+          },
+        ]
+      : [],
+  );
 
 /** How long after its checks failed a pull request still gets its toast. */
 const PR_NEWS_MS = 10 * 60_000;

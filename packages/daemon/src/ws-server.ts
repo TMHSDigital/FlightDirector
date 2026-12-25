@@ -29,6 +29,9 @@ function handleClientMessage(
     case 'set-muted':
       registry.setMuted(msg.flightId, msg.muted);
       break;
+    case 'dismiss-lapsed':
+      registry.dismissLapsed(msg.flightId);
+      break;
     case 'set-hands-off':
       registry.setHandsOff(msg.flightId, msg.handsOff);
       break;

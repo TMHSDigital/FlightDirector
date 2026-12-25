@@ -592,6 +592,28 @@ export const denyPermission = (message: string): HookAnswer => ({
   },
 });
 
+/**
+ * How long Claude Code's own prompt for a removal its built-in check stops waits in auto and
+ * bypassPermissions mode (docs/SPEC.md, Hook wiring): then it denies the call and goes on. A key
+ * pressed in the terminal stops that countdown.
+ */
+export const COUNTDOWN_MS = 120_000;
+/** A card this old when its batch of calls ended, with no key pressed since, ran out of time. */
+const LAPSED_AFTER_MS = COUNTDOWN_MS - 10_000;
+/** How a card ended that nobody answered in time, in the trace and the activity record. */
+const LAPSED = 'no answer in time';
+/** The most allowed calls remembered until they have run. */
+const MAX_ALLOWED = 100;
+
+/** A call that asked the user and was not run (#704, #705). */
+export interface Lapse {
+  flightId: string;
+  tool: string;
+  summary: string;
+  /** The user allowed it on its card, and Claude Code did not take the answer. */
+  allowed: boolean;
+}
+
 interface Pending {
   card: PermissionCard;
   /** The mission the asking flight is in; null for a flight in no mission. */
@@ -604,6 +626,14 @@ interface Pending {
   resolve: (answer: HookAnswer) => void;
   timer: ReturnType<typeof setTimeout>;
 }
+
+/**
+ * Whether Claude Code's own prompt for this call can count down: the main agent's, in a mode that
+ * otherwise asks nothing.
+ */
+export const countsDown = (payload: HookPayload): boolean =>
+  !payload.agent_id &&
+  (payload.permission_mode === 'auto' || payload.permission_mode === 'bypassPermissions');
 
 const sameInput = (a: Input, b: Input) => JSON.stringify(a ?? {}) === JSON.stringify(b ?? {});
 
@@ -733,6 +763,9 @@ export class PermissionDesk {
       // A subagent's call says which agent asked (#681).
       ...(agent ? { agent: payload.agent_type ?? '' } : {}),
       askedAt: this.#now(),
+      ...(countsDown(payload) && signals.includes('deletes')
+        ? { waitsUntil: this.#now() + COUNTDOWN_MS }
+        : {}),
     };
     const answer = new Promise<HookAnswer>((resolve) => {
       const timer = setTimeout(() => this.#settle(id, {}, 'timeout'), this.#holdMs);
@@ -770,6 +803,11 @@ export class PermissionDesk {
       a.decision === 'allow-flight' || (a.decision === 'allow-mission' && p.missionId !== null)
         ? p.rule
         : null;
+    if (a.decision !== 'deny' && SHELL_TOOLS.has(p.card.tool)) {
+      const { flightId, tool, summary } = p.card;
+      const call = { flightId, tool, summary, agent: p.agent, at: this.#now() };
+      this.#allowed = [...this.#allowed, call].slice(-MAX_ALLOWED);
+    }
     trace.info('cards', 'answered', { cardId: id, flightId: p.card.flightId }, () => ({
       decision: a.decision,
       waitedMs: this.#now() - p.card.askedAt,
@@ -812,6 +850,76 @@ export class PermissionDesk {
       }
       this.#settle(id, {}, 'flight moved on');
     }
+  }
+
+  /** Whether the card still waits on the user. */
+  waits(id: string): boolean {
+    return this.#pending.has(id);
+  }
+
+  /** Nobody answered in the time Claude Code gives (#705): the card goes, and the user is told. */
+  lapse(id: string): void {
+    const p = this.#pending.get(id);
+    if (!p) return;
+    const { flightId, tool, summary } = p.card;
+    this.#settle(id, {}, LAPSED);
+    this.#lapsed({ flightId, tool, summary, allowed: false });
+  }
+
+  /** A call of this tool has run (or failed): one the user allowed is done with. */
+  ran(flightId: string, agent: string, tool: string): void {
+    const i = this.#allowed.findIndex(
+      (c) => c.flightId === flightId && c.agent === agent && c.tool === tool,
+    );
+    if (i >= 0) this.#allowed = this.#allowed.toSpliced(i, 1);
+  }
+
+  /** Nothing the user allowed for this agent ('' is the main one; none, all) is waited for. */
+  forget(flightId: string, agent?: string): void {
+    this.#allowed = this.#allowed.filter(
+      (c) => c.flightId !== flightId || (agent !== undefined && c.agent !== agent),
+    );
+  }
+
+  /**
+   * An agent's batch of calls is over ('' is the main agent's), so none of its calls waits any
+   * longer: a denied one says nothing else (#704). Its cards go, and one that ran out of time, or
+   * whose Allow Claude Code did not take, is told. `typed` says whether a key was pressed in the
+   * flight's terminal since a time: then the user answered there.
+   */
+  batchEnded(flightId: string, agent: string, typed: (since: number) => boolean): void {
+    for (const [id, p] of this.#pending) {
+      if (p.card.flightId !== flightId || p.agent !== agent) continue;
+      if (typed(p.card.askedAt)) this.#settle(id, {}, 'answered in the tile');
+      else if (this.#now() - p.card.askedAt >= LAPSED_AFTER_MS) this.lapse(id);
+      else this.#settle(id, {}, 'flight moved on');
+    }
+    const missed = this.#allowed.filter((c) => c.flightId === flightId && c.agent === agent);
+    this.forget(flightId, agent);
+    for (const c of missed) {
+      if (typed(c.at)) continue;
+      this.#lapsed({ flightId, tool: c.tool, summary: c.summary, allowed: true });
+    }
+  }
+
+  /** Calls allowed on a card whose tool has not run yet. */
+  #allowed: readonly {
+    flightId: string;
+    agent: string;
+    tool: string;
+    summary: string;
+    at: number;
+  }[] = [];
+  readonly #lapses: ((l: Lapse) => void)[] = [];
+
+  /** A call that asked the user was not run, though they did not refuse it. */
+  onLapse(listener: (l: Lapse) => void): void {
+    this.#lapses.push(listener);
+  }
+
+  #lapsed(l: Lapse): void {
+    trace.info('cards', 'lapsed', { flightId: l.flightId }, { tool: l.tool, allowed: l.allowed });
+    for (const listener of this.#lapses) guarded(() => listener(l), 'a permission');
   }
 
   /** A subagent stopped: its cards end with no decision (#681). */

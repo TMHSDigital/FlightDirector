@@ -51,6 +51,7 @@ const question: QuestionCard = {
 
 function show() {
   const onShow = vi.fn();
+  const onDismiss = vi.fn();
   const view = render(
     <SidebarPermissions
       cards={[]}
@@ -58,9 +59,10 @@ function show() {
       onAnswer={async () => {}}
       onAnswerQuestion={async () => {}}
       onShow={onShow}
+      onDismiss={onDismiss}
     />,
   );
-  return { ...view, onShow };
+  return { ...view, onShow, onDismiss };
 }
 
 describe('SidebarPermissions', () => {
@@ -89,6 +91,7 @@ describe('SidebarPermissions', () => {
         onAnswer={async () => {}}
         onAnswerQuestion={async () => {}}
         onShow={() => {}}
+        onDismiss={() => {}}
       />,
     );
     act(() => useBoard.setState({ questions: [] }));
@@ -99,12 +102,31 @@ describe('SidebarPermissions', () => {
         onAnswer={async () => {}}
         onAnswerQuestion={async () => {}}
         onShow={() => {}}
+        onDismiss={() => {}}
       />,
     );
     expect(vi.mocked(traceUi).mock.calls.map(([c, e, id]) => [c, e, id])).toEqual([
       ['cards', 'question card shown', { cardId: 'q1', flightId: 'f1' }],
       ['cards', 'question card removed', { cardId: 'q1' }],
     ]);
+  });
+
+  it('says which call was not run, for which flight, until it is read (#705)', () => {
+    const lapsed = { tool: 'Bash', summary: 'rm -rf "$DIR"/*', at: 5 };
+    useBoard.setState({ flights: [flight({ status: 'working', lapsed })] });
+    const { host, onShow, onDismiss } = show();
+    expect(host.textContent).toContain('Not run 1');
+    expect(host.textContent).not.toContain('Waiting on you');
+    expect(host.textContent).toContain(
+      'Nobody answered Shop within two minutes, so Claude Code went on without running this:rm -rf "$DIR"/*',
+    );
+    const buttons = [...host.querySelectorAll('button')];
+    expect(buttons.map((b) => b.textContent)).toEqual(['Go to tile', 'Dismiss']);
+    for (const b of buttons) click(b);
+    expect(onShow).toHaveBeenCalledWith('f1');
+    expect(onDismiss.mock.calls).toEqual([['f1'], ['f1']]);
+    act(() => useBoard.setState({ flights: [flight({ lapsed: { ...lapsed, allowed: true } })] }));
+    expect(host.textContent).toContain('Claude Code did not take your Allow for Shop');
   });
 
   it('says nothing once the flight has moved on from the question', () => {

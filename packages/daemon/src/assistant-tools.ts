@@ -256,6 +256,8 @@ function brief(
     // Why it is idle or red, when it is not simply waiting for a prompt (#531).
     ...(f.notice ? { waitsOn: f.notice } : {}),
     ...(f.turnError ? { turnError: f.turnError } : {}),
+    // A call of its that was not run, since nobody answered in time (#705).
+    ...(f.lapsed ? { notRun: { ...f.lapsed, at: new Date(f.lapsed.at).toISOString() } } : {}),
     ...(f.continueAt !== undefined ? { continuesAt: new Date(f.continueAt).toISOString() } : {}),
     ...(f.queued ? { promptQueued: true } : {}),
     ...(f.promptPending ? { firstPromptPending: true } : {}),

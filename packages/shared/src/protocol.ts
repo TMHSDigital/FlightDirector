@@ -564,6 +564,8 @@ export const PermissionCard = z.object({
    */
   agent: z.string().max(MAX_AGENT_TYPE).optional(),
   askedAt: z.number(),
+  /** Until when Claude Code may wait for the answer, when its own prompt counts down (#705). */
+  waitsUntil: z.number().optional(),
 });
 export type PermissionCard = z.infer<typeof PermissionCard>;
 
@@ -1106,6 +1108,18 @@ export const FlightInfo = z.object({
    * the constellation's landing branch. A new commit on the branch clears it at the next check.
    */
   merged: z.boolean().optional(),
+  /**
+   * The last call that was not run although it asked the user (#704, #705), until they dismiss it:
+   * nobody answered in the time Claude Code gives, or (`allowed`) it did not take their Allow.
+   */
+  lapsed: z
+    .object({
+      tool: z.string().max(200),
+      summary: z.string().max(4096),
+      at: z.number(),
+      allowed: z.literal(true).optional(),
+    })
+    .optional(),
   /** Ended with Stop: it exits as `exited` and stays resumable, like a flight stopped by Quit. */
   stopped: z.boolean(),
   /**
@@ -1741,6 +1755,18 @@ export const HoustonState = z.object({
     )
     .max(256)
     .default([]),
+  /** Calls not run because their permission lapsed (#705): a toast per key. */
+  lapsed: z
+    .array(
+      z.object({
+        key: z.string().max(200),
+        flightId: FlightId,
+        title: z.string().max(400),
+        body: z.string().max(1024),
+      }),
+    )
+    .max(256)
+    .default([]),
   /** A window of the plan's usage past USAGE_TOAST_PCT (#640): one plain toast per key. */
   usage: z
     .object({
@@ -1909,6 +1935,8 @@ export const ClientMessage = z.discriminatedUnion('type', [
   z.object({ type: z.literal('seen'), flightId: FlightId }),
   // Mute or unmute Houston for this flight.
   z.object({ type: z.literal('set-muted'), flightId: FlightId, muted: z.boolean() }),
+  // The user has read that a call of this flight's was not run (#705).
+  z.object({ type: z.literal('dismiss-lapsed'), flightId: FlightId }),
   // The Assistant has no socket: only a window of the app, or the user's phone, sends this.
   z.object({ type: z.literal('set-hands-off'), flightId: FlightId, handsOff: z.boolean() }),
   // Rename the flight; null goes back to its folder name. Kept for resume.

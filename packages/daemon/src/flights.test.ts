@@ -1692,6 +1692,24 @@ describe('launch options', () => {
     expect(registry.waitingTools(id)).toEqual([]);
   });
 
+  it('keeps a call that was not run until the user has read it (#705)', () => {
+    const { registry } = setup();
+    const id = registry.create(CWD).id;
+    const before = Date.now();
+    // The terminal's own reports are no key press.
+    registry.input(id, '\u001b[I');
+    registry.input(id, '\u001b[<64;10;5M');
+    expect(registry.typedSince(id, before)).toBe(false);
+    registry.input(id, '\u001b[A');
+    expect(registry.typedSince(id, 0)).toBe(true);
+    registry.setLapsed(id, { tool: 'Bash', summary: 'rm -rf a/*', allowed: false });
+    expect(registry.info(id).lapsed).toMatchObject({ tool: 'Bash', summary: 'rm -rf a/*' });
+    registry.hook(id, { hook_event_name: 'UserPromptSubmit' });
+    expect(registry.info(id).lapsed).toBeDefined();
+    registry.dismissLapsed(id);
+    expect(registry.info(id).lapsed).toBeUndefined();
+  });
+
   it('follows the hooks a real background agent sent, in their order (#681, Claude Code 2.1.353)', () => {
     // Recorded from an interactive session: the agent's call is asked for 11 s after the main
     // agent's Stop, and its PermissionRequest carries agent_id and agent_type.

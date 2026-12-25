@@ -498,6 +498,8 @@ interface Flight {
   local?: { from: FlightStatus };
   /** When text was last typed into the tile and not yet sent; 0 for none. */
   draftAt: number;
+  /** When a key was last pressed in its tile (not a focus or mouse report of the terminal's). */
+  keyAt?: number;
   /**
    * Until when a prompt given up on keeps others away (#691): one that may stand in its box, as
    * long as it may, since a next one would go out with it; one that left it, for a minute, since
@@ -545,6 +547,13 @@ interface Flight {
   /** Counts its changes, so its info is checked against the board schema once per change (#340). */
   version: number;
 }
+
+/** What a terminal sends by itself: that it gained or lost focus, and where the mouse is. */
+const TERMINAL_REPORT = /^\[(?:[IO]|<[\d;]+[Mm])$/;
+const onlyReports = (data: string): boolean => {
+  const [before, ...sequences] = data.split('\x1b');
+  return before === '' && sequences.length > 0 && sequences.every((s) => TERMINAL_REPORT.test(s));
+};
 
 /** The smallest size a phone's tile may give a flight's terminal. */
 const MIN_PHONE_COLS = 20;
@@ -1500,6 +1509,36 @@ export class FlightRegistry {
   }
 
   /** Mute or unmute Houston for a flight. Not a status: the flight still shows as needs-you. */
+  /** Whether a key was pressed in the flight's tile since `at`. */
+  typedSince(flightId: string, at: number): boolean {
+    return (this.#flights.get(flightId)?.keyAt ?? 0) >= at;
+  }
+
+  /** Whether Claude's prompt box is back on the flight's screen, so no permission prompt is open. */
+  promptGone(flightId: string): boolean {
+    const flight = this.#flights.get(flightId);
+    if (!flight || flight.info.exit || !flight.drawn) return false;
+    const { shows } = this.#screen(flight);
+    return shows === 'prompt' || shows === 'busy';
+  }
+
+  /** A call of its that asked the user was not run, though they did not refuse it (#705). */
+  setLapsed(flightId: string, lapse: { tool: string; summary: string; allowed: boolean }): void {
+    const flight = this.#flights.get(flightId);
+    if (!flight || flight.info.exit) return;
+    const { tool, summary, allowed } = lapse;
+    flight.info.lapsed = { tool, summary, at: this.#now(), ...(allowed ? { allowed } : {}) };
+    this.#pushList(flight);
+  }
+
+  /** The user has read it. */
+  dismissLapsed(flightId: string): void {
+    const flight = this.#get(flightId);
+    if (!flight.info.lapsed) return;
+    delete flight.info.lapsed;
+    this.#pushList(flight);
+  }
+
   setMuted(flightId: string, muted: boolean): void {
     const flight = this.#get(flightId);
     if (flight.info.muted === muted) return;
@@ -1719,6 +1758,7 @@ export class FlightRegistry {
     trace.trace('flights', 'input', { flightId }, () => ({ data }));
     const flight = this.#get(flightId);
     if (flight.info.exit) return;
+    if (!onlyReports(data)) flight.keyAt = this.#now();
     // Text typed and not yet sent is a draft; Enter sends it, Ctrl+C, Ctrl+U, or Esc drop it.
     if (/[\r\n]/.test(data) || data === '\x03' || data === '\x15' || data === '\x1b') {
       flight.draftAt = 0;

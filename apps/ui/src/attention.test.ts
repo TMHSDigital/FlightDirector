@@ -155,6 +155,7 @@ describe('houstonState', () => {
       houstonState([blocked, mutedBlocked, crashed, seenCrash, done, mutedDone, exited]),
     ).toEqual({
       blocked: [{ id: 'blocked', name: 'blocked', notice: 'Allow Bash?' }],
+      lapsed: [],
       crashed: [{ id: 'crashed', name: 'crashed', exitCode: 3 }],
       done: [{ id: 'done', name: 'done' }],
       // Muted flights still run; the two crashes and the exited flight do not.
@@ -270,6 +271,24 @@ describe('missionNews', () => {
     });
     // Once landed or abandoned, an old refusal says nothing.
     expect(missionNews([{ ...waiting, phase: 'abandoned' }], 0)).toEqual([]);
+  });
+});
+
+describe('lapsedNews', () => {
+  it('tells once of each call that was not run, but never for a muted flight (#705)', () => {
+    const lapsed = { tool: 'Bash', summary: 'rm -rf a/*', at: 7 };
+    const one = { ...flight('one', 'working', 1), lapsed };
+    const two = { ...flight('two', 'idle', 1), lapsed: { ...lapsed, allowed: true as const } };
+    const quiet = { ...flight('quiet', 'working', 1), lapsed, muted: true };
+    expect(houstonState([one, two, quiet, flight('own', 'working', 2)]).lapsed).toEqual([
+      expect.objectContaining({
+        key: 'lapsed:one:7',
+        flightId: 'one',
+        title: expect.stringMatching(/ went on without your answer$/),
+        body: 'Not run: Bash rm -rf a/*',
+      }),
+      expect.objectContaining({ title: expect.stringMatching(/ did not run what you allowed$/) }),
+    ]);
   });
 });
 

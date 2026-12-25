@@ -22,6 +22,18 @@ export interface PromptLook {
 }
 
 /**
+ * What Claude Code asks before a session starts, when it has sent no hook yet (#706): whether the
+ * user trusts the folder, or another choice of its own; null when the screen shows none. Only for
+ * a screen without the prompt box. Pure.
+ */
+export function startupQuestion(lines: readonly string[]): 'trust' | 'choice' | null {
+  // A narrow tile wraps the question, so it is read as one line.
+  const text = lines.join(' ').replace(/[\s│]+/g, ' ');
+  if (!/❯ ?\d\. |\benter to confirm\b/i.test(text)) return null;
+  return /\btrust (?:this folder|the files in this folder)\b/i.test(text) ? 'trust' : 'choice';
+}
+
+/**
  * A line of the box's frame: a rule across it, which can carry the session's name. What is left of
  * one that wrapped, in a tile just made narrower, counts too.
  */

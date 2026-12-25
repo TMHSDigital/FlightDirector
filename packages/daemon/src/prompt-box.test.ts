@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { lookAtPrompt } from './prompt-box.js';
+import { lookAtPrompt, startupQuestion } from './prompt-box.js';
 
 const RULE = '─'.repeat(44);
 const FOOT = '  ⏸ manual mode on · ? for shortcuts';
@@ -9,6 +9,26 @@ const box = (input: string[], x: number, foot = FOOT, above: string[] = ['● ok
     x,
     y: above.length + input.length,
   });
+
+describe('what Claude Code asks before a session starts (#706)', () => {
+  it('knows the folder question, however it is wrapped, from another choice and from none', () => {
+    const trust = [
+      ' Is this a project you created or one you trust?',
+      ' ❯ 1. Yes, I trust this',
+      '      folder',
+      '   2. No, exit',
+    ];
+    expect(startupQuestion(trust)).toBe('trust');
+    expect(startupQuestion(['Do you trust the files in this folder?', '❯ 1. Yes, proceed'])).toBe(
+      'trust',
+    );
+    expect(startupQuestion(['New MCP server found', '❯ 1. Use it', 'Enter to confirm'])).toBe(
+      'choice',
+    );
+    expect(startupQuestion(['Resuming the conversation in I trust this folder...'])).toBeNull();
+    expect(startupQuestion(['', ''])).toBeNull();
+  });
+});
 
 describe("what a flight's terminal shows at its prompt (#682)", () => {
   it('is blank before anything is drawn', () => {

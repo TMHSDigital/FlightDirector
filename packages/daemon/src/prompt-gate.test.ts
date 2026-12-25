@@ -4,10 +4,12 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   ENTER_TRIES,
   FlightRegistry,
+  HOOKS_MISSING_MS,
   MENU_NOTICE,
   MENU_OPEN,
   PROMPT_TAKEN_MS,
   type PtyLike,
+  STARTUP_NOTICE,
 } from './flights.js';
 
 const CWD = path.resolve('repo');
@@ -22,27 +24,33 @@ class Claude implements PtyLike {
   text = '';
   /** Options an Enter chose in the menu. */
   chosen = 0;
-  shows: 'box' | 'menu' | 'busy' = 'box';
+  shows: 'box' | 'menu' | 'busy' | 'trust' = 'box';
   onEnter: (text: string) => void = () => {};
   #data: ((d: string) => void)[] = [];
   onData = (fn: (d: string) => void) => {
     this.#data.push(fn);
     return { dispose: () => {} };
   };
-  onExit = () => ({ dispose: () => {} });
+  exit: (e: { exitCode: number }) => void = () => {};
+  onExit = (fn: (e: { exitCode: number }) => void) => {
+    this.exit = fn;
+    return { dispose: () => {} };
+  };
   resize() {}
   kill() {}
   draw(shows = this.shows) {
     this.shows = shows;
     const screen =
-      shows === 'menu'
-        ? `${RULE}\r\n  Select model\r\n  ❯ 1. Opus\r\n    2. Haiku\r\n  enter to save · esc to cancel`
-        : `${RULE}\r\n❯ ${this.text}\r\n${RULE}\r\n  manual mode on${shows === 'busy' ? ' · esc to interrupt' : ''}\x1b[2;${3 + this.text.length}H`;
+      shows === 'trust'
+        ? `${RULE}\r\n Accessing workspace:\r\n Quick safety check: Is this a project you created or one you trust?\r\n ❯ 1. Yes, I trust this folder\r\n   2. No, exit\r\n Enter to confirm · Esc to cancel`
+        : shows === 'menu'
+          ? `${RULE}\r\n  Select model\r\n  ❯ 1. Opus\r\n    2. Haiku\r\n  enter to save · esc to cancel`
+          : `${RULE}\r\n❯ ${this.text}\r\n${RULE}\r\n  manual mode on${shows === 'busy' ? ' · esc to interrupt' : ''}\x1b[2;${3 + this.text.length}H`;
     for (const fn of this.#data) fn(`\x1b[2J\x1b[H${screen}`);
   }
   write(d: string) {
     this.writes.push(d);
-    if (this.shows === 'menu') {
+    if (this.shows === 'menu' || this.shows === 'trust') {
       if (d === '\r') this.chosen++;
       return;
     }
@@ -113,7 +121,7 @@ async function setup() {
   const taken = () => {
     claude.onEnter = () => registry.hook(id, { hook_event_name: 'UserPromptSubmit' });
   };
-  return { registry, claude, id, wait, status, enters, openMenu, taken };
+  return { registry, claude, id, wait, status, enters, openMenu, taken, start };
 }
 
 describe('a flight with a menu open, or a local command running (#682)', () => {
@@ -223,6 +231,67 @@ describe('a flight with a menu open, or a local command running (#682)', () => {
     expect(status()).toBe('needs-you');
     registry.permissionAnswered(id, ask);
     expect(status()).toBe('idle');
+  });
+});
+
+describe('a question before the session starts (#706)', () => {
+  const asked = async () => {
+    const all = await setup();
+    const id = await all.start({ prompt: 'fix it' });
+    all.claude.writes = [];
+    all.claude.draw('trust');
+    await all.wait(3000);
+    return { ...all, id };
+  };
+
+  it('needs the user, says why, and types the first prompt once after the answer', async () => {
+    const { registry, claude, id, wait } = await asked();
+    expect(registry.info(id)).toMatchObject({
+      status: 'needs-you',
+      local: 'menu',
+      notice: STARTUP_NOTICE.trust,
+    });
+    // However long it takes: hooks are not missing, they cannot come yet.
+    await wait(3 * HOOKS_MISSING_MS);
+    expect(registry.info(id)).toMatchObject({ status: 'needs-you', hooksMissing: false });
+    expect(claude.writes).toEqual([]);
+    // The user answers it in the tile. The hook comes a moment before the box is drawn.
+    registry.input(id, '\r');
+    expect(claude.chosen).toBe(1);
+    claude.writes = [];
+    registry.hook(id, { hook_event_name: 'SessionStart' });
+    claude.draw('box');
+    await wait(3000);
+    expect(claude.writes).toEqual(['\x1b[200~fix it\x1b[201~', '\r']);
+    expect(registry.info(id)).toMatchObject({ status: 'working', notice: null });
+  });
+
+  it('is idle after the answer when there is no first prompt', async () => {
+    const { registry, claude, start, wait } = await setup();
+    const id = await start();
+    claude.draw('trust');
+    await wait(3000);
+    registry.hook(id, { hook_event_name: 'SessionStart' });
+    claude.draw('box');
+    await wait(3000);
+    expect(registry.info(id)).toMatchObject({ status: 'idle', notice: null });
+  });
+
+  it('is no crash when the user says No', async () => {
+    const { registry, claude, id, wait } = await asked();
+    claude.exit({ exitCode: 1 });
+    await wait(0);
+    expect(registry.info(id).status).toBe('exited');
+  });
+
+  it('leaves a flight that only starts slowly alone', async () => {
+    const { registry, claude, start, wait } = await setup();
+    const id = await start();
+    claude.draw('box');
+    await wait(5000);
+    expect(registry.info(id).status).toBe('starting');
+    await wait(HOOKS_MISSING_MS);
+    expect(registry.info(id)).toMatchObject({ status: 'starting', hooksMissing: true });
   });
 });
 

@@ -42,7 +42,7 @@ import { limitResetAt } from './limit-reset.js';
 import { guarded } from './listeners.js';
 import { isInside, samePath } from './path-list.js';
 import { type PermissionRule, SHELL_TOOLS, sameRule } from './permissions.js';
-import { lookAtPrompt, type PromptLook } from './prompt-box.js';
+import { lookAtPrompt, type PromptLook, startupQuestion } from './prompt-box.js';
 import { rememberText } from './remember.js';
 import { loopTime } from './stall-watch.js';
 import {
@@ -406,6 +406,13 @@ export const MENU_OPEN = "a menu or a question is open in its terminal, not Clau
 const COMMAND_RUNS = 'a command still runs in its terminal';
 /** What a flight with a menu open shows it waits on. */
 export const MENU_NOTICE = 'A menu is open in its terminal';
+/** The same before its session has started (#706), when Claude Code sends no hook. */
+export const STARTUP_NOTICE = {
+  trust: 'Claude asks whether you trust this folder. Answer in its tile',
+  choice: 'Claude asks you something before it starts. Answer in its tile',
+} as const;
+/** How long a question must stay on the screen of a starting flight before it counts. */
+export const STARTUP_LOOK_MS = 1000;
 
 /** A flight a prompt was not typed into: its status, and why when that does not say it. */
 type SkippedFlight = { id: string; status: FlightStatus | null; why?: string };
@@ -818,6 +825,7 @@ export class FlightRegistry {
             broadcast(flight, { type: 'output', flightId: id, data }),
           );
           if (flight.touched) this.#lookSoon(flight);
+          else if (!flight.hooked) this.#lookAtStart(flight);
         }),
       );
     });
@@ -846,7 +854,11 @@ export class FlightRegistry {
         this.#settle(flight, 'the flight ended');
         delete flight.info.notTaken;
         // Esc in Claude Code's list of past conversations ends it with code 1: no crash (#645).
-        const stopped = flight.info.stopped || flight.info.choosing === true;
+        // So does a No to a question before the session starts (#706).
+        const stopped =
+          flight.info.stopped ||
+          flight.info.choosing === true ||
+          (!flight.hooked && flight.local !== undefined);
         this.#transition(flight, { type: 'exit', exitCode, stopped });
         setActivity(flight.info, turnEnded(flight.info, this.#now()));
         this.#pushList(flight);
@@ -856,16 +868,22 @@ export class FlightRegistry {
     // Hooks fail silently by design (curl or Git Bash missing, hooks turned off in the user's
     // Claude settings), which would leave the flight starting forever. Say so instead.
     // The sign-in flight has no hooks to miss.
-    this.#later(() => {
+    const checkHooks = () => {
       if (signIn || flight.hooked || flight.info.exit || !this.#flights.has(id)) return;
       // Claude Code's list waits for the user to choose, with no hook until then (#645).
       if (flight.info.choosing) return;
+      // Nor while it asks the user something first (#706): hooks can come once that is answered.
+      if (flight.local) {
+        this.#later(checkHooks, HOOKS_MISSING_MS);
+        return;
+      }
       flight.info.hooksMissing = true;
       console.warn(
         `daemon: no hook has reached flight ${id} in ${cwd} after ${HOOKS_MISSING_MS / 1000}s (hooks off or not delivered${this.#noSessionStart ? ', and curl was not found for SessionStart' : ''}, or it waits at Claude's folder trust prompt); its status will not change until one does`,
       );
       this.#pushList(flight);
-    }, HOOKS_MISSING_MS);
+    };
+    this.#later(checkHooks, HOOKS_MISSING_MS);
 
     this.#pushList();
     return { ...flight.info };
@@ -1783,18 +1801,24 @@ export class FlightRegistry {
   /** What the flight's screen shows where Claude's prompt box belongs (prompt-box.ts). */
   #screen(flight: Flight): PromptLook {
     const buffer = flight.term.buffer.active;
+    const from = Math.max(0, buffer.baseY - ABOVE_SCREEN);
+    const look = lookAtPrompt(this.#screenLines(flight), {
+      x: buffer.cursorX,
+      y: buffer.baseY - from + buffer.cursorY,
+    });
+    if (look.shows !== 'blank' && look.shows !== 'other') flight.boxSeen = true;
+    return look;
+  }
+
+  #screenLines(flight: Flight): string[] {
+    const buffer = flight.term.buffer.active;
     const lines: string[] = [];
     // With some lines above it: in a small tile the top of a long prompt's box scrolls off.
     const from = Math.max(0, buffer.baseY - ABOVE_SCREEN);
     for (let i = from; i < buffer.baseY + flight.term.rows; i++) {
       lines.push(buffer.getLine(i)?.translateToString(true) ?? '');
     }
-    const look = lookAtPrompt(lines, {
-      x: buffer.cursorX,
-      y: buffer.baseY - from + buffer.cursorY,
-    });
-    if (look.shows !== 'blank' && look.shows !== 'other') flight.boxSeen = true;
-    return look;
+    return lines;
   }
 
   /**
@@ -1825,6 +1849,35 @@ export class FlightRegistry {
       again.looking = false;
       this.#lookNow(again);
     }, LOOK_MS);
+  }
+
+  /**
+   * Before its session starts Claude Code can ask the user something, such as whether they trust
+   * the folder, and sends no hook until it is answered (#706). Such a question on the screen, in
+   * two looks, makes the flight needs-you; from there it is a menu like any other.
+   */
+  #lookAtStart(flight: Flight, seen: 'trust' | 'choice' | null = null): void {
+    const { info } = flight;
+    if (flight.looking || info.signIn || info.choosing || info.status !== 'starting') return;
+    flight.looking = true;
+    const id = info.id;
+    this.#later(() => {
+      const again = this.#flights.get(id);
+      if (!again) return;
+      again.looking = false;
+      if (again.hooked || again.info.exit || again.info.status !== 'starting') return;
+      const asks =
+        this.#screen(again).shows === 'other' ? startupQuestion(this.#screenLines(again)) : null;
+      if (asks === null) return;
+      if (asks !== seen) return this.#lookAtStart(again, asks);
+      again.boxSeen = true;
+      again.touched = 'keys';
+      again.local = { from: 'starting' };
+      again.info.local = 'menu';
+      this.#transition(again, { type: 'screen', shows: 'menu' });
+      again.info.notice = STARTUP_NOTICE[asks];
+      this.#pushList(again);
+    }, STARTUP_LOOK_MS);
   }
 
   /**
@@ -2190,6 +2243,10 @@ export class FlightRegistry {
         return false;
       }
       if (event.type === 'seen' || event.type === 'answered') return false;
+      // It asked something before its session started (#706), which has started now.
+      if (event.type === 'hook' && event.payload.hook_event_name === 'SessionStart') {
+        flight.local.from = nextStatus(flight.local.from, event);
+      }
       if (event.type === 'hook' && !endsLocal(event.payload)) return false;
       current = flight.local.from;
       delete flight.local;

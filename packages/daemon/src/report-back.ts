@@ -35,11 +35,18 @@ export interface ReportDeps {
   now?: () => number;
 }
 
+interface Prompted {
+  /** Its count of turns when it was prompted: one more means it took the prompt. */
+  turns: number;
+  /** When it was prompted. */
+  since: number;
+  /** Its prompt is held for the end of its turn (#707), or was dropped before it was typed. */
+  held?: 'waits' | 'dropped';
+}
+
 interface Pending {
   what: string;
-  since: number;
-  /** Each flight and its count of turns when it was prompted: one more means it took the prompt. */
-  flights: Map<string, number>;
+  flights: Map<string, Prompted>;
 }
 
 const clip = (text: string) => {
@@ -92,16 +99,40 @@ export class ReportBack {
    * Report on these flights once each has finished the turn it was just given. Returns why not,
    * or null. Call right after the prompts were typed (or the flights started with one).
    */
-  add(flightIds: readonly string[], what: string): string | null {
+  add(
+    flightIds: readonly string[],
+    what: string,
+    /** Those whose prompt is held until their turn ends: their time starts then (#707). */
+    held: readonly string[] = [],
+  ): string | null {
     if (flightIds.length === 0) return 'no flight was prompted';
     if (this.#pending.length + this.#ready.length >= MAX_REPORTS) {
       return `${MAX_REPORTS} reports already wait; read the flights with app_status instead`;
     }
     const all = new Map(this.#deps.flights().map((f) => [f.id, f]));
-    const flights = new Map<string, number>();
-    for (const id of flightIds) flights.set(id, all.get(id)?.turns ?? 0);
-    this.#pending.push({ what: clip(what), since: this.#now(), flights });
+    const flights = new Map<string, Prompted>();
+    for (const id of flightIds) {
+      flights.set(id, {
+        turns: all.get(id)?.turns ?? 0,
+        since: this.#now(),
+        ...(held.includes(id) ? { held: 'waits' } : {}),
+      });
+    }
+    this.#pending.push({ what: clip(what), flights });
     return null;
+  }
+
+  /** A prompt held for the end of a flight's turn was typed now, or dropped (#707). */
+  heldEnded(flightId: string, end: 'typed' | 'dropped'): void {
+    const turns = this.#deps.flights().find((f) => f.id === flightId)?.turns ?? 0;
+    for (const p of this.#pending) {
+      if (p.flights.get(flightId)?.held !== 'waits') continue;
+      p.flights.set(flightId, {
+        turns,
+        since: this.#now(),
+        ...(end === 'dropped' ? { held: 'dropped' } : {}),
+      });
+    }
   }
 
   /** How many reports wait (for tests and the trace). */
@@ -115,11 +146,14 @@ export class ReportBack {
     const all = new Map(flights.map((f) => [f.id, f]));
     const now = this.#now();
     this.#pending = this.#pending.filter((p) => {
-      const timedOut = now - p.since >= REPORT_WAIT_MS;
       const lines: string[] = [];
-      for (const [id, turns] of p.flights) {
+      for (const [id, { turns, since, held }] of p.flights) {
         const f = all.get(id);
-        const outcome = flightOutcome(f, turns, timedOut, p.since);
+        if (held === 'waits' && f && !f.exit) return true;
+        const outcome =
+          held === 'dropped' && f && !f.exit
+            ? 'never got the prompt: it was cancelled, or its turn ended on an error'
+            : flightOutcome(f, turns, now - since >= REPORT_WAIT_MS, since);
         if (outcome === null) return true;
         lines.push(`- ${f ? nameOf(f) : 'a flight'} (${id}): ${outcome}`);
       }

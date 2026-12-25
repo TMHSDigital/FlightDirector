@@ -945,6 +945,16 @@ export type BackgroundTask = z.infer<typeof BackgroundTask>;
 export const PROMPTABLE: readonly FlightStatus[] = ['idle', 'done', 'scheduled', 'paused'];
 
 /**
+ * Whether a prompt can be held for a flight until its turn ends (#707): it is in a turn, starting,
+ * or has background work running. Never one that waits on the user, or shows a menu.
+ */
+export const holdsPrompt = (f: Pick<FlightInfo, 'status' | 'exit' | 'local' | 'background'>) =>
+  !f.exit &&
+  !f.local &&
+  !takesPrompt(f) &&
+  (f.status === 'working' || f.status === 'starting' || f.status === 'background');
+
+/**
  * Whether a flight in this state takes a follow-up prompt: one of PROMPTABLE, or `background` with
  * only shells still running (#555). Claude Code takes a new prompt while a background shell runs,
  * and a shell that never ends (a dev server, a watch loop) would otherwise shut the flight off from

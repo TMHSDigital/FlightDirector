@@ -214,11 +214,15 @@ export function promptRefusal(
   if (resetAt !== undefined && resetAt > now) {
     return `that flight stopped at the usage limit, which resets at ${new Date(resetAt).toISOString()}; a prompt before then fails at once`;
   }
+  return commandRefusal(text);
+}
+
+/** Why text Claude Code would not read as a prompt is never typed, whenever it would be. */
+export function commandRefusal(text: string): string | null {
   const first = commandStart(text);
-  if (first) {
-    return `a prompt may not start with ${first}: Claude Code would read it as a command, not as a prompt`;
-  }
-  return null;
+  return first
+    ? `a prompt may not start with ${first}: Claude Code would read it as a command, not as a prompt`
+    : null;
 }
 
 /**

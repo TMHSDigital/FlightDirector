@@ -23,6 +23,7 @@ import {
   type FlightRecord,
   type FlightStatus,
   type FlightWorktree,
+  holdsPrompt,
   IssueNumber,
   issueFromBranch,
   MAX_ASK_DETAIL,
@@ -50,6 +51,7 @@ import {
 import { z } from 'zod';
 import type { AskOutcome } from './assistant-asks.js';
 import {
+  commandRefusal,
   commandStart,
   flightsNamed,
   handsOffFolder,
@@ -120,6 +122,7 @@ export const ACT_INPUTS = {
     text: z.string().trim().min(1).max(20_000),
     issue: IssueNumber.optional(),
     report: z.boolean().optional(),
+    when_ready: z.boolean().optional(),
   }),
   prompt_flights: z
     .object({
@@ -128,6 +131,7 @@ export const ACT_INPUTS = {
       why,
       issue: IssueNumber.optional(),
       report: z.boolean().optional(),
+      when_ready: z.boolean().optional(),
       preview: z.boolean().optional(),
     })
     // An issue goes to one flight.
@@ -304,7 +308,7 @@ export const ACT_TOOLS = [
   {
     name: 'prompt_flight',
     description:
-      'Type a prompt into a flight waiting for its next prompt (idle, done, scheduled, paused, or in background with only shells running), as the user would. Text only. Refused while the flight is working, starting, in background with other work (a subagent, for example), or waiting on the user (only they answer its permission prompts and questions), and for text that starts with /, !, or #, which Claude Code reads as a command. Refused for a member of a running mission, which its Flight Director steers: prompt the Director instead. flight is an id from app_status. Set report to true to get one note from FlightDirector when the flights have finished the turn this starts, need the user, or ended (at most 30 minutes): end your turn then instead of checking on them; the turn the note starts runs at Limited.',
+      'Type a prompt into a flight waiting for its next prompt (idle, done, scheduled, paused, or in background with only shells running), as the user would. Text only. Refused while the flight is working, starting, in background with other work (a subagent, for example), or waiting on the user (only they answer its permission prompts and questions), and for text that starts with /, !, or #, which Claude Code reads as a command. Refused for a member of a running mission, which its Flight Director steers: prompt the Director instead. flight is an id from app_status. Set when_ready to true to have the prompt held for a flight that is working, starting, or in background, and typed once when its turn ends, instead of refused: use it when the user wants it done next and need not hear back first. The user sees that it is held and can cancel it. Set report to true to get one note from FlightDirector when the flights have finished the turn this starts, need the user, or ended (at most 30 minutes): end your turn then instead of checking on them; the turn the note starts runs at Limited.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -312,6 +316,7 @@ export const ACT_TOOLS = [
         text: text(20_000),
         issue: { type: 'integer', minimum: 1 },
         report: { type: 'boolean' },
+        when_ready: { type: 'boolean' },
       },
       required: ['flight', 'text'],
       additionalProperties: false,
@@ -319,7 +324,7 @@ export const ACT_TOOLS = [
   },
   {
     name: 'prompt_flights',
-    description: `Type one prompt into each of 1 to ${MAX_PROMPT_FLIGHTS} flights, as prompt_flight does, for the same next step in many at once. Each must be waiting for its next prompt, as for prompt_flight: a flight that is working, starting, in background with work other than shells, ended, or waiting on the user is skipped (in Full too), and the answer says which got it and why each other did not. Give issue only with one flight (an issue goes to one flight): that flight then works on it. Set report to true to get one note from FlightDirector when the flights have finished the turn this starts, need the user, or ended (at most 30 minutes): end your turn then instead of checking on them; the turn the note starts runs at Limited. Set preview to true to run every check and get exactly what it would do (which flights, which are skipped and why, whether a card would ask the user) with nothing done; show that to the user before you ask them, and call again without preview to do it (it checks everything again).`,
+    description: `Type one prompt into each of 1 to ${MAX_PROMPT_FLIGHTS} flights, as prompt_flight does, for the same next step in many at once. Each must be waiting for its next prompt, as for prompt_flight: a flight that is working, starting, in background with work other than shells, ended, or waiting on the user is skipped (in Full too), and the answer says which got it and why each other did not. Give issue only with one flight (an issue goes to one flight): that flight then works on it. Set when_ready to true to have the prompt held for each flight that is busy and typed when its turn ends, as prompt_flight does. Set report to true to get one note from FlightDirector when the flights have finished the turn this starts, need the user, or ended (at most 30 minutes): end your turn then instead of checking on them; the turn the note starts runs at Limited. Set preview to true to run every check and get exactly what it would do (which flights, which are skipped and why, whether a card would ask the user) with nothing done; show that to the user before you ask them, and call again without preview to do it (it checks everything again).`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -333,6 +338,7 @@ export const ACT_TOOLS = [
         why: WHY,
         issue: { type: 'integer', minimum: 1 },
         report: { type: 'boolean' },
+        when_ready: { type: 'boolean' },
         preview: { type: 'boolean' },
       },
       required: ['flights', 'text', 'why'],
@@ -715,6 +721,8 @@ export interface AssistantActServices {
     flightId: string,
     text: string,
   ) => { sent: boolean; status: FlightStatus | null; why?: string };
+  /** Holds a prompt for the end of the flight's turn (#707); false when it cannot be held. */
+  queue: (flightId: string, text: string) => boolean;
   /** Whether Claude took the prompt just typed: null when it did, else why not (#682). */
   promptSettled?: (flightId: string) => Promise<string | null>;
   stop: (flightId: string) => void;
@@ -805,7 +813,7 @@ export interface AssistantActServices {
    */
   assistantTurn?: () => number | null;
   /** Report back on these flights once they have done the turn just given (#534): why not, or null. */
-  reportBack?: (flightIds: string[], what: string) => string | null;
+  reportBack?: (flightIds: string[], what: string, held?: string[]) => string | null;
   /** Every flight's question cards (#637); none when not given. */
   questions?: () => QuestionCard[];
   /** Answer a question card as the app's route does, marked as the Assistant's relay (#637). */
@@ -905,6 +913,7 @@ function wrapNames(names: readonly string[]): string[] {
 
 /** Why nothing is typed into a flight: the user's unsent words there would be sent with it. */
 const TYPING = 'the user is typing in that flight; try again once they have sent it';
+const NOT_HELD = 'its prompt could not be held: its turn just ended, or too much is held already';
 
 /** What the Assistant's tools keep between calls, one per daemon (#633). */
 export interface ActState {
@@ -1429,8 +1438,13 @@ const notTakenText = (name: string, why: string): string =>
   `${name} did not take the prompt: ${why}. Its text may still be in its prompt box; tell the user rather than type it again.`;
 
 /** Ask for a report on these flights (#534): why there will be none, or null when one comes. */
-const reportOn = (s: AssistantActServices, ids: string[], what: string): string | null =>
-  s.reportBack ? s.reportBack(ids, what) : 'reports are off';
+const reportOn = (
+  s: AssistantActServices,
+  ids: string[],
+  what: string,
+  /** Those whose prompt is held until their turn ends (#707). */
+  held: string[] = [],
+): string | null => (s.reportBack ? s.reportBack(ids, what, held) : 'reports are off');
 
 /** Whether all a needs-you flight waits on is a question to the user (AskUserQuestion), #557. */
 function onlyAsking(c: ActContext, f: FlightInfo): boolean {
@@ -1597,11 +1611,31 @@ const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
     if (member) return refused(typed, member);
     const taken = input.issue ? await issueRefusal(flight, input.issue) : null;
     if (taken) return refused(typed, taken);
+    if (input.when_ready && holdsPrompt(flight)) {
+      const no = commandRefusal(input.text);
+      if (no) return refused(typed, no);
+      if (!s.queue(flight.id, input.text)) return refused(typed, NOT_HELD);
+      moved(flight.id, input.issue);
+      await s.log({ tool, text: `Queued for ${label(flight)}: ${input.text}` });
+      const noReport = input.report
+        ? reportOn(s, [flight.id], `your prompt to ${label(flight)}`, [flight.id])
+        : null;
+      return ok(
+        `Not typed yet: ${label(flight)} is ${flight.status}. The prompt is held, and typed once when its turn ends.${
+          !input.report
+            ? ''
+            : noReport
+              ? ` No report: ${noReport}.`
+              : ' A note comes when it has finished; end your turn now.'
+        }`,
+      );
+    }
     if (s.hasDraft(flight.id)) return refused(typed, TYPING);
     // The Limited checks in Full too: only the user answers a flight that needs them, and
     // a command is never typed for them.
     const no = promptRefusal(input.text, flight.status, flight.exit !== null, flight);
-    if (no) return refused(typed, no);
+    if (no)
+      return refused(typed, holdsPrompt(flight) ? `${no}, or held until then with when_ready` : no);
     const { sent, status, why } = s.prompt(flight.id, input.text);
     // Its status changed between the look and the typing, or its screen says what its status does
     // not yet: the registry's own rule held.
@@ -1629,7 +1663,9 @@ const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
     const { s, tool, preview, target, missing, label, issueRefusal, moved } = c;
     // The Limited checks, in Full too: a batch never types into a flight that needs the user.
     const sent: { id: string; name: string }[] = [];
+    const queued: { id: string; name: string }[] = [];
     const would: { id: string; name: string }[] = [];
+    const wouldQueue: { id: string; name: string }[] = [];
     const skipped: { id: string; name?: string; why: string }[] = [];
     for (const id of new Set(input.flights)) {
       const flight = target(id);
@@ -1637,17 +1673,30 @@ const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
         skipped.push({ id, why: missing(id) });
         continue;
       }
+      const hold = input.when_ready === true && holdsPrompt(flight);
       const no =
         missionMemberRefusal(s.missions(), flight, 'prompt') ??
         (input.issue ? await issueRefusal(flight, input.issue) : null) ??
-        (s.hasDraft(flight.id) ? TYPING : null) ??
-        promptRefusal(input.text, flight.status, flight.exit !== null, flight);
+        (hold
+          ? commandRefusal(input.text)
+          : ((s.hasDraft(flight.id) ? TYPING : null) ??
+            promptRefusal(input.text, flight.status, flight.exit !== null, flight)));
       if (no) {
         skipped.push({ id, name: label(flight), why: no });
         continue;
       }
       if (preview) {
-        would.push({ id, name: label(flight) });
+        (hold ? wouldQueue : would).push({ id, name: label(flight) });
+        continue;
+      }
+      if (hold) {
+        if (!s.queue(flight.id, input.text)) {
+          skipped.push({ id, name: label(flight), why: NOT_HELD });
+          continue;
+        }
+        moved(flight.id, input.issue);
+        queued.push({ id, name: label(flight) });
+        await s.log({ tool, text: `Queued for ${label(flight)}: ${input.text} (${input.why})` });
         continue;
       }
       const { sent: ok1, status, why } = s.prompt(flight.id, input.text);
@@ -1667,15 +1716,18 @@ const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
       return ok({
         preview: 'nothing was typed; the real call checks each flight again',
         wouldType: would,
+        ...(input.when_ready ? { wouldHoldUntilReady: wouldQueue } : {}),
         skipped,
       });
     }
+    const given = [...sent, ...queued];
     const report =
-      input.report && sent.length > 0
+      input.report && given.length > 0
         ? reportOn(
             s,
-            sent.map((f) => f.id),
-            `your prompt to ${sent.length} flight${sent.length === 1 ? '' : 's'} (${input.why})`,
+            given.map((f) => f.id),
+            `your prompt to ${given.length} flight${given.length === 1 ? '' : 's'} (${input.why})`,
+            queued.map((f) => f.id),
           )
         : null;
     // Each has about ten seconds to be taken, all at once.
@@ -1685,13 +1737,14 @@ const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
     const notTaken = lost.filter((f) => f.why !== null);
     const out = {
       sent,
+      ...(queued.length > 0 ? { heldUntilReady: queued } : {}),
       ...(notTaken.length > 0 ? { notTaken } : {}),
       skipped,
-      ...(input.report && sent.length > 0
+      ...(input.report && given.length > 0
         ? { report: report ?? 'a note comes when they have finished; end your turn now' }
         : {}),
     };
-    return sent.length > 0 ? ok(out) : error(JSON.stringify(out));
+    return given.length > 0 ? ok(out) : error(JSON.stringify(out));
   },
   waiting_questions: async (c) => {
     const { s, me, label, handsOff } = c;

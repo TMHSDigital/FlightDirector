@@ -8,6 +8,8 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 - **You are told when a permission ran out of time.** Claude Code waits only two minutes for some removals (`rm -rf "$DIR"/*`, for example) and then goes on without them. **Not run** at the top of the flight list now says which flight that was and what it did not run, with a toast, and the card says beforehand until when Claude Code waits (#705).
 
+- **The Assistant can leave a prompt for a busy flight.** It was refused and had to try again later, up to hours. Now it can hold the prompt until the flight's turn ends, as you can. The row shows it, and **Cancel queued prompt** takes it back (#707).
+
 ### Fixed
 
 - **A flight that waits at "Do you trust this folder?" says so.** It stayed on "starting" with nobody told. Now it needs you, with a toast, and the Assistant knows why it waits (#706).

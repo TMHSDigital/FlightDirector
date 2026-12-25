@@ -17,6 +17,7 @@ import {
   type FlightStatus,
   type FlightWorktree,
   type HookPayload,
+  holdsPrompt,
   issueFromBranch,
   MAX_ASSISTANT_REPLY,
   MAX_CONFLICTS,
@@ -515,8 +516,10 @@ interface Flight {
   leftover?: number;
   /** The prompt typed last, once it is settled (see giveUpTyping). */
   typed?: Typing;
-  /** A prompt the user queued for the end of its turn (#344), in memory only. */
+  /** A prompt queued for the end of its turn (#344), in memory only. */
   queued?: string;
+  /** What of it the Assistant queued (#707): `all`, or `some` beside the user's own. */
+  queuedByAssistant?: 'all' | 'some';
   /** When this run of it began, and how many prompts were typed or queued for it (#691). */
   marks: { startedAt: number; prompts: number };
   /** The start of Claude's last whole message, for a handoff (#508); in memory only. */
@@ -590,6 +593,7 @@ export class FlightRegistry {
   readonly #listSubscribers = new Set<Subscriber>();
   readonly #changeListeners = new Set<() => void>();
   readonly #hookListeners = new Set<(flightId: string, payload: HookPayload) => void>();
+  readonly #queueListeners = new Set<(flightId: string, end: 'typed' | 'dropped') => void>();
   readonly #spawn: SpawnPty;
   readonly #isDirectory: (p: string) => boolean | Promise<boolean>;
   readonly #now: () => number;
@@ -1252,7 +1256,7 @@ export class FlightRegistry {
       if (flight && this.#readiness(flight, auto) === 'now') {
         // One still queued from a turn that never said it ended goes in first, with this one.
         const text = flight.queued ? `${flight.queued}\n\n${prompt}` : prompt;
-        if (this.#dropQueued(flight)) queued.push(id);
+        if (this.#dropQueued(flight, 'typed')) queued.push(id);
         trace.debug('flights', 'prompt typed', { flightId: id }, () => ({ prompt: text }));
         this.#paste(id, text);
         flight.lastSent = { text: prompt, at: this.#now() };
@@ -1284,8 +1288,28 @@ export class FlightRegistry {
     return { sent, skipped, ...(hold ? { queued: held } : {}) };
   }
 
+  /**
+   * Hold a prompt of the Assistant's for the end of the turn that runs (#707), as the user's own is
+   * held (#344): shown in the app, where the user can cancel it. False when it cannot be held.
+   */
+  queueFor(flightId: string, prompt: string): boolean {
+    const flight = this.#flights.get(flightId);
+    if (!flight || !holdsPrompt(flight.info)) return false;
+    const by = flight.queued === undefined || flight.queuedByAssistant === 'all' ? 'all' : 'some';
+    if (!this.#queue(flight, prompt)) return false;
+    flight.queuedByAssistant = by;
+    this.#pushList(flight);
+    return true;
+  }
+
+  /** Called when a queue that held a prompt of the Assistant's was typed, or dropped. */
+  onAssistantQueue(listener: (flightId: string, end: 'typed' | 'dropped') => void): void {
+    this.#queueListeners.add(listener);
+  }
+
   /** Hold `prompt` for the end of the flight's turn, after any already held. False when full. */
   #queue(flight: Flight, prompt: string): boolean {
+    if (flight.queuedByAssistant) flight.queuedByAssistant = 'some';
     const joined = flight.queued ? `${flight.queued}\n\n${prompt}` : prompt;
     if (joined.length > MAX_QUEUED_PROMPT) return false;
     flight.queued = joined;
@@ -1355,10 +1379,16 @@ export class FlightRegistry {
     if (this.#dropQueued(flight)) this.#pushList(flight);
   }
 
-  #dropQueued(flight: Flight): boolean {
+  #dropQueued(flight: Flight, end: 'typed' | 'dropped' = 'dropped'): boolean {
     if (flight.queued === undefined) return false;
     delete flight.queued;
     flight.info.queued = undefined;
+    if (flight.queuedByAssistant) {
+      delete flight.queuedByAssistant;
+      for (const listener of this.#queueListeners) {
+        guarded(() => listener(flight.info.id, end), 'a flight');
+      }
+    }
     return true;
   }
 
@@ -1387,7 +1417,7 @@ export class FlightRegistry {
       return false;
     }
     const prompt = flight.queued;
-    this.#dropQueued(flight);
+    this.#dropQueued(flight, 'typed');
     trace.debug('flights', 'queued prompt typed', { flightId: flight.info.id }, () => ({ prompt }));
     this.#paste(flight.info.id, prompt);
     return true;
@@ -1571,8 +1601,11 @@ export class FlightRegistry {
   setHandsOff(flightId: string, handsOff: boolean): void {
     const flight = this.#get(flightId);
     if ((flight.info.handsOff === true) === handsOff) return;
-    if (handsOff) flight.info.handsOff = true;
-    else flight.info.handsOff = undefined;
+    if (handsOff) {
+      flight.info.handsOff = true;
+      // Nothing of the Assistant's goes in any more; what the user queued stays (#707).
+      if (flight.queuedByAssistant === 'all') this.#dropQueued(flight);
+    } else flight.info.handsOff = undefined;
     this.#pushList(flight);
   }
 

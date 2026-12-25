@@ -60,6 +60,33 @@ function setup() {
   return { reports, board, typed, appTyped, log, set, wait: (ms: number) => (now += ms) };
 }
 
+describe('a prompt held for the end of a turn (#707)', () => {
+  it('is reported on from when it is typed, not on the turn before it', () => {
+    const { reports, typed, set, wait } = setup();
+    set('a', { status: 'working' });
+    reports.add(['a'], 'your prompt to a', ['a']);
+    // Longer than a report waits, and the turn before it ends.
+    wait(REPORT_WAIT_MS * 2);
+    reports.check();
+    set('a', { status: 'done', turns: 3 });
+    reports.heldEnded('a', 'typed');
+    reports.check();
+    expect(typed).toEqual([]);
+    set('a', { status: 'done', turns: 4, summary: 'Tests pass.' });
+    reports.check();
+    expect(typed[0]?.[1]).toContain('finished; its last message: "Tests pass."');
+  });
+
+  it('is reported when it was dropped', () => {
+    const { reports, typed, set } = setup();
+    set('a', { status: 'working' });
+    reports.add(['a'], 'your prompt to a', ['a']);
+    reports.heldEnded('a', 'dropped');
+    reports.check();
+    expect(typed[0]?.[1]).toContain('never got the prompt');
+  });
+});
+
 describe('what one flight came to (#534)', () => {
   it('is still on its turn until it took the prompt and came to rest', () => {
     expect(flightOutcome(flight('a', { turns: 1 }), 1, false)).toBeNull();

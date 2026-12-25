@@ -1692,6 +1692,40 @@ describe('launch options', () => {
     expect(registry.waitingTools(id)).toEqual([]);
   });
 
+  it('holds a prompt of the Assistant’s for the end of the turn, and says what came of it (#707)', () => {
+    const { registry, ptys } = setup();
+    const id = registry.create(CWD).id;
+    const ends: [string, string][] = [];
+    registry.onAssistantQueue((flightId, end) => ends.push([flightId, end]));
+    const typed = () => ptys[0]?.writes.filter((w) => w.startsWith('\u001b[200~')) ?? [];
+    registry.hook(id, { hook_event_name: 'SessionStart' });
+    // At rest nothing ends a turn, so nothing is held.
+    expect(registry.queueFor(id, 'go')).toBe(false);
+    registry.hook(id, { hook_event_name: 'UserPromptSubmit' });
+    expect(registry.queueFor(id, 'go')).toBe(true);
+    expect(registry.info(id).queued).toBe(true);
+    expect(typed()).toEqual([]);
+    registry.hook(id, { hook_event_name: 'Stop' });
+    expect(typed()).toEqual(['\u001b[200~go\u001b[201~']);
+    // The user cancels it.
+    registry.hook(id, { hook_event_name: 'UserPromptSubmit' });
+    registry.queueFor(id, 'again');
+    registry.cancelQueued(id);
+    // Kept to the user: the Assistant's goes, the user's own stays, with nothing said of it.
+    registry.queueFor(id, 'more');
+    registry.setHandsOff(id, true);
+    expect(registry.info(id).queued).toBeUndefined();
+    registry.setHandsOff(id, false);
+    registry.promptFlights([id], 'mine', true);
+    registry.setHandsOff(id, true);
+    expect(registry.info(id).queued).toBe(true);
+    expect(ends).toEqual([
+      [id, 'typed'],
+      [id, 'dropped'],
+      [id, 'dropped'],
+    ]);
+  });
+
   it('keeps a call that was not run until the user has read it (#705)', () => {
     const { registry } = setup();
     const id = registry.create(CWD).id;

@@ -10,7 +10,7 @@ import type {
   RepoDefaults,
   Settings,
 } from '@fd/shared';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   ACT_INPUTS,
   ACT_TOOLS,
@@ -88,6 +88,7 @@ function setup(
     started: [] as CreateFlightRequest[],
     missions: [] as CreateMissionRequest[],
     typed: [] as [string, string][],
+    queued: [] as [string, string][],
     stopped: [] as string[],
     closed: [] as string[],
     removed: [] as string[],
@@ -133,6 +134,10 @@ function setup(
         mission: { id: 'm1', name: body.name ?? 'mission' } as MissionInfo,
         director: flight('director'),
       };
+    },
+    queue: (id, text) => {
+      done.queued.push([id, text]);
+      return true;
     },
     prompt: (id, text) => {
       done.typed.push([id, text]);
@@ -710,6 +715,58 @@ describe('the Assistant act tools', () => {
     const out = await run('prompt_flight', { flight: 'api', text: 'hi' });
     expect(out.isError).toBe(true);
     expect(out.text).toMatch(/working now/);
+  });
+
+  it('holds a prompt for a busy flight when asked to, and never for one it may not type to (#707)', async () => {
+    const { done, run, services } = setup({
+      flights: [
+        ME,
+        flight('busy', { status: 'working' }),
+        flight('free'),
+        flight('asks', { status: 'needs-you' }),
+        flight('menu', { status: 'needs-you', local: 'menu' }),
+        flight('compacts', { status: 'working', local: 'command' }),
+        flight('mine', { status: 'working', handsOff: true }),
+      ],
+    });
+    const reportBack = vi.fn(() => null);
+    services.reportBack = reportBack;
+    const refused = await run('prompt_flight', { flight: 'busy', text: 'go' });
+    expect(refused.text).toMatch(/held until then with when_ready/);
+    const held = await run('prompt_flight', {
+      flight: 'busy',
+      text: 'go',
+      when_ready: true,
+      report: true,
+    });
+    expect(held.isError).toBeUndefined();
+    expect(held.text).toMatch(/Not typed yet.*when its turn ends.*A note comes/);
+    expect(reportBack).toHaveBeenCalledWith(['busy'], 'your prompt to busy', ['busy']);
+    expect(done.log.at(-1)).toEqual({ tool: 'prompt_flight', text: 'Queued for busy: go' });
+    expect([done.queued, done.typed]).toEqual([[['busy', 'go']], []]);
+    // The same limits as for typing.
+    for (const flight of ['asks', 'menu', 'compacts', 'mine']) {
+      const out = await run('prompt_flight', { flight, text: 'go', when_ready: true });
+      expect([flight, out.isError]).toEqual([flight, true]);
+      expect(out.text).not.toMatch(/when_ready/);
+    }
+    const command = { flight: 'busy', text: '/clear', when_ready: true };
+    expect((await run('prompt_flight', command)).text).toMatch(/may not start with/);
+    expect(done.queued).toHaveLength(1);
+    // Many at once: each that is free gets it now.
+    const all = { flights: ['busy', 'free', 'asks'], text: 'next', why: 'Next', when_ready: true };
+    expect(JSON.parse((await run('prompt_flights', { ...all, preview: true })).text)).toMatchObject(
+      {
+        wouldType: [{ id: 'free' }],
+        wouldHoldUntilReady: [{ id: 'busy' }],
+        skipped: [{ id: 'asks' }],
+      },
+    );
+    expect(JSON.parse((await run('prompt_flights', all)).text)).toMatchObject({
+      sent: [{ id: 'free' }],
+      heldUntilReady: [{ id: 'busy' }],
+      skipped: [{ id: 'asks' }],
+    });
   });
 
   it('never types at an open menu or a local command, and says why (#682)', async () => {

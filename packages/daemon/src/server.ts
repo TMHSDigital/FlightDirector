@@ -4,7 +4,7 @@
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { assistantEnabled, SIGN_IN_UNKNOWN } from '@fd/shared';
+import { assistantEnabled, memberLabel, SIGN_IN_UNKNOWN } from '@fd/shared';
 import { appDoing } from './app-doing.js';
 import { AppFolders } from './app-folders.js';
 import { AppHostBridge } from './app-host.js';
@@ -133,6 +133,16 @@ export function createDaemonServer(token: string, withoutDefaults: DaemonService
   const repeat = repeatFor(base);
   const services = { ...base, repeat, assistantReports: reportsFor(base, repeat) };
   wireSignIn(services.registry, services.signIn);
+  // A prompt of the Assistant's held for the end of a turn went in, or never will (#707).
+  services.registry.onAssistantQueue((flightId, end) => {
+    services.assistantReports.heldEnded(flightId, end);
+    const flight = services.registry.find(flightId);
+    void services.assistantLog.add({
+      tool: 'prompt_flight',
+      text: `The prompt held for ${flight ? memberLabel(flight) : 'a flight'}`,
+      outcome: end === 'typed' ? 'typed, its turn ended' : 'dropped, never typed',
+    });
+  });
   void services.repeat
     .load()
     .catch((err: unknown) => console.error('daemon: could not read the repeat:', err));

@@ -777,6 +777,7 @@ function assistantActs(services: Services, gone?: AbortSignal): AssistantActServ
         return startFlight(services, cwd, { ...options, startedBy: 'assistant' });
       });
     },
+    queue: (flightId, text) => !stop.aborted && registry.queueFor(flightId, text),
     prompt: (flightId, text) => {
       if (stop.aborted) return { sent: false, status: null, why: STOPPED };
       const { sent, skipped } = registry.typeFor(flightId, text);
@@ -806,7 +807,7 @@ function assistantActs(services: Services, gone?: AbortSignal): AssistantActServ
     waitingTools: (flightId) => registry.waitingTools(flightId),
     repeatTurn: () => services.repeat.inRepeatTurn(),
     assistantTurn: () => services.repeat.assistantTurn()?.at ?? null,
-    reportBack: (flightIds, what) => services.assistantReports.add(flightIds, what),
+    reportBack: (flightIds, what, held) => services.assistantReports.add(flightIds, what, held),
     close: (flightId) => {
       unlessStopped();
       registry.remove(flightId);

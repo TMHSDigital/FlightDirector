@@ -53,6 +53,28 @@ export class MainTrace {
   }
 }
 
+/** What one of Electron's own processes uses: the fields of app.getAppMetrics() read here. */
+interface AppMetric {
+  type: string;
+  memory: { workingSetSize: number };
+}
+
+/**
+ * The app's own memory by kind of process, for the regular line (#709): main, the windows, and
+ * the rest (the GPU process and helpers). Flights are not in it: Electron did not start them.
+ */
+export function appMemory(metrics: readonly AppMetric[]) {
+  const mb = (is: (type: string) => boolean) =>
+    Math.round(
+      metrics.filter((m) => is(m.type)).reduce((sum, m) => sum + m.memory.workingSetSize, 0) / 1024,
+    );
+  return {
+    mainMb: mb((t) => t === 'Browser'),
+    windowsMb: mb((t) => t === 'Tab'),
+    otherMb: mb((t) => t !== 'Browser' && t !== 'Tab'),
+  };
+}
+
 /** A sender to the daemon's POST /trace, with the connection as it is now (it changes on a restart). */
 export function traceSender(conn: DaemonConnection): Sender {
   return async (events) => {

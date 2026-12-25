@@ -265,6 +265,8 @@ export class StallWatch {
   #last: number | null = null;
   #count = 0;
   #longest = 0;
+  /** The longest the loop was late since it was last read (takeLongestDelay). */
+  #delay = 0;
   #told: number[] = [];
   #held: HeldStalls = { count: 0, longestMs: 0, totalMs: 0 };
   /** A stall seen, told at the next tick so garbage collection told late can be in it. */
@@ -307,6 +309,7 @@ export class StallWatch {
     }
     if (last === null) return;
     const ms = Math.round(now - last - TICK_MS);
+    this.#delay = Math.max(this.#delay, ms);
     if (ms <= STALL_MS) return;
     this.#count += 1;
     this.#longest = Math.max(this.#longest, ms);
@@ -338,6 +341,13 @@ export class StallWatch {
     this.#told.push(now);
     this.#warn(stallLine(facts, this.#held));
     this.#held = { count: 0, longestMs: 0, totalMs: 0 };
+  }
+
+  /** The longest delay of the loop since the last call, a stall or not, for the trace (#709). */
+  takeLongestDelay(): number {
+    const ms = this.#delay;
+    this.#delay = 0;
+    return ms;
   }
 
   summary(): StallSummary {

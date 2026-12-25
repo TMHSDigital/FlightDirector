@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { MainTrace } from './main-trace.js';
+import { appMemory, MainTrace } from './main-trace.js';
 
 let sent: unknown[][];
 beforeEach(() => {
@@ -7,6 +7,13 @@ beforeEach(() => {
   sent = [];
 });
 afterEach(() => vi.useRealTimers());
+
+it("adds up the app's own memory by kind of process (#709)", () => {
+  const of = (type: string, mb: number) => ({ type, memory: { workingSetSize: mb * 1024 } });
+  expect(
+    appMemory([of('Browser', 100), of('Tab', 200), of('Tab', 50), of('GPU', 80), of('Utility', 9)]),
+  ).toEqual({ mainMb: 100, windowsMb: 250, otherMb: 89 });
+});
 
 describe("Electron main's trace events", () => {
   it('go to the daemon in one batch every two seconds, marked as main', async () => {

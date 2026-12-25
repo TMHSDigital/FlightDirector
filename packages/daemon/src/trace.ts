@@ -8,6 +8,7 @@
 import { appendFile, readdir, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import {
+  HEALTH,
   type LoggingSettings,
   redactTraceData,
   type TraceAt,
@@ -203,11 +204,11 @@ export class Tracer {
     }
   }
 
-  /** Events from Electron main and the windows, written at debug and above. */
+  /** Events from Electron main and the windows, written at debug and above; HEALTH at info. */
   accept(events: readonly WindowTraceEvent[]): void {
-    if (!this.on('debug')) return;
+    if (!this.on('info')) return;
     for (const ev of events) {
-      this.emit('debug', ev.proc, ev.c, ev.e, ev.id ?? {}, ev.d, ev.t);
+      this.emit(ev.c === HEALTH ? 'info' : 'debug', ev.proc, ev.c, ev.e, ev.id ?? {}, ev.d, ev.t);
     }
   }
 

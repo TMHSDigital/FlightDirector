@@ -1,6 +1,7 @@
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { HEALTH } from '@fd/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Tracer } from './trace.js';
 
@@ -130,6 +131,17 @@ describe('the trace', () => {
     expect(read.map((l) => [l.proc, l.c, l.e, l.at])).toEqual([
       ['renderer', 'board', 'preset', 5],
       ['main', 'ipc', 'fd:quit', 5],
+    ]);
+  });
+
+  it('takes the regular line of main and the windows at info too (#709)', () => {
+    const t = new Tracer({ dir: null, now: () => now });
+    const event = { t: 5, proc: 'main' as const, c: HEALTH, e: 'app', d: { mainMb: 90 } };
+    t.accept([event]);
+    t.setLevel({ level: 'info' });
+    t.accept([event, { ...event, c: 'ipc' }]);
+    expect(t.recent(1000).map((l) => [l.lvl, l.c, l.d])).toEqual([
+      ['info', HEALTH, { mainMb: 90 }],
     ]);
   });
 

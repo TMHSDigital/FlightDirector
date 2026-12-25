@@ -24,6 +24,7 @@ import { FileService } from './files.js';
 import { FlightRegistry } from './flights.js';
 import { GitService, runGit } from './git.js';
 import { GitWatch, gitIgnoresWith, wireGitWatch } from './git-watch.js';
+import { watchHealth } from './health.js';
 import { LandingWatch, wireLandingWatch } from './landing-watch.js';
 import { LaunchStore, LayoutStore, SettingsStore } from './layouts.js';
 import { createMissionServices } from './mission-services.js';
@@ -315,7 +316,12 @@ listenLocal(server).then(
     void apps.load();
     // Stalls of the event loop go to daemon.log with what was in progress (#549); from here, so
     // the work of starting up is not taken for one.
-    watchStalls(() => registry.list().length);
+    const stalls = watchStalls(() => registry.list().length);
+    watchHealth({
+      version: process.env.FD_APP_VERSION ?? null,
+      flights: () => registry.list(),
+      longestDelay: () => stalls.takeLongestDelay(),
+    });
     // Once Claude Code's sign-in is known: signed out, it waits for the sign-in instead.
     void signIn
       .check()

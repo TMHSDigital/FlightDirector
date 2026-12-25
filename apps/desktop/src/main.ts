@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process';
 import { stat } from 'node:fs/promises';
 import inspector from 'node:inspector';
 import path from 'node:path';
-import { type DaemonConnection, WindowRequest } from '@fd/shared';
+import { type DaemonConnection, HEALTH, HEALTH_EVERY_MS, WindowRequest } from '@fd/shared';
 import {
   app,
   BrowserWindow,
@@ -40,7 +40,7 @@ import {
   mainErrorLine,
   watchWindow,
 } from './main-errors.js';
-import { MainTrace, traceSender } from './main-trace.js';
+import { appMemory, MainTrace, traceSender } from './main-trace.js';
 import { flightFolder, openFlightFolder, openLegal } from './open-actions.js';
 import { startPopouts } from './popouts.js';
 import { programOf } from './program-of.js';
@@ -184,6 +184,10 @@ app
     };
     mainTrace = new MainTrace(traceSender(connection));
     mainTrace.event('daemon', 'ready', {}, { port: connection.port, version: app.getVersion() });
+    setInterval(
+      () => mainTrace?.event(HEALTH, 'app', {}, appMemory(app.getAppMetrics())),
+      HEALTH_EVERY_MS,
+    ).unref();
     mainErrors.connect(errorsSender(connection));
     // The token unlocks every flight, so only the app's own windows (the board and pop-outs, which
     // never navigate away from the UI) get it, and never a frame inside them.

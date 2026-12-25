@@ -44,6 +44,14 @@ export const WindowTraceEvent = z.object({
 });
 export type WindowTraceEvent = z.infer<typeof WindowTraceEvent>;
 
+/**
+ * The part of the app of the regular line on its memory and load (#709), from the daemon, Electron
+ * main, and each window: the one part of the last two written at Info, not only at Debug.
+ */
+export const HEALTH = 'health';
+/** How often each writes it. */
+export const HEALTH_EVERY_MS = 5 * 60_000;
+
 export const TraceBatch = z.object({ events: z.array(WindowTraceEvent).max(500) });
 export type TraceBatch = z.infer<typeof TraceBatch>;
 

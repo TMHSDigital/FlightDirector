@@ -1,3 +1,4 @@
+import { HEALTH, HEALTH_EVERY_MS } from '@fd/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useBoard } from './store';
 import { flushUiTrace, setUiTraceSender, traceUi } from './uiTrace';
@@ -37,6 +38,20 @@ describe("the page's own trace events", () => {
       expect.objectContaining({ proc: 'renderer', c: 'board', e: 'preset', d: { n: 4 } }),
       expect.objectContaining({ c: 'dialog', e: 'open' }),
     ]);
+  });
+
+  it('says every 5 minutes how the page is, at info too (#709)', async () => {
+    useBoard.setState({ settings: { logging: { level: 'info' } } });
+    await vi.advanceTimersByTimeAsync(HEALTH_EVERY_MS + 2000);
+    expect(sent.flat()).toEqual([
+      expect.objectContaining({
+        c: HEALTH,
+        d: expect.objectContaining({ longestTaskMs: 0, longTasks: 0 }),
+      }),
+    ]);
+    setUiTraceSender(null);
+    await vi.advanceTimersByTimeAsync(HEALTH_EVERY_MS * 2);
+    expect(sent).toHaveLength(1);
   });
 
   it('never more than 500 at once, and a sender that fails loses only that batch', async () => {

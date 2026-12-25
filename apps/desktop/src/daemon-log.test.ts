@@ -1,4 +1,12 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -24,6 +32,38 @@ describe('DaemonLog', () => {
     expect(readFileSync(log.file, 'utf8')).toBe(
       '--- daemon started 2026-12-13T00:00:00.000Z (FlightDirector 1.15.5, pid 42) ---\n',
     );
+  });
+
+  it('takes the login out of old pairing lines, and changes no other byte (#710)', () => {
+    dir = path.join(mkdtempSync(path.join(os.tmpdir(), 'fd log ')), 'logs');
+    mkdirSync(dir);
+    const time = '2026-12-10T01:00:00.000Z';
+    const log = (paired: string) =>
+      Buffer.concat([
+        Buffer.from(`${time} daemon: one, paired, as before\r\n${time} caf\u00e9 `),
+        Buffer.from([0xff, 0xfe, 0x0a]),
+        Buffer.from(`${time} ${time} phone "My: phone": paired${paired}\n`),
+        Buffer.from(
+          `${time} phone 1234abcd: paired${paired}\r\n${time} phone 1234abcd: sent a prompt\n`,
+        ),
+      ]);
+    const files = ['daemon.log', 'daemon.old.log'].map((f) => path.join(dir, f));
+    for (const file of files) writeFileSync(file, log(', as someone@example.com'));
+    new DaemonLog(dir);
+    for (const file of files) expect(readFileSync(file).equals(log(''))).toBe(true);
+    expect(readdirSync(dir).sort()).toEqual(['daemon.log', 'daemon.old.log']);
+  });
+
+  it('leaves the log as it was when it cannot be rewritten (#710)', () => {
+    dir = path.join(mkdtempSync(path.join(os.tmpdir(), 'fd log ')), 'logs');
+    // A folder where the new file would go: the write fails.
+    mkdirSync(path.join(dir, 'daemon.log.tmp', 'x'), { recursive: true });
+    const text = 'phone "a": paired, as someone@example.com\n';
+    writeFileSync(path.join(dir, 'daemon.log'), text);
+    const log = new DaemonLog(dir);
+    log.write('next\n');
+    expect(readFileSync(log.file, 'utf8').startsWith(text)).toBe(true);
+    expect(readFileSync(log.file, 'utf8')).toContain('next');
   });
 
   it('creates the folder, appends, and keeps this run for the tail', () => {

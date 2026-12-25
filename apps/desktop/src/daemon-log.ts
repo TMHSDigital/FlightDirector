@@ -1,7 +1,15 @@
 // The daemon's stderr, kept on disk. A packaged Windows app has no console, so without this the
 // daemon's messages (a store file set aside, a failed save, a crash) would be lost. It does not
 // import electron, so it can be unit tested.
-import { appendFileSync, mkdirSync, renameSync, statSync } from 'node:fs';
+import {
+  appendFileSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import path from 'node:path';
 
 /**
@@ -11,6 +19,32 @@ import path from 'node:path';
  */
 /** How long after a failed rename to daemon.old.log the next one is tried. */
 export const ROTATE_RETRY_MS = 60_000;
+
+/** A pairing line as versions before #560 wrote it, up to the paired device's login. */
+const PAIRED_AS = /^((?:\S+Z )*phone .*: paired), as .*$/gm;
+
+/**
+ * Take the login out of the pairing lines an older version left in `file` (#710), in one step, so
+ * a failure leaves the file as it was. Read as latin1, so every other byte is written back as it
+ * is. A file with no such line, as after the first time, is not written.
+ */
+function dropPairedLogins(file: string): void {
+  const beside = `${file}.tmp`;
+  try {
+    const text = readFileSync(file, 'latin1');
+    const clean = text.replace(PAIRED_AS, '$1');
+    if (clean === text) return;
+    writeFileSync(beside, clean, 'latin1');
+    renameSync(beside, file);
+  } catch {
+    // No such file, or it is held open: tried again at the next start.
+    try {
+      rmSync(beside, { force: true });
+    } catch {
+      // Overwritten by the next try.
+    }
+  }
+}
 
 export class DaemonLog {
   readonly file: string;
@@ -32,6 +66,8 @@ export class DaemonLog {
     this.#now = now;
     try {
       mkdirSync(dir, { recursive: true });
+      dropPairedLogins(this.file);
+      dropPairedLogins(this.#old);
       this.#size = statSync(this.file).size;
     } catch {
       this.#size = 0;

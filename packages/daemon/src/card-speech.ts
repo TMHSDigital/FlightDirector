@@ -361,6 +361,13 @@ function heardQuestion(raw: string): string {
   return /[.?!]$/.test(line.trim()) ? line.trim() : `${line.trim()}.`;
 }
 
+/** The user's own words said back to them, on one line and not at length. */
+export const sayWords = (raw: string): string => {
+  const { said, cut } = clip(heardQuestion(raw), MAX_SAID_BACK);
+  return cut ? `${said}.` : said;
+};
+const MAX_SAID_BACK = 200;
+
 /** Whether a card's questions and options can be told apart, as Claude Code does by their text. */
 export function speakable({ questions }: Pick<QuestionCard, 'questions'>): boolean {
   const alike = (texts: string[]) => new Set(texts).size !== texts.length;

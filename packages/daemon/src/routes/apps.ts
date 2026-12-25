@@ -1,18 +1,19 @@
 // Connected apps, as Settings at the PC drives them (docs/SPEC.md, Connected apps; #691). These
 // carry the app's own token, and none is on the phone listener's list.
-import { AppAnswersRequest, AppDigitsRequest, AppsLabelRequest, AppsOnRequest } from '@fd/shared';
+import { AppDigitsRequest, AppSwitchRequest, AppsLabelRequest, AppsOnRequest } from '@fd/shared';
 import { readJson, sendJson } from '../http-body.js';
 import type { FixedRoute, Route } from './types.js';
 
 export const APPS_ROUTES: Route[] = [
-  // Whether this app may answer cards by voice (#712): the user's switch.
+  // Whether this app may answer cards (#712), or message, start, and stop flights (#716), by voice.
   {
-    pattern: /^\/apps\/paired\/([^/]+)\/answers$/,
+    pattern: /^\/apps\/paired\/([^/]+)\/(answers|steers)$/,
     takes: (method) => method === 'POST',
     handle: async ({ req, res, services }, match) => {
-      const body = await readJson(req, res, AppAnswersRequest);
+      const body = await readJson(req, res, AppSwitchRequest);
       if (!body) return;
-      if (!(await services.apps.setAnswers(decodeURIComponent(match[1] as string), body.on))) {
+      const what = match[2] as 'answers' | 'steers';
+      if (!(await services.apps.setSwitch(decodeURIComponent(match[1] as string), what, body.on))) {
         sendJson(res, 404, { error: 'That app is not connected.' });
         return;
       }

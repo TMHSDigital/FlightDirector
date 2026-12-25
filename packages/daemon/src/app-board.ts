@@ -3,7 +3,13 @@
 // purpose. Never a path, a session id, or a terminal's output.
 import { createHmac } from 'node:crypto';
 import path from 'node:path';
-import type { FlightInfo, MissionInfo, PermissionCard, QuestionCard } from '@fd/shared';
+import {
+  type FlightInfo,
+  holdsPrompt,
+  type MissionInfo,
+  type PermissionCard,
+  type QuestionCard,
+} from '@fd/shared';
 import { handsOffFolder, promptRefusal } from './assistant-limits.js';
 import {
   type CardSpeech,
@@ -23,7 +29,6 @@ const MAX_ASK_IDS = 50;
 /** The oldest waits of one flight, and of all: one that asks without end keeps no app out. */
 const MAX_FLIGHT_WAITS = 10;
 const MAX_WAITS = 200;
-const HANDS_OFF = 'the user keeps that flight to themselves';
 
 /** The registry's own notes on a flight that its row does not show. */
 export interface FlightMarks {
@@ -37,7 +42,6 @@ export interface BoardFacts {
   flights: readonly FlightInfo[];
   marks: (id: string) => FlightMarks;
   rev: (id: string) => number;
-  hasDraft: (id: string) => boolean;
   missions: readonly MissionInfo[];
   /** Every waiting permission card, a mission's included. */
   permissions: readonly PermissionCard[];
@@ -62,7 +66,8 @@ const keyed = (secret: Buffer, what: string, text: string) =>
 
 const homeOf = (f: Pick<FlightInfo, 'cwd' | 'worktree'>) => f.worktree?.repo ?? f.cwd;
 /** The last part of a path; a whole drive has none, and shows as its letter. */
-const lastPart = (p: string) => path.basename(path.resolve(p)) || path.parse(p).root.slice(0, 1);
+export const lastPart = (p: string) =>
+  path.basename(path.resolve(p)) || path.parse(p).root.slice(0, 1);
 
 /** Whether the flight is the user's alone: its own mark, or its repo's or folder's. */
 export function keptByUser(
@@ -76,16 +81,24 @@ export function keptByUser(
   );
 }
 
-/** Why an app may do nothing with a flight, or null. */
-export function actRefusal(
-  f: FlightInfo,
-  handsOff: readonly string[],
-  missions: readonly MissionInfo[],
-): string | null {
+/** Why the user does not steer a flight by voice, or null. One kept hands off is still theirs. */
+export function theirs(f: FlightInfo, missions: readonly MissionInfo[]): string | null {
   if (f.role === 'assistant') return 'that is the Assistant';
   if (f.signIn) return 'that is the sign-in';
-  if (inMission(f, missions)) return 'that flight belongs to a mission, which its Director steers';
-  return keptByUser(f, handsOff) ? HANDS_OFF : null;
+  return inMission(f, missions)
+    ? 'that flight belongs to a mission, which its Director steers'
+    : null;
+}
+
+/** Why a flight takes no message now, not even one held until its turn ends, or null. */
+export function tellRefusal(
+  f: FlightInfo,
+  missions: readonly MissionInfo[],
+  now = Date.now(),
+): string | null {
+  const no = theirs(f, missions);
+  if (no || holdsPrompt(f)) return no;
+  return promptRefusal('', f.status, f.exit !== null, f, now);
 }
 const inMission = (f: FlightInfo, missions: readonly MissionInfo[]) =>
   f.role === 'director' || missions.some((m) => m.id === f.constellation?.id);
@@ -188,7 +201,6 @@ function waitsOf(f: FlightInfo, facts: BoardFacts) {
 }
 
 function flightOf(f: FlightInfo, facts: BoardFacts, project: (folder: string) => object) {
-  const no = actRefusal(f, facts.handsOff, facts.missions);
   const exited = f.exit !== null;
   return {
     id: f.id,
@@ -211,14 +223,8 @@ function flightOf(f: FlightInfo, facts: BoardFacts, project: (folder: string) =>
     error: errorWord(f),
     resumable: exited && resumableRecords([f], facts.now).length > 0,
     remembered: f.remembered?.length ?? 0,
-    noPrompt:
-      no ??
-      (facts.hasDraft(f.id)
-        ? 'the user is typing in that flight, or an earlier prompt is not settled'
-        : f.promptPending
-          ? 'its first prompt is still to be typed'
-          : promptRefusal('', f.status, exited, f, facts.now)),
-    noStop: no ?? (exited ? 'that flight has ended' : null),
+    noPrompt: tellRefusal(f, facts.missions, facts.now),
+    noStop: theirs(f, facts.missions) ?? (exited ? 'that flight has ended' : null),
     waits: waitsOf(f, facts),
   };
 }

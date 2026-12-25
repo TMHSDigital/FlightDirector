@@ -65,12 +65,16 @@ const AppsFile = z.object({
         pairedAt: z.number(),
         lastSeenAt: z.number().nullable(),
         answers: z.boolean().default(false),
+        steers: z.boolean().default(false),
       }),
     )
     .max(MAX_APPS),
 });
 type AppsFile = z.infer<typeof AppsFile>;
 const EMPTY: AppsFile = { on: false, label: 'This PC', computer: null, secret: null, apps: [] };
+
+/** Both switches are off until the user turns them on. */
+const NO_SWITCH = { answers: false, steers: false };
 
 /** One app's live connection, after its hello. */
 export interface AppConnection {
@@ -156,12 +160,17 @@ export class AppsService {
     return this.#file.on && this.#file.apps.some((a) => a.id === id && a.answers);
   }
 
-  /** The user's switch for one app. It holds from here on, before it is on the disk. */
-  async setAnswers(id: string, on: boolean): Promise<boolean> {
+  /** Whether this app may message, start, and stop flights as the user says (#716). */
+  maySteer(id: string): boolean {
+    return this.#file.on && this.#file.apps.some((a) => a.id === id && a.steers);
+  }
+
+  /** One of the user's switches for one app. It holds from here on, before it is on the disk. */
+  async setSwitch(id: string, what: 'answers' | 'steers', on: boolean): Promise<boolean> {
     if (!this.#file.apps.some((a) => a.id === id)) return false;
-    const apps = this.#file.apps.map((a) => (a.id === id ? { ...a, answers: on } : a));
+    const apps = this.#file.apps.map((a) => (a.id === id ? { ...a, [what]: on } : a));
     const saved = this.#save({ ...this.#file, apps });
-    this.send(id, { type: 'answers', on });
+    this.send(id, { type: what, on });
     this.#changed();
     await saved;
     return true;
@@ -434,7 +443,7 @@ export class AppsService {
       return this.#ended;
     }
     this.#keys.set(appId, agreed.key);
-    const added = { id: appId, name: app, pairedAt: this.#now(), lastSeenAt: null, answers: false };
+    const added = { id: appId, name: app, pairedAt: this.#now(), lastSeenAt: null, ...NO_SWITCH };
     // It is paired from here on: nothing that ends the pairing now may say otherwise.
     const saved = this.#save({ ...this.#file, apps: [...this.#file.apps, added] });
     this.#endPairing(null);
@@ -592,6 +601,7 @@ export class AppsService {
           startedAt: this.#startedAt,
           computer: { id: this.#file.computer, label: this.#file.label },
           answers: this.mayAnswer(app.id) ? 'on' : 'off',
+          steers: this.maySteer(app.id) ? 'on' : 'off',
           front: this.front(),
         });
         this.#greeted.add(app.id);

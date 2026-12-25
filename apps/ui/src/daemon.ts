@@ -326,7 +326,7 @@ export interface AppsApi {
   digits(digits: string): Promise<AppsState>;
   remove(id: string): Promise<AppsState>;
   /** Whether that app may answer cards by voice. */
-  setAnswers(id: string, on: boolean): Promise<AppsState>;
+  setSwitch(id: string, what: 'answers' | 'steers', on: boolean): Promise<AppsState>;
   dismissNotice(): Promise<AppsState>;
   actsLog(): Promise<ActsLogLine[]>;
   clearActsLog(): Promise<void>;
@@ -343,7 +343,8 @@ export function appsApi(conn: DaemonConnection): AppsApi {
     cancelPairing: () => ask('DELETE', '/apps/pairing'),
     digits: (digits) => ask('POST', '/apps/pairing/digits', { digits }),
     remove: (id) => ask('DELETE', `/apps/paired/${encodeURIComponent(id)}`),
-    setAnswers: (id, on) => ask('POST', `/apps/paired/${encodeURIComponent(id)}/answers`, { on }),
+    setSwitch: (id, what, on) =>
+      ask('POST', `/apps/paired/${encodeURIComponent(id)}/${what}`, { on }),
     dismissNotice: () => ask('DELETE', '/apps/notice'),
     clearActsLog: async () => {
       await request(conn, 'DELETE', '/apps/acts/log');

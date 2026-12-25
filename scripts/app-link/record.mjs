@@ -4,9 +4,10 @@
 //
 //   node scripts/app-link/record.mjs <file.json>           pairing and looking
 //   node scripts/app-link/record.mjs <file.json> answers   pairing and answering cards by voice
+//   node scripts/app-link/record.mjs <file.json> steers    pairing, and flights by voice
 import { writeFileSync } from 'node:fs';
 import tls from 'node:tls';
-import { answer, hello, pair } from './client.mjs';
+import { answer, hello, pair, steer } from './client.mjs';
 import { standIn } from './stand-in.mjs';
 
 const file = process.argv[2];
@@ -43,8 +44,8 @@ async function recorded(act) {
 }
 
 const what = process.argv[3] ?? 'looking';
-if (!['looking', 'answers'].includes(what)) {
-  console.error('Record looking or answers.');
+if (!['looking', 'answers', 'steers'].includes(what)) {
+  console.error('Record looking, answers, or steers.');
   process.exit(1);
 }
 const it = await standIn();
@@ -113,7 +114,38 @@ const answering = async () => {
   await say('w-5', { do: 'allow' }, 'yes', 'user');
   link.socket.destroy();
 };
-const second = await recorded({ looking: look, answers: answering }[what]);
+/** A message, a start, a stop, and an end, each result but `unsure`, and "never mind". */
+const steering = async () => {
+  const link = await hello(it.port(), id, key, 'Test client');
+  const { folders } = await link.next('board');
+  let n = 0;
+  const say = (what, heard, at = `v-${++n}`) => steer(link, at, what, heard, 'user');
+  const tell = { do: 'tell', flight: 'f-1', text: 'also run the tests' };
+  await say(tell, 'tell checkout form, also run the tests');
+  await it.steers(true);
+  await link.next('steers');
+  await say(tell, 'tell checkout form, also run the tests', 't-1');
+  await say(tell, 'tell checkout form, also run the tests', 't-1');
+  await say({ do: 'undo', of: 't-1' }, 'never mind');
+  await say({ do: 'undo', of: 't-1' }, 'never mind');
+  await say(
+    { do: 'tell', flight: 'f-4', text: 'then deploy it' },
+    'tell api, then deploy it',
+    't-2',
+  );
+  await say({ do: 'undo', of: 't-2' }, 'never mind');
+  await say({ do: 'tell', flight: 'f-9', text: 'go on' }, 'tell api, go on');
+  const folder = folders[0].id;
+  const start = { do: 'start', folder, text: 'fix the login page' };
+  await say(start, 'start a flight in larkspur site: fix the login page', 's-1');
+  await say({ do: 'undo', of: 's-1' }, 'never mind');
+  await say({ do: 'start', folder }, 'start a flight in larkspur site');
+  await say({ do: 'stop', flight: 'f-4' }, 'stop api');
+  await say({ do: 'stop', flight: 'f-4' }, 'stop api');
+  await say({ do: 'end', flight: 'f-1' }, 'end checkout form');
+  link.socket.destroy();
+};
+const second = await recorded({ looking: look, answers: answering, steers: steering }[what]);
 await it.apps.dispose('quit');
 writeFileSync(
   file,

@@ -10,6 +10,8 @@
 //                       long one, a plan, two permissions at once, then done
 //     answers on|off   the user's switch: whether the app may answer cards by voice. Each answer
 //                       taken is printed, and the card goes
+//     steers on|off    the user's switch: whether the app may message, start, and stop flights by
+//                       voice. The made-up flights take it, and each reply is what the app gets
 //     remove | off | on | quit
 import path from 'node:path';
 import { createInterface } from 'node:readline';
@@ -17,6 +19,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { AppAnswers } from '../../packages/daemon/dist/app-answers.js';
 import { AppLooking } from '../../packages/daemon/dist/app-looking.js';
+import { AppSteering } from '../../packages/daemon/dist/app-steer.js';
 import { AppsService } from '../../packages/daemon/dist/apps.js';
 import { cardSpeech } from '../../packages/daemon/dist/card-speech.js';
 
@@ -101,6 +104,46 @@ function madeUp() {
   return { board, folder, next: () => steps[at++ % steps.length]() };
 }
 
+/** What a request by voice needs of the daemon's flights, for the made-up ones. */
+function madeUpRegistry(board, changed) {
+  const find = (id) => board.flights.find((f) => f.id === id);
+  const held = new Map();
+  const set = (id, more) => {
+    Object.assign(find(id), { statusSince: Date.now(), ...more });
+    changed();
+  };
+  const works = (id) =>
+    set(id, { status: 'working', turns: (find(id).turns ?? 0) + 1, turnSince: Date.now() });
+  const rests = (id) => set(id, { status: 'done', turnSince: undefined });
+  return {
+    ...{ find, list: () => board.flights },
+    tell: (id, text) => {
+      if (find(id).status !== 'working') {
+        works(id);
+        return 'typed';
+      }
+      held.set(id, text);
+      return 'held';
+    },
+    takeBack: (id, text) => held.get(id) === text && held.delete(id),
+    toldTurn: (id) => (find(id).status === 'working' ? 'runs' : 'over'),
+    promptSettled: async () => null,
+    interruptTurn: async (id) => {
+      rests(id);
+      return true;
+    },
+    stop: (id) => set(id, { status: 'exited', stopped: true, exit: { exitCode: 0 } }),
+    requireFolder: async () => {},
+    create: (cwd, { prompt } = {}) => {
+      const id = `f-${board.flights.length + 1}`;
+      board.flights.push({ ...board.flights[0], id, cwd, name: null, worktree: null, turns: 0 });
+      if (prompt === undefined) set(id, { status: 'idle' });
+      else works(id);
+      return find(id);
+    },
+  };
+}
+
 /** The service with a stand-in for Electron main. `tell` hears of each answer that was taken. */
 export async function standIn(tell = () => {}) {
   const kept = {};
@@ -154,9 +197,23 @@ export async function standIn(tell = () => {}) {
     (app) => apps.mayAnswer(app),
     (line) => apps.log(line),
   );
+  const registry = madeUpRegistry(board, () => looking.changed());
+  const steering = new AppSteering(
+    {
+      ...{ registry, missions: { list: () => [] }, permissions: { cards: () => [] } },
+      recent: {
+        list: async () => [{ path: folder('larkspur-site'), exists: true }],
+        add: async () => {},
+      },
+      assistant: { folder: folder('data/assistant') },
+      apps,
+    },
+    (app) => apps.maySteer(app),
+    (line) => apps.log(line),
+  );
   const looking = new AppLooking({
     facts: async () => () => ({
-      ...{ ...board, missions: [], asks: [], handsOff: [], marks, hasDraft: () => false },
+      ...{ ...board, missions: [], asks: [], handsOff: [], marks },
       folders: [{ path: folder('larkspur-site'), noStart: null }],
       ...{ secret: apps.secret, now: Date.now(), speech },
     }),
@@ -167,8 +224,11 @@ export async function standIn(tell = () => {}) {
   apps.front = () => looking.front;
   apps.onReady = (connection) => {
     const asked = looking.ready(connection);
-    return (message) =>
-      message.type === 'answer' ? void answers.answer(connection, message) : asked(message);
+    return (message) => {
+      if (message.type === 'answer') void answers.answer(connection, message);
+      else if (message.type === 'steer') void steering.steer(connection, message);
+      else asked(message);
+    };
   };
   apps.onGone = (app) => looking.gone(app);
   await apps.load();
@@ -177,7 +237,11 @@ export async function standIn(tell = () => {}) {
     apps,
     /** The user's switch for each app: whether it may answer cards by voice. */
     answers: async (on) => {
-      for (const app of apps.state().apps) await apps.setAnswers(app.id, on);
+      for (const app of apps.state().apps) await apps.setSwitch(app.id, 'answers', on);
+    },
+    /** And whether it may message, start, and stop flights by voice. */
+    steers: async (on) => {
+      for (const app of apps.state().apps) await apps.setSwitch(app.id, 'steers', on);
     },
     /** Flights an app asked to be shown. */
     shown,
@@ -208,6 +272,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       else if (what === 'digits') say({ refused: await it.digits(given) });
       else if (what === 'next') it.next();
       else if (what === 'answers' && /^(on|off)$/.test(given)) await it.answers(given === 'on');
+      else if (what === 'steers' && /^(on|off)$/.test(given)) await it.steers(given === 'on');
       else if (what === 'remove') {
         for (const app of it.apps.state().apps) await it.apps.remove(app.id);
       } else if (what === 'off' || what === 'on') {
@@ -215,7 +280,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         say({ port: it.port() });
       } else if (what === 'quit') break;
       else
-        say({ error: 'pair, digits <6 digits>, next, answers on|off, remove, off, on, or quit' });
+        say({
+          error:
+            'pair, digits <6 digits>, next, answers on|off, steers on|off, remove, off, on, or quit',
+        });
     } catch (err) {
       say({ error: err.message });
     }

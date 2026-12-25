@@ -51,7 +51,7 @@ For another app on this PC that shows your flights, such as a personal assistant
 2. In the other app, choose to connect to FlightDirector. It shows six digits.
 3. Type or paste them in FlightDirector and press **Connect** or Enter. You have three tries. FlightDirector then says that the app is connected, and lists it.
 
-If an app you do not know ever shows up there, remove it: a program that already runs as you could connect itself. It could only look, unless you turn on answers for it.
+If an app you do not know ever shows up there, remove it: a program that already runs as you could connect itself. It could only look, unless you turn on one of the switches below for it.
 
 ### Answer cards by voice
 
@@ -62,6 +62,20 @@ If the app can talk with you, tick **Answer cards by voice** next to it. It is o
 - A plan has to be read, so approving it takes a click. A no with what to change works by voice.
 
 FlightDirector writes what is read out. A warning comes first when a call deletes, publishes your work, reaches outside the project, or cannot be checked. Which words the app understands is up to the app. **What apps did** lists what was read out and what was heard, and **Clear** empties it.
+
+### Flights by voice
+
+Tick **Message, start, and stop flights by voice** next to the app to steer flights by talking. It is off until you do. FlightDirector does what you say at once, and the app reads out what was done:
+
+| You say, for example | What happens |
+| --- | --- |
+| "Tell checkout, also run the tests" | Your words go to that flight. If it is busy, they wait until it is done; its row says so, and you can cancel them from the row's menu. |
+| "Start a flight in shop: fix the login page" | A new flight in that project's folder, as **+ Flight** starts one. The project has to be in **Recent**. |
+| "Stop checkout" | It stops what it is doing and stays open. |
+| "End checkout" | The flight ends. You can resume it. |
+| "Never mind", straight after | Your last message is taken back, or the work it began is stopped. A flight you just started ends. |
+
+A flight that waits for your answer gets no message until you have answered it. Missions and the Assistant are not steered this way.
 
 Only apps on this PC can connect, and **Remove** ends one at once. If FlightDirector says two programs connected as your app, and you did not start it twice, remove the app and connect it again.
 

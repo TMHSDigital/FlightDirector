@@ -17,7 +17,6 @@ const facts = (more: Partial<BoardFacts> = {}): BoardFacts => ({
   ...{ handsOff: [], folders: [], secret: Buffer.alloc(32, 7), now: 1000 },
   marks: () => ({ startedAt: 5, prompts: 0 }),
   rev: () => 3,
-  hasDraft: () => false,
   speech: () => undefined,
   ...more,
 });
@@ -160,10 +159,12 @@ describe('what a connected app sees', () => {
     };
     expect(no({})).toEqual({ noPrompt: null, noStop: null, handsOff: false, mission: false });
     expect(no({ status: 'needs-you' }).noPrompt).toMatch(/waiting on the user/);
-    expect(no({}, { hasDraft: () => true }).noPrompt).toMatch(/typing/);
-    const kept = { noPrompt: expect.stringMatching(/to themselves/), handsOff: true };
+    // Held until its turn ends (#716).
+    expect(no({ status: 'working' }).noPrompt).toBeNull();
+    // Kept from the Assistant, not from the user's own words.
+    const kept = { noPrompt: null, noStop: null, handsOff: true };
     expect(no({ handsOff: true })).toMatchObject(kept);
-    expect(no({}, { handsOff: [at()] })).toMatchObject({ ...kept, noStop: kept.noPrompt });
+    expect(no({}, { handsOff: [at()] })).toMatchObject(kept);
     const missions = [{ id: 'm1' }] as MissionInfo[];
     const member = no({ constellation: { id: 'm1', name: 'm' } }, { missions });
     expect(member).toMatchObject({ mission: true, noStop: expect.stringMatching(/mission/) });

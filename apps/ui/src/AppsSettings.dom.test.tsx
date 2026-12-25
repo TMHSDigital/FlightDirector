@@ -35,6 +35,7 @@ const HELPER = {
   lastSeenAt: null,
   connected: true,
   answers: false,
+  steers: false,
 };
 
 const show = async (state: AppsState, log: ActsLogLine[] = []) => {
@@ -56,8 +57,8 @@ const show = async (state: AppsState, log: ActsLogLine[] = []) => {
       return now;
     }),
     remove: to({ apps: [] }),
-    setAnswers: vi.fn(async (_id: string, answers: boolean) => {
-      now = { ...now, apps: now.apps.map((a) => ({ ...a, answers })) };
+    setSwitch: vi.fn(async (_id: string, what: 'answers' | 'steers', on: boolean) => {
+      now = { ...now, apps: now.apps.map((a) => ({ ...a, [what]: on })) };
       return now;
     }),
     clearActsLog: vi.fn(async () => {}),
@@ -86,19 +87,29 @@ describe('Settings, Connected apps (#691)', () => {
     expect(box.checked).toBe(false);
     expect(host.textContent).not.toContain('reads out what a flight asks');
     await click(box);
-    expect(api.setAnswers).toHaveBeenCalledWith('a', true);
+    expect(api.setSwitch).toHaveBeenCalledWith('a', 'answers', true);
     expect((host.querySelector('.app-answers input') as HTMLInputElement).checked).toBe(true);
     expect(host.textContent).toContain('it trusts Helper to send only what you said');
   });
 
+  it('lets one app message, start, and stop flights with a switch of its own (#716)', async () => {
+    const { api, host } = await show({ ...ON, apps: [{ ...HELPER, answers: true }] });
+    const boxes = () => [...host.querySelectorAll<HTMLInputElement>('.app-answers input')];
+    expect(boxes().map((b) => b.checked)).toEqual([true, false]);
+    await click(boxes()[1]);
+    expect(api.setSwitch).toHaveBeenCalledWith('a', 'steers', true);
+    expect(boxes().map((b) => b.checked)).toEqual([true, true]);
+    expect(host.textContent).toContain('Helper passes on what you tell a flight');
+  });
+
   it('keeps the focus on the switch while it saves, so Escape still closes Settings', async () => {
     const { api, host } = await show({ ...ON, apps: [HELPER] });
-    vi.mocked(api.setAnswers).mockReturnValue(new Promise(() => {}));
+    vi.mocked(api.setSwitch).mockReturnValue(new Promise(() => {}));
     const box = host.querySelector('.app-answers input') as HTMLInputElement;
     await click(box);
     expect(box.disabled).toBe(false);
     await click(box);
-    expect(api.setAnswers).toHaveBeenCalledTimes(1);
+    expect(api.setSwitch).toHaveBeenCalledTimes(1);
   });
 
   it('lists what was read out and heard, and clears the list', async () => {

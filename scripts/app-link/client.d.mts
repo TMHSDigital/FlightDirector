@@ -27,3 +27,10 @@ export function answer(
   heard: string,
   voice?: 'user' | 'unsure' | 'off',
 ): Promise<string | null>;
+export function steer(
+  link: Link,
+  id: string,
+  what: Record<string, unknown>,
+  heard: string,
+  voice?: 'user' | 'unsure' | 'off',
+): Promise<{ result: string; say: string; flight: string | null } | null>;

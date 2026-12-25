@@ -1,10 +1,9 @@
 // The folders a connected app is shown (docs/SPEC.md, Connected apps; #691): the recent ones, and
-// why no flight can be started in each, by the checks a start by the Assistant goes through.
+// why no flight can be started in each.
 import { realpath } from 'node:fs/promises';
-import os from 'node:os';
 import path from 'node:path';
 import { MAX_APP_FOLDERS } from './app-board.js';
-import { handsOffFolder, launchNeedsUser } from './assistant-limits.js';
+import { reachesAppData } from './assistant-limits.js';
 import type { Services } from './routes/types.js';
 
 /** Looking at thirty folders on the disk is not done for every change on the board. */
@@ -21,7 +20,6 @@ export interface AppFolder {
 export async function startRefusal(
   assistant: Pick<Services['assistant'], 'folder'>,
   folder: string,
-  handsOff: readonly string[],
 ): Promise<string | null> {
   const real = (p: string) => realpath(p).catch(() => p);
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -29,20 +27,13 @@ export async function startRefusal(
     timer = setTimeout(() => resolve(null), LOOK_MS);
   });
   const looked = await Promise.race([
-    Promise.all([folder, os.homedir(), path.dirname(assistant.folder)].map(real)),
+    Promise.all([folder, path.dirname(assistant.folder)].map(real)),
     late,
   ]);
   clearTimeout(timer);
   if (!looked) return 'that folder cannot be reached';
-  const [at, home, appData] = looked as [string, string, string];
-  if (handsOffFolder(folder, handsOff) ?? handsOffFolder(at, handsOff)) {
-    return 'the user keeps that folder to themselves';
-  }
-  // Without a mode: the check objects to any it is given. The paths in its reasons stay here.
-  const reasons = launchNeedsUser({ folder: at }, home, appData);
-  return reasons.length > 0
-    ? 'a flight there would reach too much, so only the user starts one'
-    : null;
+  const [at, appData] = looked as [string, string];
+  return reachesAppData(at, appData) ? "it holds FlightDirector's own data" : null;
 }
 
 /**
@@ -62,11 +53,11 @@ export class AppFolders {
     this.#changed = changed;
   }
 
-  async now(handsOff: readonly string[]): Promise<readonly AppFolder[]> {
-    const key = JSON.stringify([await this.#services.recent.get(), handsOff]);
+  async now(): Promise<readonly AppFolder[]> {
+    const key = JSON.stringify(await this.#services.recent.get());
     if (!this.#looking && (key !== this.#key || performance.now() - this.#lookedAt > KEEP_MS)) {
       this.#looking = true;
-      void this.#look(handsOff)
+      void this.#look()
         .catch((err: unknown) => console.error('daemon: recent folders for an app:', err))
         .finally(() => {
           this.#key = key;
@@ -78,13 +69,13 @@ export class AppFolders {
     return this.#list;
   }
 
-  async #look(handsOff: readonly string[]): Promise<void> {
+  async #look(): Promise<void> {
     const recent = (await this.#services.recent.list()).slice(0, MAX_APP_FOLDERS);
     this.#list = await Promise.all(
       recent.map(async (f) => ({
         path: f.path,
         noStart: f.exists
-          ? await startRefusal(this.#services.assistant, f.path, handsOff)
+          ? await startRefusal(this.#services.assistant, f.path)
           : 'that folder cannot be found',
       })),
     );

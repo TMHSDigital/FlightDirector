@@ -507,6 +507,8 @@ interface Flight {
   lastMessage?: string;
   /** The last prompt promptFlights typed, and when: a held resend of it is not queued (#620). */
   lastSent?: { text: string; at: number };
+  /** The prompt Claude took last, as its UserPromptSubmit gave it (#716). */
+  began?: string | undefined;
   /** A try again of the queued prompt is waiting on a timer, so no second one is set. */
   queuedRetry?: boolean;
   /** Which scheduled continue is current, so one cancelled or replaced does not type (#363). */
@@ -1124,6 +1126,10 @@ export class FlightRegistry {
     if (event === 'Stop' && payload.last_assistant_message?.trim()) {
       flight.lastMessage = payload.last_assistant_message.trim().slice(0, MAX_LAST_MESSAGE);
     }
+    if (event === 'UserPromptSubmit') {
+      const { prompt } = payload;
+      flight.began = typeof prompt === 'string' ? prompt.slice(0, MAX_QUEUED_PROMPT) : undefined;
+    }
     let changed = false;
     // What the turn said and how it ended, for the list view.
     if (assignChanged(flight.info, turnFacts(flight.info, payload, this.#now()))) changed = true;
@@ -1297,6 +1303,48 @@ export class FlightRegistry {
     flight.queuedByAssistant = by;
     this.#pushList(flight);
     return true;
+  }
+
+  /**
+   * The user's own words, passed on by voice (#716): typed now, or held as a prompt of theirs is
+   * (#344) until the turn ends, or for a flight at rest until its prompt box is free. Null when it
+   * takes neither.
+   */
+  tell(flightId: string, text: string): 'typed' | 'held' | null {
+    const flight = this.#flights.get(flightId);
+    if (!flight || flight.info.exit) return null;
+    if (this.#readiness(flight, true) === 'now') {
+      return this.typeFor(flightId, text).sent.length > 0 ? 'typed' : null;
+    }
+    const atRest = takesPrompt(flight.info);
+    if ((!atRest && !holdsPrompt(flight.info)) || !this.#queue(flight, text)) return null;
+    // No turn's end will type it then.
+    if (atRest) this.#flushQueued(flight);
+    this.#pushList(flight);
+    return 'held';
+  }
+
+  /** Take a held text out again (#716), and leave what else is held. False when it is not there. */
+  takeBack(flightId: string, text: string): boolean {
+    const flight = this.#flights.get(flightId);
+    const parts = `\n\n${flight?.queued ?? ''}\n\n`;
+    const at = parts.lastIndexOf(`\n\n${text}\n\n`);
+    if (!flight || flight.queued === undefined || at === -1) return false;
+    const rest = (parts.slice(0, at) + parts.slice(at + text.length + 2)).slice(2, -2);
+    if (rest) flight.queued = rest;
+    else this.#dropQueued(flight);
+    this.#pushList(flight);
+    return true;
+  }
+
+  /** Whether the turn that a typed text began still runs, was begun with others too, or is over. */
+  toldTurn(flightId: string, text: string): 'runs' | 'with-others' | 'over' {
+    const flight = this.#flights.get(flightId);
+    if (!flight || flight.info.exit || !turnRuns(flight.info.status)) return 'over';
+    const began = cleanPrompt(flight.began ?? '').trim();
+    const told = cleanPrompt(text).trim();
+    if (began === told) return 'runs';
+    return `\n\n${began}\n\n`.includes(`\n\n${told}\n\n`) ? 'with-others' : 'over';
   }
 
   /** Called when a queue that held a prompt of the Assistant's was typed, or dropped. */

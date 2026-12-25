@@ -98,7 +98,8 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   {
     page: 'apps',
     label: 'Connected apps',
-    words: 'connect app pair program link digits assistant remove',
+    words:
+      'connect app pair program link digits assistant remove voice speak answer cards message flights',
   },
   { page: 'claude', label: 'Sign in to Claude Code', words: 'login account auth sign-in' },
   {

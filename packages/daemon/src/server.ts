@@ -9,6 +9,7 @@ import { AppAnswers } from './app-answers.js';
 import { AppFolders } from './app-folders.js';
 import { AppHostBridge } from './app-host.js';
 import { AppLooking } from './app-looking.js';
+import { AppSteering } from './app-steer.js';
 import { AppsService } from './apps.js';
 import { AssistantService, AssistantStore } from './assistant.js';
 import { AssistantAsks } from './assistant-asks.js';
@@ -313,11 +314,10 @@ function wireLooking(
   const looking = new AppLooking({
     facts: async () => {
       const kept = await handsOff();
-      const seen = await folders.now(kept);
+      const seen = await folders.now();
       return () => ({
         flights: registry.list(),
         marks: (id) => registry.marks(id),
-        hasDraft: (id) => registry.hasDraft(id),
         missions: missions(),
         permissions: permissions.allCards(),
         speech: (id) => permissions.speech(id),
@@ -350,11 +350,19 @@ function wireLooking(
     (app) => apps.mayAnswer(app),
     (line) => apps.log(line),
   );
+  const steering = new AppSteering(
+    services,
+    (app) => apps.maySteer(app),
+    (line) => apps.log(line),
+  );
   permissions.onLapse((l) => answers.lapsed(l, (app, message) => apps.send(app, message)));
   apps.onReady = (connection) => {
     const asked = looking.ready(connection);
-    return (message) =>
-      message.type === 'answer' ? void answers.answer(connection, message) : asked(message);
+    return (message) => {
+      if (message.type === 'answer') void answers.answer(connection, message);
+      else if (message.type === 'steer') void steering.steer(connection, message);
+      else asked(message);
+    };
   };
   apps.onGone = (app) => looking.gone(app);
 }

@@ -1,7 +1,7 @@
 // Connected apps (docs/SPEC.md, Connected apps; #691): what an app on this PC and FlightDirector
 // say to each other, one JSON object on each line, and what Settings shows. An app may pass on the
-// user's spoken answer to one card once its switch is on (#712). There is on purpose no message
-// here that approves a plan, answers what the Assistant asks, or changes a setting.
+// user's spoken answer to one card once its switch is on (#712), and what the user asks for by voice
+// once another is (#716). There is on purpose no message here that approves a plan, answers what the Assistant asks, or changes a setting.
 import { z } from 'zod';
 import { FlightId } from './protocol.js';
 
@@ -109,9 +109,49 @@ export type AppAnswer = z.infer<typeof AppAnswer>;
  */
 export type AppAnswerResult = 'done' | 'gone' | 'off' | 'click' | 'unfit';
 
+// What the user asks for by voice (docs/SPEC.md, Connected apps, Flights by voice; #716). Made in
+// code from the words the app heard, as an answer is, never with a model.
+const spokenAsk = {
+  type: z.literal('steer'),
+  /** The app's own, new for each: the same one sent again is not done twice. */
+  id: z.string().min(1).max(64),
+  heard: z.string().max(4000),
+  voice: z.enum(['user', 'unsure', 'off']),
+};
+export const AppSteer = z.discriminatedUnion('do', [
+  /** Type the user's words into a flight, or hold them until its turn ends. */
+  z.strictObject({
+    ...spokenAsk,
+    do: z.literal('tell'),
+    flight: FlightId,
+    text: z.string().min(1).max(4000),
+  }),
+  /** Start a flight in a folder of the board's list, with a first prompt or without. */
+  z.strictObject({
+    ...spokenAsk,
+    do: z.literal('start'),
+    folder: z.string().min(1).max(64),
+    text: z.string().min(1).max(4000).optional(),
+  }),
+  /** Stop what it is doing, as Esc does. It stays open. */
+  z.strictObject({ ...spokenAsk, do: z.literal('stop'), flight: FlightId }),
+  /** End the flight, as Stop on its row does. */
+  z.strictObject({ ...spokenAsk, do: z.literal('end'), flight: FlightId }),
+  /** "Never mind": take back this app's last message or start. */
+  z.strictObject({ ...spokenAsk, do: z.literal('undo'), of: z.string().min(1).max(64) }),
+]);
+export type AppSteer = z.infer<typeof AppSteer>;
+/**
+ * What became of it: done; held until the flight's turn ends; the flight or what it was about is
+ * gone or over; the switch is off; not done, for a reason that is said; or it was done and Claude
+ * has not shown that it took it.
+ */
+export type AppSteerResult = 'done' | 'held' | 'gone' | 'off' | 'refused' | 'unsure';
+
 /** What an app may send once it said hello. */
 export const AppMessage = z.discriminatedUnion('type', [
   AppAnswer,
+  AppSteer,
   z.strictObject({ type: z.literal('ping') }),
   z.strictObject({ type: z.literal('pong') }),
   z.strictObject({ type: z.literal('bye') }),
@@ -146,6 +186,8 @@ export const AppsState = z.object({
       connected: z.boolean(),
       /** The user lets it answer cards by voice (#712). */
       answers: z.boolean(),
+      /** The user lets it message, start, and stop flights by voice (#716). */
+      steers: z.boolean(),
     }),
   ),
   /** While pairing: `app` once one asked, and then the digits it shows are to be entered. */
@@ -159,7 +201,8 @@ export const AppsState = z.object({
 });
 export type AppsState = z.infer<typeof AppsState>;
 export const AppsOnRequest = z.object({ on: z.boolean() });
-export const AppAnswersRequest = z.object({ on: z.boolean() });
+/** One of the user's switches for one app. */
+export const AppSwitchRequest = z.object({ on: z.boolean() });
 export const AppsLabelRequest = z.object({ label: ComputerLabel });
 export const AppDigitsRequest = z.object({ digits: z.string().regex(/^\d{6}$/) });
 

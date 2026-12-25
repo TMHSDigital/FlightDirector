@@ -161,7 +161,7 @@ const TEXT = { allow: 'yes to', deny: 'no to', pick: 'an answer to' } as const;
  * Text with what does not show: words that Claude reads and the user does not. Refused, not
  * dropped. The joiners and styles of emoji and of some scripts are neither.
  */
-const hides = (text: string) => {
+export const hides = (text: string) => {
   const plain = text.replace(/\u200c|\u200d|\ufe0e|\ufe0f/g, '');
   return showHidden(plain) !== plain;
 };

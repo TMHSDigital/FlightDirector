@@ -2,6 +2,12 @@
 
 What changed in each FlightDirector release, newest first. Versions match the installer and the version under **Settings**, and each has a git tag (`v0.1.6` and so on). The design behind all of it is in [`docs/SPEC.md`](docs/SPEC.md).
 
+## Unreleased
+
+### Added
+
+- **Steer flights by voice.** An app you connected can now pass on what you tell a flight, start one in a recent project, and stop or end one. It is done at once and the app reads back what was done; "never mind" takes a message or a start back. **Settings, Connected apps** has the switch, one for each app, off until you turn it on. The app must support this too (#716).
+
 ## 1.31.0 (2026-12-25)
 
 ### Added

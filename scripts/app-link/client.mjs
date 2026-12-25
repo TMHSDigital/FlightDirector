@@ -151,6 +151,23 @@ export async function answer(link, card, what, heard, voice = 'off') {
   return (await link.next('answered'))?.result ?? null;
 }
 
+/**
+ * Pass on what the user asked for by voice (#716): `what` is { do: 'tell', flight, text },
+ * { do: 'start', folder, text? }, { do: 'stop', flight }, { do: 'end', flight }, or
+ * { do: 'undo', of }, where `of` is the id of the message or start to take back. `id` is new for
+ * each. Resolves to { result, say, flight }, and `say` is to be read out; null when the connection
+ * broke: then the same may be sent once more, with the same id, after the next hello.
+ */
+export async function steer(link, id, what, heard, voice = 'off') {
+  link.send({ type: 'steer', id, heard, voice, ...what });
+  for (;;) {
+    const reply = await link.next('steered');
+    if (!reply) return null;
+    // Another one can be done first.
+    if (reply.id === id) return { result: reply.result, say: reply.say, flight: reply.flight };
+  }
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [what, port, id] = process.argv.slice(2);
   if (what === 'pair') {

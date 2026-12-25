@@ -1,5 +1,5 @@
 import { type ActsLogLine, type AppsState, errorText, MAX_APP_NAME, MAX_APPS } from '@fd/shared';
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { AppsApi } from './daemon';
 import { relativeTime, useNow } from './time';
 
@@ -92,8 +92,9 @@ export function AppsSettings({ api, shown }: { api: AppsApi; shown: boolean }) {
         Another app on this PC, such as a personal assistant, can then show your flights: their
         names, projects, and status, what waits for you with the command or question, and the start
         of Claude's last message. It gets no other terminal text, and no folder paths except where a
-        command or message names one. It cannot change anything, except answer cards for you once
-        you turn that on for it. Only apps you connect here get in, and only from this PC.
+        command or message names one. It cannot change anything, except what you turn on for it
+        below: answers to cards, and flights by voice. Only apps you connect here get in, and only
+        from this PC.
       </p>
       {state.error && (
         <p className="error" role="alert">
@@ -155,26 +156,27 @@ export function AppsSettings({ api, shown }: { api: AppsApi; shown: boolean }) {
                   >
                     Remove
                   </button>
-                  <label className="row app-answers">
-                    <input
-                      type="checkbox"
-                      checked={a.answers}
-                      // Not disabled, which would take the focus from it.
-                      aria-disabled={busy}
-                      onChange={(e) => {
-                        const on = e.target.checked;
-                        if (!busy) void run(() => api.setAnswers(a.id, on));
-                      }}
-                    />
-                    Answer cards by voice
-                  </label>
-                  {a.answers && (
-                    <p className="muted app-answers">
-                      {a.name} reads out what a flight asks and passes on your spoken answer. A plan
-                      still needs a click to approve. FlightDirector cannot hear you, so it trusts{' '}
-                      {a.name} to send only what you said.
-                    </p>
-                  )}
+                  <AppSwitch
+                    label="Answer cards by voice"
+                    on={a.answers}
+                    busy={busy}
+                    set={(on) => void run(() => api.setSwitch(a.id, 'answers', on))}
+                  >
+                    {a.name} reads out what a flight asks and passes on your spoken answer. A plan
+                    still needs a click to approve. FlightDirector cannot hear you, so it trusts{' '}
+                    {a.name} to send only what you said.
+                  </AppSwitch>
+                  <AppSwitch
+                    label="Message, start, and stop flights by voice"
+                    on={a.steers}
+                    busy={busy}
+                    set={(on) => void run(() => api.setSwitch(a.id, 'steers', on))}
+                  >
+                    {a.name} passes on what you tell a flight, starts one in a recent folder, and
+                    stops or ends one. It is done at once, and {a.name} says what was done; "never
+                    mind" takes a message or a start back. FlightDirector trusts {a.name} to send
+                    only what you said.
+                  </AppSwitch>
                 </li>
               ))}
             </ul>
@@ -348,5 +350,33 @@ function ActsList({ api }: { api: AppsApi }) {
         ))}
       </ul>
     </details>
+  );
+}
+
+/** One of the user's switches for one app, with what it means while it is on. */
+function AppSwitch(props: {
+  label: string;
+  on: boolean;
+  busy: boolean;
+  set: (on: boolean) => void;
+  children: ReactNode;
+}) {
+  const { label, on, busy, set, children } = props;
+  return (
+    <>
+      <label className="row app-answers">
+        <input
+          type="checkbox"
+          checked={on}
+          // Not disabled, which would take the focus from it.
+          aria-disabled={busy}
+          onChange={(e) => {
+            if (!busy) set(e.target.checked);
+          }}
+        />
+        {label}
+      </label>
+      {on && <p className="muted app-answers">{children}</p>}
+    </>
   );
 }

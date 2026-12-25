@@ -4,6 +4,8 @@ out/
 release/
 .vite/
 coverage/
+# The built website (scripts/site-build.mjs).
+_site/
 *.log
 # The app's own logs (trace, Assistant log, mission logs) are JSON lines kept in its data folder.
 *.jsonl

@@ -1,5 +1,6 @@
-# Deploys the website: site/, with images/ from docs/images and brand/ from docs/brand, the same
-# layout pnpm site previews. Runs when any of them change on main, or by hand.
+# Deploys the website as scripts/site-build.mjs builds it, the same build pnpm site previews: site/,
+# with images/ and brand/ from docs/, the guide's pages from docs/GUIDE.md, and What's new from
+# CHANGELOG.md. Runs when any of them change on main, or by hand.
 name: Pages
 
 on:
@@ -9,6 +10,10 @@ on:
       - site/**
       - docs/images/**
       - docs/brand/**
+      - docs/GUIDE.md
+      - CHANGELOG.md
+      - apps/desktop/package.json
+      - scripts/site-build.mjs
       - .github/workflows/pages.yml
   workflow_dispatch:
 
@@ -27,12 +32,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Lay out the site
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      # Only the UI package, for its Markdown parser, and no install scripts.
+      - name: Install
         run: |
-          mkdir _site
-          cp -r site/. _site/
-          cp -r docs/images _site/images
-          cp -r docs/brand _site/brand
+          corepack enable
+          pnpm install --frozen-lockfile --ignore-scripts --filter @fd/ui
+      - name: Build the site
+        run: node scripts/site-build.mjs
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:

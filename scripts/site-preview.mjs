@@ -1,24 +1,27 @@
-// pnpm site: preview the website (#216) at http://127.0.0.1:4321. It serves site/, with images/
-// from docs/images and brand/ from docs/brand, as the Pages deploy lays them out, so the media
-// is never copied into the repo twice. Loopback only; read-only; paths cannot leave those folders.
+// pnpm site: preview the website (#216) at http://127.0.0.1:4321, as scripts/site-build.mjs built it
+// into _site (run pnpm site again after a change). /FlightDirector/ works too, as on GitHub Pages.
+// Loopback only; read-only; paths cannot leave that folder.
 import { createReadStream, statSync } from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { OUT } from './site-build.mjs';
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MOUNTS = [
-  ['/images/', path.join(root, 'docs', 'images')],
-  ['/brand/', path.join(root, 'docs', 'brand')],
-  ['/', path.join(root, 'site')],
+  ['/FlightDirector/', OUT],
+  ['/', OUT],
 ];
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
   '.svg': 'image/svg+xml',
+  '.avif': 'image/avif',
+  '.webp': 'image/webp',
   '.png': 'image/png',
   '.gif': 'image/gif',
   '.mp4': 'video/mp4',
+  '.vtt': 'text/vtt; charset=utf-8',
   '.xml': 'application/xml; charset=utf-8',
 };
 
@@ -45,7 +48,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       const file = resolveSitePath(req.url ?? '/');
       const type = file && TYPES[path.extname(file)];
       if (!file || !type || !statSync(file, { throwIfNoEntry: false })?.isFile()) {
-        res.writeHead(404).end('Not found');
+        res.writeHead(404, { 'Content-Type': TYPES['.html'] });
+        createReadStream(path.join(OUT, '404.html')).pipe(res);
         return;
       }
       res.writeHead(200, { 'Content-Type': type });

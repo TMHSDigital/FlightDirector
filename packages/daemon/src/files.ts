@@ -272,6 +272,20 @@ export function namesExec(maxBuffer = 8 * 1024 * 1024, timeout = 15_000): NamesE
   };
 }
 
+/** How long Go to file waits for the untracked names; the tracked ones are there at once (#683). */
+const UNTRACKED_WAIT_MS = 3_000;
+/** How long untracked names that took longer than that are used again. */
+const UNTRACKED_REUSE_MS = 5 * 60_000;
+
+/** What `git ls-files -z` printed; when git was stopped, without the last name, cut short or not. */
+const listedNames = (stdout: string): string[] => stdout.split('\0').slice(0, -1).filter(Boolean);
+
+interface Untracked {
+  names: string[];
+  /** Not all of them: git was stopped, failed, or still lists. */
+  cut: boolean;
+}
+
 export class FileService {
   readonly #git: GitService;
   readonly #run: RunGit;
@@ -286,6 +300,9 @@ export class FileService {
   >();
   /** Each listed folder's ignored entries, with what they were worked out from (#293). */
   readonly #ignoredKept = new Map<string, { at: number; key: string; ignored: Set<string> }>();
+  readonly #untrackedWaitMs: number;
+  /** Each repo root's listing of untracked names that runs, or was slow a while ago (#683). */
+  readonly #untrackedKept = new Map<string, { until: number; listing: Promise<Untracked> }>();
   /** The hash of each file read lately, by real path, with the size and time it had then. */
   readonly #hashes = new Map<string, { size: number; mtimeMs: number; hash: string }>();
 
@@ -298,7 +315,9 @@ export class FileService {
     grep: GrepExec = grepExec(),
     /** Go to file's git ls-files, which may stop early: what it listed so far. */
     names: NamesExec = namesExec(),
+    untrackedWaitMs = UNTRACKED_WAIT_MS,
   ) {
+    this.#untrackedWaitMs = untrackedWaitMs;
     this.#git = git;
     this.#run = run;
     this.#grep = grep;
@@ -466,6 +485,8 @@ export class FileService {
   /**
    * Every file under the root, for "Go to file": in a repo, `git ls-files` of tracked files and
    * untracked ones not ignored; outside one, walkFiles. Opening one still goes through read.
+   * Untracked names that are slow to come (a home folder that is a repo) never hold up or lose
+   * the tracked ones: the list is `truncated` without them (#683).
    */
   async names(cwd: string): Promise<FileNames> {
     const { root, repo } = await this.#root(cwd);
@@ -474,15 +495,13 @@ export class FileService {
     if (repo) {
       // Tracked files first, then untracked ones not ignored, so untracked files cannot crowd
       // out tracked ones when the list is cut. A conflicted file is listed once per stage.
-      const listed = new Set<string>();
-      for (const which of [['--cached'], ['--others', '--exclude-standard']]) {
-        if (cut || listed.size > MAX_FILE_NAMES) break;
-        const r = await this.#names(root, ['ls-files', '-z', ...which]);
-        const names = r.stdout.split('\0');
-        // Empty after a whole list; when git was stopped, a name that may be cut short.
-        names.pop();
-        for (const n of names) if (n) listed.add(n);
-        cut = r.cut;
+      const tracked = await this.#names(root, ['ls-files', '-z', '--cached']);
+      const listed = new Set(listedNames(tracked.stdout));
+      cut = tracked.cut;
+      if (!cut && listed.size <= MAX_FILE_NAMES) {
+        const untracked = await this.#untracked(root);
+        for (const n of untracked.names) listed.add(n);
+        cut = untracked.cut;
       }
       paths = [...listed];
     } else {
@@ -490,6 +509,35 @@ export class FileService {
     }
     const truncated = cut || paths.length > MAX_FILE_NAMES;
     return { root, paths: truncated ? paths.slice(0, MAX_FILE_NAMES) : paths, truncated };
+  }
+
+  /**
+   * The repo's untracked names, as far as they have come in UNTRACKED_WAIT_MS: a slow listing goes
+   * on (until namesExec stops it), one at a time per repo, and what it found is used for a while.
+   */
+  async #untracked(root: string): Promise<Untracked> {
+    const kept = this.#untrackedKept.get(root);
+    let listing = kept && this.#now() < kept.until ? kept.listing : null;
+    if (!listing) {
+      const started = this.#now();
+      listing = this.#names(root, ['ls-files', '-z', '--others', '--exclude-standard'])
+        .then((r): Untracked => ({ names: listedNames(r.stdout), cut: r.cut }))
+        // The run is in the trace; the tracked names are worth more than an error.
+        .catch((): Untracked => ({ names: [], cut: true }))
+        .then((found) => {
+          const slow = this.#now() - started >= this.#untrackedWaitMs;
+          if (slow) entry.until = this.#now() + UNTRACKED_REUSE_MS;
+          else this.#untrackedKept.delete(root);
+          return found;
+        });
+      const entry = { until: Number.POSITIVE_INFINITY, listing };
+      this.#untrackedKept.set(root, entry);
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const waited = new Promise<Untracked>((resolve) => {
+      timer = setTimeout(() => resolve({ names: [], cut: true }), this.#untrackedWaitMs);
+    });
+    return Promise.race([listing, waited]).finally(() => clearTimeout(timer));
   }
 
   /**

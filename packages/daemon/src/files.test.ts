@@ -423,6 +423,61 @@ describe('FileService.names', () => {
     expect(asked).toEqual([['ls-files', '-z', '--cached']]);
   });
 
+  describe('when untracked files are slow to list (#683)', () => {
+    const slow = (others: (n: number) => ReturnType<NamesExec>) => {
+      const asked: string[] = [];
+      const clock = { now: 0 };
+      const service = new FileService(
+        new GitService(),
+        undefined,
+        () => clock.now,
+        undefined,
+        undefined,
+        async (_cwd, args) => {
+          asked.push(args[2] as string);
+          if (args[2] === '--cached') return { stdout: 'a.ts\0b.ts\0', cut: false };
+          return others(asked.filter((a) => a === '--others').length);
+        },
+        20,
+      );
+      return { service, asked, clock };
+    };
+
+    it('shows the tracked ones when git is stopped with nothing printed', async () => {
+      const { service } = slow(async () => {
+        throw new Error('git ls-files was stopped');
+      });
+      expect(await service.names(repo)).toMatchObject({ paths: ['a.ts', 'b.ts'], truncated: true });
+    });
+
+    it('does not wait for them, lists them once, and shows them when they are there', async () => {
+      let finish: (stdout: string) => void = () => {};
+      const { service, asked, clock } = slow(
+        () => new Promise((r) => (finish = (stdout) => r({ stdout, cut: false }))),
+      );
+      const partial = { paths: ['a.ts', 'b.ts'], truncated: true };
+      expect(await service.names(repo)).toMatchObject(partial);
+      expect(await service.names(repo)).toMatchObject(partial);
+      clock.now = 9_000;
+      finish('new.ts\0');
+      const whole = { paths: ['a.ts', 'b.ts', 'new.ts'], truncated: false };
+      expect(await service.names(repo)).toMatchObject(whole);
+      clock.now += 60_000;
+      expect(await service.names(repo)).toMatchObject(whole);
+      expect(asked.filter((a) => a === '--others')).toHaveLength(1);
+      // Old by now, so they are listed again.
+      clock.now += 5 * 60_000;
+      expect(await service.names(repo)).toMatchObject(partial);
+      expect(asked.filter((a) => a === '--others')).toHaveLength(2);
+    });
+
+    it('lists them anew each time in a repo where that is quick', async () => {
+      const { service } = slow(async (n) => ({ stdout: `new${n}.ts\0`, cut: false }));
+      expect((await service.names(repo)).paths).toContain('new1.ts');
+      expect((await service.names(repo)).paths).toContain('new2.ts');
+    });
+  });
+
   it('walks a folder outside any repo, skipping node_modules and .git', async () => {
     const plain = path.join(base, 'plain folder');
     mkdirSync(path.join(plain, 'src', 'deep'), { recursive: true });

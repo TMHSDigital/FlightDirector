@@ -248,7 +248,9 @@ export function FilesPanel({
             );
           })}
           {names && 'paths' in names && names.truncated && (
-            <li className="tree-note">Only the first {names.paths.length} files are searched.</li>
+            <li className="tree-note">
+              Only {names.paths.length} files are searched; this folder has more.
+            </li>
           )}
         </ul>
       ) : (

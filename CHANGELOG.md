@@ -11,6 +11,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 ### Fixed
 
 - **A flight that waits at "Do you trust this folder?" says so.** It stayed on "starting" with nobody told. Now it needs you, with a toast, and the Assistant knows why it waits (#706).
+- **Go to file works in a very large folder.** Where listing new files took over 15 seconds it always failed, and file paths in a tile were no links. The files git tracks now show at once, and new ones once they are listed (#683).
 - **A permission card goes when Claude Code no longer waits for it.** It stayed for up to a few minutes after, and Allow then did nothing. If Claude Code does not take an Allow, you are told that too (#704).
 
 ## 1.28.1 (2026-12-25)

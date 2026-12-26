@@ -18,11 +18,10 @@
 <meta property="og:image:alt" content="The FlightDirector board: four flights in tiles, three working and billing-service framed in red because it needs you">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="brand/mark.svg" type="image/svg+xml">
-<link rel="stylesheet" href="demo.css">
-<link rel="stylesheet" href="style.css">
 <script>document.documentElement.classList.add('js', 'demo-on')</script>
+<link rel="stylesheet" href="style.css">
 <script src="demo.js" defer onerror="document.documentElement.classList.remove('demo-on')"></script>
-<script src="rail.js" defer></script>
+<script src="site.js" defer></script>
 </head>
 <body>
 {{rail}}
@@ -78,9 +77,9 @@
 <p class="tab"><span>Missions</span></p>
 <h2>Or hand over a goal, and answer only what comes up.</h2>
 <p class="lead">In a mission, a Flight Director plans the work, runs a crew of flights, and brings the result back to your branch.</p>
-<ol class="strip"><li><figure class="real"><picture><source type="image/avif" srcset="img/plan.avif"><img src="img/plan.webp" width="588" height="766" alt="A mission's plan: three members, each with its task and the files it owns, and the buttons Approve and Change." loading="lazy" decoding="async"></picture><figcaption>Picture of the real app</figcaption></figure><div><h3>You approve the plan</h3><p>Pick a repo and write a goal. A Flight Director proposes a crew: each member, its task, and the files it owns. Nothing starts until you say yes.</p></div></li>
-<li><figure class="real"><picture><source type="image/avif" srcset="img/allow.avif"><img src="img/allow.webp" width="588" height="766" alt="A permission card in the mission: api wants to run npm install refunds-kit, with Allow, Allow like this, and Deny." loading="lazy" decoding="async"></picture><figcaption>Picture of the real app</figcaption></figure><div><h3>You answer what comes up</h3><p>Each member works in its own git worktree. When one needs a permission, you see the whole command on a card.</p></div></li>
-<li><figure class="real"><picture><source type="image/avif" srcset="img/landed.avif"><img src="img/landed.webp" width="588" height="766" alt="The same mission, landed on main, with each member of the crew stopped." loading="lazy" decoding="async"></picture><figcaption>Picture of the real app</figcaption></figure><div><h3>It lands on your branch</h3><p>The Director merges the crew's work, runs the tests, and moves your branch forward. It never pushes.</p></div></li></ol>
+<ol class="strip"><li><figure class="real"><a class="zoom" href="img/plan.webp"><picture><source type="image/avif" srcset="img/plan.avif"><img src="img/plan.webp" width="588" height="766" alt="A mission's plan: three members, each with its task and the files it owns, and the buttons Approve and Change." loading="lazy" decoding="async"></picture></a><figcaption>Picture of the real app</figcaption></figure><div><h3>You approve the plan</h3><p>Pick a repo and write a goal. A Flight Director proposes a crew: each member, its task, and the files it owns. Nothing starts until you say yes.</p></div></li>
+<li><figure class="real"><a class="zoom" href="img/allow.webp"><picture><source type="image/avif" srcset="img/allow.avif"><img src="img/allow.webp" width="588" height="766" alt="A permission card in the mission: api wants to run npm install refunds-kit, with Allow, Allow like this, and Deny." loading="lazy" decoding="async"></picture></a><figcaption>Picture of the real app</figcaption></figure><div><h3>You answer what comes up</h3><p>Each member works in its own git worktree. When one needs a permission, you see the whole command on a card.</p></div></li>
+<li><figure class="real"><a class="zoom" href="img/landed.webp"><picture><source type="image/avif" srcset="img/landed.avif"><img src="img/landed.webp" width="588" height="766" alt="The same mission, landed on main, with each member of the crew stopped." loading="lazy" decoding="async"></picture></a><figcaption>Picture of the real app</figcaption></figure><div><h3>It lands on your branch</h3><p>The Director merges the crew's work, runs the tests, and moves your branch forward. It never pushes.</p></div></li></ol>
 </section>
 
 <section class="place" id="trailer" aria-label="Trailer">
@@ -96,7 +95,7 @@
 <li><h3>It is still Claude Code</h3><p>Each flight is the real <code>claude</code> in its own folder, with your slash commands, skills, sign-in, and permission modes.</p></li>
 <li><h3>Start the morning in one click</h3><p>A saved launch starts several flights, each with its own folder, first prompt, and git worktree. Or start one from a GitHub issue.</p></li>
 <li><h3>Read the work where it was done</h3><p>Files with git colors, side by side diffs, commits, and pull request checks sit beside the terminal. The Git view only reads.</p></li></ul></div>
-<div><figure class="real"><picture><source type="image/avif" srcset="img/diff-800.avif 800w, img/diff-1590.avif 1556w" sizes="(max-width: 900px) 96vw, 60vw"><img src="img/diff-800.webp" width="1556" height="900" alt="A flight's terminal beside the diff of a file it changed, with the added lines in green." loading="lazy" decoding="async"></picture><figcaption>Picture of the real app</figcaption></figure><div class="also-in"><h3>Also in the app</h3><ul class="also"><li>One prompt typed into many flights at once</li>
+<div><figure class="real"><a class="zoom" href="img/diff-1590.webp"><picture><source type="image/avif" srcset="img/diff-800.avif 800w, img/diff-1590.avif 1556w" sizes="(max-width: 900px) 96vw, 60vw"><img src="img/diff-800.webp" width="1556" height="900" alt="A flight's terminal beside the diff of a file it changed, with the added lines in green." loading="lazy" decoding="async"></picture></a><figcaption>Picture of the real app</figcaption></figure><div class="also-in"><h3>Also in the app</h3><ul class="also"><li>One prompt typed into many flights at once</li>
 <li>Claude's questions on cards you can pick from</li>
 <li>Rules that always ask you, or always refuse</li>
 <li>Each flight's tokens, and how much of your plan is used</li>
@@ -108,12 +107,12 @@
 
 <section class="place phone" id="phone" aria-label="Phone">
 <p class="tab"><span>Phone</span></p>
-<div class="split"><figure class="real"><div class="crop"><picture><source type="image/avif" srcset="img/phone.avif"><img src="img/phone.webp" width="780" height="1688" alt="The phone page: the Assistant's last reply and its box, and a permission card with Allow and Deny under Waiting on you." fetchpriority="low"></picture></div><figcaption>Picture of the real page</figcaption></figure><div><h2>From your phone, with care.</h2><p>Usable but unstable, and off by default. The board, your cards, and the Assistant on a phone or in another PC’s browser, over your own Tailscale network. It is awkward by touch and has rough edges.</p><p><a href="guide/device-access.html">How to set it up</a></p></div></div></section>
+<div class="split"><figure class="real"><div class="crop"><a class="zoom" href="img/phone.webp"><picture><source type="image/avif" srcset="img/phone.avif"><img src="img/phone.webp" width="780" height="1688" alt="The phone page: the Assistant's last reply and its box, and a permission card with Allow and Deny under Waiting on you." fetchpriority="low"></picture></a></div><figcaption>Picture of the real page</figcaption></figure><div><h2>From your phone, with care.</h2><p>Usable but unstable, and off by default. The board, your cards, and the Assistant on a phone or in another PC’s browser, over your own Tailscale network. It is awkward by touch and has rough edges.</p><p><a href="guide/device-access.html">How to set it up</a></p></div></div></section>
 <section class="place new" id="new" aria-label="What's new">
 <p class="tab"><span>What's new</span></p>
 <h2>What's new in {{version}}</h2><p class="when">Released {{date}}. The app updates itself from GitHub.</p>
 {{news}}
-<ul class="plain">{{older}}</ul><p><a href="https://github.com/TMHSDigital/FlightDirector/blob/main/CHANGELOG.md">The whole changelog</a></p></section>
+<ul class="plain">{{older}}</ul><p><a href="whats-new.html">Every release</a></p></section>
 
 <section class="place half" id="security" aria-label="Security">
 <p class="tab"><span>Security</span></p>

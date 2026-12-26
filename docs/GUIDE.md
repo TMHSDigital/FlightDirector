@@ -1,18 +1,202 @@
 # Using FlightDirector
 
-What the board shows, how permission cards work, device access, and every key and action. The guide in the app (`F1`) covers the same ground, with your own hotkeys.
+How to install FlightDirector, start your first flight, and use the rest: launches, missions, the Assistant, settings, and every key and action. The guide in the app (`F1`) covers the same ground, with your own hotkeys.
+
+## Getting started
+
+From the installer to a first flight takes a few minutes.
+
+### What you need
+
+- Windows 10 or 11, x64.
+- [Claude Code](https://docs.anthropic.com/en/docs/claude-code), with `claude` on your `PATH`.
+- [Git for Windows](https://git-scm.com/download/win). It also brings the `curl` that Claude Code uses to report to FlightDirector.
+- Optional: the [GitHub CLI](https://cli.github.com/) (`gh`), signed in. It adds pull request checks, the **Issue** picker, and your own repos in **Clone a repo...**
+
+### Install it
+
+1. Download `FlightDirector Setup <version>.exe` from the [latest release](https://github.com/TMHSDigital/FlightDirector/releases/latest).
+2. Run it. It installs for your user only and needs no admin rights. It is not code-signed: if SmartScreen warns you, choose **More info**, then **Run anyway**.
+3. FlightDirector opens on an empty board. If a program it needs was not found, the board says which one and what needs it. Install it, then quit FlightDirector and start it again.
+
+The app updates itself from GitHub Releases: **Restart to update** in Settings, Updates installs a new version when there is one.
+
+### Start your first flight
+
+1. Click **+ Flight** and pick a project's folder. A flight is one Claude Code session in that folder, in a tile of its own.
+2. If Claude asks whether you trust the folder, answer in the tile.
+3. If Claude Code is not signed in, the line at the foot of the sidebar says so. Click it: Claude Code's own sign-in opens in a tile.
+4. Type what you want done, as you would in a terminal. It is the real `claude`, with your slash commands, skills, and settings.
+
+To go on with a conversation you had in a terminal or VS Code, click **Continue** on the empty board, or choose **Past conversation...** on the folder's row in **Launch**.
+
+### When it needs you
+
+A flight that stops to ask turns red, with a toast if FlightDirector is not in front. Its question is on a card under **Waiting on you**, at the top of the flight list. Answer there or in the tile. `Ctrl+Alt+F12` takes you to the next flight that needs you, from any app. [Status dots and permission cards](#status-dots-and-permission-cards) has the rest.
+
+### Run several
+
+Start more flights the same way, or several at once with **Launch**. **Layout** at the foot of the sidebar shows 1, 2, 4, or 8 tiles, or a list. Two flights in one project can get in each other's way: tick **Worktree** in **Launch** to give one its own copy of the files, on its own branch. [Saved launches](#saved-launches) starts a whole set with one click.
+
+### Close the window, or quit
+
+Closing the window hides FlightDirector in the tray, and your flights go on. **Quit** in the tray menu, or `Ctrl+Shift+Q`, stops every flight. Next time, a banner offers to resume each one with its conversation. Nothing restarts without asking.
 
 ## Status dots and permission cards
 
-Status dots: red means a flight is blocked on you (a permission prompt, a question from Claude, a menu left open in its tile, or an MCP server asking for input) and raises a toast; green means a run finished and you have not looked at it yet; pulsing blue means working; a slowly pulsing blue ring means its turn ended but a subagent or shell it started still runs (background); a dashed ring means it waits on a schedule it set, such as `/loop` (scheduled); an amber ring means it stopped at the usage limit and continues by itself when the limit resets (paused); a hollow ring means idle; gray means starting, and a ring with a slash through it that it has exited; amber means the flight's `claude` process crashed, which raises one toast.
+### Status dots
+
+- **Red**: the flight is blocked on you (a permission prompt, a question from Claude, a menu left open in its tile, or an MCP server asking for input). It raises a toast.
+- **Green**: a run finished, and you have not looked at it yet.
+- **Pulsing blue**: working.
+- **Slowly pulsing blue ring**: its turn ended, but a subagent or shell it started still runs (background).
+- **Dashed ring**: it waits on a schedule it set, such as `/loop` (scheduled).
+- **Amber ring**: it stopped at the usage limit and continues by itself when the limit resets (paused).
+- **Hollow ring**: idle.
+- **Gray**: starting.
+- **Ring with a slash through it**: it has exited.
+- **Amber**: the flight's `claude` process crashed. It raises one toast.
+
+### Permission cards
 
 When a flight asks for a permission, a card under **Waiting on you** at the top of the flight list shows the whole command, with tags for what a shell command may do beyond reading in its folder (deletes or overwrites, publishes, outside its folder, cannot be checked, git writes, network), or for an edit the change it would make, with **Allow** and **Deny**, so you can answer every flight in one place. Each is for that one call. **Allow like this** also allows calls like it from that flight until it ends: the card says exactly how much that covers, and it is missing where a call should always ask (a chained command, anything outside the flight's folder, an agent's call, one of your own rules). The flight's row then says how many answers are remembered; click it to see them and take them back. Claude's own prompt stays in the flight's tile, and answering there works too. With the flight list collapsed, a red count on the rail says how many wait. A mission's flights ask under their mission, where **Allow like this** holds for the whole mission.
 
+### Prompts that run out
+
 In a flight that otherwise asks nothing, Claude Code waits only two minutes for two kinds of permission and then blocks the call: a removal its own safety check stops, such as `rm -rf "$DIR"/*`, and the call after three in a row that auto mode blocked. FlightDirector stops that countdown, so the prompt waits until you answer. **Keep a permission prompt waiting** in Settings, Claude Code sets a limit instead: 30 minutes, 10 minutes, or Claude Code's own two. The card then says how long is left, and an arrow key in the flight's tile keeps it waiting. When the time runs out the call is blocked, the card goes, and **Not run** at the top of the flight list says which flight went on and what it did not run, with a toast. **Go to tile** takes you there to tell it what you want.
+
+### Question cards
 
 When Claude asks a question with options, a **question card** shows there too: pick an option for each question, or **Other** to write your own, then **Answer**. The menu in the flight's tile still works, and the first answer wins. A paired phone shows question cards too.
 
+### The ask window
+
 A flight's question, and anything the Assistant needs your OK for, also opens in a window over the board, one at a time. It waits until you stop typing in a terminal, so no key meant for Claude lands in it. **Answer later** (or Esc) puts it away until something new asks, and the cards stay in the sidebar; `Ctrl+Alt+P` opens it again. Turn it off with **Open a window when a flight or the Assistant asks you something** in Settings, Notifications.
+
+## Saved launches
+
+A launch starts several flights at once. Save it, and the same set starts with one click.
+
+![Launch, opened from Save as launch: a flight's folder, color, worktree branch, and name ready to save](images/save-launch.png "Save as launch, filled in from a flight")
+
+### Make one
+
+1. Click **Launch**, or press `Ctrl+Shift+L`.
+2. Add folders with **Add folders...**, from **Recent**, or with **Clone a repo...** Each folder is a row, and each ticked row becomes a flight.
+3. Set what they start with: a first prompt, a permission mode, a model, and extra folders Claude may use. All of it is optional.
+4. Type a name beside **Save launch** and click it. Or click **Launch** to start the flights without saving.
+
+Flights that already run can become a launch too: choose **Save as launch...** in a flight's menu, or select several flights and use the bar at the foot of the list.
+
+### Start one
+
+Click its name under **Saved launches** in the sidebar. To change one first, open **Launch** and pick it at the top. **Delete** there removes it.
+
+A saved launch always starts new conversations.
+
+### What each row can have
+
+- **A name and a color**, for the flight's tab and toasts.
+- **Its own prompt.** The **Prompt** button gives the flight a first prompt of its own, in place of the shared one.
+- **An issue.** In a repo with open GitHub issues, **Issue...** makes the one you pick the flight's first prompt and names its worktree branch `issue-<number>`. It needs `gh`, signed in.
+
+### Worktrees
+
+Tick **Worktree** on a row to run the flight in its own git worktree: a second folder of the same repo, on its own branch, so two flights never edit the same files on disk. **Branch** names it and **From** says where a new branch starts. An existing branch is checked out, and launching again uses the worktree that is there.
+
+Worktrees go in a `.flights` folder beside each repo, unless you choose another place in Settings, Worktrees. A new worktree has only what git tracks. In Settings, Repos you can list ignored files to copy into each one, such as `.env`, and a setup step for Claude to run first, such as `pnpm install`.
+
+When a flight has ended, **Remove worktree** deletes the folder and keeps the branch. It asks again if there are uncommitted changes.
+
+## Missions
+
+In a mission you write a goal. A **Flight Director** plans the work, runs a crew of flights, and brings the result back to your branch.
+
+### Start one
+
+1. Click **Mission**, or press `Ctrl+Shift+M`.
+2. Choose the repo.
+3. Write the goal in plain words, or start from a template, such as **More tests**, **Docs**, or **Security review**.
+4. Click **Start mission**.
+
+The Flight Director reads the repo and proposes a crew. You can talk to it in its tile like any other flight.
+
+### Approve the plan
+
+![A mission's plan: three members, each with its task and the files it owns, with Approve and Change](images/mission-plan.png "A plan, waiting for your yes")
+
+The plan lists each member, its task, and the files it owns. **Approve** starts the crew. **Change...** tells the Director what to do differently. No member starts until you approve.
+
+### While it runs
+
+- Each member works in its own worktree, on its own branch.
+- A member cannot edit a file that another member owns. The edit is refused, and the member is told to ask the Director.
+- When a member needs a permission, its card comes up under the mission. **Allow like this** covers calls like it for the rest of the mission, and the card says which.
+- Click the mission's name in the sidebar for its view: the plan, the crew, the permissions, and a log of every step.
+
+### Landing
+
+![The mission view after landing: the goal, the crew with each member's task and files, and the log](images/mission-view.png "The mission, after it landed")
+
+When the crew is done, the Director merges the work, runs the tests, and moves your base branch forward. It only ever fast-forwards, and it never pushes. If your checkout has uncommitted changes, the landing waits. Afterwards the crew's worktrees and branches are removed, and the Director stays so you can ask it about the work.
+
+If the Director ends before landing, the mission offers **Resume the Director** and **Abandon mission...**, which lands nothing.
+
+### Advanced
+
+**Advanced** in the mission form sets the base branch, permission mode, model, the most members at once (6 unless you change it, 12 at most), the test command, and instructions for the Director. **Require a recorded check before landing** makes the Director record what it ran and what it showed. **Write the crew yourself** skips the planning.
+
+**Save mission** keeps it all under **Saved launches**. **Mission history** lists past missions, and **Start a mission like this...** in one opens the form filled in with its goal and options.
+
+## The Assistant
+
+The Assistant is one more Claude Code session, pinned at the top of the flight list. It can see the whole board. It starts with the app, keeps its conversation, and uses no tokens while it waits for you.
+
+### Ask it
+
+Click its row, or press `Ctrl+Alt+F11` from any app, and ask in plain words:
+
+- What needs me?
+- What did each flight do today?
+- How is the refunds mission going?
+- Which issues are open in this repo?
+- Start a flight on the login bug.
+
+Its row says what it is doing and for how long. You can write to it while it works: it reads that after the step it is on. **Stop** ends what it is doing and keeps the conversation.
+
+**Quick actions** above its terminal send a saved prompt with one click. **Repeat...** runs one every few minutes, always in Limited. Add your own in Settings, Assistant.
+
+### Limited
+
+![The ask window over the board: the Assistant asks to start one flight and why, with Allow, Deny, and Answer later](images/assistant-asks.png "The Assistant asks before it starts a flight")
+
+It starts in Limited. By itself it can start launches and missions, type a prompt into a flight that waits for its next one, and stop flights. It asks you first, on a card, for:
+
+- a start with a looser permission mode than yours, or with Claude in Chrome
+- a start in a whole drive, your home folder, or FlightDirector's own data
+- a start when 12 flights already run
+- stopping a flight that waits on you
+- closing a flight, removing a worktree, or cloning a repo
+
+In Limited it never answers a permission card, approves a plan, lands a mission, or changes a setting.
+
+### Full
+
+![Settings, Assistant: its permission mode and model, Limited and Full, and the warning shown before Full](images/settings-assistant.png "Settings, Assistant, with the warning before Full")
+
+**Full: let the Assistant act as me** in Settings, Assistant lets it do those things too, without asking. Stopping or closing a flight that waits on you still asks. Full is off until you tick a warning and turn it on.
+
+It is dangerous. Anything the Assistant reads, such as an issue, a README, or a flight's output, could steer it into allowing or deleting something you would not. Each time FlightDirector starts, it is back in Limited until you choose **Keep Full**.
+
+### Keep it away from some flights
+
+**Hands off** in a flight's menu, or a folder under **Hands off** in Settings, Assistant, keeps flights to yourself. The Assistant can read them but not act on them, in Full too.
+
+### See what it did, or turn it off
+
+**The Assistant log** in Settings, Assistant lists everything it did, with the prompts it typed. Untick **Run the Assistant** on the same page to stop it and remove its row.
+
+To reach it while you are away, see [Remote Control](#remote-control-the-assistant-from-claude-duet).
 
 ## Remote Control: the Assistant from Claude Duet
 
@@ -27,25 +211,37 @@ Turn on **Reachable from Claude Duet** in Settings, Assistant, then **Restart th
 
 ## Device access
 
-For a phone, or another PC's browser. Usable but unstable: it works, but it is awkward by touch and has rough edges. With it on, a paired device can watch and type into flights, answer permission cards, approve plans, start and stop flights and missions (and change or abandon a mission's plan), save files in a flight's folder with the Files view editor, schedule **Continue at...** and cancel queued prompts, and talk to the Assistant at whatever level it runs, Full included, where it acts as you. Settings, the Assistant's level, and pairing stay at the PC. A paired phone is nearly as powerful as sitting at the PC, so remove a lost phone at once (Settings, Devices).
+For a phone, or another PC's browser. Usable but unstable: it works, but it is awkward by touch and has rough edges.
+
+### What a paired device can do
+
+With it on, a paired device can watch and type into flights, answer permission cards, approve plans, start and stop flights and missions (and change or abandon a mission's plan), save files in a flight's folder with the Files view editor, schedule **Continue at...** and cancel queued prompts, and talk to the Assistant at whatever level it runs, Full included, where it acts as you. Settings, the Assistant's level, and pairing stay at the PC. A paired phone is nearly as powerful as sitting at the PC, so remove a lost phone at once (Settings, Devices).
+
+### Set it up
 
 1. Install [Tailscale](https://tailscale.com/) on the PC and on the phone or other PC, signed in to the same tailnet.
 2. In **Settings**, **Devices**, tick **Turn on device access**, then **Set up for me**: FlightDirector runs the one `tailscale serve` command that sends your tailnet's https on port 8443 to it (or copy the command and run it yourself).
 3. **Pair a device** shows a QR code. Scan it with the phone's camera, then press **Allow** at the PC after checking the tailnet login and the device's name. The code works once, for five minutes.
 4. On another PC there is no camera to scan with: with Tailscale on, open the address shown under the QR code in its browser and type the code shown there, then press **Allow** at the first PC. In a wide window the flight list stays beside the terminal, and beside Files and Git. Do not pair a PC that other people use.
 
-With FlightDirector on two PCs, each board shows its own flights. Pair each PC's browser with the other to reach both; **Reachable from Claude Duet** (Settings, Assistant) reaches either PC's Assistant without Tailscale; and **Move to another computer...** takes the work itself along.
-
-It is off by default, never reachable from the public internet, and a paired phone can be removed at once in the same place. The [security model](SECURITY-MODEL.md) has the rest.
-
 | | |
 | --- | --- |
 | <img src="images/phone.png" width="300" alt="The phone page at a phone's size: the Assistant's reply and box, and a permission card for credit-notes under Waiting on you with Allow and Deny, above the saved launches and Recent; Flights, Terminal, and Files and Git along the bottom"> | ![Settings, Devices: the usable but unstable note, device access turned on, Tailscale sending the demo tailnet's address to FlightDirector, and a pairing QR code with, for another PC, the address and code to type](images/settings-phone.png) |
 | **The phone page.** Cards, the Assistant, and every flight, with a terminal one tap away. | **Settings, Devices.** Turn it on, let the app set up Tailscale Serve, and pair. |
 
+### Two PCs
+
+With FlightDirector on two PCs, each board shows its own flights. Pair each PC's browser with the other to reach both; **Reachable from Claude Duet** (Settings, Assistant) reaches either PC's Assistant without Tailscale; and **Move to another computer...** takes the work itself along.
+
+### Is it safe
+
+It is off by default, never reachable from the public internet, and a paired phone can be removed at once in the same place. The [security model](SECURITY-MODEL.md) has the rest.
+
 ## Connected apps
 
 For another app on this PC that shows your flights, such as a personal assistant. It is off by default.
+
+### Connect an app
 
 1. In **Settings**, **Connected apps**, tick **Let connected apps look in**, then **Connect an app**.
 2. In the other app, choose to connect to FlightDirector. It shows six digits.
@@ -79,6 +275,111 @@ A flight that waits for your answer gets no message until you have answered it. 
 
 Only apps on this PC can connect, and **Remove** ends one at once. If FlightDirector says two programs connected as your app, and you did not start it twice, remove the app and connect it again.
 
+## Settings
+
+**Settings** is at the bottom of the sidebar. Pick a page on the left, or type in **Search settings**: part of a setting's name, or a word like "chrome" or "trace". A result opens its page with the setting outlined.
+
+### Notifications
+
+FlightDirector always raises a toast when a flight needs you while the app is not in front, unless you muted the flight.
+
+- **Toast when a flight finishes while FlightDirector is not in front.** One for each finished run. Off unless you turn it on.
+- **Toast when a flight's pull request checks fail.** Once, when running checks end in a failure. It needs the GitHub CLI (`gh`), signed in. Off unless you turn it on.
+- **Open a window when a flight or the Assistant asks you something.** On. Untick it to keep questions on their cards in the sidebar only.
+
+### Font size
+
+One size for every tile, pop-out, diff, and the file editor.
+
+### Hotkeys
+
+Change any hotkey. The defaults are in [Hotkeys and controls](#hotkeys-and-controls).
+
+### Worktrees
+
+Where launch worktrees go: a `.flights` folder beside each repo, or one folder you choose.
+
+- **Remove clean worktrees.** Below is a list of the worktrees on disk. This removes every one that has no uncommitted changes and no running flight. Their branches stay.
+
+### Prompts
+
+Follow-ups you send often, such as "Run the tests and fix what fails". Each is a chip above the prompt boxes. A click fills it in, and nothing is sent until you send it.
+
+### Missions
+
+What a new mission starts with. You can still change it for each mission.
+
+- **Members at most.** How many members a Flight Director may run at once: 6 unless you change it, and 12 at most.
+- **Permission mode.** How much the Director and its members may do without asking.
+- **Model.** The model they use. Empty uses your Claude Code default.
+- **Instructions for every Director.** Added to each Director's brief.
+- **Goal templates.** Your own goals to start from, beside the built-in ones.
+
+### Repos
+
+Defaults for one repo. Launches and missions there start from them.
+
+- **Base branch, Members at most, Permission mode, and Test command.** What a launch or mission in this repo begins with.
+- **Worktree folder.** Where this repo's worktrees go, if not where Settings, Worktrees says.
+- **Files to copy into new worktrees.** Files that git ignores, such as `.env`, one path a line. They are copied into each new worktree.
+- **Setup step for new worktrees.** Such as `pnpm install`. It goes first in the flight's first prompt, so Claude runs it. FlightDirector never does.
+- **Instructions for this repo's Director.** Added after the ones for every Director.
+
+### Rules
+
+Calls that are never allowed, or that always ask you. They hold in every flight, whatever its permission mode.
+
+- **Add rule.** Match a command from its start, such as `git push`, or a file, such as `.env`. Each part of a chained command is checked, and a command that cannot be read for sure asks you.
+
+What a script does inside is not seen, so a rule stops the ordinary case. It is not a wall.
+
+### Assistant
+
+[The Assistant](#the-assistant) says what each of these means in use.
+
+- **Run the Assistant.** On. Turning it off stops it and takes its row away.
+- **Its permission mode and Its model.** For the Assistant's own session, from the next time it starts.
+- **Let it use Claude in Chrome.** Its session may use your Chrome through the Claude in Chrome extension, with your sign-ins. Off unless you turn it on.
+- **Remote Control.** **Reachable from Claude Duet** starts the Assistant so that you can reach it while you are away. **Session name** is what it is called there, and **Also every flight** does the same for each flight. See [Remote Control](#remote-control-the-assistant-from-claude-duet).
+- **Hands off.** Folders whose flights the Assistant may read but never act on.
+- **What it may do.** **Limited: it asks me first**, or **Full: let the Assistant act as me**.
+- **In Full, let it answer cards from a flight's agents.** Off unless you turn it on. Those cards are yours alone otherwise.
+- **The Assistant log.** Everything it did in the app.
+- **Quick actions.** Your own prompts for it, one click each.
+
+### Devices
+
+Use FlightDirector from a phone or another PC's browser. See [Device access](#device-access).
+
+### Connected apps
+
+Let another app on this PC show your flights. See [Connected apps](#connected-apps).
+
+### Claude Code
+
+- **Sign in to Claude Code.** Runs Claude Code's own sign-in in a tile. FlightDirector never sees a token.
+- **Show the plan's usage.** Shows how much of your Claude plan is used at the foot of the flight list. It takes the place of your own status line inside flights.
+- **Run what flights start at low priority.** Tests, builds, and scripts that flights start give way to your own programs.
+- **Keep a permission prompt waiting.** How long a prompt waits that Claude Code would block after two minutes: until you answer, 30 minutes, 10 minutes, or Claude Code's own two.
+
+### Updates
+
+The version you run. **Check now** looks for a newer one, and **Restart to update** installs it.
+
+### Logs
+
+- **Record a bug.** Logs in detail for a few minutes while you make the problem happen.
+- **Copy diagnostics.** Puts a short report for a bug on the clipboard, with folder paths, names, and tokens removed.
+- **Send feedback.** Write a bug report or an idea, then open it on GitHub to submit it.
+- **Detailed logging.** A step-by-step record of what the app does, kept on this PC. Off unless you turn it on. **Include content** also writes what you type and what terminals show, so turn it off again before you share a log. **Delete traces** removes the record.
+- **Activity record.** What each flight ran and edited, with secrets taken out. It goes when you close the flight.
+- **Read the logs.** Shows the detailed record and the app's own messages in Settings, with **Daemon errors** listed above.
+- **Open logs folder.** Where the app's own messages are kept, in `daemon.log`.
+
+### About
+
+What the license allows, the license and third-party notices, the changelog, support, and donations.
+
 ## Hotkeys and controls
 
 Every hotkey can be changed under **Settings**, at the bottom of the sidebar. Keys a terminal needs, such as `Ctrl+R`, `Ctrl+W`, and `Ctrl+K`, always go to the focused flight, so a hotkey needs two of Ctrl, Alt, and Shift, or a function key.
@@ -107,7 +408,7 @@ Every hotkey can be changed under **Settings**, at the bottom of the sidebar. Ke
 | The usage line at the foot of the flight list | How much of your Claude plan's most used window (5-hour, weekly, or a spend limit) is used and when it resets; hover for every window. Amber from 80%, with a toast at 90%. Shown once a flight has reported it, for claude.ai plans; turn it off with **Show the plan's usage** in Settings, Claude Code. |
 | **Activity** at the bottom of the sidebar | What happened across all flights and missions since the app started, newest first, with what is new since you last looked. Click a line to go to that flight or mission. |
 | Resume banner after a restart | **Resume** or **Dismiss** each previous flight, or **Resume all** and **Dismiss all**. Nothing restarts without asking. |
-| `Ctrl+Alt+1/2/4/8` | Switch to a 1, 2, 4, or 8 tile layout. |
+| `Ctrl+Alt+1/2/4/8` | Switch to a 1, 2, 4, or 8 tile layout: `Ctrl+Alt+2` shows two tiles, `Ctrl+Alt+4` four, and `Ctrl+Alt+8` eight. |
 | `Ctrl+Alt+K` | Go to a flight by typing part of its name or folder. Type `>` first for a command: an app action (with its hotkey) or a flight's own, such as "Stop: api". Type `?` first to search every flight's terminal text: pick a line to open that flight with Find on it. |
 | `Ctrl+Alt+F12` (from any app) | Jump to the next flight that needs you, then to finished runs you have not seen. |
 | `Ctrl+Alt+F10` | Back to the flight you were on before. Press it again to go back and forth between the two. The switcher also lists the flights you were last on first, after those that need you. |
@@ -126,3 +427,57 @@ Every hotkey can be changed under **Settings**, at the bottom of the sidebar. Ke
 | `Ctrl+Shift+Q` or tray menu Quit | Stop every flight and exit; asks first if any flight is working or a file you are editing has unsaved changes. |
 | **?** at the bottom right of the sidebar, or `F1` | A guide to the whole app: what each status dot means, launches, worktrees, missions, layouts, Files and Git, and your hotkeys. Rest the pointer on any control that is not obvious for a tooltip. |
 | **Settings** (bottom of the sidebar) | Pages picked from a list on the left, with **Search settings** above it: type part of a setting's name, or a word like "chrome" or "trace", and pick a result to open its page with the setting outlined. **Notifications**: a toast for each finished run. **Font size**: for every tile, pop-out, diff, and the editor. **Hotkeys**. **Worktrees**: where launch worktrees go, and the ones still on disk, each with **Remove**, and **Remove clean worktrees** for all those with no uncommitted changes at once. **Prompts**: follow-ups you send often, such as "Run the tests and fix what fails". Each is a chip above the list view's prompt box, the box for flights selected in the flight list, and a launch's first prompt: a click fills it in, and nothing is sent until you send it. **Missions**: what new missions start with (members at most, permission mode, model), your goal templates, and instructions for every Director. **Rules**: calls that are never allowed, or that always ask you, in every flight (`git push`, `.env`), whatever its permission mode. **Repos**: each repo's own defaults for launches and missions there (base branch, worktree folder, permission mode, a mission's test command and member cap, gitignored files to copy into new worktrees, a setup step Claude runs first there, and instructions for its Directors). **Assistant**: whether it runs, its permission mode and model, Claude in Chrome for it, Limited or Full, its log, and its quick actions. **Devices**: device access, Tailscale Serve, and paired phones. **Claude Code**: how long its sign-in is good for, **Sign in to Claude Code**, and **Show the plan's usage**: the foot of the flight list shows how much of your plan's 5-hour and weekly usage is used and when it resets, amber from 80%, with a toast at 90%. It works by giving each flight a status line, in place of your own. **Updates**: the version, and updates from GitHub Releases (**Check now**, **Restart to update**). **Logs**: **Open logs folder**, **Copy diagnostics** (a short report for a bug report, with folder paths, names, and tokens removed), **Support page** (opens [`SUPPORT.md`](../SUPPORT.md) on GitHub), **Send feedback** (a bug or an idea, opened on GitHub's new-issue page filled in, for you to submit), **Detailed logging** (a trace of everything the app does, off unless you turn it on, for a bug that is hard to pin down, with **Delete traces** to remove what it wrote), and **Record a bug** (the same trace for a few minutes while you make the bug happen, then off again). **About**: what the license allows, the license and third-party notices, the changelog, support and security links, and donations. |
+
+## Troubleshooting
+
+### A flight stays on "starting"
+
+FlightDirector learns a flight's status from Claude Code's hooks. If none arrive within 20 seconds, the row says **No status from Claude: hooks are not reaching FlightDirector**.
+
+1. If Claude asks in the tile whether you trust the folder, answer that first.
+2. Check that Git for Windows is installed. Its `curl` reports that a session started.
+3. Check that hooks are not turned off in your Claude settings (`disableAllHooks`), or limited to managed ones by a policy.
+
+### "claude was not found on PATH"
+
+Flights cannot start without Claude Code. Install it, and check in a new terminal that `claude --version` answers. Then quit FlightDirector from the tray menu and start it again: it reads `PATH` only when it starts.
+
+### The first prompt was not typed
+
+Without `curl`, Claude Code cannot say that a session started, so a launch does not type its first prompt. Choose **Send first prompt** on the flight once Claude is ready. Installing Git for Windows and starting FlightDirector again fixes it.
+
+### "Not signed in", or a flight that stops at once
+
+Click the sign-in line at the foot of the sidebar, or **Sign in to Claude Code** in Settings, Claude Code. Then choose **Resume** or **Start again** on the flight.
+
+### A flight stopped at the usage limit
+
+**Continue at...** in its menu types "continue" into it when the limit resets. An amber ring means that is already set. **Cancel continue** leaves it to you.
+
+### A call was blocked before I answered
+
+Claude Code blocks some calls after two minutes. FlightDirector keeps those prompts waiting, unless **Keep a permission prompt waiting** in Settings, Claude Code is set to a time. **Not run** at the top of the flight list names the flight and the call. Go to its tile and tell it what you want.
+
+### No pull request checks, or no Issue picker
+
+Both need the GitHub CLI. Install [gh](https://cli.github.com/), run `gh auth login`, then quit FlightDirector and start it again.
+
+### A mission does not land
+
+The landing waits while your checkout of the base branch has uncommitted changes. Commit or stash them. If the Director has ended, choose **Resume the Director** in the mission.
+
+### The window is gone, but flights still run
+
+Closing the window hides it in the tray. Click the tray icon, or press `Ctrl+Alt+Space`. To stop everything, choose **Quit** in the tray menu.
+
+### SmartScreen warns about the installer
+
+The installer is not code-signed. Choose **More info**, then **Run anyway**. Download it only from the [releases page](https://github.com/TMHSDigital/FlightDirector/releases).
+
+### Report a bug
+
+1. Use **Record a bug** in Settings, Logs, and make the problem happen.
+2. Click **Copy diagnostics for the recording**. Folder paths, names, and tokens are replaced, but read it before you post it.
+3. Open an [issue](https://github.com/TMHSDigital/FlightDirector/issues/new/choose) with the steps and that report. Questions go to [Discussions](https://github.com/TMHSDigital/FlightDirector/discussions).
+
+For a security problem, follow [SECURITY.md](../SECURITY.md) instead of opening an issue.

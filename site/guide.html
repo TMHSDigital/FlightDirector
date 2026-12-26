@@ -18,18 +18,21 @@
 <meta property="og:image:alt" content="The FlightDirector board: four flights in tiles, three working and billing-service framed in red because it needs you">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="../brand/mark.svg" type="image/svg+xml">
-<link rel="stylesheet" href="../demo.css">
-<link rel="stylesheet" href="../style.css">
 <script>document.documentElement.classList.add('js')</script>
-<script src="../rail.js" defer></script>
+<link rel="stylesheet" href="../style.css">
+<script src="../site.js" defer></script>
 </head>
 <body>
 {{rail}}
 <main id="content" class="wall">
 <article class="place guide">
+<search class="find" data-index="search.json"><input type="search" id="find" placeholder="Search the guide" aria-label="Search the guide" role="combobox" aria-expanded="false" aria-controls="found" aria-autocomplete="list" autocomplete="off" spellcheck="false"><kbd aria-hidden="true">Ctrl+K</kbd><div class="found" hidden><div id="found" role="listbox" aria-label="Found in the guide"></div><p role="status"></p></div></search>
 <h1>{{heading}}</h1>
+{{here}}
+<div class="text">
 {{body}}
 <p class="source">This page is made from <a href="https://github.com/TMHSDigital/FlightDirector/blob/main/docs/GUIDE.md">docs/GUIDE.md</a>.</p>
+</div>
 </article>
 {{footer}}
 </main>

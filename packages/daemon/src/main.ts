@@ -38,6 +38,7 @@ import { PhoneService } from './phone.js';
 import { listenLocal } from './port.js';
 import { PrWatch, wirePrWatch } from './pr-watch.js';
 import { runPreflight } from './preflight.js';
+import { runProgramsInThread } from './program-thread.js';
 import { createClaudeSpawner } from './pty.js';
 import { QuestionDesk } from './questions.js';
 import { RecentStore } from './recent.js';
@@ -100,6 +101,8 @@ const registry = new FlightRegistry(
 const layouts = new LayoutStore(dataDir ? path.join(dataDir, 'layouts.json') : null);
 const resume = await ResumeLog.open(dataDir ? path.join(dataDir, 'flights.json') : null);
 registry.onChange(() => resume.saveLiveSoon(() => resumableRecords(registry.list(), Date.now())));
+// Starting git can take Windows seconds on a busy PC: a thread waits for it, not the daemon (#568).
+runProgramsInThread();
 const git = new GitService();
 // Git panel refreshes: when a flight's repo changes on disk, and whenever Claude finishes a turn.
 const gitWatch = new GitWatch(

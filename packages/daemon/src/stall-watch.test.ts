@@ -107,14 +107,14 @@ describe('StallWatch', () => {
 
   it('says where the loop spent its time during a stall (#568)', () => {
     const lines: string[] = [];
-    let spent = '';
+    let spent = { kinds: '', ms: 0 };
     const watch = new StallWatch(
       facts,
       (l) => lines.push(l),
       () => spent,
     );
     watch.tick(0);
-    spent = 'terminal output 3000 ms x900, snapshots 1200 ms x11';
+    spent = { kinds: 'terminal output 3000 ms x900, snapshots 1200 ms x11', ms: 4200 };
     watch.tick(TICK_MS + 4500);
     expect(lines).toEqual([
       'daemon: the event loop stalled for 4500 ms (19 flights, 240 MB in use; in progress: tool start_mission; time went to: terminal output 3000 ms x900, snapshots 1200 ms x11); hooks were not answered meanwhile',
@@ -129,7 +129,7 @@ describe('StallWatch with garbage collection (#568)', () => {
     const watch = new StallWatch(
       () => ({ flights: 8, rssMb: 126, busy: '', held: 2 }),
       (l) => lines.push(l),
-      () => '',
+      () => ({ kinds: '', ms: 0 }),
       (from, to) => gc.within(from, to),
     );
     watch.tick(1000);
@@ -141,7 +141,7 @@ describe('StallWatch with garbage collection (#568)', () => {
     gc.add(9000, 400);
     watch.tick(1000 + TICK_MS * 2 + 3000);
     expect(lines).toEqual([
-      'daemon: the event loop stalled for 3000 ms (8 flights, 126 MB in use; in progress: nothing; 2 requests held waiting on the user; garbage collection 1800 ms x2, longest 1200 ms); hooks were not answered meanwhile',
+      'daemon: the event loop stalled for 3000 ms (8 flights, 126 MB in use; no request in progress; 2 requests held waiting on the user; garbage collection 1800 ms x2, longest 1200 ms); hooks were not answered meanwhile',
     ]);
     expect(watch.summary()).toEqual({ count: 1, longestMs: 3000 });
   });
@@ -152,7 +152,7 @@ describe('StallWatch with garbage collection (#568)', () => {
     const watch = new StallWatch(
       () => ({ flights: 8, rssMb: 126, busy: '' }),
       (l) => lines.push(l),
-      () => '',
+      () => ({ kinds: '', ms: 0 }),
       null,
       () => usage,
     );
@@ -161,8 +161,25 @@ describe('StallWatch with garbage collection (#568)', () => {
     usage = { cpuMs: 1040.4, faults: 92_500 };
     watch.tick(TICK_MS + 46_000);
     expect(lines).toEqual([
-      'daemon: the event loop stalled for 46000 ms (8 flights, 126 MB in use; in progress: nothing; CPU 40 ms, 92000 page faults); hooks were not answered meanwhile',
+      'daemon: the event loop stalled for 46000 ms (8 flights, 126 MB in use; no request in progress; CPU 40 ms, 92000 page faults; it was waiting, not working: Windows held it up, as on a busy PC or disk); hooks were not answered meanwhile',
     ]);
+  });
+
+  it('says so when nothing accounts for a stall, and only then', () => {
+    const line = (over: Partial<Parameters<typeof stallLine>[0]>) =>
+      stallLine({ ms: 4000, flights: 8, rssMb: 126, busy: '', cpuMs: 30, faults: 2, ...over });
+    // Output that only waited behind the stall is no cause of it.
+    const waited = 'output to parse 0.0 MB from 3 flights, parsed up to 4100 ms after it came';
+    expect(line({ spent: { kinds: waited, ms: 0 } })).toMatch(/Windows held it up/);
+    expect(line({ cpuMs: 3900 })).toMatch(/what used the CPU is not known/);
+    expect(line({ busy: 'GET /flights' })).toMatch(/in progress: GET \/flights;.*Windows held/);
+    for (const known of [
+      line({ spent: { kinds: 'start a terminal 3900 ms x1', ms: 3900 } }),
+      line({ gc: 'garbage collection 3900 ms x1, longest 3900 ms' }),
+    ]) {
+      expect(known).toMatch(/no request in progress;/);
+      expect(known).not.toMatch(/Windows|not known/);
+    }
   });
 
   it('names no collection when there was little or none', () => {
@@ -191,8 +208,11 @@ describe('LoopTime (#568)', () => {
     work('terminal output', 40);
     work('snapshots', 300);
     work('window resize', 10);
-    expect(loop.take()).toBe('snapshots 300 ms x1, terminal output 80 ms x2');
-    expect(loop.take()).toBe('');
+    expect(loop.take()).toEqual({
+      kinds: 'snapshots 300 ms x1, terminal output 80 ms x2',
+      ms: 390,
+    });
+    expect(loop.take()).toEqual({ kinds: '', ms: 0 });
   });
 
   it('counts work that throws', () => {
@@ -204,14 +224,14 @@ describe('LoopTime (#568)', () => {
         throw new Error('no');
       }),
     ).toThrow('no');
-    expect(loop.take()).toBe('hook listeners 70 ms x1');
+    expect(loop.take().kinds).toBe('hook listeners 70 ms x1');
   });
 
   it('names terminal output when there was much of it, or it waited long to be parsed', () => {
     let now = 0;
     const loop = new LoopTime(() => now);
     loop.terminalWrite('a', 1000)();
-    expect(loop.take()).toBe('');
+    expect(loop.take().kinds).toBe('');
     const parsedA = loop.terminalWrite('a', 2 * 1024 * 1024);
     const parsedB = loop.terminalWrite('b', 1024 * 1024 + 300 * 1024);
     now += 30;
@@ -221,17 +241,17 @@ describe('LoopTime (#568)', () => {
     loop.time('snapshots', () => {
       now += 60;
     });
-    expect(loop.take()).toBe(
+    expect(loop.take().kinds).toBe(
       'snapshots 60 ms x1; output to parse 3.3 MB from 2 flights, parsed up to 900 ms after it came',
     );
     // A short burst that sat long in the queue is named too.
     const parsed = loop.terminalWrite('c', 10);
     now += 200;
     parsed();
-    expect(loop.take()).toBe(
+    expect(loop.take().kinds).toBe(
       'output to parse 0.0 MB from 1 flight, parsed up to 200 ms after it came',
     );
-    expect(loop.take()).toBe('');
+    expect(loop.take().kinds).toBe('');
   });
 });
 

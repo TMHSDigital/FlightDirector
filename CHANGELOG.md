@@ -6,6 +6,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ### Fixed
 
+- **FlightDirector no longer freezes for a moment while git starts.** With many busy flights, each start of git could hold up the whole app, for seconds on a busy PC. Git now starts in the background. If the app does stall, `daemon.log` says what held it up, also when that was Windows itself (#568).
 - The Assistant says a flight has stopped only once it has. A resume or close right after it no longer fails with "is still running" (#685).
 - The detailed log says why a window's connection closed and which kind of API error ended a turn (#686).
 

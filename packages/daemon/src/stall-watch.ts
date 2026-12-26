@@ -68,6 +68,13 @@ const MIN_SPENT_MS = 50;
 /** Terminal output named in a stall line once at least this much came in since the tick before. */
 const MIN_TERMINAL_BYTES = 256 * 1024;
 
+/** Where the loop's time went: in words, or "", and the time that was timed. */
+export interface Spent {
+  /** Not `text`: the trace takes that name for what someone wrote, and leaves it out. */
+  kinds: string;
+  ms: number;
+}
+
 /**
  * Where the loop's time went between two ticks (#568): synchronous work that runs outside a
  * route or tool call, such as terminal output, window messages, and what listeners do when a
@@ -118,9 +125,11 @@ export class LoopTime {
    * "terminal output 9100 ms x4000, snapshots 800 ms x11; output to parse 6.2 MB from 11 flights,
    * parsed up to 900 ms after it came": the kinds that took the most since the last take, and
    * the terminal output when there was much of it or it waited long to be parsed, or "" when
-   * neither; then it starts counting again.
+   * neither; with how long all the kinds took, named or not (work inside other timed work counts
+   * twice). Then it starts counting again.
    */
-  take(): string {
+  take(): Spent {
+    const ms = Math.round([...this.#spent.values()].reduce((a, s) => a + s.ms, 0));
     const kinds = [...this.#spent]
       .filter(([, s]) => s.ms >= MIN_SPENT_MS)
       .sort((a, b) => b[1].ms - a[1].ms)
@@ -132,10 +141,10 @@ export class LoopTime {
     const lag = Math.round(this.#parseLag);
     this.#terminal.clear();
     this.#parseLag = 0;
-    if (bytes < MIN_TERMINAL_BYTES && lag < MIN_SPENT_MS) return timed;
+    if (bytes < MIN_TERMINAL_BYTES && lag < MIN_SPENT_MS) return { kinds: timed, ms };
     const mb = (bytes / 1024 / 1024).toFixed(1);
     const terminal = `output to parse ${mb} MB from ${flights} flight${flights === 1 ? '' : 's'}, parsed up to ${lag} ms after it came`;
-    return timed ? `${timed}; ${terminal}` : terminal;
+    return { kinds: timed ? `${timed}; ${terminal}` : terminal, ms };
   }
 }
 
@@ -202,8 +211,8 @@ export interface StallFacts {
   busy: string;
   /** Requests held waiting on the user meanwhile: not work, so not in `busy` (#568). */
   held?: number;
-  /** Where the loop's time went meanwhile (LoopTime.take), or "". */
-  spent?: string;
+  /** Where the loop's time went meanwhile (LoopTime.take). */
+  spent?: Spent;
   /** Garbage collection within the stall (GcPauses.within), or "". */
   gc?: string;
   /**
@@ -221,19 +230,31 @@ export interface HeldStalls {
   totalMs: number;
 }
 
+/**
+ * What to say of a stall that neither the timed work nor garbage collection accounts for (#568),
+ * so the line never leaves it at nothing in progress: with little CPU used the daemon was held up
+ * from outside, in a call into Windows or not scheduled at all.
+ */
+function unexplained({ ms, spent, gc, cpuMs }: StallFacts): string {
+  if (cpuMs === undefined || gc || (spent?.ms ?? 0) >= ms / 2) return '';
+  return cpuMs < ms / 4
+    ? '; it was waiting, not working: Windows held it up, as on a busy PC or disk'
+    : '; what used the CPU is not known';
+}
+
 /** The daemon.log line for one stall, and for the stalls held back before it. */
 export function stallLine(f: StallFacts, held?: HeldStalls): string {
   const waiting = f.held
     ? `; ${f.held} request${f.held === 1 ? '' : 's'} held waiting on the user`
     : '';
-  const spent = `${f.spent ? `; time went to: ${f.spent}` : ''}${f.gc ? `; ${f.gc}` : ''}${
+  const spent = `${f.spent?.kinds ? `; time went to: ${f.spent.kinds}` : ''}${f.gc ? `; ${f.gc}` : ''}${
     f.cpuMs !== undefined ? `; CPU ${f.cpuMs} ms, ${f.faults ?? 0} page faults` : ''
-  }`;
+  }${unexplained(f)}`;
   const before =
     held && held.count > 0
       ? `. Before it, ${held.count} more stall${held.count === 1 ? '' : 's'} went unwritten (longest ${held.longestMs} ms, ${Math.round(held.totalMs / 1000)} s in all)`
       : '';
-  return `daemon: the event loop stalled for ${f.ms} ms (${f.flights} flight${f.flights === 1 ? '' : 's'}, ${f.rssMb} MB in use; in progress: ${f.busy || 'nothing'}${waiting}${spent}); hooks were not answered meanwhile${before}`;
+  return `daemon: the event loop stalled for ${f.ms} ms (${f.flights} flight${f.flights === 1 ? '' : 's'}, ${f.rssMb} MB in use; ${f.busy ? `in progress: ${f.busy}` : 'no request in progress'}${waiting}${spent}); hooks were not answered meanwhile${before}`;
 }
 
 /** The process's CPU time (user and system, ms) and page faults since it started. */
@@ -273,7 +294,7 @@ export class StallWatch {
   #pending: { facts: StallFacts; from: number; to: number } | null = null;
   readonly #facts: () => Omit<StallFacts, 'ms' | 'spent' | 'gc'>;
   readonly #warn: (line: string) => void;
-  readonly #spent: () => string;
+  readonly #spent: () => Spent;
   readonly #gc: ((from: number, to: number) => string) | null;
   readonly #usage: (() => ProcessUsage) | null;
   #lastUsage: ProcessUsage | null = null;
@@ -282,7 +303,7 @@ export class StallWatch {
     facts: () => Omit<StallFacts, 'ms' | 'spent' | 'gc'>,
     warn: (line: string) => void,
     /** Where the loop's time went since the last tick; read, and started again, on every tick. */
-    spent: () => string = () => '',
+    spent: () => Spent = () => ({ kinds: '', ms: 0 }),
     /** Garbage collection between two times (GcPauses.within); a stall is then told a tick late. */
     gc: ((from: number, to: number) => string) | null = null,
     /** The process's CPU time and page faults so far, read on every tick (#568). */

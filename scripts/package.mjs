@@ -92,6 +92,7 @@ for (const required of [
   'node_modules/node-pty',
   'node_modules/@fd/daemon/dist/main.js',
   'node_modules/@fd/daemon/dist/watch-worker.js',
+  'node_modules/@fd/daemon/dist/program-worker.js',
   'node_modules/@fd/daemon/dist/load-worker.js',
 ]) {
   if (!existsSync(path.join(stage, required))) {

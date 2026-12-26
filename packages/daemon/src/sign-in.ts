@@ -7,6 +7,7 @@ import { errorText, SIGN_IN_UNKNOWN, SignInState } from '@fd/shared';
 import { flightEnv } from './flight-env.js';
 import type { FlightRegistry } from './flights.js';
 import { resolveClaudeSpawn } from './resolve-claude.js';
+import { loopTime } from './stall-watch.js';
 
 /** The fixed arguments of the status query. */
 export const AUTH_STATUS_ARGS = ['auth', 'status', '--json'] as const;
@@ -82,24 +83,27 @@ export function readAuthStatus(
     }
     // A .cmd shim comes back as cmd.exe with one command line, already quoted: passed as it is.
     const verbatim = typeof spec.args === 'string';
-    execFile(
-      spec.file,
-      verbatim ? [spec.args as string] : (spec.args as string[]),
-      {
-        cwd,
-        encoding: 'utf8',
-        timeout: 20_000,
-        windowsHide: true,
-        windowsVerbatimArguments: verbatim,
-        maxBuffer: 256 * 1024,
-        env: { ...flightEnv(process.env), NoDefaultCurrentDirectoryInExePath: '1' },
-      },
-      // `claude auth status` exits 1 when not signed in, and still prints its JSON.
-      (err, stdout) => {
-        const text = String(stdout ?? '');
-        report(authStatusProblem(err, text));
-        done(parseAuthStatus(text));
-      },
+    // Starting a process is synchronous: timed for a stall line (#568).
+    loopTime.time('start claude auth', () =>
+      execFile(
+        spec.file,
+        verbatim ? [spec.args as string] : (spec.args as string[]),
+        {
+          cwd,
+          encoding: 'utf8',
+          timeout: 20_000,
+          windowsHide: true,
+          windowsVerbatimArguments: verbatim,
+          maxBuffer: 256 * 1024,
+          env: { ...flightEnv(process.env), NoDefaultCurrentDirectoryInExePath: '1' },
+        },
+        // `claude auth status` exits 1 when not signed in, and still prints its JSON.
+        (err, stdout) => {
+          const text = String(stdout ?? '');
+          report(authStatusProblem(err, text));
+          done(parseAuthStatus(text));
+        },
+      ),
     );
   });
 }

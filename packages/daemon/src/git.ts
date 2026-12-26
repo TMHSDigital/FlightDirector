@@ -1,7 +1,7 @@
 // Read-only git queries for the git panel (docs/SPEC.md, Git panel). Every command is a fixed
 // argument array run with execFile, never a shell string. Commands never take the index lock
 // (GIT_OPTIONAL_LOCKS=0), so the panel cannot get in the way of Claude running git.
-import { type ExecFileException, execFile } from 'node:child_process';
+import type { ExecFileException } from 'node:child_process';
 import { readFile, realpath, stat } from 'node:fs/promises';
 import { devNull } from 'node:os';
 import path from 'node:path';
@@ -22,7 +22,7 @@ import { LOG_FORMAT, parseLog, parseNameStatus, parseStatus } from './git-parse.
 import { isInside } from './path-list.js';
 import { type PrAnswer, PrCache } from './pr.js';
 import type { PrBranch } from './pr-watch.js';
-import { loopTime } from './stall-watch.js';
+import { runProgram } from './program-thread.js';
 import { trace } from './trace.js';
 
 export type RunGit = (cwd: string, args: string[]) => Promise<string>;
@@ -176,24 +176,16 @@ export function repoGitEnv(cwd: string): Promise<Record<string, string>> {
   for (const [key, entry] of filterCache) {
     if (now - entry.at >= FILTER_REUSE_MS) filterCache.delete(key);
   }
-  const env = new Promise<Record<string, string>>((resolve) => {
-    // Starting a process is synchronous: timed for a stall line (#568).
-    loopTime.time('start git', () =>
-      execFile(
-        'git',
-        ['config', '--show-scope', '--includes', '--name-only', '--get-regexp', FILTER_KEY_ERE],
-        {
-          cwd,
-          env: { ...gitEnv(), ...NO_REPO_HOOKS, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C' },
-          encoding: 'utf8',
-          timeout: 15_000,
-          windowsHide: true,
-        },
-        // Exit 1 is "no such keys": no drivers.
-        (err, stdout) => resolve(noRepoCommands(err ? [] : repoFilterDrivers(stdout))),
-      ),
-    );
-  });
+  const env = runProgram(
+    'git',
+    ['config', '--show-scope', '--includes', '--name-only', '--get-regexp', FILTER_KEY_ERE],
+    {
+      cwd,
+      env: { ...gitEnv(), ...NO_REPO_HOOKS, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C' },
+      timeout: 15_000,
+    },
+    // Exit 1 is "no such keys": no drivers.
+  ).then(({ err, stdout }) => noRepoCommands(err ? [] : repoFilterDrivers(stdout)));
   filterCache.set(cwd, { at: now, env });
   return env;
 }
@@ -210,32 +202,14 @@ export async function spawnGit(
 ): Promise<{ err: ExecFileException | null; stdout: string; stderr: string }> {
   const overrides = await repoGitEnv(cwd);
   const started = Date.now();
-  return new Promise((resolve) => {
-    loopTime.time('start git', () =>
-      execFile(
-        'git',
-        args,
-        {
-          cwd,
-          env: {
-            ...gitEnv(),
-            ...overrides,
-            GIT_TERMINAL_PROMPT: '0',
-            LC_ALL: 'C',
-            ...options.env,
-          },
-          encoding: 'utf8',
-          maxBuffer: options.maxBuffer,
-          timeout: options.timeout,
-          windowsHide: true,
-        },
-        (err, stdout, stderr) => {
-          traceGit(cwd, args, err, Date.now() - started);
-          resolve({ err, stdout: String(stdout), stderr: String(stderr) });
-        },
-      ),
-    );
+  const result = await runProgram('git', args, {
+    cwd,
+    env: { ...gitEnv(), ...overrides, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C', ...options.env },
+    maxBuffer: options.maxBuffer,
+    timeout: options.timeout,
   });
+  traceGit(cwd, args, result.err, Date.now() - started);
+  return result;
 }
 
 /**

@@ -4859,6 +4859,24 @@ describe('detailed logging (#406)', () => {
     expect(lines).toContain(`"text":"[${text.length} chars]"`);
   });
 
+  it('says why a websocket closed and why a turn failed (#686)', async () => {
+    trace.setLevel({ level: 'debug' });
+    const { ws } = await openSocket();
+    ws.close(4001);
+    const flight = registry.create(previous.cwd);
+    await call(
+      'POST',
+      `/hooks/${flight.id}`,
+      { hook_event_name: 'StopFailure', error: 'rate_limit', error_details: 'FREE-TEXT' },
+      hookTokens.get(flight.id) as string,
+    );
+    const line = (c: string, e: string) =>
+      trace.recent(60_000).findLast((l) => l.c === c && l.e === e);
+    await vi.waitFor(() => expect(line('ws', 'close')?.d).toEqual({ closeCode: 4001 }));
+    expect(line('hooks', 'StopFailure')?.d).toMatchObject({ error: 'rate_limit' });
+    expect(JSON.stringify(trace.recent(60_000))).not.toContain('FREE-TEXT');
+  });
+
   it("is the user's to turn on: the Assistant cannot change the level", async () => {
     const assistant = await (await call('POST', '/assistant/start')).json();
     const own = hookTokens.get(assistant.id) as string;

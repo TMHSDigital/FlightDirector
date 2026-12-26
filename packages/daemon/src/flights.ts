@@ -934,6 +934,8 @@ export class FlightRegistry {
       ...(payload.hook_event_name === 'Interrupt'
         ? { source: payload.source, reason: payload.reason }
         : {}),
+      // The kind of API error only (#686): its details are free text.
+      ...(payload.hook_event_name === 'StopFailure' ? { error: payload.error } : {}),
     }));
     loopTime.time('hook listeners', () => {
       for (const listener of this.#hookListeners) {

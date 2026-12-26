@@ -194,7 +194,8 @@ export function attachWebSocket(
       // Unheard, the error would be thrown and end the daemon.
       ws.on('error', (err) => console.error('daemon: websocket closed on an error:', err.message));
       ws.on('close', (code) => {
-        trace.info('ws', 'close', { connId }, { code });
+        // Not `code`: the trace takes that name for a pairing code and never writes it.
+        trace.info('ws', 'close', { connId }, { closeCode: code });
         closed?.();
         gate.dispose();
         registry.detachAll(sub);

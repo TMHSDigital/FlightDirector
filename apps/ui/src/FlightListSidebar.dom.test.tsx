@@ -118,7 +118,7 @@ describe('SidebarPermissions', () => {
     expect(host.textContent).toContain('Not run 1');
     expect(host.textContent).not.toContain('Waiting on you');
     expect(host.textContent).toContain(
-      'Nobody answered Shop within two minutes, so Claude Code went on without running this:rm -rf "$DIR"/*',
+      'Nobody answered Shop in time, so it went on without running this:rm -rf "$DIR"/*',
     );
     const buttons = [...host.querySelectorAll('button')];
     expect(buttons.map((b) => b.textContent)).toEqual(['Go to tile', 'Dismiss']);

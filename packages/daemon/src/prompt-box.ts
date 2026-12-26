@@ -42,6 +42,34 @@ const isRule = (line: string): boolean => {
   return /^─+$/.test(t) || (/^[─╭╰].*[─╮╯]$/.test(t) && (t.match(/─/g)?.length ?? 0) >= 8);
 };
 
+/** The lines of an open prompt of Claude Code's: below its rule, where the tile shows that. */
+function dialog(lines: readonly string[]): readonly string[] {
+  let top = lines.length - 1;
+  while (top >= 0 && !isRule(lines[top] as string)) top--;
+  return lines.slice(top + 1);
+}
+
+/** Whether a permission prompt, or another choice of Claude Code's, is open on the screen. Pure. */
+export function promptOpen(lines: readonly string[]): boolean {
+  const text = dialog(lines).join('\n');
+  return /^\s*❯ \d+\. /m.test(text) && /\besc to cancel\b/i.test(text);
+}
+
+/**
+ * How long an open permission prompt still waits before Claude Code blocks the call by itself, in
+ * ms (#718); 'cut' when the tile is too short to show the top of the prompt, where it says so;
+ * null when it does not count down. The same words in the conversation above it do not count. Pure.
+ */
+export function countdownShown(lines: readonly string[]): number | 'cut' | null {
+  if (!promptOpen(lines)) return null;
+  const open = dialog(lines);
+  // A narrow tile wraps the sentence, within a word too when it was just resized.
+  const text = open.join('').replace(/\s+/g, '');
+  const left = /⚠ClaudeCodewillautomaticallyblockthisrequestin(\d+):(\d\d)/.exec(text);
+  if (left) return (Number(left[1]) * 60 + Number(left[2])) * 1000;
+  return open.some((l) => /^\s*↑ \d+ more lines?\s*$/.test(l)) ? 'cut' : null;
+}
+
 /** A line inside the box, without the sides older versions of Claude Code draw. */
 const inside = (line: string): string => line.replace(/^\s*│ ?/, '').replace(/\s*│\s*$/, '');
 

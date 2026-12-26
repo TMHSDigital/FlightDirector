@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { lookAtPrompt, startupQuestion } from './prompt-box.js';
+import { countdownShown, lookAtPrompt, promptOpen, startupQuestion } from './prompt-box.js';
 
 const RULE = '─'.repeat(44);
 const FOOT = '  ⏸ manual mode on · ? for shortcuts';
@@ -86,5 +86,65 @@ describe("what a flight's terminal shows at its prompt (#682)", () => {
     expect(lookAtPrompt(closed, { x: 2, y: 2 }).shows).toBe('other');
     const transcript = ['● ok', RULE, '  Showing detailed transcript · ctrl+o to toggle', ''];
     expect(lookAtPrompt(transcript, { x: 43, y: 3 }).shows).toBe('other');
+  });
+});
+
+describe('the countdown on a permission prompt (#718, Claude Code 2.1.358)', () => {
+  const says = (left: string) =>
+    ` ⚠ Claude Code will automatically block this request in ${left}, to avoid holding up an unattended session`;
+  const prompt = (...top: string[]) => [
+    '● Bash(rm -rf logs/*/*)',
+    '  ⎿  Waiting…',
+    '',
+    RULE,
+    ' Bash command',
+    '╌'.repeat(44),
+    ' rm -rf logs/*/*',
+    '╌'.repeat(44),
+    ' │ Dangerous rm operation on statically-unresolvable target:',
+    ...top,
+    '',
+    ' Do you want to proceed?',
+    ' ❯ 1. Yes',
+    '   2. No',
+    '',
+    ' tab to amend · ctrl+x r to report unwanted prompt · esc to cancel',
+  ];
+
+  it('is read as the time left, also below a minute and with the highlight moved', () => {
+    expect(countdownShown(prompt(says('1:57')))).toBe(117_000);
+    expect(countdownShown(prompt(says('0:09')))).toBe(9_000);
+    const moved = prompt(says('1:00')).map((l) =>
+      l.includes('1. Yes') ? '   1. Yes' : l.replace('   2. No', ' ❯ 2. No'),
+    );
+    expect(countdownShown(moved)).toBe(60_000);
+  });
+
+  it('is read from a narrow, short tile, and known to be cut off there', () => {
+    const small = [
+      ' ⚠ Claude Code will automatically block',
+      ' this request in 1:56, to avoid holding up',
+      ' an unattended session',
+      '',
+      ' Do you want to proceed?',
+      ' ❯ 1. Yes',
+      '   2. No',
+      ' ↑ 8 more lines',
+      ' tab to amend · esc to cancel',
+    ];
+    expect(countdownShown(small)).toBe(116_000);
+    // Just resized: the terminal has wrapped it, within a word.
+    const resized = [' ⚠ Claude Code will automatically b', 'lock this request in 1:5', '6, to'];
+    expect(countdownShown([...resized, ...small.slice(3)])).toBe(116_000);
+    expect(countdownShown(small.slice(4))).toBe('cut');
+  });
+
+  it('is not there on a prompt without one, or when only the conversation says it', () => {
+    expect(countdownShown(prompt())).toBeNull();
+    expect(promptOpen(prompt())).toBe(true);
+    expect(countdownShown([says('1:57'), ...prompt()])).toBeNull();
+    const talk = [says('1:57'), '', RULE, '❯ ', RULE, FOOT];
+    expect(countdownShown(talk)).toBeNull();
+    expect(promptOpen(talk)).toBe(false);
   });
 });

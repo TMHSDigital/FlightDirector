@@ -149,8 +149,8 @@ function Lapsed({
                   </>
                 ) : (
                   <>
-                    Nobody answered <strong>{flightLabel(flight)}</strong> within two minutes, so
-                    Claude Code went on without running this:
+                    Nobody answered <strong>{flightLabel(flight)}</strong> in time, so it went on
+                    without running this:
                   </>
                 )}
               </span>

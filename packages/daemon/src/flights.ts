@@ -43,7 +43,13 @@ import { limitResetAt } from './limit-reset.js';
 import { guarded } from './listeners.js';
 import { isInside, samePath } from './path-list.js';
 import { type PermissionRule, SHELL_TOOLS, sameRule } from './permissions.js';
-import { lookAtPrompt, type PromptLook, startupQuestion } from './prompt-box.js';
+import {
+  countdownShown,
+  lookAtPrompt,
+  type PromptLook,
+  promptOpen,
+  startupQuestion,
+} from './prompt-box.js';
 import { rememberText } from './remember.js';
 import { inATurn } from './resume.js';
 import { loopTime } from './stall-watch.js';
@@ -408,6 +414,14 @@ export const MENU_OPEN = "a menu or a question is open in its terminal, not Clau
 const COMMAND_RUNS = 'a command still runs in its terminal';
 /** What a flight with a menu open shows it waits on. */
 export const MENU_NOTICE = 'A menu is open in its terminal';
+/** The same for a permission prompt that is still open after the user's Allow (#718). */
+export const ALLOW_NOTICE = 'Claude Code did not take your Allow. Answer in its tile';
+/**
+ * F20, which stops the countdown on Claude Code's permission prompts and does nothing else (#718,
+ * tried with 2.1.358): it neither moves the highlight, as an arrow key does, nor types into a
+ * comment or the prompt box, so one that comes a moment late does no harm either.
+ */
+const STOP_COUNTDOWN_KEY = '\x1b[34~';
 /** The same before its session has started (#706), when Claude Code sends no hook. */
 export const STARTUP_NOTICE = {
   trust: 'Claude asks whether you trust this folder. Answer in its tile',
@@ -1615,6 +1629,35 @@ export class FlightRegistry {
     return shows === 'prompt' || shows === 'busy';
   }
 
+  /** What its permission prompt says of how long it still waits (prompt-box.ts, #718). */
+  countdown(flightId: string): number | 'cut' | null {
+    const flight = this.#flights.get(flightId);
+    return !flight || flight.info.exit ? null : countdownShown(this.#screenLines(flight, 0));
+  }
+
+  /** Whether a permission prompt is open on the flight's screen. */
+  promptOpen(flightId: string): boolean {
+    const flight = this.#flights.get(flightId);
+    return !!flight && !flight.info.exit && promptOpen(this.#screenLines(flight, 0));
+  }
+
+  /** Stop the countdown on its permission prompt. No key of the user's: nothing counts as typed. */
+  stopCountdown(flightId: string): void {
+    const flight = this.#flights.get(flightId);
+    if (!flight || flight.info.exit) return;
+    trace.info('flights', 'countdown stopped', { flightId });
+    ignoreIfExited(() => flight.pty.write(STOP_COUNTDOWN_KEY));
+  }
+
+  /** Its prompt is still open after the user allowed the call: it needs them again, in its tile. */
+  allowNotTaken(flightId: string): void {
+    const flight = this.#flights.get(flightId);
+    if (!flight || flight.info.exit || flight.info.status !== 'working') return;
+    this.#transition(flight, { type: 'screen', shows: 'menu' });
+    flight.info.notice = ALLOW_NOTICE;
+    this.#pushList(flight);
+  }
+
   /** A call of its that asked the user was not run, though they did not refuse it (#705). */
   setLapsed(flightId: string, lapse: { tool: string; summary: string; allowed: boolean }): void {
     const flight = this.#flights.get(flightId);
@@ -1896,11 +1939,11 @@ export class FlightRegistry {
     return look;
   }
 
-  #screenLines(flight: Flight): string[] {
+  #screenLines(flight: Flight, above = ABOVE_SCREEN): string[] {
     const buffer = flight.term.buffer.active;
     const lines: string[] = [];
     // With some lines above it: in a small tile the top of a long prompt's box scrolls off.
-    const from = Math.max(0, buffer.baseY - ABOVE_SCREEN);
+    const from = Math.max(0, buffer.baseY - above);
     for (let i = from; i < buffer.baseY + flight.term.rows; i++) {
       lines.push(buffer.getLine(i)?.translateToString(true) ?? '');
     }

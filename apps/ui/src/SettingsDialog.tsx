@@ -9,6 +9,7 @@ import {
   type LegalFile,
   MAX_HANDS_OFF_FOLDERS,
   MAX_MEMBER_CAP,
+  type PromptWait,
   SECURITY_URL,
   type Settings,
   SPONSOR_URL,
@@ -814,6 +815,28 @@ export function SettingsDialog({
                 programs, so the PC stays quick while flights work. They take longer only while
                 something else needs the CPU. Claude Code and the terminals keep their normal
                 priority. A change applies at once.
+              </p>
+              <label className="row">
+                <span>Keep a permission prompt waiting</span>
+                <select
+                  value={settings.promptWait ?? ''}
+                  onChange={(e) => {
+                    const { promptWait: _old, ...rest } = settings;
+                    const promptWait = e.target.value as PromptWait | '';
+                    void save(promptWait ? { ...rest, promptWait } : rest);
+                  }}
+                >
+                  <option value="">Until I answer</option>
+                  <option value="30">30 minutes</option>
+                  <option value="10">10 minutes</option>
+                  <option value="claude">Claude Code's own two minutes</option>
+                </select>
+              </label>
+              <p className="muted">
+                Claude Code blocks some calls by itself when nobody answers within two minutes: some
+                removals, and the call after three that auto mode blocked. FlightDirector stops that
+                countdown, so the prompt waits for you. With a time chosen, the call is blocked when
+                it is over. A change applies to the next prompt.
               </p>
             </section>
 

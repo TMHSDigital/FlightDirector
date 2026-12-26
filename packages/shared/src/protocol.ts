@@ -573,7 +573,10 @@ export const PermissionCard = z.object({
    */
   agent: z.string().max(MAX_AGENT_TYPE).optional(),
   askedAt: z.number(),
-  /** Until when Claude Code may wait for the answer, when its own prompt counts down (#705). */
+  /**
+   * When the call is blocked unless it is answered: at the end of Claude Code's own countdown
+   * (#705), or of the time the user chose (#718). Absent when it waits until it is answered.
+   */
   waitsUntil: z.number().optional(),
 });
 export type PermissionCard = z.infer<typeof PermissionCard>;

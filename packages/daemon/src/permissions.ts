@@ -593,9 +593,9 @@ export const denyPermission = (message: string): HookAnswer => ({
 });
 
 /**
- * How long Claude Code's own prompt for a removal its built-in check stops waits in auto and
- * bypassPermissions mode (docs/SPEC.md, Hook wiring): then it denies the call and goes on. A key
- * pressed in the terminal stops that countdown.
+ * How long Claude Code's own prompt waits in auto and bypassPermissions mode for a removal its
+ * built-in check stops, or after three blocked calls in a row (docs/SPEC.md, Hook wiring): then it
+ * denies the call and goes on. A key pressed in the terminal stops that countdown (countdown.ts).
  */
 export const COUNTDOWN_MS = 120_000;
 /** A card this old when its batch of calls ended, with no key pressed since, ran out of time. */
@@ -631,7 +631,13 @@ interface Pending {
   agent: string;
   resolve: (answer: HookAnswer) => void;
   timer: ReturnType<typeof setTimeout>;
+  /** Claude Code's countdown was stopped (#718): the prompt does not end by itself. */
+  held?: boolean;
 }
+
+/** What Claude is told when the time the user chose for an answer is over (#718). */
+const timeUpText = (minutes: number) =>
+  `Nobody answered the permission prompt for this call within ${minutes} minutes, so it was blocked by a time limit, not by the user. The call was NOT run; do not claim it succeeded. Do not get the same thing done another way. Go on with the rest of the task without it, and tell the user what you wanted to run and why.`;
 
 /**
  * Whether Claude Code's own prompt for this call can count down: the main agent's, in a mode that
@@ -780,7 +786,6 @@ export class PermissionDesk {
       // A subagent's call says which agent asked (#681).
       ...(agent ? { agent: payload.agent_type ?? '' } : {}),
       askedAt: this.#now(),
-      ...(countsDown(payload) && speech.removes ? { waitsUntil: this.#now() + COUNTDOWN_MS } : {}),
     };
     const answer = new Promise<HookAnswer>((resolve) => {
       const timer = setTimeout(() => this.#settle(id, {}, 'timeout'), this.#holdMs);
@@ -873,13 +878,49 @@ export class PermissionDesk {
     return this.#pending.has(id);
   }
 
+  /** Whether the card's prompt is the one its flight's terminal shows: the first that was asked. */
+  isNext(id: string): boolean {
+    const flightId = this.#pending.get(id)?.card.flightId;
+    for (const [first, p] of this.#pending) if (p.card.flightId === flightId) return first === id;
+    return false;
+  }
+
+  /** When the call is blocked unless it is answered; null when it waits until then. */
+  setWaitsUntil(id: string, at: number | null): void {
+    const p = this.#pending.get(id);
+    if (!p || (p.card.waitsUntil ?? null) === at) return;
+    const { waitsUntil: _old, ...card } = p.card;
+    p.card = at === null ? card : { ...card, waitsUntil: at };
+    this.#changed();
+  }
+
+  /** Whether Claude Code's countdown for it was stopped (#718). */
+  setHeld(id: string, held: boolean): void {
+    const p = this.#pending.get(id);
+    if (p) p.held = held;
+  }
+
   /** Nobody answered in the time Claude Code gives (#705): the card goes, and the user is told. */
   lapse(id: string): void {
+    this.#unanswered(id, {});
+  }
+
+  /** Nor in the time the user chose (#718): the call is refused, as Claude Code would have done. */
+  timeUp(id: string, minutes: number): void {
+    this.#unanswered(id, denyPermission(timeUpText(minutes)));
+  }
+
+  #unanswered(id: string, answer: HookAnswer): void {
     const p = this.#pending.get(id);
     if (!p) return;
     const { flightId, tool, summary } = p.card;
-    this.#settle(id, {}, LAPSED);
+    this.#settle(id, answer, LAPSED);
     this.#lapsed({ card: id, flightId, tool, summary, allowed: false });
+  }
+
+  /** Whether the call of this card, which the user allowed, has not run yet. */
+  awaitsRun(id: string): boolean {
+    return this.#allowed.some((c) => c.card === id);
   }
 
   /** A call of this tool has run (or failed): one the user allowed is done with. */
@@ -907,7 +948,7 @@ export class PermissionDesk {
     for (const [id, p] of this.#pending) {
       if (p.card.flightId !== flightId || p.agent !== agent) continue;
       if (typed(p.card.askedAt)) this.#settle(id, {}, 'answered in the tile');
-      else if (this.#now() - p.card.askedAt >= LAPSED_AFTER_MS) this.lapse(id);
+      else if (!p.held && this.#now() - p.card.askedAt >= LAPSED_AFTER_MS) this.lapse(id);
       else this.#settle(id, {}, 'flight moved on');
     }
     const missed = this.#allowed.filter((c) => c.flightId === flightId && c.agent === agent);

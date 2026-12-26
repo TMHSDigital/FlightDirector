@@ -1798,6 +1798,38 @@ describe('launch options', () => {
     expect(registry.info(id).lapsed).toBeUndefined();
   });
 
+  it('stops a countdown with a key that is not the user’s, and says when an Allow was not taken (#718)', async () => {
+    const { registry, ptys } = setup();
+    const id = registry.create(CWD).id;
+    const before = Date.now();
+    const pty = ptys[0] as FakePty;
+    pty.emitData(
+      [
+        '─'.repeat(60),
+        ' ⚠ Claude Code will automatically block this request in 1:57, to avoid holding up',
+        ' ❯ 1. Yes',
+        '   2. No',
+        ' esc to cancel',
+      ].join('\r\n'),
+    );
+    await vi.waitFor(() => expect(registry.countdown(id)).toBe(117_000));
+    registry.stopCountdown(id);
+    expect(pty.writes).toEqual(['\u001b[34~']);
+    expect(registry.typedSince(id, before)).toBe(false);
+    // Nothing but a flight that went back to work after the Allow is made to need the user.
+    registry.allowNotTaken(id);
+    expect(registry.info(id).status).toBe('starting');
+    registry.hook(id, { hook_event_name: 'UserPromptSubmit' });
+    expect(registry.promptOpen(id)).toBe(true);
+    registry.allowNotTaken(id);
+    expect(registry.info(id)).toMatchObject({
+      status: 'needs-you',
+      notice: 'Claude Code did not take your Allow. Answer in its tile',
+    });
+    registry.hook(id, { hook_event_name: 'PostToolBatch' });
+    expect(registry.info(id).status).toBe('working');
+  });
+
   it('follows the hooks a real background agent sent, in their order (#681, Claude Code 2.1.353)', () => {
     // Recorded from an interactive session: the agent's call is asked for 11 s after the main
     // agent's Stop, and its PermissionRequest carries agent_id and agent_type.

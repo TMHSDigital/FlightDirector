@@ -112,6 +112,11 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
     label: 'Run what flights start at low priority',
     words: 'cpu slow pc performance tests builds background priority',
   },
+  {
+    page: 'claude',
+    label: 'Keep a permission prompt waiting',
+    words: 'countdown timeout two minutes blocked time limit card auto mode removal',
+  },
   { page: 'updates', label: 'Updates', words: 'update version check release' },
   { page: 'logs', label: 'Detailed logging', words: 'trace debug' },
   { page: 'logs', label: 'Level', words: 'detailed logging trace debug' },

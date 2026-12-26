@@ -9,6 +9,7 @@ import { type KeyboardEvent, type ReactNode, useRef, useState } from 'react';
 import { PROTECTED_MARK, useHandsOff } from './handsOff';
 import { onPhone } from './phone';
 import { shortcutKey } from './terminalKeys';
+import { stepTime, useNow } from './time';
 
 /**
  * Marks a card the keyboard can reach (#527): permission cards and question cards (#651). "The
@@ -94,6 +95,18 @@ export function PermissionCards({
         />
       ))}
     </ul>
+  );
+}
+
+/** How long a call that is blocked without an answer still waits (#705, #718). */
+function WaitsUntil({ at }: { at: number }) {
+  const left = at - useNow(1000);
+  const time = new Date(at).toLocaleTimeString([], { timeStyle: 'short' });
+  return (
+    <p className="permission-why" title={`At ${time}`}>
+      Blocked {left > 0 ? `in ${stepTime(left)}` : 'now'} without an answer. An arrow key in its
+      tile keeps it waiting.
+    </p>
   );
 }
 
@@ -191,13 +204,7 @@ function PermissionItem({
       {card.signals && <CardSignals signals={card.signals} />}
       {card.change && <CardChange change={card.change} />}
       {card.description && <p className="permission-why">{card.description}</p>}
-      {card.waitsUntil !== undefined && (
-        <p className="permission-why">
-          Claude Code may wait only two minutes for this, until{' '}
-          {new Date(card.waitsUntil).toLocaleTimeString([], { timeStyle: 'short' })}. Press an arrow
-          key in its tile to keep it waiting.
-        </p>
-      )}
+      {card.waitsUntil !== undefined && <WaitsUntil at={card.waitsUntil} />}
       {denying ? (
         <form
           className="row"

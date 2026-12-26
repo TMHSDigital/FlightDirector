@@ -2,6 +2,12 @@
 
 What changed in each FlightDirector release, newest first. Versions match the installer and the version under **Settings**, and each has a git tag (`v0.1.6` and so on). The design behind all of it is in [`docs/SPEC.md`](docs/SPEC.md).
 
+## Unreleased
+
+### Added
+
+- **Permission prompts wait for you.** Claude Code blocks some calls by itself when nobody answers within two minutes: some removals (`rm -rf "$DIR"/*`, for example), and the call after three that auto mode blocked. FlightDirector now stops that countdown, so the prompt and its card stay until you answer. **Keep a permission prompt waiting** in **Settings, Claude Code** sets a limit instead: 30 minutes, 10 minutes, or Claude Code's own two. The card then says how long is left (#718).
+
 ## 1.32.1 (2026-12-25)
 
 ### Fixed

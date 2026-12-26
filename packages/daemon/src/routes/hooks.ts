@@ -23,6 +23,7 @@ import {
 } from '../assistant-tools.js';
 import { tokensMatch } from '../auth.js';
 import { handleMcp, serveMcp } from '../board.js';
+import { watchAllow, watchCountdown } from '../countdown.js';
 import { callDirectorTool } from '../director.js';
 import type { DirectorInbox } from '../director-mail.js';
 import { askAnswer, type RuleVerdict, ruleAsk, ruleRefusal, ruleVerdict } from '../flight-rules.js';
@@ -50,8 +51,6 @@ import {
 import { MOVED_AWAY } from '../move.js';
 import { denyAnswer, type RefusedEdits, refusedEdit } from '../ownership.js';
 import {
-  COUNTDOWN_MS,
-  countsDown,
   denyPermission,
   editsInsideWithin,
   type PermissionDesk,
@@ -267,47 +266,17 @@ export async function answerPermission(
   res.on('close', () => {
     if (id && !res.writableEnded) services.permissions.drop(id);
   });
-  const stopWatch = id ? watchCountdown(services, flightId, payload, id) : null;
+  const watch = id
+    ? watchCountdown(services, flightId, payload, id, services.settings.held()?.promptWait)
+    : null;
   const answer = await asked.answer;
-  stopWatch?.();
+  watch?.stop();
+  if (id && watch?.held()) watchAllow(services.registry, services.permissions, flightId, id);
   // Decided in the app (a card's Allow or Deny, or an earlier "Allow like this"): the call no
   // longer waits on the user, though its PostToolUse comes only once the tool has run, and never
   // for a denied call. With no decision the tile's prompt is still open, so it goes on waiting.
   if (Object.keys(answer).length > 0) services.registry.permissionAnswered(flightId, payload);
   sendJson(res, 200, answer);
-}
-
-/** How often the terminal is looked at once Claude Code's countdown is over, and how many times. */
-const COUNTDOWN_LOOK_MS = 500;
-const COUNTDOWN_LOOKS = 20;
-
-/**
- * Claude Code's prompt for some calls counts down and then denies the call (COUNTDOWN_MS), which
- * no hook says until every call of the batch is over. So once the time is up and no key stopped
- * it, the terminal is looked at: with the prompt gone from it, twice in a row, the card lapses at
- * once and its Allow cannot be pressed for nothing (#704). Returns what ends the watch.
- */
-export function watchCountdown(
-  services: Pick<Services, 'registry' | 'permissions'>,
-  flightId: string,
-  payload: HookPayload,
-  cardId: string,
-): () => void {
-  if (!countsDown(payload)) return () => undefined;
-  const { registry, permissions } = services;
-  const askedAt = Date.now();
-  let looks = 0;
-  let gone = 0;
-  const look = () => {
-    if (!permissions.waits(cardId) || registry.typedSince(flightId, askedAt)) return;
-    gone = registry.promptGone(flightId) ? gone + 1 : 0;
-    if (gone === 2) {
-      permissions.lapse(cardId);
-      registry.permissionAnswered(flightId, payload);
-    } else if (++looks < COUNTDOWN_LOOKS) timer = setTimeout(look, COUNTDOWN_LOOK_MS);
-  };
-  let timer = setTimeout(look, COUNTDOWN_MS + COUNTDOWN_LOOK_MS);
-  return () => clearTimeout(timer);
 }
 
 /**

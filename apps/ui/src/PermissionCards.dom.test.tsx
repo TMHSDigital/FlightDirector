@@ -27,6 +27,14 @@ describe('PermissionCards', () => {
     expect(host.innerHTML).toBe('');
   });
 
+  it('says how long is left only where the call is blocked without an answer (#718)', () => {
+    const cards = [card(), card({ id: 'card-2', waitsUntil: Date.now() + 9 * 60_000 + 30_500 })];
+    render(<PermissionCards name="Flights" cards={cards} onAnswer={async () => {}} />);
+    const [free, limited] = document.querySelectorAll('.permission-card');
+    expect(free?.textContent).not.toContain('Blocked');
+    expect(limited?.textContent?.replaceAll('\u00a0', ' ')).toContain('Blocked in 9 min 30 s');
+  });
+
   it("answers a flight's card with Allow or Deny, and no Allow like this where none can cover it (#193)", async () => {
     const answers: [string, PermissionAnswer][] = [];
     const shown: string[] = [];

@@ -5,7 +5,6 @@ import { flightRoot } from './flights.js';
 import {
   addRule,
   allowAnswer,
-  COUNTDOWN_MS,
   cutSummary,
   denyPermission,
   editsInside,
@@ -21,7 +20,7 @@ import {
   runsInlineCode,
   salvageRules,
 } from './permissions.js';
-import { settlePermissions, watchCountdown } from './routes/hooks.js';
+import { settlePermissions } from './routes/hooks.js';
 import { nextWaiting } from './status.js';
 import { RealPathTimeout } from './touched.js';
 import { trace } from './trace.js';
@@ -603,57 +602,6 @@ describe('what a permission is for', () => {
       settlePermissions(desk, 'f1', hook('Interrupt'));
       settlePermissions(desk, 'f1', hook('PostToolBatch'));
       expect(lapses).toHaveLength(1);
-    });
-
-    it('says on the card when Claude Code may wait only two minutes', () => {
-      const { desk } = setup();
-      desk.ask(null, f, asks(undefined, { permission_mode: 'bypassPermissions' }));
-      desk.ask(null, f, asks(undefined, { permission_mode: 'default' }));
-      desk.ask(null, f, asks('npm test', { permission_mode: 'auto' }));
-      desk.ask(null, f, asks(undefined, { permission_mode: 'auto', agent_id: 'a1' }));
-      expect(desk.flightCards().map((c) => c.waitsUntil)).toEqual([
-        START + COUNTDOWN_MS,
-        undefined,
-        undefined,
-        undefined,
-      ]);
-    });
-
-    it('ends the card once the prompt left the screen, before the batch is over', () => {
-      vi.useFakeTimers();
-      try {
-        const desk = new PermissionDesk();
-        const lapses: Lapse[] = [];
-        desk.onLapse((l) => lapses.push(l));
-        let typed = false;
-        let gone = false;
-        const permissionAnswered = vi.fn();
-        const services = {
-          permissions: desk,
-          registry: { typedSince: () => typed, promptGone: () => gone, permissionAnswered },
-        } as unknown as Parameters<typeof watchCountdown>[0];
-        const payload = asks(undefined, { permission_mode: 'bypassPermissions' });
-        const ask = () => {
-          const id = desk.ask(null, f, payload).id as string;
-          watchCountdown(services, 'f1', payload, id);
-        };
-        ask();
-        // Another call's prompt is on the screen for a moment first.
-        vi.advanceTimersByTime(COUNTDOWN_MS + 1_000);
-        expect(desk.flightCards()).toHaveLength(1);
-        gone = true;
-        vi.advanceTimersByTime(1_000);
-        expect(desk.flightCards()).toEqual([]);
-        expect(lapses).toHaveLength(1);
-        expect(permissionAnswered).toHaveBeenCalledTimes(1);
-        // A key pressed in the tile stopped the countdown: the card stays.
-        ask();
-        typed = true;
-        vi.advanceTimersByTime(COUNTDOWN_MS * 3);
-        expect(desk.flightCards()).toHaveLength(1);
-      } finally {
-        vi.useRealTimers();
-      }
     });
   });
 

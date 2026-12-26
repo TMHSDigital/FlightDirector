@@ -129,6 +129,17 @@ export function remoteEligible(s: {
   return s.method === 'claude.ai' && (s.provider === null || s.provider === 'firstParty');
 }
 
+/**
+ * How long a permission prompt that Claude Code would block by itself after two minutes waits for
+ * the user (#718): a number of minutes, or Claude Code's own time. Unset waits until answered.
+ */
+export const PromptWait = z.enum(['30', '10', 'claude']);
+export type PromptWait = z.infer<typeof PromptWait>;
+export const PROMPT_WAIT_MINUTES = { '30': 30, '10': 10 } as const satisfies Record<
+  Exclude<PromptWait, 'claude'>,
+  number
+>;
+
 /** Saved overrides; actions not listed use their default. */
 export const Settings = z.object({
   hotkeys: z.partialRecord(HotkeyAction, Binding).optional(),
@@ -186,6 +197,8 @@ export const Settings = z.object({
   usageStatusLine: z.boolean().optional(),
   /** Programs that flights' commands start run at Below Normal priority (#714). On unless false. */
   lowPriority: z.boolean().optional(),
+  /** How long a permission prompt with a countdown waits (#718). Until answered unless set. */
+  promptWait: PromptWait.optional(),
   /**
    * The user's reusable prompts for flights (#607): chips above the prompt boxes fill one in,
    * never sending it. They hold no power, so the Assistant's set_settings may change them.

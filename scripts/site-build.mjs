@@ -43,13 +43,26 @@ export function releases(changelog) {
       timeZone: 'UTC',
     });
     const items = section.split(/\n(?=- |#)/).flatMap((item) => {
-      const [, lead, text] = /^- \*\*(.+?)\*\*\s*([\s\S]*)/.exec(item) ?? [];
-      if (!lead) return [];
       const inline = (md) => marked.parseInline(md.replace(/\s*\(#\d[^)]*\)/g, '').trim());
+      const [, lead, text] = /^- \*\*(.+?)\*\*\s*([\s\S]*)/.exec(item) ?? [];
+      // A small fix is one line with no lead of its own.
+      if (!lead) return item.startsWith('- ') ? [{ lead: '', text: inline(item.slice(2)) }] : [];
       return [{ lead: inline(lead.replace(/\.$/, '')), text: inline(text) }];
     });
     return [{ version: m[1], date, items }];
   });
+}
+
+/** What a release brought: its named changes, or its small fixes as a list when it has none. */
+export function news({ items }) {
+  const named = items.filter((i) => i.lead);
+  if (named.length) {
+    const entry = (i) => `<li><h3>${i.lead}</h3><p>${i.text}</p></li>`;
+    return `<ul class="facts">${named.map(entry).join('\n')}</ul>`;
+  }
+  return items.length
+    ? `<ul class="fixes">${items.map((i) => `<li>${i.text}</li>`).join('\n')}</ul>`
+    : '<p>Small fixes only.</p>';
 }
 
 // The guide's pictures, as the site has them: a smaller file and its size.
@@ -117,6 +130,44 @@ export function guidePages(markdown) {
   ];
 }
 
+const nav = (label, links) =>
+  `<div role="group" aria-label="${label}"><p aria-hidden="true">${label}</p>${links
+    .map(([href, text, now]) => `<a href="${href}"${now ? ' aria-current="page"' : ''}>${text}</a>`)
+    .join('\n')}</div>`;
+
+/** The home page's side list: a link per section, in the page's own order, under a few names. */
+export const HOME_LIST = [
+  nav('See it', [
+    ['#demo', 'The board'],
+    ['#assistant', 'The Assistant'],
+    ['#missions', 'Missions'],
+    ['#trailer', 'Trailer'],
+    ['#flights', 'Flights'],
+    ['#phone', 'Phone'],
+  ]),
+  nav('Get it', [
+    ['#new', "What's new"],
+    ['#security', 'Security'],
+    ['#install', 'Install'],
+  ]),
+  nav('Learn more', [
+    ['guide/', 'Guide'],
+    [REPO, 'GitHub'],
+  ]),
+].join('\n');
+
+/** The side list of any other page: Home first, then the guide, then where to go from here. */
+const otherList = (home, guide) =>
+  [
+    `<a class="home" href="${home}">Home</a>`,
+    nav('Guide', guide),
+    nav('Get it', [
+      [`${home}#new`, "What's new"],
+      [`${home}#install`, 'Install'],
+      [REPO, 'GitHub'],
+    ]),
+  ].join('\n');
+
 function fill(template, values) {
   return template.replace(/\{\{(\w+)\}\}/g, (_, name) => {
     if (values[name] === undefined) throw new Error(`The site has no value for {{${name}}}.`);
@@ -131,7 +182,7 @@ export function build(out = OUT) {
   cpSync(path.join(root, 'site'), out, { recursive: true });
   cpSync(path.join(root, 'docs', 'images'), path.join(out, 'images'), { recursive: true });
   cpSync(path.join(root, 'docs', 'brand'), path.join(out, 'brand'), { recursive: true });
-  rmSync(path.join(out, 'guide.html'));
+  for (const part of ['guide', 'rail', 'footer']) rmSync(path.join(out, `${part}.html`));
 
   // A page and its styles change together: the address of each holds a hash of what is in it.
   const hashed = (html) =>
@@ -149,29 +200,48 @@ export function build(out = OUT) {
 
   const { version } = JSON.parse(read('apps', 'desktop', 'package.json'));
   const [latest, ...older] = releases(read('CHANGELOG.md'));
+  // The frame every page shares. The demo's count and its waiting card are on the home page only.
+  const frame = (home, list, demo = {}) => ({
+    rail: fill(read('site', 'rail.html'), { home, list, version, badge: '', cards: '', ...demo }),
+    footer: fill(read('site', 'footer.html'), { home }),
+  });
   write(
     'index.html',
     fill(read('site', 'index.html'), {
       version: latest.version,
       date: latest.date,
-      news: latest.items.map((i) => `<li><h3>${i.lead}</h3><p>${i.text}</p></li>`).join('\n'),
+      ...frame('./', HOME_LIST, {
+        badge:
+          '<a class="badge needs-js" href="#demo-board">Demo: <span data-fd="count">Nothing needs you</span></a>',
+        cards:
+          '<div class="rail-cards needs-js"><p class="demo-from"><b class="demo-tag">Demo</b> From the board</p><div data-fd="cards" data-stays class="fd-ui"></div></div>',
+      }),
+      news: news(latest),
       older: older
         .slice(0, 2)
         .map((r) => {
-          const leads = r.items.slice(0, 4).map((i) => i.lead);
-          return `<li><strong>${r.version}</strong> ${leads.join('. ')}.</li>`;
+          const leads = r.items.filter((i) => i.lead).map((i) => i.lead);
+          const text = leads.length ? `${leads.slice(0, 4).join('. ')}.` : 'Fixes.';
+          return `<li><strong>${r.version}</strong> ${text}</li>`;
         })
         .join('\n'),
     }),
   );
-  write('404.html', read('site', '404.html'));
-
   const pages = guidePages(read('docs', 'GUIDE.md'));
+  const guideList = (at, page) =>
+    pages.map((p, i) =>
+      i ? [at + p.file, p.title, p === page] : [at || './', 'Overview', p === page],
+    );
+  const root404 = '/FlightDirector/';
+  write(
+    '404.html',
+    fill(
+      read('site', '404.html'),
+      frame(root404, otherList(root404, guideList(`${root404}guide/`))),
+    ),
+  );
   const link = (page) => (page.file === 'index.html' ? './' : page.file);
   pages.forEach((page, i) => {
-    const nav = pages
-      .map((p) => `<a href="${link(p)}"${p === page ? ' aria-current="page"' : ''}>${p.title}</a>`)
-      .join('\n');
     const step = (p, label) =>
       p ? `<a href="${link(p)}"><small>${label}</small>${p.title}</a>` : '<span></span>';
     const pager = `<nav class="pager" aria-label="Next and previous">${step(pages[i - 1], 'Previous')}${step(pages[i + 1], 'Next')}</nav>`;
@@ -186,8 +256,7 @@ export function build(out = OUT) {
         url: `${LIVE}guide/${i === 0 ? '' : page.file}`,
         heading: i === 0 ? 'The guide' : page.title,
         body: page.html + pager,
-        nav,
-        version,
+        ...frame('../', otherList('../', guideList('', page))),
       }),
     );
   });

@@ -20,22 +20,18 @@
 <link rel="icon" href="../brand/mark.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../demo.css">
 <link rel="stylesheet" href="../style.css">
+<script>document.documentElement.classList.add('js')</script>
+<script src="../rail.js" defer></script>
 </head>
 <body>
-<a class="skip" href="#content">Skip to content</a>
-<header class="rail">
-  <a class="brand" href="../"><img src="../brand/mark.svg" alt="" width="34" height="18"><span>FLIGHT DIRECTOR</span></a>
-  <nav aria-label="Guide">{{nav}}</nav>
-  <div class="rail-foot"><a class="button primary" href="https://github.com/TMHSDigital/FlightDirector/releases/latest">Download</a><p>Free. {{version}}, for Windows</p></div>
-</header>
+{{rail}}
 <main id="content" class="wall">
-<div class="pane"><article class="guide">
+<article class="place guide">
 <h1>{{heading}}</h1>
 {{body}}
 <p class="source">This page is made from <a href="https://github.com/TMHSDigital/FlightDirector/blob/main/docs/GUIDE.md">docs/GUIDE.md</a>.</p>
-</article></div>
-<footer class="pane"><nav aria-label="More"><a href="../">Home</a><a href="https://github.com/TMHSDigital/FlightDirector/blob/main/SUPPORT.md">Support</a><a href="https://github.com/TMHSDigital/FlightDirector/blob/main/SECURITY.md">Security</a><a href="https://github.com/TMHSDigital/FlightDirector/discussions">Discussions</a><a href="https://github.com/TMHSDigital/FlightDirector">GitHub</a></nav>
-<p>Runs Claude Code; not affiliated with Anthropic. Made by <a href="https://github.com/TMHSDigital">TMHSDigital</a>.</p></footer>
+</article>
+{{footer}}
 </main>
 </body>
 </html>

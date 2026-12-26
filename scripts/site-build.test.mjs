@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { build, guidePages, releases } from './site-build.mjs';
+import { build, guidePages, news, releases } from './site-build.mjs';
 
 describe('releases', () => {
   it('reads released versions newest first, without Unreleased or issue numbers', () => {
@@ -15,7 +15,19 @@ describe('releases', () => {
     ]);
     expect(list[0].items).toEqual([
       { lead: 'A <code>new</code> thing', text: 'It works.\n  More.' },
+      { lead: '', text: 'No lead.' },
     ]);
+  });
+});
+
+describe('news', () => {
+  const lead = { lead: 'New', text: 'It works.' };
+  const small = { lead: '', text: 'A fix.' };
+  it('names what changed, and never leaves a release empty', () => {
+    expect(news({ items: [lead, small] })).toContain('<h3>New</h3><p>It works.</p>');
+    expect(news({ items: [lead, small] })).not.toContain('A fix.');
+    expect(news({ items: [small] })).toContain('<li>A fix.</li>');
+    expect(news({ items: [] })).toContain('Small fixes only.');
   });
 });
 
@@ -61,6 +73,25 @@ describe('the built site', () => {
       }
     }
     expect(lost).toEqual([]);
+  });
+
+  it('has the same frame on every page, and names each home section as the side list does', () => {
+    for (const page of pages()) {
+      const html = readFileSync(path.join(out, page), 'utf8');
+      expect(html).toContain('aria-controls="menu"');
+      expect(html).toContain('>GitHub</a>');
+      expect(html).toMatch(/#install">Install<\/a>/);
+      if (page !== 'index.html') expect(html).toContain('>Home</a>');
+    }
+    const home = readFileSync(path.join(out, 'index.html'), 'utf8');
+    const nav = /<nav aria-label="Site">.*?<\/nav>/s.exec(home)[0];
+    const listed = [...nav.matchAll(/href="#([\w-]+)">([^<]+)</g)].map((m) => [m[1], m[2]]);
+    const sections = [
+      ...home.matchAll(
+        /<section class="place[^>]* id="([\w-]+)"[^>]*>\s*<p class="tab"><span>([^<]+)</g,
+      ),
+    ].map((m) => [m[1], m[2]]);
+    expect(sections).toEqual(listed);
   });
 
   it('keeps the anchors older links use, and lists every page in the sitemap', () => {

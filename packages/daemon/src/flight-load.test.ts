@@ -261,7 +261,7 @@ describe.runIf(process.platform === 'win32')('on real programs', () => {
     os.setPriority(root.pid as number, os.constants.priority.PRIORITY_NORMAL);
     const native = windowsProcesses();
     const watch = new LoadWatch(native, () => {}, os.availableParallelism());
-    watch.receive({ type: 'low', on: true });
+    // Turned on only once they run: on a busy PC a low program may take minutes to start.
     watch.receive({ type: 'add', id: 'f', pid: root.pid as number });
     const timer = setInterval(() => watch.look(), 50);
     try {
@@ -277,6 +277,12 @@ describe.runIf(process.platform === 'win32')('on real programs', () => {
       await vi.waitFor(() => expect(pids.size).toBe(3), { timeout: 25_000, interval: 50 });
       const { PRIORITY_BELOW_NORMAL, PRIORITY_NORMAL } = os.constants.priority;
       const priority = (who: string) => os.getPriority(pids.get(who) as number);
+      expect([priority('child'), priority('grandchild')]).toEqual([
+        PRIORITY_NORMAL,
+        PRIORITY_NORMAL,
+      ]);
+      watch.receive({ type: 'low', on: true });
+      watch.look();
       expect([priority('child'), priority('grandchild')]).toEqual([
         PRIORITY_BELOW_NORMAL,
         PRIORITY_BELOW_NORMAL,

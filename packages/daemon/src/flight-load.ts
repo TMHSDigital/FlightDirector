@@ -113,11 +113,20 @@ export class LoadWatch {
     if (on === this.#low) return;
     this.#low = on;
     for (const flight of this.#flights.values()) {
-      for (const p of flight.programs.values()) {
-        if (!p.command) continue;
-        if (on) this.#native.lower(p.handle);
-        else this.#native.raise(p.handle);
-      }
+      this.#setPriority(flight);
+      if (on) continue;
+      // What a low one started since the last look is low too. Its parent is not any more, so what
+      // starts from here on is not either.
+      this.#lookAt(flight);
+      this.#setPriority(flight);
+    }
+  }
+
+  #setPriority(flight: Watched): void {
+    for (const p of flight.programs.values()) {
+      if (!p.command) continue;
+      if (this.#low) this.#native.lower(p.handle);
+      else this.#native.raise(p.handle);
     }
   }
 

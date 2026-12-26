@@ -105,6 +105,20 @@ describe('LoadWatch', () => {
     expect(low()).toEqual([20, 21, 22, 31, 40]);
   });
 
+  it('puts back a program that started low since the last look', () => {
+    const { watch, start, low } = watching();
+    start(1, 'claude.exe', 0);
+    watch.receive({ type: 'low', on: true });
+    watch.receive({ type: 'add', id: 'f', pid: 1 });
+    start(20, 'bash.exe', 1);
+    watch.look();
+    // Low from the start, as its parent is.
+    start(21, 'node.exe', 20);
+    expect(low()).toEqual([20, 21]);
+    watch.receive({ type: 'low', on: false });
+    expect(low()).toEqual([]);
+  });
+
   it('finds the claude an npm install starts from cmd.exe', () => {
     const { watch, start, low } = watching();
     start(1, 'cmd.exe', 0);

@@ -8,6 +8,10 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 - **Steer flights by voice.** An app you connected can now pass on what you tell a flight, start one in a recent project, and stop or end one. It is done at once and the app reads back what was done; "never mind" takes a message or a start back. **Settings, Connected apps** has the switch, one for each app, off until you turn it on. The app must support this too (#716).
 
+### Fixed
+
+- Turning off low priority for what flights start now also puts back a program that had started a moment before. It could stay at low priority until it ended (#714).
+
 ## 1.31.0 (2026-12-25)
 
 ### Added

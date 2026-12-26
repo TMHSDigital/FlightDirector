@@ -13,7 +13,8 @@ import { listMove, MovePackService } from './move-pack.js';
 import { phoneMay } from './phone-server.js';
 
 // Each test starts real git many times, which a busy PC or a CI runner makes slow.
-vi.setConfig({ testTimeout: 120_000, hookTimeout: 120_000 });
+// Hundreds of real git runs: on a PC busy with other work the longest took over two minutes.
+vi.setConfig({ testTimeout: 300_000, hookTimeout: 300_000 });
 
 let top = '';
 let first = '';

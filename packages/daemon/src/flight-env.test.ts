@@ -54,6 +54,17 @@ describe('flightEnv', () => {
     });
   });
 
+  it("keeps the daemon's thread pool out of flights, and gives them the user's own (#717)", () => {
+    // Electron main sets 32 for the daemon, and passes on what the user had.
+    expect(flightEnv({ Path: 'p', UV_THREADPOOL_SIZE: '32' })).toEqual({
+      Path: 'p',
+      NO_PROXY: '127.0.0.1,localhost',
+    });
+    expect(
+      flightEnv({ Path: 'p', UV_THREADPOOL_SIZE: '32', FD_USER_THREADPOOL_SIZE: '8' }),
+    ).toEqual({ Path: 'p', UV_THREADPOOL_SIZE: '8', NO_PROXY: '127.0.0.1,localhost' });
+  });
+
   it("never sends the daemon's loopback through a proxy, keeping the user's own exceptions", () => {
     expect(
       flightEnv({ HTTP_PROXY: 'http://proxy:8080', no_proxy: 'corp.example, LOCALHOST' }),

@@ -15,6 +15,8 @@ const STRIP = new Set(
     'FD_APP_VERSION',
     'FD_UI_DIR',
     'FD_PREVIOUS_RUN',
+    'FD_USER_THREADPOOL_SIZE',
+    'UV_THREADPOOL_SIZE',
     'FD_PROFILE',
     'FD_DEV_CWD',
     'FD_UI_URL',
@@ -46,6 +48,9 @@ export function flightEnv(env: Record<string, string | undefined>): Record<strin
   for (const [key, value] of Object.entries(env)) {
     if (value !== undefined && !STRIP.has(key.toUpperCase())) out[key] = value;
   }
+  // The daemon's own pool is large (#584). In a flight it would make every Node program reserve
+  // 8 MB for each of its threads (#717), so a flight gets what the user had set, if anything.
+  if (env.FD_USER_THREADPOOL_SIZE) out.UV_THREADPOOL_SIZE = env.FD_USER_THREADPOOL_SIZE;
   const keys = Object.keys(out).filter((k) => k.toUpperCase() === 'NO_PROXY');
   for (const key of keys.length ? keys : ['NO_PROXY']) {
     const have = (out[key] ?? '')

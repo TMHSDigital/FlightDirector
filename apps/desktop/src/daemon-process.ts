@@ -69,7 +69,8 @@ export function startDaemon(
   const entry = fileURLToPath(import.meta.resolve('@fd/daemon/main'));
   // Only this app's own restart says how a run before ended: never one inherited from a
   // FlightDirector this one was started inside.
-  const { FD_PREVIOUS_RUN: _inherited, ...inherited } = process.env;
+  const { FD_PREVIOUS_RUN: _run, FD_USER_THREADPOOL_SIZE: _pool, ...inherited } = process.env;
+  const userPool = process.env.UV_THREADPOOL_SIZE;
   // No program can open Node's debugger on it, which could do all the daemon can (#691).
   const child = spawn(process.execPath, ['--disable-sigusr1', entry], {
     env: {
@@ -79,6 +80,8 @@ export function startDaemon(
       // network share holds one of its threads until Windows gives up: four (Node's default) are
       // soon all taken, and every flight's file work waits (#584).
       UV_THREADPOOL_SIZE: '32',
+      // Flights get the user's own instead, or none (flight-env.ts, #717).
+      ...(userPool ? { FD_USER_THREADPOOL_SIZE: userPool } : {}),
       // Programs it starts by bare name (git, gh) come from PATH, not from a repo's folder.
       NoDefaultCurrentDirectoryInExePath: '1',
       FD_DATA_DIR: app.getPath('userData'),

@@ -398,7 +398,7 @@ export const ACT_TOOLS = [
   {
     name: 'stop_flight',
     description:
-      'Stop a running flight. It stays in the list and can be resumed with its conversation. Refused for a member of a running mission: ask its Flight Director to stop it, so the mission knows it was left out.',
+      'Stop a running flight, and wait until it has exited (a few seconds). It stays in the list and can be resumed with its conversation. Refused for a member of a running mission: ask its Flight Director to stop it, so the mission knows it was left out.',
     inputSchema: {
       type: 'object',
       properties: { flight: { type: 'string' } },
@@ -893,7 +893,7 @@ function missionMemberRefusal(
   return `it is a member of the running mission ${mission.name}, which its Flight Director steers: ${verb === 'prompt' ? 'prompt the Director instead (prompt_flight to it), or use change_plan for the plan' : 'ask the Director to stop it (prompt_flight to the Director), so the mission knows it was left out'}`;
 }
 
-/** How long close_flights waits for the flights it stopped to exit. */
+/** How long stop_flight and close_flights wait for the flights they stopped to exit. */
 const EXIT_WAIT_MS = 15_000;
 
 /**
@@ -1229,8 +1229,11 @@ type ActHandler<K extends keyof typeof ACT_INPUTS> = (
   input: z.infer<(typeof ACT_INPUTS)[K]>,
 ) => Promise<ToolResult>;
 
-/** Wait until these flights have exited (a stop ends them in a moment), for at most EXIT_WAIT_MS. */
-async function exitedAll(c: ActContext, ids: readonly string[]): Promise<void> {
+/**
+ * Wait until these flights have exited (a stop ends them in a moment), for at most EXIT_WAIT_MS:
+ * whether they have.
+ */
+async function exitedAll(c: ActContext, ids: readonly string[]): Promise<boolean> {
   const { s } = c;
   const until = Date.now() + EXIT_WAIT_MS;
   const ended = () => {
@@ -1238,6 +1241,7 @@ async function exitedAll(c: ActContext, ids: readonly string[]): Promise<void> {
     return ids.every((id) => now.get(id)?.exit !== null);
   };
   while (!ended() && Date.now() < until) await new Promise((r) => setTimeout(r, 100));
+  return ended();
 }
 
 /**
@@ -1866,6 +1870,17 @@ const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
         outcome: `failed: ${errorText(err)}`,
       });
       return error(`${label(flight)} could not be stopped: ${errorText(err)}`);
+    }
+    // Answered once it has exited, so a resume or a close right after it works (#685).
+    if (!(await exitedAll(c, [flight.id]))) {
+      const seconds = EXIT_WAIT_MS / 1000;
+      await s.log({
+        tool,
+        text: `Told ${label(flight)} to stop; it had not exited after ${seconds} s`,
+      });
+      return ok(
+        `${label(flight)} is still stopping after ${seconds} s. It can be resumed or closed once flight_detail shows it exited.`,
+      );
     }
     await s.log({ tool, text: `Stopped ${label(flight)}` });
     return ok(`Stopped ${label(flight)}. It can be resumed with its conversation.`);

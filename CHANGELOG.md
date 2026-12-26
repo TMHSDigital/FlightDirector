@@ -2,6 +2,12 @@
 
 What changed in each FlightDirector release, newest first. Versions match the installer and the version under **Settings**, and each has a git tag (`v0.1.6` and so on). The design behind all of it is in [`docs/SPEC.md`](docs/SPEC.md).
 
+## Unreleased
+
+### Fixed
+
+- The Assistant says a flight has stopped only once it has. A resume or close right after it no longer fails with "is still running" (#685).
+
 ## 1.33.0 (2026-12-26)
 
 ### Added

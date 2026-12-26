@@ -56,6 +56,18 @@ const EXITED = { exit: { exitCode: 0 }, status: 'exited' as const };
 const WORKTREE = { repo: REPO, path: 'D:\\repos\\.flights\\api\\fix', branch: 'fix', base: 'main' };
 
 /** Services that record what was done, with a user who answers every card as `answer` says. */
+/** A stop ends the flight, as a real one does `ms` later. */
+function exitsWhenStopped(services: AssistantActServices, flights: FlightInfo[], ms = 0): void {
+  const stop = services.stop;
+  services.stop = (id) => {
+    stop(id);
+    setTimeout(() => {
+      const i = flights.findIndex((f) => f.id === id);
+      flights[i] = { ...(flights[i] as FlightInfo), ...EXITED };
+    }, ms);
+  };
+}
+
 function setup(
   at: {
     flights?: FlightInfo[];
@@ -805,7 +817,9 @@ describe('the Assistant act tools', () => {
   });
 
   it('stops a running flight, never itself', async () => {
-    const { done, run } = setup({ flights: [ME, flight('api'), flight('old', EXITED)] });
+    const flights = [ME, flight('api'), flight('old', EXITED)];
+    const { done, run, services } = setup({ flights });
+    exitsWhenStopped(services, flights);
     expect((await run('stop_flight', { flight: 'api' })).isError).toBeUndefined();
     expect((await run('stop_flight', { flight: 'old' })).isError).toBe(true);
     expect((await run('stop_flight', { flight: 'me' })).isError).toBe(true);
@@ -824,6 +838,43 @@ describe('the Assistant act tools', () => {
         outcome: 'failed: No flight has the id me. app_status lists them.',
       },
     ]);
+  });
+
+  it('says stopped only once the flight has exited (#685)', async () => {
+    vi.useFakeTimers();
+    try {
+      const flights = [ME, flight('api')];
+      const { done, run, services } = setup({ flights });
+      exitsWhenStopped(services, flights, 2000);
+      let out: Awaited<ReturnType<typeof run>> | undefined;
+      void run('stop_flight', { flight: 'api' }).then((r) => {
+        out = r;
+      });
+      await vi.advanceTimersByTimeAsync(1900);
+      expect([done.stopped, out]).toEqual([['api'], undefined]);
+      await vi.advanceTimersByTimeAsync(300);
+      expect(out?.text).toMatch(/^Stopped api\./);
+      expect(flights[1]?.exit).not.toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('says a flight that takes long to exit is still stopping (#685)', async () => {
+    vi.useFakeTimers();
+    try {
+      const { done, run } = setup({ flights: [ME, flight('api')] });
+      const stopping = run('stop_flight', { flight: 'api' });
+      await vi.advanceTimersByTimeAsync(16_000);
+      const out = await stopping;
+      expect(out.isError).toBeUndefined();
+      expect(out.text).toMatch(/^api is still stopping/);
+      expect(done.log.map((l) => l.text)).toEqual([
+        'Told api to stop; it had not exited after 15 s',
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("closes a flight only with the user's Allow", async () => {
@@ -1553,19 +1604,23 @@ describe('naming flights that share a name (#540)', () => {
 describe("a running mission's flights (#532)", () => {
   const RUNNING = { id: 'm', name: 'Refunds' };
   const LANDED = { id: 'm2', name: 'Old' };
-  const board = () =>
-    setup({
-      flights: [
-        ME,
-        flight('member', { status: 'done', constellation: RUNNING }),
-        flight('director', { status: 'done', role: 'director', constellation: RUNNING }),
-        flight('old', { status: 'done', constellation: LANDED }),
-      ],
+  const board = () => {
+    const flights = [
+      ME,
+      flight('member', { status: 'done', constellation: RUNNING }),
+      flight('director', { status: 'done', role: 'director', constellation: RUNNING }),
+      flight('old', { status: 'done', constellation: LANDED }),
+    ];
+    const made = setup({
+      flights,
       missions: [
         { id: 'm', name: 'Refunds', phase: 'working' } as MissionInfo,
         { id: 'm2', name: 'Old', phase: 'landed' } as MissionInfo,
       ],
     });
+    exitsWhenStopped(made.services, flights);
+    return made;
+  };
 
   it('prompts the Director and a landed mission’s member, never a running mission’s member', async () => {
     const { run, done } = board();

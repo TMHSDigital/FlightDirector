@@ -802,18 +802,23 @@ describe('the Assistant act tools', () => {
     expect([out.isError, /menu is open/.test(out.text)]).toEqual([true, true]);
   });
 
-  it('says in its answer that Claude did not take a prompt (#682)', async () => {
+  it('says in its answer that Claude has not taken a prompt yet (#682, #728)', async () => {
     const { done, run, services } = setup({ flights: [ME, flight('api'), flight('web')] });
-    services.promptSettled = async (id) => (id === 'api' ? 'Claude did not start on it' : null);
+    services.promptSettled = async (id) => (id === 'api' ? 'a menu is open' : null);
+    const doubted: string[] = [];
+    services.promptDoubted = (id) => void doubted.push(id);
     const lost = await run('prompt_flight', { flight: 'api', text: 'go' });
-    expect(lost.isError).toBe(true);
-    expect(lost.text).toMatch(/api did not take the prompt: Claude did not start on it/);
-    expect(done.log.at(-1)?.outcome).toMatch(/not taken/);
+    expect(lost.isError).toBeUndefined();
+    expect(lost.text).toMatch(/api has not taken the prompt yet: a menu is open/);
+    expect(lost.text).toMatch(/Never type it again/);
+    expect(done.log.at(-1)?.outcome).toMatch(/not taken yet/);
     expect((await run('prompt_flight', { flight: 'web', text: 'go' })).isError).toBeUndefined();
     const many = JSON.parse(
       (await run('prompt_flights', { flights: ['api', 'web'], text: 'go', why: 'Next step' })).text,
     );
-    expect(many.notTaken).toEqual([{ id: 'api', name: 'api', why: 'Claude did not start on it' }]);
+    expect(many.notTakenYet).toEqual([{ id: 'api', name: 'api', why: 'a menu is open' }]);
+    // A note tells the Assistant if one goes in after all.
+    expect(doubted).toEqual(['api', 'api']);
   });
 
   it('stops a running flight, never itself', async () => {

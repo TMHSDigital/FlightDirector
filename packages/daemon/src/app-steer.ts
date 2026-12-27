@@ -157,7 +157,7 @@ export class AppSteering {
     const lost = await registry.promptSettled(flight.id);
     return lost === null
       ? out('done', `Told ${who}: ${said}`, flight)
-      : out('unsure', `${who} did not start on it. Open it to see.`, flight);
+      : out('unsure', `${who} has not started on it yet. Open it to see.`, flight);
   }
 
   async #start(app: string, message: Ask<'start'>): Promise<Outcome> {

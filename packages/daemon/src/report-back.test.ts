@@ -36,6 +36,7 @@ function setup() {
     asks: 0,
     repeatBusy: false,
     takes: true,
+    why: null as string | null,
   };
   const typed: [string, string][] = [];
   const appTyped = vi.fn();
@@ -50,6 +51,7 @@ function setup() {
       typed.push([id, text]);
       return true;
     },
+    settled: async () => board.why,
     appTyped,
     log,
     now: () => now,
@@ -99,7 +101,9 @@ describe('what one flight came to (#534)', () => {
 
   it('says at once that a prompt was not taken, but not one from before (#682)', () => {
     const lost = { notTaken: { at: 50, why: 'a menu is open' } };
-    expect(flightOutcome(flight('a', lost), 0, 40)).toBe('did not take the prompt: a menu is open');
+    expect(flightOutcome(flight('a', lost), 0, 40)).toMatch(
+      /^has not taken the prompt yet: a menu is open/,
+    );
     expect(flightOutcome(flight('a', lost), 0, 60)).toBeNull();
   });
 
@@ -111,6 +115,152 @@ describe('what one flight came to (#534)', () => {
       'ended on an error',
     );
     expect(flightOutcome(undefined, 0)).toBe('was closed');
+  });
+});
+
+describe('the Assistant with work of its own in the background (#726)', () => {
+  const background = (...types: string[]): Partial<FlightInfo> => ({
+    status: 'background',
+    background: types.map((type) => ({ type, description: 'wait' })) as FlightInfo['background'],
+  });
+
+  it('gets its note, once, while only a shell runs', () => {
+    const t = setup();
+    t.reports.add(['a'], 'x');
+    t.set('me', background('shell'));
+    t.reports.check();
+    expect(t.typed).toEqual([]);
+    t.set('a', { turns: 3, status: 'done', summary: 'Tests pass.' });
+    t.reports.check();
+    expect(t.typed).toHaveLength(1);
+    t.set('me', { status: 'idle', background: undefined });
+    t.reports.check();
+    expect(t.typed).toHaveLength(1);
+  });
+
+  it('waits for a turn that runs, and for a subagent', () => {
+    const t = setup();
+    t.reports.add(['a'], 'x');
+    t.set('a', { turns: 3, status: 'done' });
+    for (const busy of [
+      { status: 'working' as const },
+      { status: 'needs-you' as const },
+      background('shell', 'subagent'),
+    ]) {
+      t.set('me', busy);
+      t.reports.check();
+      expect(t.typed).toEqual([]);
+    }
+    t.set('me', background('shell'));
+    t.reports.check();
+    expect(t.typed).toHaveLength(1);
+  });
+});
+
+describe('a prompt taken late (#728)', () => {
+  const lost = { notTaken: { at: 2_000, why: 'its text is still in the prompt box' } };
+
+  it('is told to the Assistant once, with no report asked for', () => {
+    const t = setup();
+    t.set('a', lost);
+    t.reports.doubted('a');
+    t.reports.check();
+    expect(t.typed).toEqual([]);
+    t.set('a', { notTaken: undefined, turns: 3, status: 'working' });
+    t.reports.latePrompt('a', 'go', true);
+    t.reports.check();
+    t.reports.check();
+    expect(t.typed).toHaveLength(1);
+    expect(t.typed[0]?.[1]).toContain(
+      '- a (a): took it after all, so do not send it again; now working',
+    );
+  });
+
+  it('still gets its report when it finishes', () => {
+    const t = setup();
+    t.reports.add(['a'], 'your prompt to a');
+    t.set('a', lost);
+    t.reports.check();
+    t.reports.check();
+    expect(t.typed).toHaveLength(1);
+    expect(t.typed[0]?.[1]).toContain('has not taken the prompt yet');
+    t.set('a', { notTaken: undefined, turns: 3, status: 'working' });
+    t.reports.latePrompt('a', 'go', true);
+    t.reports.check();
+    expect(t.typed[1]?.[1]).toContain('took it after all');
+    t.set('a', { turns: 3, status: 'done', summary: 'Tests pass.' });
+    t.reports.check();
+    t.reports.check();
+    expect(t.typed).toHaveLength(3);
+    expect(t.typed[2]?.[1]).toContain('finished; its last message: "Tests pass."');
+    expect(t.reports.waiting()).toBe(0);
+  });
+
+  it('does not repeat a doubt the tool told, and does not hold up the other flights', () => {
+    const t = setup();
+    t.reports.add(['a', 'b'], 'x');
+    t.set('a', lost);
+    t.reports.doubted('a');
+    t.reports.check();
+    expect(t.typed).toEqual([]);
+    t.set('b', { turns: 1, status: 'done' });
+    t.reports.check();
+    expect(t.typed).toHaveLength(1);
+    expect(t.typed[0]?.[1]).toContain('- b (b): finished');
+    expect(t.typed[0]?.[1]).not.toContain('- a (a)');
+  });
+
+  it('says so when it never will be, and reports no other prompt in its place', () => {
+    const t = setup();
+    t.reports.add(['a'], 'x');
+    t.set('a', lost);
+    t.reports.doubted('a');
+    t.set('a', { notTaken: undefined, turns: 3, status: 'done' });
+    t.reports.latePrompt('a', 'go', false);
+    t.reports.check();
+    expect(t.typed).toHaveLength(1);
+    expect(t.typed[0]?.[1]).toContain('did not take it: another prompt went in instead');
+    expect(t.reports.waiting()).toBe(0);
+  });
+});
+
+describe('a note the Assistant does not take (#726)', () => {
+  const doubtful = async () => {
+    const t = setup();
+    t.board.why = 'its text is still in the prompt box';
+    t.reports.add(['a'], 'x');
+    t.set('a', { turns: 3, status: 'done', summary: 'Tests pass.' });
+    t.reports.check();
+    await Promise.resolve();
+    await Promise.resolve();
+    // It may still go in: nothing is typed a second time.
+    t.reports.check();
+    expect(t.typed).toHaveLength(1);
+    t.board.why = null;
+    return { ...t, note: t.typed[0]?.[1] as string };
+  };
+
+  it('is not sent again when it goes in late', async () => {
+    const t = await doubtful();
+    t.reports.latePrompt('me', t.note, true);
+    t.reports.check();
+    expect(t.typed).toHaveLength(1);
+  });
+
+  it('is sent again when another prompt went in instead, or its session ended', async () => {
+    const gone = await doubtful();
+    gone.reports.latePrompt('me', gone.note, false);
+    gone.reports.check();
+    expect(gone.typed).toHaveLength(2);
+    expect(gone.typed[1]?.[1]).toBe(gone.note);
+
+    const ended = await doubtful();
+    ended.set('me', { exit: { exitCode: 0 } });
+    ended.reports.check();
+    expect(ended.typed).toHaveLength(1);
+    ended.set('me', { exit: null });
+    ended.reports.check();
+    expect(ended.typed).toHaveLength(2);
   });
 });
 

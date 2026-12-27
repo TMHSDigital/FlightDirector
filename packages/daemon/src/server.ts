@@ -144,6 +144,9 @@ export function createDaemonServer(token: string, withoutDefaults: DaemonService
       outcome: end === 'typed' ? 'typed, its turn ended' : 'dropped, never typed',
     });
   });
+  services.registry.onLatePrompt((flightId, text, taken) =>
+    services.assistantReports.latePrompt(flightId, text, taken),
+  );
   void services.repeat
     .load()
     .catch((err: unknown) => console.error('daemon: could not read the repeat:', err));
@@ -274,6 +277,7 @@ function reportsFor(
     asksWaiting: () => services.asks.cards().length,
     repeatBusy: () => repeat.busyForNote(),
     type: (flightId, text) => services.registry.typeFor(flightId, text).sent.length > 0,
+    settled: (flightId) => services.registry.promptSettled(flightId),
     appTyped: () => repeat.appTyped(),
     log: (entry) => {
       trace.info('repeat', entry.text);

@@ -376,6 +376,55 @@ describe('a typed prompt and its Enter (#682)', () => {
     expect(registry.info(id).notTaken).toBeUndefined();
   });
 
+  it('gives a slow Claude time, with its text still in the box (#728)', async () => {
+    const { registry, claude, id, wait, enters } = await setup();
+    const before = enters();
+    claude.onEnter = (text) => {
+      claude.text = text;
+      claude.draw();
+    };
+    registry.promptFlights([id], 'run the tests');
+    const settled = registry.promptSettled(id);
+    await wait(PROMPT_TAKEN_MS + 1000);
+    expect(registry.info(id).notTaken).toBeUndefined();
+    registry.hook(id, { hook_event_name: 'UserPromptSubmit', prompt: 'run the tests' });
+    await expect(settled).resolves.toBeNull();
+    await wait(20_000);
+    expect(registry.info(id).notTaken).toBeUndefined();
+    expect(enters()).toBe(before + 1);
+  });
+
+  it('tells when a prompt said not to be taken yet goes in, or never will (#728)', async () => {
+    const { registry, claude, id, wait, enters } = await setup();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const late: unknown[] = [];
+    registry.onLatePrompt((...args) => late.push(args));
+    const before = enters();
+    claude.onEnter = (text) => {
+      claude.text = text;
+      claude.draw();
+    };
+    const doubt = async () => {
+      registry.promptFlights([id], 'go');
+      const settled = registry.promptSettled(id);
+      await wait(12_000);
+      await expect(settled).resolves.toBe('its text is still in the prompt box');
+    };
+    await doubt();
+    expect(late).toEqual([]);
+    registry.hook(id, { hook_event_name: 'UserPromptSubmit', prompt: 'go' });
+    expect(late).toEqual([[id, 'go', true]]);
+    expect(registry.info(id).notTaken).toBeUndefined();
+    registry.hook(id, { hook_event_name: 'Stop' });
+    await doubt();
+    registry.hook(id, { hook_event_name: 'UserPromptSubmit', prompt: 'something of the user' });
+    expect(late.slice(1)).toEqual([[id, 'go', false]]);
+    // Once each, and never a second Enter for one prompt.
+    registry.hook(id, { hook_event_name: 'UserPromptSubmit', prompt: 'go' });
+    expect(late).toHaveLength(2);
+    expect(enters()).toBe(before + 2);
+  });
+
   it('does not report a slash command, which sends no UserPromptSubmit', async () => {
     const { registry, claude, id, wait } = await setup();
     claude.onEnter = () => {};

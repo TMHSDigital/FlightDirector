@@ -363,9 +363,9 @@ export function FlightRow({
         {flight.notTaken && !flight.exit && (
           <span
             className="hooks-missing"
-            title="FlightDirector typed a prompt and Claude did not take it. Look at its tile: the text may still be in the prompt box. Send it again once Claude's prompt is free."
+            title="FlightDirector typed a prompt and Claude has not taken it so far. This goes away if it still does. Look at its tile: if the text is in the prompt box, Enter sends it."
           >
-            Prompt not taken: {flight.notTaken.why}
+            Prompt not taken yet: {flight.notTaken.why}
           </span>
         )}
         {flight.unseen && !flight.exit && (

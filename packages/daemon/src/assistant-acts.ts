@@ -725,6 +725,8 @@ export interface AssistantActServices {
   queue: (flightId: string, text: string) => boolean;
   /** Whether Claude took the prompt just typed: null when it did, else why not (#682). */
   promptSettled?: (flightId: string) => Promise<string | null>;
+  /** The Assistant was told that this flight has not taken its prompt yet: a note if it does (#728). */
+  promptDoubted?: (flightId: string) => void;
   stop: (flightId: string) => void;
   close: (flightId: string) => void;
   /**
@@ -1437,11 +1439,11 @@ const windowAct =
     return out.ok ? ok(out.text) : error(out.text);
   };
 
-/** What a prompt tool answers for a prompt that was typed and not taken (#682). */
+/** What a prompt tool answers for a prompt that was typed and not taken so far (#682, #728). */
 const notTakenText = (name: string, why: string, asleep = false): string =>
   asleep
     ? `${name} was asleep, and ${why}. The prompt is kept and goes in once, when it is awake: do not send it again.`
-    : `${name} did not take the prompt: ${why}. Its text may still be in its prompt box; tell the user rather than type it again.`;
+    : `${name} has not taken the prompt yet: ${why}. It may still go in by itself, and a note tells you if it does. Never type it again; if it matters now, tell the user to look at its prompt box.`;
 
 /** Ask for a report on these flights (#534): why there will be none, or null when one comes. */
 const reportOn = (
@@ -1653,9 +1655,9 @@ const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
       : null;
     const lost = await s.promptSettled?.(flight.id);
     if (lost) {
-      await s.log({ tool, text: typed, outcome: `not taken: ${lost}` });
-      const text = notTakenText(label(flight), lost, flight.status === 'asleep');
-      return lost === STILL_WAKING ? ok(text) : error(text);
+      if (lost !== STILL_WAKING) s.promptDoubted?.(flight.id);
+      await s.log({ tool, text: typed, outcome: `not taken yet: ${lost}` });
+      return ok(notTakenText(label(flight), lost, flight.status === 'asleep'));
     }
     if (input.report) {
       return ok(
@@ -1742,14 +1744,22 @@ const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
       sent.map(async (f) => {
         const why = (await s.promptSettled?.(f.id)) ?? null;
         // It still goes in, by itself.
-        return { ...f, why: why === STILL_WAKING ? null : why };
+        if (why === null || why === STILL_WAKING) return { ...f, why: null };
+        s.promptDoubted?.(f.id);
+        return { ...f, why };
       }),
     );
     const notTaken = lost.filter((f) => f.why !== null);
     const out = {
       sent,
       ...(queued.length > 0 ? { heldUntilReady: queued } : {}),
-      ...(notTaken.length > 0 ? { notTaken } : {}),
+      ...(notTaken.length > 0
+        ? {
+            notTakenYet: notTaken,
+            notTakenNote:
+              'these may still go in by themselves, and a note tells you if one does: never type the prompt again',
+          }
+        : {}),
       skipped,
       ...(input.report && given.length > 0
         ? { report: report ?? 'a note comes when they have finished; end your turn now' }

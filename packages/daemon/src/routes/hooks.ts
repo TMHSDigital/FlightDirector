@@ -763,6 +763,7 @@ function assistantActs(services: Services, gone?: AbortSignal): AssistantActServ
       };
     },
     promptSettled: (flightId) => registry.promptSettled(flightId),
+    promptDoubted: (flightId) => services.assistantReports.doubted(flightId),
     stop: (flightId) => {
       unlessStopped();
       services.assistantReports.forget(flightId);

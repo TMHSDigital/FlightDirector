@@ -401,9 +401,9 @@ const ENTER_RETRY_MS = 100;
 export const ENTER_TRIES = 60;
 /** How many seconds more its Enter can still come, once it was said not to have shown. */
 const LATE_TRIES = 120;
-/** How long after its Enter a prompt with no UserPromptSubmit counts as not taken (#682). */
+/** How long after its Enter a prompt's UserPromptSubmit is first missed (#682). */
 export const PROMPT_TAKEN_MS = 4000;
-/** How many seconds more it is given when the box is empty again, so its Enter did arrive. */
+/** How many seconds more it is given: a busy PC can be that late with an Enter, or a hook (#728). */
 const SENT_TRIES = 4;
 /** How many seconds more it is given while something still runs in the flight. */
 const TAKEN_TRIES = 60;
@@ -494,6 +494,8 @@ const NO_PTY: PtyLike = {
 
 /** A prompt being typed: pasted, then sent once it shows in Claude's prompt box (#682). */
 interface Typing {
+  /** What was pasted. */
+  text: string;
   /** What the box held before the paste. */
   before: string;
   /** Starts a command (`/`, `!`, `#`), for which Claude Code may send no UserPromptSubmit. */
@@ -508,8 +510,22 @@ interface Typing {
   settled: ((why: string | null) => void)[];
 }
 
+/** Text at least this long is told apart from another prompt's words wherever it stands. */
+const TELLING_TEXT = 20;
+
+/** Whether the prompt Claude took is, or holds, `text`: with more typed after it, for example. */
+function holdsText(prompt: unknown, text: string): boolean {
+  // A Claude Code that does not say: nothing else was typed since.
+  if (typeof prompt !== 'string') return true;
+  const took = cleanPrompt(prompt).trim();
+  const typed = cleanPrompt(text).trim();
+  return took === typed || (typed.length >= TELLING_TEXT && took.includes(typed));
+}
+
 interface Flight {
   info: FlightInfo;
+  /** Prompts typed and said not to be taken yet (#728), until Claude's next prompt tells. */
+  unsure?: string[];
   /** The user's "Allow like this" answers for it (#609); `info.remembered` says them in words. */
   remembered: { id: string; rule: PermissionRule }[];
   /** Accepted only on this flight's /hooks/<id>, never as the API token. */
@@ -647,6 +663,7 @@ export class FlightRegistry {
   readonly #listSubscribers = new Set<Subscriber>();
   readonly #changeListeners = new Set<() => void>();
   readonly #hookListeners = new Set<(flightId: string, payload: HookPayload) => void>();
+  readonly #lateListeners = new Set<(flightId: string, text: string, taken: boolean) => void>();
   readonly #queueListeners = new Set<(flightId: string, end: 'typed' | 'dropped') => void>();
   readonly #spawn: SpawnPty;
   readonly #isDirectory: (p: string) => boolean | Promise<boolean>;
@@ -1607,6 +1624,12 @@ export class FlightRegistry {
       delete flight.info.notTaken;
       changed = true;
     }
+    const unsure = flight.unsure ?? [];
+    delete flight.unsure;
+    for (const text of unsure) {
+      const taken = holdsText(payload.prompt, text);
+      for (const listener of this.#lateListeners) listener(flight.info.id, text, taken);
+    }
     // Sent on again: the turn the last run cut off is no longer what it waits on (#553).
     if (flight.info.interrupted) {
       delete flight.info.interrupted;
@@ -1903,6 +1926,14 @@ export class FlightRegistry {
     const told = cleanPrompt(text).trim();
     if (began === told) return 'runs';
     return `\n\n${began}\n\n`.includes(`\n\n${told}\n\n`) ? 'with-others' : 'over';
+  }
+
+  /**
+   * Called when a prompt said not to be taken yet went in after all, or another prompt did without
+   * it, so it never will by itself (#728).
+   */
+  onLatePrompt(listener: (flightId: string, text: string, taken: boolean) => void): void {
+    this.#lateListeners.add(listener);
   }
 
   /** Called when a queue that held a prompt of the Assistant's was typed, or dropped. */
@@ -2828,6 +2859,7 @@ export class FlightRegistry {
     flight.promptUntil = this.#now() + PROMPT_IN_FLIGHT_MS;
     delete flight.info.notTaken;
     const typing: Typing = {
+      text: prompt,
       before: flight.drawn ? this.#screen(flight).text : '',
       command: /^\s*[/!#]/.test(prompt),
       tries: 0,
@@ -2882,8 +2914,9 @@ export class FlightRegistry {
     // Claude Code holds it until what runs now is over; or its hook is slow to come.
     const { shows, text } = this.#screen(flight);
     typing.tries++;
-    // Gone from the box with nothing running yet: on a busy PC its hook takes a few seconds more.
-    const maybe = shows === 'prompt' && text === '' && typing.tries <= SENT_TRIES;
+    // Nothing runs yet, whether its text is gone from the box or still there: on a busy PC both
+    // the Enter and the hook can take a few seconds more (#728).
+    const maybe = shows === 'prompt' && typing.tries <= SENT_TRIES;
     if (maybe || (shows === 'busy' && typing.tries < TAKEN_TRIES)) {
       this.#later(() => this.#checkTaken(id, typing), 1000);
       return;
@@ -2892,12 +2925,23 @@ export class FlightRegistry {
       this.#settle(flight, null);
       return;
     }
-    this.#notTaken(flight, shows === 'other' ? MENU_OPEN : 'Claude did not start on it');
+    const why =
+      text === '' ? 'Claude has not started on it' : 'its text is still in the prompt box';
+    this.#notTaken(flight, shows === 'other' ? MENU_OPEN : why);
   }
 
-  /** A typed prompt Claude did not take (#682): said on the flight's row, in seconds. */
+  /**
+   * A typed prompt Claude has not taken in time (#682): said on the flight's row, in seconds. It
+   * can still go in by itself, so what was typed is kept until Claude's next prompt tells (#728).
+   */
   #notTaken(flight: Flight, why: string): void {
-    console.warn(`daemon: flight ${flight.info.id} did not take the prompt typed into it: ${why}`);
+    console.warn(
+      `daemon: flight ${flight.info.id} has not taken the prompt typed into it yet: ${why}`,
+    );
+    const text = flight.typing?.text;
+    if (text !== undefined && !flight.unsure?.includes(text)) {
+      flight.unsure = [...(flight.unsure ?? []), text];
+    }
     flight.promptUntil = 0;
     flight.info.notTaken = { at: this.#now(), why };
     this.#settle(flight, why);

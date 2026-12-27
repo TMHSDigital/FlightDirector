@@ -1,10 +1,13 @@
 // The tokens each flight's replies use (docs/SPEC.md, Tokens; #611), read from the usage numbers
-// in its Claude Code transcript. Only numbers are read: no message text is kept or logged.
+// in its Claude Code transcript, and what the user changed in the session (#641). No message
+// text is kept or logged.
+import { createReadStream } from 'node:fs';
 import { open, realpath, stat } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { stripVTControlCharacters } from 'node:util';
 import type { FlightTokens } from '@fd/shared';
-import { isInside } from './path-list.js';
+import { isInside, samePath } from './path-list.js';
 
 /** The most of a transcript read after one turn; the rest is read after the next. */
 export const MAX_TRANSCRIPT_READ = 4 * 1024 * 1024;
@@ -65,6 +68,64 @@ export function lineUsage(line: string): { id: string; tokens: FlightTokens } | 
   };
 }
 
+/** How the output of the user's own commands starts in a transcript. */
+const SAID = '<local-command-stdout>';
+const MODEL_SET = /^<local-command-stdout>Set model to `?([^`\n<]+)/;
+// The folder is in bold between the two.
+const DIR_CHANGED =
+  /\b(?:Added (?:directory )?(.+?) (?:as a working directory|to workspace)|Removed directory (.+?) from workspace)\b/g;
+
+/** What the user changed in a session that `claude --resume` needs to be told, or not told. */
+export interface SessionChanges {
+  /**
+   * The model chosen with /model, as `--model` takes it, '' for one with a name not known here;
+   * null for none. The picker closed again says "Kept model".
+   */
+  model: string | null;
+  /** Folders added with /add-dir, for the session, and folders taken out in /permissions. */
+  dirs: string[];
+  dropped: string[];
+}
+
+/** `Sonnet 5.6`, as Claude Code names a model to the user, as its id; '' for another form. Pure. */
+export function modelId(name: string): string {
+  if (/^claude-[\w.[\]-]+$/.test(name)) return name;
+  const m = /^([A-Z][a-z]+) (\d+)(?:\.(\d+))?( \(1M context\))?$/.exec(name);
+  if (!m) return '';
+  const [, family = '', major, minor, long] = m;
+  return `claude-${family.toLowerCase()}-${major}${minor ? `-${minor}` : ''}${long ? '[1m]' : ''}`;
+}
+
+/** Takes the change a transcript line tells of, at or after `since`, into `into`. Pure otherwise. */
+export function lineChanges(line: string, since: number, into: SessionChanges): void {
+  if (!line.includes(SAID)) return;
+  let content: unknown;
+  try {
+    const e = JSON.parse(line) as {
+      type?: unknown;
+      timestamp?: unknown;
+      message?: { content?: unknown };
+    } | null;
+    // Claude quoting it, or a file that holds it, is another kind of entry.
+    if (e?.type !== 'user') return;
+    if (typeof e.timestamp === 'string' && Date.parse(e.timestamp) < since) return;
+    content = e.message?.content;
+  } catch {
+    return;
+  }
+  if (typeof content !== 'string' || !content.startsWith(SAID)) return;
+  const said = stripVTControlCharacters(content);
+  const model = MODEL_SET.exec(said)?.[1];
+  if (model) into.model = modelId(model.trim());
+  for (const [, added, removed] of said.matchAll(DIR_CHANGED)) {
+    const dir = (added ?? removed) as string;
+    if (!path.isAbsolute(dir)) continue;
+    into.dirs = into.dirs.filter((d) => !samePath(d, dir));
+    into.dropped = into.dropped.filter((d) => !samePath(d, dir));
+    (added ? into.dirs : into.dropped).push(dir);
+  }
+}
+
 const add = (a: FlightTokens, b: FlightTokens): FlightTokens => ({
   input: a.input + b.input,
   output: a.output + b.output,
@@ -107,6 +168,43 @@ export class TranscriptTokens {
     return chain;
   }
 
+  /**
+   * What the user changed in this transcript's session since then (#641), on top of `before`. No
+   * hook tells, and until the next turn nothing else does. `before` when it cannot be read.
+   */
+  async changes(
+    transcript: string,
+    since: number,
+    before: SessionChanges,
+  ): Promise<SessionChanges> {
+    const into = { ...before, dirs: [...before.dirs], dropped: [...before.dropped] };
+    try {
+      const real = await this.#own(transcript);
+      if (!real) return before;
+      let rest: Buffer = Buffer.alloc(0);
+      for await (const chunk of createReadStream(real, { highWaterMark: 1024 * 1024 })) {
+        const text = Buffer.concat([rest, chunk as Buffer]);
+        const end = text.lastIndexOf(0x0a) + 1;
+        rest = text.subarray(end);
+        const whole = text.subarray(0, end);
+        // Nearly always not there: then nothing is decoded.
+        if (!whole.includes(SAID)) continue;
+        for (const line of whole.toString('utf8').split('\n')) lineChanges(line, since, into);
+      }
+      return into;
+    } catch {
+      return before;
+    }
+  }
+
+  /** Where a transcript really is, or null for anything but a .jsonl in Claude Code's folder. */
+  async #own(transcript: string): Promise<string | null> {
+    if (path.extname(transcript).toLowerCase() !== '.jsonl') return null;
+    const real = await realpath(transcript);
+    const folders = await Promise.all(this.#folders().map((f) => realpath(f).catch(() => null)));
+    return folders.some((f) => f !== null && isInside(real, f)) ? real : null;
+  }
+
   /** Forget a flight that was closed. */
   forget(flightId: string): void {
     this.#readings.delete(flightId);
@@ -114,10 +212,8 @@ export class TranscriptTokens {
   }
 
   async #see(flightId: string, transcript: string, event: string): Promise<FlightTokens | null> {
-    if (path.extname(transcript).toLowerCase() !== '.jsonl') return null;
-    const real = await realpath(transcript);
-    const folders = await Promise.all(this.#folders().map((f) => realpath(f).catch(() => null)));
-    if (!folders.some((f) => f !== null && isInside(real, f))) return null;
+    const real = await this.#own(transcript);
+    if (!real) return null;
     const size = (await stat(real)).size;
     let reading = this.#readings.get(flightId);
     if (!reading || reading.path !== real) {

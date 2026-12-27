@@ -49,13 +49,14 @@ import { type PermissionRule, SHELL_TOOLS, sameRule } from './permissions.js';
 import {
   countdownShown,
   lookAtPrompt,
+  modeShown,
   type PromptLook,
   promptOpen,
   startupQuestion,
 } from './prompt-box.js';
 import { rememberText } from './remember.js';
 import { inATurn } from './resume.js';
-import { type SleepFacts, wakeArgs, wakeFailure } from './sleep.js';
+import { NO_CHANGES, type SleepFacts, wakeArgs, wakeFailure } from './sleep.js';
 import { loopTime } from './stall-watch.js';
 import {
   ASK_TOOL,
@@ -74,7 +75,7 @@ import {
 } from './status.js';
 import { addTouched, touchedFileWithin } from './touched.js';
 import { trace } from './trace.js';
-import type { TranscriptTokens } from './transcript-tokens.js';
+import type { SessionChanges, TranscriptTokens } from './transcript-tokens.js';
 
 const { Terminal } = headless;
 const { SerializeAddon } = serializeAddon;
@@ -576,6 +577,11 @@ interface Flight {
   shownAt: number;
   /** The permission mode its session was in at its last hook. */
   mode?: string;
+  /** Its session's transcript, as its last hook named it. */
+  transcript?: string;
+  /** What the user changed in the session that its flags do not say; and that being read. */
+  changes: SessionChanges;
+  changesRead?: Promise<void>;
   /** Which scheduled continue is current, so one cancelled or replaced does not type (#363). */
   continueToken?: symbol;
   /** Its calls waiting on the user (status.ts, nextWaiting); needs-you lasts while any does. */
@@ -878,6 +884,7 @@ export class FlightRegistry {
       resting: null,
       ended: 0,
       runSince: startedAt,
+      changes: NO_CHANGES,
       shownAt: 0,
       pty,
       term,
@@ -1055,6 +1062,8 @@ export class FlightRegistry {
     const flight = this.#get(flightId);
     const { info, pty } = flight;
     if (info.exit || flight.asleep || (info.status !== 'done' && info.status !== 'idle')) return;
+    // Changed since its last turn, only its screen says so.
+    const mode = modeShown(this.#screenLines(flight)) ?? flight.mode;
     flight.asleep = { ...freshRun(), falling: pty, keys: '' };
     flight.pty = NO_PTY;
     try {
@@ -1065,6 +1074,8 @@ export class FlightRegistry {
       console.error(`daemon: could not put flight ${flightId} to sleep:`, err);
       throw new FlightError(`The flight could not be put to sleep: ${errorText(err)}`);
     }
+    if (mode) flight.mode = mode;
+    this.#readChanges(flight);
     // A hook its old program still sends is not one of the next program's.
     flight.hookToken = generateToken();
     this.#settle(flight, null);
@@ -1078,6 +1089,18 @@ export class FlightRegistry {
     trace.info('flights', 'asleep', { flightId }, () => ({ ranMs: this.#now() - flight.runSince }));
     this.#transition(flight, { type: 'slept' });
     this.#pushList(flight);
+  }
+
+  /** Find out what the user changed in the session: its transcript says so. */
+  #readChanges(flight: Flight): void {
+    const { transcript, runSince } = flight;
+    const tokens = this.#tokens;
+    if (!tokens || !transcript) return;
+    flight.changesRead = Promise.resolve(flight.changesRead).then(async () => {
+      flight.changes = await tokens.changes(transcript, runSince, flight.changes);
+      // Kept with it, for a restart of the app meanwhile.
+      if (flight.asleep) this.#pushList(flight);
+    });
   }
 
   /** Wake a sleeping flight, or put it in line when others are starting. */
@@ -1121,6 +1144,7 @@ export class FlightRegistry {
   async #startAgain(flight: Flight, asleep: Asleep): Promise<void> {
     const { info } = flight;
     const there = await Promise.resolve(this.#isDirectory(info.cwd)).catch(() => false);
+    await flight.changesRead;
     // Stopped meanwhile.
     if (flight.asleep !== asleep || info.exit) return this.#started(flight);
     const refused = there ? this.refuseStart(info.cwd) : `its folder is gone: ${info.cwd}`;
@@ -1142,7 +1166,7 @@ export class FlightRegistry {
             ...(remote ? ['--remote-control', remote] : []),
             '--resume',
             info.sessionId as string,
-            ...wakeArgs(info.args, flight.mode),
+            ...wakeArgs(info.args, flight.mode, flight.changes),
           ],
           cols: flight.term.cols,
           rows: flight.term.rows,
@@ -1347,6 +1371,9 @@ export class FlightRegistry {
       ...(info.wakeFailed ? { wakeFailed: info.wakeFailed } : {}),
       ...(queued ? { prompt: queued } : {}),
       ...(mode ? { mode } : {}),
+      ...(flight.changes.model === null ? {} : { model: flight.changes.model }),
+      ...(flight.changes.dirs.length ? { addDirs: flight.changes.dirs.slice(-20) } : {}),
+      ...(flight.changes.dropped.length ? { dropDirs: flight.changes.dropped.slice(-20) } : {}),
     };
   }
 
@@ -1371,6 +1398,11 @@ export class FlightRegistry {
     if (record.moved) info.moved = record.moved;
     if (asleep.lastMessage) flight.lastMessage = asleep.lastMessage;
     if (asleep.mode) flight.mode = asleep.mode;
+    flight.changes = {
+      model: asleep.model ?? null,
+      dirs: asleep.addDirs ?? [],
+      dropped: asleep.dropDirs ?? [],
+    };
     const said = cleanPrompt(asleep.lastMessage ?? asleep.summary ?? '').replaceAll('\n', '\r\n');
     flight.asleep = { ...freshRun(), screen: said, keys: '' };
     if (said) flight.term.write(said);
@@ -1406,6 +1438,13 @@ export class FlightRegistry {
     if (!flight || flight.info.exit || flight.pty === NO_PTY) return;
     if (typeof payload.permission_mode === 'string' && !payload.agent_id) {
       flight.mode = payload.permission_mode.slice(0, 40);
+    }
+    if (payload.transcript_path && !payload.agent_id) {
+      // After /clear the session goes on in another file, on the model chosen before.
+      if (flight.transcript && flight.transcript !== payload.transcript_path) {
+        this.#readChanges(flight);
+      }
+      flight.transcript = payload.transcript_path;
     }
     trace.debug('hooks', payload.hook_event_name, { flightId }, () => ({
       tool: payload.tool_name,

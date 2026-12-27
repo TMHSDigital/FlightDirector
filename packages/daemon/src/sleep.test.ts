@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { FlightRegistry, STILL_WAKING, type Subscriber } from './flights.js';
 import {
   awakeReason,
+  NO_CHANGES,
   type SleepFacts,
   SleepWatch,
   sleepAfterMs,
@@ -12,6 +13,7 @@ import {
   wakeArgs,
   wakeFailure,
 } from './sleep.js';
+import type { TranscriptTokens } from './transcript-tokens.js';
 
 const HOUR = 3_600_000;
 const NOW = 10 * HOUR;
@@ -130,7 +132,19 @@ describe('what may sleep (#641)', () => {
     const args = ['--model', 'opus', '--permission-mode', 'plan', '--chrome'];
     expect(wakeArgs(args, 'plan')).toEqual(args);
     expect(wakeArgs(args, undefined)).toEqual(args);
-    expect(wakeArgs(args, 'acceptEdits')).toEqual(['--model', 'opus', '--chrome']);
+    const plain = ['--model', 'opus', '--chrome'];
+    expect(wakeArgs(args, 'acceptEdits')).toEqual([...plain, '--permission-mode', 'acceptEdits']);
+    expect(wakeArgs(plain, 'default')).toEqual([...plain, '--permission-mode', 'manual']);
+    expect(wakeArgs(args, 'bypassPermissions')).toEqual(plain);
+    // Another model chosen in the session: Claude Code goes back to that one itself.
+    const changes = { model: 'claude-sonnet-5-6', dirs: ['C:\\in', 'C:\\new dir'], dropped: [] };
+    expect(wakeArgs(['--model', 'opus', '--add-dir', 'C:\\in'], 'plan', changes)).toEqual([
+      ...['--model', 'claude-sonnet-5-6', '--add-dir', 'C:\\in', '--add-dir', 'C:\\new dir'],
+      ...['--permission-mode', 'plan'],
+    ]);
+    expect(wakeArgs(['--model', 'opus'], undefined, { ...NO_CHANGES, model: '' })).toEqual([]);
+    const dropped = { model: null, dirs: [], dropped: ['c:\\IN'] };
+    expect(wakeArgs(['--add-dir', 'C:\\in', '--chrome'], undefined, dropped)).toEqual(['--chrome']);
   });
 
   it('says why a wake failed', () => {
@@ -182,7 +196,7 @@ class FakePty {
   }
 }
 
-function board() {
+function board(tokens?: TranscriptTokens) {
   const ptys: FakePty[] = [];
   const spawned: { args: string[]; flightId: string; hookToken: string }[] = [];
   const gone = { folder: false };
@@ -193,7 +207,12 @@ function board() {
       ptys.push(p);
       return p as never;
     },
-    { isDirectory: () => !gone.folder, noSessionStart: false, soon: (fn) => fn() },
+    {
+      isDirectory: () => !gone.folder,
+      noSessionStart: false,
+      soon: (fn) => fn(),
+      ...(tokens ? { tokens } : {}),
+    },
   );
   const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms);
   const last = () => ptys.at(-1) as FakePty;
@@ -283,6 +302,102 @@ describe('sleeping and waking (#641)', () => {
     expect(registry.info(id)).toMatchObject({ status: 'idle', exit: null });
     expect(registry.info(id).waking).toBeUndefined();
     expect(registry.info(id).lastMessage).toBeUndefined();
+  });
+
+  // Claude Code asks this about a long conversation, on some plans, when it is gone back to.
+  const summaryQuestion = [
+    '\x1b[2J\x1b[HResuming the full session uses a lot of your usage limits.',
+    '❯ 1. Resume from summary (instant, recommended)',
+    '  2. Resume full session as-is',
+    'enter to confirm · esc to cancel',
+  ].join('\r\n');
+
+  timed('holds the prompt while Claude Code asks whether to resume from a summary', async () => {
+    const { registry, asleep, up, last, typed, tick } = board();
+    const { id } = await asleep();
+    registry.promptFlights([id], 'run the tests');
+    await tick(100);
+    last().emitData(summaryQuestion);
+    await tick(60_000);
+    expect(registry.info(id)).toMatchObject({ status: 'needs-you', queued: true });
+    registry.promptFlights([id], 'run the tests');
+    expect(typed(last(), 'run the tests')).toBe(0);
+    expect(last().writes).not.toContain('\r');
+    registry.input(id, '\r');
+    await up(id);
+    await tick(5000);
+    expect(typed(last(), 'run the tests')).toBe(1);
+    registry.hook(id, { hook_event_name: 'UserPromptSubmit', prompt: 'run the tests' } as never);
+    await tick(30_000);
+    expect(registry.info(id)).toMatchObject({ status: 'working', exit: null });
+    expect(registry.info(id).queued).toBeFalsy();
+    expect(typed(last(), 'run the tests')).toBe(1);
+  });
+
+  timed('does not type a prompt again when Claude Code asks that once it is sent', async () => {
+    const { registry, asleep, up, last, typed, tick } = board();
+    const { id } = await asleep();
+    registry.promptFlights([id], 'run the tests');
+    await tick(100);
+    await up(id);
+    expect(typed(last(), 'run the tests')).toBe(1);
+    last().emitData(summaryQuestion);
+    await tick(60_000);
+    expect(registry.info(id).status).toBe('needs-you');
+    const enters = last().writes.filter((w) => w === '\r').length;
+    registry.input(id, '\r');
+    registry.hook(id, { hook_event_name: 'UserPromptSubmit', prompt: 'run the tests' } as never);
+    await tick(30_000);
+    expect(registry.info(id).status).toBe('working');
+    expect(registry.info(id).notTaken).toBeUndefined();
+    expect(typed(last(), 'run the tests')).toBe(1);
+    // The one more is the user's own answer.
+    expect(last().writes.filter((w) => w === '\r')).toHaveLength(enters + 1);
+  });
+
+  timed('wakes in the mode its screen showed, though no turn has run in it', async () => {
+    const { registry, spawned, idle, tick } = board();
+    const { id, pty, hook } = await idle(['--permission-mode', 'auto']);
+    hook('UserPromptSubmit', { prompt: 'x', permission_mode: 'auto' });
+    hook('Stop', { permission_mode: 'auto' });
+    const foot = `\r\n\r\n  ⏸ manual mode on · ? for shortcuts\x1b[2;3H`;
+    pty.emitData(`\x1b[2J\x1b[H${LINE}\r\n❯ \r\n${LINE}${foot}`);
+    await tick(5000);
+    registry.sleep(id);
+    pty.emitExit(0);
+    expect(registry.sleepRecord(id)?.mode).toBe('manual');
+    registry.wake(id);
+    await tick(100);
+    expect(spawned[1]?.args).toEqual(['--resume', SESSION, '--permission-mode', 'manual']);
+  });
+
+  timed('wakes on the model and with the folder the user chose in the session', async () => {
+    const asked: [string, number][] = [];
+    const tokens = {
+      see: async () => null,
+      forget: () => {},
+      changes: async (file: string, since: number) => {
+        asked.push([file, since]);
+        return { model: 'claude-sonnet-5-6', dirs: ['C:\\docs'], dropped: [] };
+      },
+    };
+    const { registry, spawned, idle, tick } = board(tokens as never);
+    const { id, pty, hook } = await idle(['--model', 'haiku']);
+    hook('UserPromptSubmit', { prompt: 'x', transcript_path: 'C:\\t.jsonl' });
+    hook('Stop', { transcript_path: 'C:\\t.jsonl' });
+    await tick(5000);
+    registry.sleep(id);
+    pty.emitExit(0);
+    registry.wake(id);
+    await tick(100);
+    expect(asked).toEqual([['C:\\t.jsonl', expect.any(Number)]]);
+    expect(spawned[1]?.args).toEqual([
+      ...['--resume', SESSION, '--model', 'claude-sonnet-5-6', '--add-dir', 'C:\\docs'],
+    ]);
+    expect(registry.sleepRecord(id)).toMatchObject({
+      model: 'claude-sonnet-5-6',
+      addDirs: ['C:\\docs'],
+    });
   });
 
   timed('types a prompt once, after it is up, also when it is sent twice', async () => {

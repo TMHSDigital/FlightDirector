@@ -2,7 +2,7 @@ import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'n
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { lineUsage, projectsFolders, TranscriptTokens } from './transcript-tokens.js';
+import { lineUsage, modelId, projectsFolders, TranscriptTokens } from './transcript-tokens.js';
 
 const base = mkdtempSync(path.join(os.tmpdir(), 'fd tokens '));
 const projects = path.join(base, '.claude', 'projects');
@@ -30,6 +30,60 @@ describe('lineUsage (#611)', () => {
     expect(lineUsage(prompt('hi').trim())).toBeNull();
     expect(lineUsage('{"type":"assistant","message":{"usage":{}')).toBeNull();
     expect(lineUsage('no usage here')).toBeNull();
+  });
+});
+
+describe('what the user changed in the session (#641)', () => {
+  const said = (text: string, at: string, type = 'user') =>
+    `${JSON.stringify({ type, timestamp: at, message: { content: text } })}\n`;
+  const SET = '<local-command-stdout>Set model to `Sonnet 5.6` for this session only';
+  const since = Date.parse('2026-01-02T00:00:00Z');
+
+  const none = { model: null, dirs: [], dropped: [] };
+  const dir = path.join(base, 'my docs');
+  const bold = `\x1b[1m${dir}\x1b[22m`;
+  const added = `<local-command-stdout>Added ${bold} as a working directory for this session \x1b[2m· x\x1b[22m</local-command-stdout>`;
+
+  it('is found once the user did it, in this run, and only then', async () => {
+    const file = path.join(folder, 'model.jsonl');
+    const tokens = new TranscriptTokens(() => [projects]);
+    writeFileSync(
+      file,
+      said(SET, '2026-01-01T00:00:00Z') +
+        prompt('x'.repeat(3_000_000)) +
+        said('<local-command-stdout>Kept model as Haiku 5.5', '2026-01-03T00:00:00Z') +
+        said(`what does ${SET} mean`, '2026-01-03T00:00:00Z') +
+        said(SET, '2026-01-03T00:00:00Z', 'assistant'),
+    );
+    expect(await tokens.changes(file, since, none)).toEqual(none);
+    appendFileSync(file, said(SET, '2026-01-03T00:00:00Z') + said(added, '2026-01-03T00:00:00Z'));
+    expect(await tokens.changes(file, since, none)).toEqual({
+      ...{ ...none, model: 'claude-sonnet-5-6', dirs: [dir] },
+    });
+    // What was found before stays, and a folder is there once.
+    const before = { ...none, model: 'claude-sonnet-5-6', dirs: ['C:\\a', dir] };
+    expect(await tokens.changes(file, since, before)).toEqual(before);
+    const removed = `<local-command-stdout>Removed directory ${bold} from workspace`;
+    appendFileSync(file, said(removed, '2026-01-03T00:00:00Z'));
+    expect(await tokens.changes(file, since, none)).toEqual({
+      ...{ model: 'claude-sonnet-5-6', dirs: [], dropped: [dir] },
+    });
+  });
+
+  it('knows a model by the name Claude Code shows', () => {
+    expect(modelId('Sonnet 5.6')).toBe('claude-sonnet-5-6');
+    expect(modelId('Opus 5')).toBe('claude-opus-5');
+    expect(modelId('Opus 4.6 (1M context)')).toBe('claude-opus-4-6[1m]');
+    expect(modelId('claude-opus-5-5')).toBe('claude-opus-5-5');
+    expect(modelId('My gateway model')).toBe('');
+  });
+
+  it('is not looked for outside of the transcripts', async () => {
+    const other = path.join(base, 'other.jsonl');
+    writeFileSync(other, said(SET, '2026-01-03T00:00:00Z'));
+    const tokens = new TranscriptTokens(() => [projects]);
+    expect(await tokens.changes(other, since, none)).toEqual(none);
+    expect(await tokens.changes(path.join(folder, 'gone.jsonl'), since, none)).toEqual(none);
   });
 });
 

@@ -1441,6 +1441,11 @@ export const SleepRecord = z.object({
   prompt: z.string().max(MAX_QUEUED_PROMPT).optional(),
   /** The permission mode its session was in last, when a hook said so. */
   mode: z.string().max(40).optional(),
+  /** The model the user chose in the session, '' for one whose id is not known. */
+  model: z.string().max(100).optional(),
+  /** Folders the user added in the session, for that session, and those they took out of it. */
+  addDirs: z.array(z.string().max(1024).regex(ABSOLUTE_PATH)).max(20).optional(),
+  dropDirs: z.array(z.string().max(1024).regex(ABSOLUTE_PATH)).max(20).optional(),
 });
 export type SleepRecord = z.infer<typeof SleepRecord>;
 

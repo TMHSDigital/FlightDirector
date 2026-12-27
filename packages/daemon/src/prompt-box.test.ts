@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { countdownShown, lookAtPrompt, promptOpen, startupQuestion } from './prompt-box.js';
+import {
+  countdownShown,
+  lookAtPrompt,
+  modeShown,
+  promptOpen,
+  startupQuestion,
+} from './prompt-box.js';
 
 const RULE = '─'.repeat(44);
 const FOOT = '  ⏸ manual mode on · ? for shortcuts';
@@ -146,5 +152,20 @@ describe('the countdown on a permission prompt (#718, Claude Code 2.1.358)', () 
     const talk = [says('1:57'), '', RULE, '❯ ', RULE, FOOT];
     expect(countdownShown(talk)).toBeNull();
     expect(promptOpen(talk)).toBe(false);
+  });
+});
+
+describe('the permission mode below the prompt box (#641)', () => {
+  const rule = '─'.repeat(60);
+  const at = (foot: string) => ['● plan mode on, it said', '', rule, '❯ ', rule, foot, ''];
+
+  it('is read as Claude Code shows it, and only from there', () => {
+    expect(modeShown(at('  ⏸ manual mode on · ? for shortcuts'))).toBe('manual');
+    expect(modeShown(at('  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents'))).toBe('auto');
+    expect(modeShown(at('  ⏸ plan mode on (shift+tab to cycle)'))).toBe('plan');
+    expect(modeShown(at('  ⏵⏵ accept edits on (shift+tab to cycle)'))).toBe('acceptEdits');
+    expect(modeShown(at('  ⏵⏵ bypass permissions on (shift+tab to cycle)'))).toBeUndefined();
+    expect(modeShown(at('  ? for shortcuts'))).toBeUndefined();
+    expect(modeShown(['  ⏸ plan mode on'])).toBeUndefined();
   });
 });

@@ -5,11 +5,15 @@ import {
   DEFAULT_SLEEP_AFTER,
   type FlightInfo,
   type FlightRecord,
+  flagValues,
+  PERMISSION_MODES,
   type Settings,
   type SleepAfter,
   type SleepRecord,
 } from '@fd/shared';
 import { type MissionRecord, missionEnded } from './missions.js';
+import { samePath } from './path-list.js';
+import type { SessionChanges } from './transcript-tokens.js';
 
 /** How often flights are looked at, and how many are put to sleep in one look. */
 export const SLEEP_LOOK_MS = 30_000;
@@ -170,12 +174,38 @@ export function wakeFailure(lines: readonly string[], exitCode: number): string 
   return said ? `${code}: ${said.slice(0, 200)}` : code;
 }
 
+export const NO_CHANGES: SessionChanges = { model: null, dirs: [], dropped: [] };
+
+const without = (args: readonly string[], flag: string): string[] => {
+  const at = args.indexOf(flag);
+  return at === -1 ? [...args] : [...args.slice(0, at), ...args.slice(at + 2)];
+};
+
 /**
- * The flags to wake a flight with: its own, without the permission mode it was started in once its
- * session has left that mode. Claude Code then goes back to the one the session was in last.
+ * The flags to wake a flight with: its own, but in the permission mode its session was in last,
+ * with the folders and on the model the user chose in it. The model is always said, since
+ * Claude Code itself goes by the last reply: none may have come since the change, and plan mode
+ * can answer with another model than the one chosen. Pure.
  */
-export function wakeArgs(args: readonly string[], mode: string | undefined): string[] {
-  const at = args.indexOf('--permission-mode');
-  if (at === -1 || mode === undefined || args[at + 1] === mode) return [...args];
-  return [...args.slice(0, at), ...args.slice(at + 2)];
+export function wakeArgs(
+  args: readonly string[],
+  mode: string | undefined,
+  changes: SessionChanges = NO_CHANGES,
+): string[] {
+  let own = changes.model === null ? [...args] : without(args, '--model');
+  if (changes.model) own.push('--model', changes.model);
+  const { dirs, dropped } = changes;
+  if (dirs.length || dropped.length) {
+    const kept = flagValues(own, '--add-dir').filter((d) => !dropped.some((x) => samePath(x, d)));
+    const added = dirs.filter((d) => !kept.some((k) => samePath(k, d)));
+    while (own.includes('--add-dir')) own = without(own, '--add-dir');
+    own.push(...[...kept, ...added].flatMap((dir) => ['--add-dir', dir]));
+  }
+  if (mode === undefined) return own;
+  const now = mode === 'default' ? 'manual' : mode;
+  const at = own.indexOf('--permission-mode');
+  if (at !== -1 && own[at + 1] === now) return own;
+  const rest = without(own, '--permission-mode');
+  // Another mode (bypass) is never asked for here: Claude Code goes back to it, or does not.
+  return PERMISSION_MODES.some((m) => m === now) ? [...rest, '--permission-mode', now] : rest;
 }

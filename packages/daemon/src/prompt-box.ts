@@ -2,6 +2,7 @@
 // model, #682). A slash command's menu, and a local command while it runs, send no hook, so the
 // screen is the only place that tells. Read from the daemon's own mirror of the terminal, so that
 // nothing is typed, and no Enter pressed, where it could choose an option of a menu.
+import type { PERMISSION_MODES } from '@fd/shared';
 
 export type PromptScreen =
   /** Nothing is drawn yet. */
@@ -68,6 +69,23 @@ export function countdownShown(lines: readonly string[]): number | 'cut' | null 
   const left = /⚠ClaudeCodewillautomaticallyblockthisrequestin(\d+):(\d\d)/.exec(text);
   if (left) return (Number(left[1]) * 60 + Number(left[2])) * 1000;
   return open.some((l) => /^\s*↑ \d+ more lines?\s*$/.test(l)) ? 'cut' : null;
+}
+
+/**
+ * The permission mode Claude Code shows below its prompt box, as `--permission-mode` takes it;
+ * undefined when it shows none of these. Shift+Tab sends no hook, so until the next turn only the
+ * screen tells (#641). Pure.
+ */
+export function modeShown(lines: readonly string[]): (typeof PERMISSION_MODES)[number] | undefined {
+  let rule = lines.length - 1;
+  while (rule >= 0 && !isRule(lines[rule] as string)) rule--;
+  if (rule < 0) return undefined;
+  const said = /^\s*\S+ (?:(manual|plan|auto) mode|(accept edits)) on\b/;
+  for (const line of lines.slice(rule + 1)) {
+    const m = said.exec(line);
+    if (m) return m[2] ? 'acceptEdits' : (m[1] as 'manual' | 'plan' | 'auto');
+  }
+  return undefined;
 }
 
 /** A line inside the box, without the sides older versions of Claude Code draw. */

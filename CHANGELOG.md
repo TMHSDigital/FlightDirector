@@ -8,6 +8,8 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 - **The board connects again by itself after the PC sleeps.** It stayed disconnected until you clicked **Reconnect**, and meanwhile no toast, tray alert, or card told you that a flight needed you. It now connects again at once when the PC wakes, and keeps trying after any other break. Open dialogs and unsaved edits stay as they are, and a pop-out window comes back too (#720).
 - The PC's sleep is no longer logged as a stall of the event loop, or counted as one in Copy diagnostics. The log says how long the PC slept instead (#721).
+- A report to the Assistant says how each flight stands when the note is typed. It could say "still working" about a flight that had finished while the note waited. A flight the Assistant has prompted again, stopped, or closed itself is left out (#722).
+- After the "still working" note at 30 minutes, the Assistant gets one more note as each of those flights finishes, needs you, or ends (#723).
 
 ## 1.34.0 (2026-12-27)
 

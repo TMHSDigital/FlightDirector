@@ -89,36 +89,28 @@ describe('a prompt held for the end of a turn (#707)', () => {
 
 describe('what one flight came to (#534)', () => {
   it('is still on its turn until it took the prompt and came to rest', () => {
-    expect(flightOutcome(flight('a', { turns: 1 }), 1, false)).toBeNull();
-    expect(flightOutcome(flight('a', { turns: 2, status: 'working' }), 1, false)).toBeNull();
-    expect(flightOutcome(flight('a', { turns: 2, status: 'background' }), 1, false)).toBeNull();
+    expect(flightOutcome(flight('a', { turns: 1 }), 1)).toBeNull();
+    expect(flightOutcome(flight('a', { turns: 2, status: 'working' }), 1)).toBeNull();
+    expect(flightOutcome(flight('a', { turns: 2, status: 'background' }), 1)).toBeNull();
     expect(
-      flightOutcome(flight('a', { turns: 2, status: 'done', summary: 'All 40 pass.' }), 1, false),
+      flightOutcome(flight('a', { turns: 2, status: 'done', summary: 'All 40 pass.' }), 1),
     ).toBe('finished; its last message: "All 40 pass."');
   });
 
   it('says at once that a prompt was not taken, but not one from before (#682)', () => {
     const lost = { notTaken: { at: 50, why: 'a menu is open' } };
-    expect(flightOutcome(flight('a', lost), 0, false, 40)).toBe(
-      'did not take the prompt: a menu is open',
-    );
-    expect(flightOutcome(flight('a', lost), 0, false, 60)).toBeNull();
+    expect(flightOutcome(flight('a', lost), 0, 40)).toBe('did not take the prompt: a menu is open');
+    expect(flightOutcome(flight('a', lost), 0, 60)).toBeNull();
   });
 
-  it('says when it needs the user, ended, was closed, or the time ran out', () => {
-    expect(
-      flightOutcome(flight('a', { status: 'needs-you', notice: 'Allow\nBash?' }), 0, false),
-    ).toBe('needs the user: Allow Bash?');
-    expect(flightOutcome(flight('a', { exit: { exitCode: 1 }, status: 'error' }), 0, false)).toBe(
+  it('says when it needs the user, ended, or was closed', () => {
+    expect(flightOutcome(flight('a', { status: 'needs-you', notice: 'Allow\nBash?' }), 0)).toBe(
+      'needs the user: Allow Bash?',
+    );
+    expect(flightOutcome(flight('a', { exit: { exitCode: 1 }, status: 'error' }), 0)).toBe(
       'ended on an error',
     );
-    expect(flightOutcome(undefined, 0, false)).toBe('was closed');
-    expect(flightOutcome(flight('a', { turns: 1, status: 'working' }), 0, true)).toBe(
-      'still working after 30 minutes',
-    );
-    expect(flightOutcome(flight('a', { turns: 0 }), 0, true)).toBe(
-      'had not taken the prompt after 30 minutes',
-    );
+    expect(flightOutcome(undefined, 0)).toBe('was closed');
   });
 });
 
@@ -173,13 +165,124 @@ describe('reporting back to the Assistant (#534)', () => {
 
   it('says what it has once the time is up', () => {
     const t = setup();
-    t.reports.add(['a'], 'x');
+    t.reports.add(['a', 'b'], 'x');
     t.set('a', { turns: 3, status: 'working' });
     t.reports.check();
     expect(t.typed).toEqual([]);
     t.wait(REPORT_WAIT_MS);
     t.reports.check();
-    expect(t.typed[0]?.[1]).toContain('still working after 30 minutes');
+    expect(t.typed[0]?.[1]).toContain('- a (a): still working after 30 minutes.');
+    expect(t.typed[0]?.[1]).toContain('- b (b): had not taken the prompt after 30 minutes.');
+  });
+
+  it('says how a flight stands when the note is typed, not when its time was up (#722)', () => {
+    const t = setup();
+    t.reports.add(['a', 'b'], 'x');
+    t.set('a', { turns: 3, status: 'working' });
+    t.set('b', { turns: 1, status: 'working' });
+    t.set('me', { status: 'working' });
+    t.wait(REPORT_WAIT_MS);
+    t.reports.check();
+    // One finishes while the Assistant is still in its turn, which then goes on a while.
+    t.set('a', { turns: 3, status: 'done', summary: 'Tests pass.' });
+    t.reports.check();
+    t.wait(20 * 60_000);
+    t.set('me', { status: 'done' });
+    t.reports.check();
+    expect(t.typed).toHaveLength(1);
+    expect(t.typed[0]?.[1]).toContain('- a (a): finished; its last message: "Tests pass."');
+    expect(t.typed[0]?.[1]).toContain('- b (b): still working after 50 minutes.');
+  });
+
+  it('keeps how a flight finished when the user prompts or closes it before the note', () => {
+    const t = setup();
+    t.reports.add(['a', 'b'], 'x');
+    t.set('me', { status: 'working' });
+    t.set('a', { turns: 3, status: 'done', summary: 'Tests pass.' });
+    t.set('b', { turns: 1, status: 'done', summary: 'Docs written.' });
+    t.reports.check();
+    t.set('a', { turns: 4, status: 'working' });
+    t.board.flights = t.board.flights.filter((f) => f.id !== 'b');
+    t.set('me', { status: 'idle' });
+    t.reports.check();
+    const text = t.typed[0]?.[1];
+    expect(text).toContain('its last message: "Tests pass.". It was given another prompt since');
+    expect(text).toContain('its last message: "Docs written.". It was closed since');
+    expect(t.reports.waiting()).toBe(0);
+  });
+
+  it('drops a flight the Assistant itself prompted again, stopped, or closed (#722)', () => {
+    const t = setup();
+    t.reports.add(['a'], 'the first prompt');
+    t.reports.add(['a', 'b'], 'both');
+    t.set('me', { status: 'working' });
+    t.set('a', { turns: 3, status: 'done' });
+    t.set('b', { turns: 1, status: 'done' });
+    t.reports.check();
+    t.reports.forget('a');
+    t.set('me', { status: 'idle' });
+    t.reports.check();
+    expect(t.typed).toHaveLength(1);
+    expect(t.typed[0]?.[1]).not.toMatch(/first prompt|\(a\)/);
+    expect(t.typed[0]?.[1]).toContain('- b (b): finished');
+  });
+
+  it('types one more note as each flight finishes after the time was up (#723)', () => {
+    const t = setup();
+    t.reports.add(['a', 'b'], 'x');
+    t.set('a', { turns: 3, status: 'working' });
+    t.set('b', { turns: 1, status: 'working' });
+    t.wait(REPORT_WAIT_MS);
+    t.reports.check();
+    expect(t.typed[0]?.[1]).toContain('Another note comes when it has finished');
+    // Not again and again meanwhile.
+    t.wait(REPORT_WAIT_MS * 3);
+    t.reports.check();
+    expect(t.typed).toHaveLength(1);
+    t.set('a', { status: 'done', summary: 'Tests pass.' });
+    t.reports.check();
+    t.reports.check();
+    expect(t.typed).toHaveLength(2);
+    expect(t.typed[1]?.[1]).toContain('- a (a): finished; its last message: "Tests pass."');
+    expect(t.typed[1]?.[1]).not.toContain('(b)');
+    t.set('b', { status: 'needs-you', notice: 'Allow Bash?' });
+    t.reports.check();
+    expect(t.typed[2]?.[1]).toContain('- b (b): needs the user: Allow Bash?');
+    expect(t.reports.waiting()).toBe(0);
+    expect(t.appTyped).toHaveBeenCalledTimes(3);
+  });
+
+  it('ends a report whose flight is closed after the time was up', () => {
+    const t = setup();
+    t.reports.add(['a'], 'x');
+    t.set('a', { turns: 3, status: 'working' });
+    t.wait(REPORT_WAIT_MS);
+    t.reports.check();
+    t.board.flights = t.board.flights.filter((f) => f.id !== 'a');
+    t.reports.check();
+    expect(t.typed).toHaveLength(1);
+    expect(t.reports.waiting()).toBe(0);
+  });
+
+  it('makes room for a new report by one the Assistant has heard about', () => {
+    const t = setup();
+    t.set('a', { turns: 3, status: 'working' });
+    for (let i = 0; i < MAX_REPORTS; i++) t.reports.add(['b'], `r${i}`);
+    t.set('b', { turns: 1, status: 'working' });
+    t.wait(REPORT_WAIT_MS);
+    t.reports.check();
+    expect(t.reports.waiting()).toBe(MAX_REPORTS);
+    expect(t.reports.add(['a'], 'new')).toBeNull();
+    expect(t.reports.waiting()).toBe(MAX_REPORTS);
+  });
+
+  it('types a note once though typing it changes the board at once', () => {
+    const t = setup();
+    t.reports.add(['a'], 'x');
+    t.set('a', { turns: 3, status: 'done' });
+    t.appTyped.mockImplementation(() => t.reports.check());
+    t.reports.check();
+    expect(t.typed).toHaveLength(1);
   });
 
   it('holds at most a few reports at once', () => {

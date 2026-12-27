@@ -746,11 +746,16 @@ function assistantActs(services: Services, gone?: AbortSignal): AssistantActServ
         return startFlight(services, cwd, { ...options, startedBy: 'assistant' });
       });
     },
-    queue: (flightId, text) => !stop.aborted && registry.queueFor(flightId, text),
+    queue: (flightId, text) => {
+      const held = !stop.aborted && registry.queueFor(flightId, text);
+      if (held) services.assistantReports.forget(flightId);
+      return held;
+    },
     prompt: (flightId, text) => {
       if (stop.aborted) return { sent: false, status: null, why: STOPPED };
       const { sent, skipped } = registry.typeFor(flightId, text);
       const why = skipped[0]?.why;
+      if (sent.length > 0) services.assistantReports.forget(flightId);
       return {
         sent: sent.length > 0,
         status: skipped[0]?.status ?? null,
@@ -760,6 +765,7 @@ function assistantActs(services: Services, gone?: AbortSignal): AssistantActServ
     promptSettled: (flightId) => registry.promptSettled(flightId),
     stop: (flightId) => {
       unlessStopped();
+      services.assistantReports.forget(flightId);
       registry.stop(flightId);
     },
     setIssue: (flightId, issue) => registry.setIssue(flightId, issue),
@@ -779,6 +785,7 @@ function assistantActs(services: Services, gone?: AbortSignal): AssistantActServ
     reportBack: (flightIds, what, held) => services.assistantReports.add(flightIds, what, held),
     close: (flightId) => {
       unlessStopped();
+      services.assistantReports.forget(flightId);
       registry.remove(flightId);
     },
     removeWorktree: async (target) => {

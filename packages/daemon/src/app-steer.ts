@@ -150,6 +150,9 @@ export class AppSteering {
     if (!how) return out('refused', `${who} takes no message now. Open it to see why.`, flight);
     this.#last.set(app, { id: message.id, do: 'tell', flight: flight.id, text });
     const said = sayWords(message.text);
+    if (how === 'woken') {
+      return out('held', `${who} was asleep. It wakes up and gets this: ${said}`, flight);
+    }
     if (how === 'held') return out('held', `${who} gets this when it is free: ${said}`, flight);
     const lost = await registry.promptSettled(flight.id);
     return lost === null

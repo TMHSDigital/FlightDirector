@@ -17,6 +17,7 @@ export type FlightBucket =
   | 'idle'
   | 'scheduled'
   | 'starting'
+  | 'asleep'
   | 'ended';
 
 /** The buckets in the order their chips show, which is also the order of the status sort. */
@@ -29,6 +30,7 @@ export const BUCKETS: readonly FlightBucket[] = [
   'idle',
   'scheduled',
   'starting',
+  'asleep',
   'ended',
 ];
 
@@ -38,7 +40,7 @@ export function flightBucket(f: Pick<FlightInfo, 'status' | 'exit'>): FlightBuck
 }
 
 /** Where a bucket comes in the status sort: the list view's order (fuzzy.ts), with ended last. */
-const bucketRank = (b: FlightBucket): number => (b === 'ended' ? 5 : urgency(b));
+const bucketRank = (b: FlightBucket): number => (b === 'ended' ? 6 : urgency(b));
 
 export interface StatusChip {
   bucket: FlightBucket;

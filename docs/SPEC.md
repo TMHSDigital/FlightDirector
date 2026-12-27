@@ -96,7 +96,7 @@ Diagnostics: the logs hold folder paths and repo names, so a bug report gets a r
 
 ## Status model
 
-States: `starting`, `working`, `needs-you`, `background`, `scheduled`, `paused`, `done`, `idle`, `exited`, `error`.
+States: `starting`, `working`, `needs-you`, `background`, `scheduled`, `paused`, `done`, `idle`, `asleep`, `exited`, `error`.
 
 | Source | Transition |
 | --- | --- |
@@ -117,6 +117,7 @@ States: `starting`, `working`, `needs-you`, `background`, `scheduled`, `paused`,
 | A continue is scheduled (**Continue at...**) for a `done` or `idle` flight, or is pending when a turn ends | -> `paused` |
 | That continue is typed, cancelled, or dropped because Claude Code's own auto-resume fired, while `paused` | -> `idle` |
 | A menu of Claude Code's own is open in the terminal of a flight between turns (a slash command such as `/model`; read from its screen, #682) | -> `needs-you`, with "A menu is open in its terminal"; a local command that runs there (`/compact`, `!`) -> `working`. Back to what it was (`idle` for `done`) once Claude's prompt box is there again, or whatever a turn's own hook says |
+| A `done` or `idle` flight is put to sleep (Flights asleep, below) | -> `asleep`; `idle` once its Claude Code is up again |
 | PTY exit code 0 / non-zero | -> `exited` / `error` |
 | PTY exit after the user pressed Stop | -> `exited` (whatever the code; the flight is marked stopped and stays resumable) |
 
@@ -130,6 +131,7 @@ States: `starting`, `working`, `needs-you`, `background`, `scheduled`, `paused`,
 - `done` means a run finished and the user has not looked at it yet, like an unread mark. It shows a badge on the board but raises no toast. Focusing the flight turns it into `idle`.
 - A turn the user interrupts with Esc, or a permission prompt declined with Esc, sends no `Stop`. Claude Code 2.1.335 and later send `Interrupt` then, which ends the turn at once (#547); held permission cards go and a prompt queued for the end of the turn is typed, as after a `Stop`. `idle_prompt` (sent after Claude's prompt has waited about a minute for input) still turns `working` or `needs-you` into `done` (except a flight with a question still open, which stays `needs-you` until it is answered, #573), for an older Claude Code, which sends no `Interrupt` (it ignores the hook, with a warning when a session opens). Other notification types change nothing.
 - A turn Claude Code starts by itself (a `UserPromptSubmit` whose prompt is a `<task-notification>`) is marked `automated` in the detailed trace; nothing of the prompt is kept.
+- `asleep` means the flight was idle for long and its Claude Code was ended to free memory (Flights asleep, below). It raises nothing, is neither running nor finished in Houston and the tray, and "next flight" does not visit it. Falling asleep and waking are no news in the Activity view or to the Assistant, which counts it as idle.
 - `error` means the flight's `claude` process ended with a non-zero code without the user pressing Stop. It raises one plain toast (no badge or tray dot, since red is for `needs-you`). The flight stays `error`, but focusing it marks the crash seen (a flag beside the status, kept by the daemon).
 - Exited flights ignore hook events.
 - Ordering for "next flight": `needs-you` first, then `done`, then `error` flights whose crash is not yet seen, oldest first within each, skipping the focused flight. `idle` flights are not visited.
@@ -329,6 +331,20 @@ The board shows how much of the Claude plan's usage windows is used (the 5-hour 
 - **CPU on the row (#715).** The job also counts the CPU time of programs that have ended, so a test run's thousands of short ones are in it. A flight's row shows "CPU 35%" (of the whole PC, averaged over about 6 seconds, in steps of 5) from 10 percent on. Kept in memory only.
 - **In a thread of its own** (`load-worker.ts`), which calls Windows through `koffi` (`win-processes.ts`). If it fails, that is logged once, and flights run at normal priority with no CPU shown.
 - **No CPU limit, on purpose.** Measured with a test load on every core of a 12-thread PC: a fixed piece of work in a normal program took 7 ms on the quiet PC, 13 ms beside the load at normal priority, and 8 ms beside it at low priority; starting a program took 34, 71, and 33 ms. A hard limit of 70 percent for the flight on top changed nothing (8 and 34 ms), and it would slow a flight's work even when nobody needs the CPU, where a test with a timeout can fail. Holding commands back until others end was left out for the same reason: the time a command waits counts against Claude Code's own timeout.
+
+## Flights asleep (#641)
+
+An idle Claude Code session keeps its memory for as long as it is open: measured on Windows, about 280 MB for `claude` itself and 0.7 to 0.9 GB with its MCP servers and helpers. So a flight that is not used for long is put to sleep: its program ends, the flight stays, and it wakes with `claude --resume` when it is wanted. What may sleep and when is decided in `sleep.ts`; the registry (`flights.ts`) ends and wakes it.
+
+- **When.** `settings.sleepAfter`: after 30 minutes, 1 hour (the default), 2, 4, or 8 hours, or never. Counted from the last of: its turn's end, a key in its tile, the time it was last on screen, and its start. The daemon looks every 30 seconds and puts at most 3 to sleep in one look, the longest unused first. **Sleep** in a flight's menu, or for a selection, does it at once. Turning it off wakes nothing.
+- **Never** (`awakeReason`, by hand too, where the refusal says why): a flight that is not `done` or `idle`; one with background work, a schedule, or a continue set; one with a card, a question, a menu, or a command open; one with a prompt queued, being typed, or half typed in its prompt box; one in a mission that is not over; the Assistant and the sign-in; one with no conversation to come back to, or whose hooks do not arrive; and one with a program its commands started still running (a dev server). That last one is known from the flight's job object (Flights and the CPU): what was there before its first prompt, such as an MCP server, does not count, nor what that starts later.
+- **By itself also never** one that a tile, a pop-out, or a phone shows; one whose last message asked the user something; one stopped by the usage limit until that long after its reset; and one with Remote Control, which cannot be reached from claude.ai while it sleeps, unless `settings.sleepRemote` is on. A tile behind another tab, or while the window is closed to the tray, shows nothing, so its flight can sleep.
+- **On the board.** The row stays with its name, folder, worktree, and place, says "asleep 2h", and has a dot shaped like a crescent. Claude's last message is on the row's tooltip, and whole in the list view, without waking it. One that finished and was not looked at says so. A sleeping flight is never put in an empty tile by itself, since that would wake it.
+- **Waking.** Opening it, typing in its tile, **Wake**, a prompt from anywhere (the board, a phone, the Assistant, a connected app), or a prompt that was held for it. It keeps its id, tile, model, and flags, and goes back to the permission mode its session was in last. The next program starts only once the old one has ended, with a new hook token. At most 3 start at once; the rest wait in line.
+- **A prompt arrives once.** It is held with the flight (in `flights.json` too) and typed when Claude's prompt box is there. The same text sent again meanwhile is the same prompt. What is typed in the tile while it wakes is kept the same way.
+- **When waking fails** (the conversation or the folder is gone, Claude Code ends as it starts, or is not up within 3 minutes), the flight sleeps on, its row and tile say why, and the prompt is kept. It is not tried again by itself: **Wake** does, and **Start again** puts a new session in its place with the kept prompt. Whoever sent the prompt is told too. A question Claude Code asks as it starts shows as `needs-you`, and the prompt waits for the answer.
+- **Devices, connected apps, and the Assistant.** A paired phone may put a flight to sleep, and wakes one by opening or prompting it. A connected app gets a sleeping flight as `idle`, with `asleep: true` beside it, and hears that the flight was asleep when it passes on a message. The Assistant prompts one as it does any idle flight.
+- **Restarts and updates.** Sleeping flights are in `flights.json` with what their row shows, and come back asleep, with no Resume to click; one with a prompt still held wakes for it.
 
 ## Rules for every flight (#519)
 

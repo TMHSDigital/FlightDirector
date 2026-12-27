@@ -362,6 +362,26 @@
   pointer-events: none;
 }
 
+/* It has a button. */
+.tile-asleep {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.tile-asleep button {
+  flex: none;
+  margin-left: auto;
+}
+
+.list-view .last-message p {
+  max-height: 220px;
+  margin: 4px 0 0;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+
 /* Find in a tile's scrollback, over the tile's top right corner. */
 .find-bar {
   position: absolute;
@@ -861,6 +881,12 @@
   box-shadow: inset 0 0 0 1px var(--text-3);
 }
 
+/* A crescent: idle's color, and a shape of its own. */
+.status-asleep {
+  background: transparent;
+  box-shadow: inset 2.5px -1.5px 0 0 var(--text-3);
+}
+
 /* A ring with a slash: as readable as idle's ring (WCAG 3:1 for graphics), and a different shape. */
 .status-exited {
   background: linear-gradient(
@@ -917,6 +943,11 @@
   }
   .status-idle {
     background: Canvas;
+    border: 1px solid CanvasText;
+  }
+  /* Half filled. */
+  .status-asleep {
+    background: linear-gradient(90deg, CanvasText 50%, Canvas 50%);
     border: 1px solid CanvasText;
   }
   /* A dotted ring: stopped until its continue is typed. */

@@ -39,6 +39,13 @@ const FIELDS = [
 ].sort();
 
 describe('what a connected app sees', () => {
+  it('has a flight asleep as idle, and says so beside it (#641)', () => {
+    expect(see({ flights: [flight({ status: 'asleep' })] }).flights[0]).toMatchObject({
+      ...{ status: 'idle', asleep: true },
+    });
+    expect(see({ flights: [flight()] }).flights[0]).not.toHaveProperty('asleep');
+  });
+
   it('is only the listed fields, whatever a flight holds', () => {
     const secret = 'SHOULD-NOT-SHOW';
     // Every field a flight can have, each text one a leak would show, and one that is new.

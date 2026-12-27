@@ -117,6 +117,8 @@ interface BoardState extends CloseState {
   openFeedback: () => void;
   /** Forget the prompt queued for a flight's turn end (#344); the board sets it. */
   cancelQueued: (flightId: string) => void;
+  /** Put a flight to sleep (#641); the board sets it. */
+  sleepFlight: (flightId: string) => void;
   /**
    * A path a flight's tile shows, as one of the flight's own files (root-relative), or null when
    * it is not one; and opening it at a line. The board sets both (#345).
@@ -181,6 +183,7 @@ export const useBoard = create<BoardState>()(() => ({
   runQuickAction: () => {},
   openSignIn: () => {},
   cancelQueued: () => {},
+  sleepFlight: () => {},
   openFeedback: () => {},
   continueFlight: () => {},
   fileGoTo: null,

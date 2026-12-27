@@ -26,6 +26,10 @@ const STATUS_HELP: [FlightStatus, string][] = [
   ['done', 'A run finished and you have not looked at it yet.'],
   ['idle', 'Waiting for your next prompt, and you have seen its last run.'],
   [
+    'asleep',
+    'Idle for long, so FlightDirector ended its Claude Code to free memory. Nothing is lost: open it, type to it, or prompt it, and it wakes with its conversation. Settings, Claude Code says after how long, or never.',
+  ],
+  [
     'paused',
     'Its turn stopped at the usage limit, and it continues by itself at the time on its row, when the limit resets. Cancel continue in its menu leaves it to you.',
   ],

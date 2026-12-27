@@ -13,6 +13,7 @@ import {
   type FlightInfo,
   FlightInfo as FlightInfoSchema,
   type FlightPr,
+  type FlightRecord,
   type FlightRole,
   type FlightStatus,
   type FlightWorktree,
@@ -21,6 +22,7 @@ import {
   issueFromBranch,
   MAX_ASSISTANT_REPLY,
   MAX_CONFLICTS,
+  MAX_LAST_MESSAGE,
   MAX_QUEUED_PROMPT,
   MAX_REMEMBERED,
   type NotCopied,
@@ -29,6 +31,7 @@ import {
   type SearchHit,
   type ServerMessage,
   SessionId,
+  type SleepRecord,
   TILE_SCROLLBACK,
   takesPrompt,
 } from '@fd/shared';
@@ -52,6 +55,7 @@ import {
 } from './prompt-box.js';
 import { rememberText } from './remember.js';
 import { inATurn } from './resume.js';
+import { type SleepFacts, wakeArgs, wakeFailure } from './sleep.js';
 import { loopTime } from './stall-watch.js';
 import {
   ASK_TOOL,
@@ -449,8 +453,43 @@ export const flightRoot = (
 /** How long a flight may run without any hook event before it is flagged hooksMissing. */
 export const HOOKS_MISSING_MS = 20_000;
 
-/** How much of Claude's last message a handoff may quote. */
-const MAX_LAST_MESSAGE = 6000;
+/** How many sleeping flights start at once (#641): a board opened again must not start twenty. */
+export const WAKES_AT_ONCE = 3;
+/** How long a waking flight is given to show Claude's prompt box. */
+export const WAKE_LIMIT_MS = 3 * 60_000;
+/** With no SessionStart by then, the prompt box alone says that it is up. */
+const WAKE_HOOK_MS = 5000;
+/** How many looks in a row must agree: that the box is there, and that a question is. */
+const AWAKE_LOOKS = 2;
+const ASKING_LOOKS = 4;
+/** How long a prompt's sender waits to hear how the wake went. */
+const WAKE_TOLD_MS = 45_000;
+export const STILL_WAKING = 'it is still waking up';
+
+/** A flight without its Claude Code (#641): from its sleep until it is awake again, or ended. */
+interface Asleep {
+  /** Its last program, until that has ended: only then can the next one start. */
+  falling?: PtyLike;
+  /** What its terminal showed, put back when a wake fails. */
+  screen?: string;
+  /** What was typed in its tile meanwhile and not sent. */
+  keys: string;
+  /** The program that wakes it: when it started, whether it drew yet, and what was seen of it. */
+  startedAt: number;
+  drew: boolean;
+  ready: number;
+  asking: number;
+}
+
+/** The terminal of a flight that has no program. */
+const NO_PTY: PtyLike = {
+  pid: 0,
+  onData: () => ({ dispose: () => {} }),
+  onExit: () => ({ dispose: () => {} }),
+  write: () => {},
+  resize: () => {},
+  kill: () => {},
+};
 
 /** A prompt being typed: pasted, then sent once it shows in Claude's prompt box (#682). */
 interface Typing {
@@ -525,6 +564,18 @@ interface Flight {
   began?: string | undefined;
   /** A try again of the queued prompt is waiting on a timer, so no second one is set. */
   queuedRetry?: boolean;
+  /** The queued prompt was sent while it was asleep, so an error before then does not drop it. */
+  queuedAsleep?: boolean;
+  /** Asleep or waking (#641). */
+  asleep?: Asleep;
+  /** Told once a prompt sent while it was asleep is taken: null, or why it was not. */
+  wakers?: ((why: string | null) => void)[];
+  /** When its program started. */
+  runSince: number;
+  /** When a tile or a phone last showed it. */
+  shownAt: number;
+  /** The permission mode its session was in at its last hook. */
+  mode?: string;
   /** Which scheduled continue is current, so one cancelled or replaced does not type (#363). */
   continueToken?: symbol;
   /** Its calls waiting on the user (status.ts, nextWaiting); needs-you lasts while any does. */
@@ -665,7 +716,7 @@ export class FlightRegistry {
   refuseStart: (cwd: string) => string | null = () => null;
 
   create(cwd: string, options: CreateOptions = {}): FlightInfo {
-    const { args = [], resumeSessionId, muted = false } = options;
+    const { args = [], resumeSessionId } = options;
     if (!path.isAbsolute(cwd)) throw cannotStart(`cwd must be an absolute path: ${cwd}`);
     const refused = this.refuseStart(cwd);
     if (refused) throw cannotStart(refused);
@@ -690,10 +741,7 @@ export class FlightRegistry {
     const id = randomUUID();
     const hookToken = generateToken();
     // Remote Control (#637): the daemon adds it, as it adds --resume, never a caller's args.
-    const remote = signIn
-      ? null
-      : (this.#remoteFor?.({ role: options.role, label: options.name ?? path.basename(cwd) }) ??
-        null);
+    const remote = signIn ? null : this.#remoteName(options, cwd);
     const spawnArgs = [
       ...(remote ? ['--remote-control', remote] : []),
       ...(resumeSessionId ? ['--resume', resumeSessionId] : []),
@@ -722,6 +770,49 @@ export class FlightRegistry {
       // claude not on PATH, or the PTY failing to start: the request's problem, not the daemon's.
       throw cannotStart(errorText(err));
     }
+    const flight = this.#build(id, cwd, options, { pty, hookToken, remote });
+    trace.info('flights', 'started', { flightId: id }, () => ({
+      cwd,
+      args,
+      pid: pty.pid,
+      name: options.name ?? null,
+      role: options.role ?? null,
+      worktree: options.worktree?.branch ?? null,
+      resumed: resumeSessionId !== undefined,
+      remote,
+    }));
+    if (remote) this.#sayRemote(flight, remote);
+    this.#wire(flight, pty);
+    this.#pushList();
+    return { ...flight.info };
+  }
+
+  #remoteName(options: Pick<CreateOptions, 'role' | 'name'>, cwd: string): string | null {
+    const label = options.name ?? path.basename(cwd);
+    return this.#remoteFor?.({ role: options.role, label }) ?? null;
+  }
+
+  /** Reachable from outside the app from now on (#637): said in daemon.log too, every time. */
+  #sayRemote({ info }: Flight, remote: string): void {
+    trace.info('remote', 'started', { flightId: info.id }, () => ({
+      name: remote,
+      role: info.role ?? null,
+    }));
+    process.stderr.write(
+      `daemon: flight ${info.id}${info.role === 'assistant' ? ' (the Assistant)' : ''} started with Remote Control as "${remote}"\n`,
+    );
+  }
+
+  /** The flight itself, on the board, with a terminal of its own. */
+  #build(
+    id: string,
+    cwd: string,
+    options: CreateOptions,
+    run: { pty: PtyLike; hookToken: string; remote: string | null; status?: FlightStatus },
+  ): Flight {
+    const { args = [], resumeSessionId, muted = false, conversation } = options;
+    const { pty, hookToken, remote } = run;
+    const signIn = options.signIn === true;
     const term = new Terminal({
       cols: DEFAULT_COLS,
       rows: DEFAULT_ROWS,
@@ -743,8 +834,8 @@ export class FlightRegistry {
         args,
         pid: pty.pid,
         exit: null,
-        status: 'starting',
-        statusSince: this.#now(),
+        status: run.status ?? 'starting',
+        statusSince: startedAt,
         sessionId: resumeSessionId ?? null,
         hasConversation: resumeSessionId !== undefined,
         muted,
@@ -786,6 +877,8 @@ export class FlightRegistry {
       waiting: [],
       resting: null,
       ended: 0,
+      runSince: startedAt,
+      shownAt: 0,
       pty,
       term,
       serializer,
@@ -794,32 +887,28 @@ export class FlightRegistry {
       version: 0,
     };
     this.#flights.set(id, flight);
-    trace.info('flights', 'started', { flightId: id }, () => ({
-      cwd,
-      args,
-      pid: pty.pid,
-      name: options.name ?? null,
-      role: options.role ?? null,
-      worktree: options.worktree?.branch ?? null,
-      resumed: resumeSessionId !== undefined,
-      remote,
-    }));
-    // Reachable from outside the app from now on (#637): said in daemon.log too, every time.
-    if (remote) {
-      trace.info('remote', 'started', { flightId: id }, () => ({
-        name: remote,
-        role: options.role ?? null,
-      }));
-      process.stderr.write(
-        `daemon: flight ${id}${options.role === 'assistant' ? ' (the Assistant)' : ''} started with Remote Control as "${remote}"\n`,
-      );
-    }
+    return flight;
+  }
 
+  /**
+   * Follow a program that runs in the flight: its output, its end, and whether its hooks come. One
+   * that is no longer the flight's (it fell asleep) is not listened to any more.
+   */
+  #wire(flight: Flight, pty: PtyLike): void {
+    const { term, info } = flight;
+    const { id, cwd } = info;
     // Broadcast each chunk only after the headless terminal has parsed it. Then, at any
     // synchronous point, the serialized snapshot holds exactly the chunks already broadcast,
     // so a newly attached subscriber neither misses nor repeats output.
-    pty.onData((data) => {
+    pty.onData((output) => {
+      if (flight.pty !== pty) return;
       flight.drawn = true;
+      let data = output;
+      // What a waking flight draws takes the place of the screen it fell asleep with.
+      if (flight.asleep && !flight.asleep.drew) {
+        flight.asleep.drew = true;
+        data = `${RESET_TERMINAL}${output}`;
+      }
       // node-pty on Windows knows it only once its terminal has connected, just before this.
       if (!flight.info.pid && pty.pid) {
         flight.info.pid = pty.pid;
@@ -833,61 +922,20 @@ export class FlightRegistry {
             broadcast(flight, { type: 'output', flightId: id, data }),
           );
           if (flight.touched) this.#lookSoon(flight);
-          else if (!flight.hooked) this.#lookAtStart(flight);
+          else if (!flight.hooked && !flight.asleep) this.#lookAtStart(flight);
         }),
       );
     });
-    pty.onExit(({ exitCode: code, signal }) => {
-      term.write('', () => {
-        const exitCode = exitCodeOr(code, flight.info.stopped);
-        const exit: FlightExit = signal ? { exitCode, signal } : { exitCode };
-        // Before the exit is told: what is kept for Resume is read from it (#713).
-        if (
-          !flight.info.stopped &&
-          (exitCode === ENDED_BY_WINDOWS || (exitCode !== 0 && this.#now() < this.#endingUntil))
-        ) {
-          flight.info.endedByWindows = true;
-          if (inATurn(flight.info)) flight.info.interrupted = true;
-        }
-        flight.info.exit = exit;
-        // A crash, kept in daemon.log after its row is closed (#462). Not a stop, not a clean
-        // exit, and not the sign-in flight, whose `claude auth login` ends however the user left.
-        if (exitCode !== 0 && !flight.info.stopped && !signIn) {
-          const ran = Math.round((this.#now() - startedAt) / 1000);
-          console.warn(
-            `daemon: flight ${id} in ${cwd} exited with code ${exitCode}${signal ? ` (signal ${signal})` : ''} after ${ran}s`,
-          );
-        }
-        trace.info('flights', 'exited', { flightId: id }, () => ({
-          ...exit,
-          stopped: flight.info.stopped,
-          ranMs: this.#now() - startedAt,
-        }));
-        broadcast(flight, { type: 'exited', flightId: id, exit });
-        this.#dropQueued(flight);
-        this.#dropContinue(flight);
-        this.#setRemembered(flight, []);
-        this.#settle(flight, 'the flight ended');
-        delete flight.info.notTaken;
-        delete flight.info.cpu;
-        // Esc in Claude Code's list of past conversations ends it with code 1: no crash (#645).
-        // So does a No to a question before the session starts (#706).
-        const stopped =
-          flight.info.stopped ||
-          flight.info.endedByWindows === true ||
-          flight.info.choosing === true ||
-          (!flight.hooked && flight.local !== undefined);
-        this.#transition(flight, { type: 'exit', exitCode, stopped });
-        setActivity(flight.info, turnEnded(flight.info, this.#now()));
-        this.#pushList(flight);
-      });
+    pty.onExit(({ exitCode, signal }) => {
+      term.write('', () => this.#exited(flight, pty, exitCode, signal));
     });
 
     // Hooks fail silently by design (curl or Git Bash missing, hooks turned off in the user's
     // Claude settings), which would leave the flight starting forever. Say so instead.
     // The sign-in flight has no hooks to miss.
     const checkHooks = () => {
-      if (signIn || flight.hooked || flight.info.exit || !this.#flights.has(id)) return;
+      if (info.signIn || flight.hooked || info.exit || !this.#flights.has(id)) return;
+      if (flight.pty !== pty) return;
       // Claude Code's list waits for the user to choose, with no hook until then (#645).
       if (flight.info.choosing) return;
       // Nor while it asks the user something first (#706): hooks can come once that is answered.
@@ -902,9 +950,438 @@ export class FlightRegistry {
       this.#pushList(flight);
     };
     this.#later(checkHooks, HOOKS_MISSING_MS);
+  }
 
+  /** A program of the flight's has ended: the flight with it, unless it sleeps or was waking. */
+  #exited(flight: Flight, pty: PtyLike, code: number, signal: number | undefined): void {
+    const { info, asleep } = flight;
+    if (asleep?.falling === pty) {
+      delete asleep.falling;
+      // Stopped while its program was still ending.
+      if (info.stopped) this.#ended(flight, 0);
+      else this.#wakeNext();
+      return;
+    }
+    if (flight.pty !== pty) return;
+    const exitCode = exitCodeOr(code, info.stopped);
+    if (asleep && !info.stopped && (flight.local || takesPrompt(info))) {
+      this.#wakeLost(flight, wakeFailure(this.#screenLines(flight), exitCode));
+      return;
+    }
+    this.#ended(flight, exitCode, signal);
+  }
+
+  #ended(flight: Flight, exitCode: number, signal?: number): void {
+    const { info } = flight;
+    const { id, cwd } = info;
+    const exit: FlightExit = signal ? { exitCode, signal } : { exitCode };
+    // Before the exit is told: what is kept for Resume is read from it (#713).
+    if (
+      !info.stopped &&
+      (exitCode === ENDED_BY_WINDOWS || (exitCode !== 0 && this.#now() < this.#endingUntil))
+    ) {
+      info.endedByWindows = true;
+      if (inATurn(info)) info.interrupted = true;
+    }
+    info.exit = exit;
+    // A crash, kept in daemon.log after its row is closed (#462). Not a stop, not a clean
+    // exit, and not the sign-in flight, whose `claude auth login` ends however the user left.
+    if (exitCode !== 0 && !info.stopped && !info.signIn) {
+      const ran = Math.round((this.#now() - flight.runSince) / 1000);
+      console.warn(
+        `daemon: flight ${id} in ${cwd} exited with code ${exitCode}${signal ? ` (signal ${signal})` : ''} after ${ran}s`,
+      );
+    }
+    trace.info('flights', 'exited', { flightId: id }, () => ({
+      ...exit,
+      stopped: info.stopped,
+      ranMs: this.#now() - flight.runSince,
+    }));
+    broadcast(flight, { type: 'exited', flightId: id, exit });
+    this.#dropQueued(flight);
+    this.#dropContinue(flight);
+    this.#setRemembered(flight, []);
+    this.#settle(flight, 'the flight ended');
+    delete info.notTaken;
+    delete info.cpu;
+    // Esc in Claude Code's list of past conversations ends it with code 1: no crash (#645).
+    // So does a No to a question before the session starts (#706).
+    const stopped =
+      info.stopped ||
+      info.endedByWindows === true ||
+      info.choosing === true ||
+      (!flight.hooked && flight.local !== undefined);
+    this.#notAsleep(flight);
+    this.#transition(flight, { type: 'exit', exitCode, stopped });
+    setActivity(info, turnEnded(info, this.#now()));
+    this.#pushList(flight);
+  }
+
+  // Asleep (docs/SPEC.md, Flights asleep; #641). An idle flight's Claude Code is ended, and started
+  // again with --resume in the same flight: its id, its row, and its terminal stay.
+
+  /** What decides whether flights sleep, for those that run and are at rest (sleep.ts). */
+  sleepFacts(): SleepFacts[] {
+    return [...this.#flights.values()]
+      .filter(({ info }) => !info.exit && (info.status === 'done' || info.status === 'idle'))
+      .map((f) => this.#sleepFacts(f));
+  }
+
+  sleepFactsOf(flightId: string): SleepFacts {
+    return this.#sleepFacts(this.#get(flightId));
+  }
+
+  #sleepFacts(flight: Flight): SleepFacts {
+    const screen = flight.drawn ? this.#screen(flight) : null;
+    return {
+      info: { ...flight.info },
+      shown: flight.subscribers.size > 0,
+      boxEmpty: screen?.shows === 'prompt' && screen.text === '',
+      typing:
+        flight.typing !== undefined ||
+        flight.promptUntil > this.#now() ||
+        flight.prompt !== null ||
+        flight.stopping === true,
+      waiting: flight.waiting.length > 0,
+      usedAt: Math.max(flight.info.statusSince, flight.runSince, flight.shownAt, flight.keyAt ?? 0),
+    };
+  }
+
+  /**
+   * End the Claude Code of a flight at rest to free its memory, and keep the flight. The caller has
+   * asked sleep.ts whether it may.
+   */
+  sleep(flightId: string): void {
+    const flight = this.#get(flightId);
+    const { info, pty } = flight;
+    if (info.exit || flight.asleep || (info.status !== 'done' && info.status !== 'idle')) return;
+    flight.asleep = { ...freshRun(), falling: pty, keys: '' };
+    flight.pty = NO_PTY;
+    try {
+      loopTime.time('end a terminal', () => ignoreIfExited(() => pty.kill()));
+    } catch (err) {
+      flight.pty = pty;
+      delete flight.asleep;
+      console.error(`daemon: could not put flight ${flightId} to sleep:`, err);
+      throw new FlightError(`The flight could not be put to sleep: ${errorText(err)}`);
+    }
+    // A hook its old program still sends is not one of the next program's.
+    flight.hookToken = generateToken();
+    this.#settle(flight, null);
+    if (info.status === 'done') info.unseen = true;
+    if (flight.lastMessage) info.lastMessage = flight.lastMessage;
+    info.pid = 0;
+    delete info.cpu;
+    delete info.remote;
+    delete info.notTaken;
+    flight.draftAt = 0;
+    trace.info('flights', 'asleep', { flightId }, () => ({ ranMs: this.#now() - flight.runSince }));
+    this.#transition(flight, { type: 'slept' });
+    this.#pushList(flight);
+  }
+
+  /** Wake a sleeping flight, or put it in line when others are starting. */
+  wake(flightId: string): void {
+    const flight = this.#get(flightId);
+    if (this.#wake(flight)) this.#pushList(flight);
+  }
+
+  #wake(flight: Flight): boolean {
+    const { info } = flight;
+    if (!flight.asleep || info.waking || info.exit) return false;
+    delete info.wakeFailed;
+    info.waking = true;
+    this.#wakeLine.push(info.id);
+    this.#wakeNext();
+    return true;
+  }
+
+  /** The flights waiting to be started, in the order they were asked for, and those starting. */
+  #wakeLine: string[] = [];
+  readonly #starting = new Set<string>();
+
+  #wakeNext(): void {
+    for (const id of [...this.#wakeLine]) {
+      if (this.#starting.size >= WAKES_AT_ONCE) return;
+      const flight = this.#flights.get(id);
+      // Its last program is still ending: its end asks again.
+      if (flight?.asleep?.falling) continue;
+      this.#wakeLine = this.#wakeLine.filter((w) => w !== id);
+      if (!flight?.asleep || !flight.info.waking) continue;
+      this.#starting.add(id);
+      void this.#startAgain(flight, flight.asleep);
+    }
+  }
+
+  /** It no longer holds up the others in line. */
+  #started(flight: Flight): void {
+    if (this.#starting.delete(flight.info.id)) this.#wakeNext();
+  }
+
+  async #startAgain(flight: Flight, asleep: Asleep): Promise<void> {
+    const { info } = flight;
+    const there = await Promise.resolve(this.#isDirectory(info.cwd)).catch(() => false);
+    // Stopped meanwhile.
+    if (flight.asleep !== asleep || info.exit) return this.#started(flight);
+    const refused = there ? this.refuseStart(info.cwd) : `its folder is gone: ${info.cwd}`;
+    if (refused) return this.#wakeLost(flight, refused);
+    // Only now: kept for every sleeping flight, it would take more memory than all else of it.
+    asleep.screen ??= loopTime.time('snapshots', () => flight.serializer.serialize());
+    const { role } = info;
+    const remote = this.#remoteName(
+      { ...(role ? { role } : {}), ...(info.name ? { name: info.name } : {}) },
+      info.cwd,
+    );
+    let pty: PtyLike;
+    try {
+      pty = loopTime.time('start a terminal', () =>
+        this.#spawn({
+          flightId: info.id,
+          cwd: info.cwd,
+          args: [
+            ...(remote ? ['--remote-control', remote] : []),
+            '--resume',
+            info.sessionId as string,
+            ...wakeArgs(info.args, flight.mode),
+          ],
+          cols: flight.term.cols,
+          rows: flight.term.rows,
+          hookToken: flight.hookToken,
+          ...(info.constellation ? { board: true } : {}),
+        }),
+      );
+    } catch (err) {
+      return this.#wakeLost(flight, errorText(err));
+    }
+    Object.assign(asleep, freshRun(), { startedAt: this.#now() });
+    Object.assign(flight, {
+      pty,
+      runSince: this.#now(),
+      hooked: false,
+      drawn: false,
+      boxSeen: false,
+      promptUntil: 0,
+      stopping: false,
+      steered: false,
+      resting: null,
+    });
+    delete flight.touched;
+    delete flight.odd;
+    info.pid = pty.pid;
+    info.hooksMissing = false;
+    if (remote) {
+      info.remote = remote;
+      this.#sayRemote(flight, remote);
+    }
+    trace.info('flights', 'waking', { flightId: info.id }, () => ({ pid: pty.pid }));
+    this.#wire(flight, pty);
+    this.#later(() => this.#lookAwake(flight, pty), LOOK_MS);
+    this.#pushList(flight);
+  }
+
+  /** Look whether a waking flight is up: Claude's prompt box is there, or a question before it. */
+  #lookAwake(flight: Flight, pty: PtyLike): void {
+    const { info, asleep } = flight;
+    if (flight.pty !== pty || !asleep || info.exit) return;
+    const again = (ms: number) => this.#later(() => this.#lookAwake(flight, pty), ms);
+    // It asks the user something first. Others need not wait for that.
+    if (flight.local) {
+      this.#started(flight);
+      again(1000);
+      return;
+    }
+    const ran = this.#now() - asleep.startedAt;
+    const shows = flight.drawn ? this.#screen(flight).shows : 'blank';
+    const heard = flight.hooked || this.#noSessionStart || ran > WAKE_HOOK_MS;
+    // A status of its own means a turn runs already.
+    const up = !takesPrompt(info) || (shows === 'prompt' && heard);
+    asleep.ready = up ? asleep.ready + 1 : 0;
+    if (asleep.ready >= AWAKE_LOOKS) {
+      this.#awake(flight);
+      return;
+    }
+    const asks = shows === 'other' ? startupQuestion(this.#screenLines(flight)) : null;
+    asleep.asking = asks ? asleep.asking + 1 : 0;
+    if (asks && asleep.asking >= ASKING_LOOKS) {
+      asleep.asking = 0;
+      flight.touched = 'keys';
+      flight.local = { from: 'idle' };
+      info.local = 'menu';
+      this.#transition(flight, { type: 'screen', shows: 'menu' });
+      info.notice = STARTUP_NOTICE[asks];
+      this.#pushList(flight);
+    } else if (ran > WAKE_LIMIT_MS) {
+      // Its hooks say it is there: what its screen shows is for the user to see.
+      if (flight.hooked) {
+        this.#awake(flight);
+        return;
+      }
+      this.#wakeLost(flight, `Claude Code did not come up in ${WAKE_LIMIT_MS / 60_000} minutes`);
+      asleep.falling = pty;
+      ignoreIfExited(() => pty.kill());
+      return;
+    }
+    again(LOOK_MS);
+  }
+
+  /** It is up: what was sent to it meanwhile goes in, once. */
+  #awake(flight: Flight): void {
+    const { info, asleep, pty } = flight;
+    if (!asleep) return;
+    this.#notAsleep(flight);
+    this.#transition(flight, { type: 'woke' });
+    flight.touched = 'keys';
+    flight.draftAt = 0;
+    trace.info('flights', 'awake', { flightId: info.id }, () => ({
+      tookMs: this.#now() - asleep.startedAt,
+    }));
+    this.#flushQueued(flight);
+    if (flight.queued === undefined) this.#tellWakers(flight, null);
+    if (asleep.keys) {
+      // What the user had typed and not sent, after what was.
+      const { keys } = asleep;
+      void this.promptSettled(info.id).then(() => {
+        if (flight.pty !== pty || info.exit) return;
+        this.input(info.id, keys.includes('\n') ? promptPaste(keys) : keys);
+      });
+    }
+    this.#pushList(flight);
+  }
+
+  /** It could not be woken: it sleeps on, says why, and keeps what was sent to it. */
+  #wakeLost(flight: Flight, why: string): void {
+    const { info, asleep } = flight;
+    if (!asleep) return;
+    console.warn(`daemon: flight ${info.id} could not be woken: ${why}`);
+    flight.pty = NO_PTY;
+    flight.hookToken = generateToken();
+    info.pid = 0;
+    delete info.waking;
+    delete info.remote;
+    delete info.cpu;
+    info.hooksMissing = false;
+    // It had asked the user something, and ended on it.
+    delete flight.local;
+    delete info.local;
+    info.notice = null;
+    info.wakeFailed = cutText(why, 400);
+    if (asleep.drew) {
+      asleep.drew = false;
+      const data = `${RESET_TERMINAL}${asleep.screen ?? ''}`;
+      flight.term.write(data, () => broadcast(flight, { type: 'output', flightId: info.id, data }));
+    }
+    this.#transition(flight, { type: 'slept' });
+    this.#tellWakers(flight, `it could not be woken: ${why}`);
+    this.#started(flight);
+    this.#pushList(flight);
+  }
+
+  #notAsleep(flight: Flight): void {
+    const { info } = flight;
+    if (!flight.asleep) return;
+    delete flight.asleep;
+    delete info.waking;
+    delete info.wakeFailed;
+    delete info.unseen;
+    delete info.lastMessage;
+    this.#started(flight);
+  }
+
+  #tellWakers(flight: Flight, why: string | null): void {
+    const wakers = flight.wakers ?? [];
+    delete flight.wakers;
+    for (const told of wakers) told(why);
+  }
+
+  /**
+   * Keep a prompt for a sleeping flight and wake it. The same text sent again while it is still
+   * held is one sent twice after a lost answer. False when no more can be held.
+   */
+  #holdForWake(flight: Flight, prompt: string): boolean {
+    if (!`\n\n${flight.queued ?? ''}\n\n`.includes(`\n\n${prompt}\n\n`)) {
+      if (!this.#queue(flight, prompt)) return false;
+      flight.queuedAsleep = true;
+      flight.lastSent = { text: prompt, at: this.#now() };
+    }
+    this.#wake(flight);
+    return true;
+  }
+
+  /** Keys typed in the tile of a flight that is not up yet: kept, and a line sent is a prompt. */
+  #keysAsleep(flight: Flight, asleep: Asleep, data: string): void {
+    const typed = data.replace(CONTROL_SEQUENCE, '');
+    const pasted = data.includes(PASTE_START);
+    if (data === '\x03' || data === '\x15' || data === '\x1b') asleep.keys = '';
+    else if (data === '\x7f' || data === '\b') asleep.keys = [...asleep.keys].slice(0, -1).join('');
+    else {
+      const enter = !pasted && typed.endsWith('\r');
+      const text = cleanPrompt(enter ? typed.slice(0, -1) : typed);
+      // An arrow key, or the terminal's own answer to a question of the last program's.
+      if (!enter && !text) return;
+      asleep.keys = (asleep.keys + text).slice(0, MAX_QUEUED_PROMPT);
+      if (enter && asleep.keys.trim() && this.#holdForWake(flight, asleep.keys)) asleep.keys = '';
+    }
+    flight.keyAt = this.#now();
+    flight.draftAt = asleep.keys ? this.#now() : 0;
+    this.#wake(flight);
+    this.#pushList(flight);
+  }
+
+  /** The prompt held for a sleeping flight, for a new session to start with instead. */
+  heldAsleep(flightId: string): string | undefined {
+    const flight = this.#get(flightId);
+    return flight.asleep && flight.queued;
+  }
+
+  /** What flights.json keeps of a sleeping flight; undefined for one that is awake. */
+  sleepRecord(flightId: string): SleepRecord | undefined {
+    const flight = this.#flights.get(flightId);
+    if (!flight?.asleep || flight.info.exit) return undefined;
+    const { info, queued, mode } = flight;
+    return {
+      since: info.statusSince,
+      ...(info.summary ? { summary: info.summary } : {}),
+      ...(info.lastMessage ? { lastMessage: info.lastMessage } : {}),
+      ...(info.turnError ? { turnError: info.turnError } : {}),
+      ...(info.unseen ? { unseen: true as const } : {}),
+      ...(info.wakeFailed ? { wakeFailed: info.wakeFailed } : {}),
+      ...(queued ? { prompt: queued } : {}),
+      ...(mode ? { mode } : {}),
+    };
+  }
+
+  /**
+   * Put a flight that was asleep when the last run ended back on the board, asleep, under its own
+   * id. One with a prompt still held for it is woken, as that asked for.
+   */
+  restoreAsleep(record: FlightRecord & { asleep: SleepRecord }, options: CreateOptions): void {
+    const { id, cwd, asleep } = record;
+    if (this.#flights.has(id) || claudeArgsError(record.args)) return;
+    const flight = this.#build(id, cwd, options, {
+      pty: NO_PTY,
+      hookToken: generateToken(),
+      remote: null,
+      status: 'asleep',
+    });
+    const { info } = flight;
+    info.statusSince = asleep.since;
+    for (const key of ['summary', 'lastMessage', 'turnError', 'unseen', 'wakeFailed'] as const) {
+      if (asleep[key] !== undefined) Object.assign(info, { [key]: asleep[key] });
+    }
+    if (record.moved) info.moved = record.moved;
+    if (asleep.lastMessage) flight.lastMessage = asleep.lastMessage;
+    if (asleep.mode) flight.mode = asleep.mode;
+    const said = cleanPrompt(asleep.lastMessage ?? asleep.summary ?? '').replaceAll('\n', '\r\n');
+    flight.asleep = { ...freshRun(), screen: said, keys: '' };
+    if (said) flight.term.write(said);
+    if (asleep.prompt) {
+      flight.queued = asleep.prompt;
+      flight.queuedAsleep = true;
+      info.queued = true;
+      // Moved work goes on here only after a question, which its tile asks.
+      if (!asleep.wakeFailed && !record.moved) this.#wake(flight);
+    }
     this.#pushList();
-    return { ...flight.info };
   }
 
   /** Every flight's hook token, only to take them out of the diagnostics report. */
@@ -925,7 +1402,11 @@ export class FlightRegistry {
    */
   hook(flightId: string, payload: HookPayload): void {
     const flight = this.#flights.get(flightId);
-    if (!flight || flight.info.exit) return;
+    // One asleep has no program: a hook that comes now is a last one of the old.
+    if (!flight || flight.info.exit || flight.pty === NO_PTY) return;
+    if (typeof payload.permission_mode === 'string' && !payload.agent_id) {
+      flight.mode = payload.permission_mode.slice(0, 40);
+    }
     trace.debug('hooks', payload.hook_event_name, { flightId }, () => ({
       tool: payload.tool_name,
       session: payload.session_id,
@@ -1210,6 +1691,10 @@ export class FlightRegistry {
   seen(flightId: string): void {
     const flight = this.#get(flightId);
     let changed = this.#transition(flight, { type: 'seen' });
+    if (flight.info.unseen) {
+      delete flight.info.unseen;
+      changed = true;
+    }
     if (flight.info.status === 'error' && !flight.info.crashSeen) {
       flight.info.crashSeen = true;
       changed = true;
@@ -1264,15 +1749,24 @@ export class FlightRegistry {
      * skipped too (see #readiness).
      */
     auto = false,
-  ): { sent: string[]; skipped: SkippedFlight[]; queued?: string[] } {
+  ): { sent: string[]; skipped: SkippedFlight[]; queued?: string[]; woken?: string[] } {
     const sent: string[] = [];
+    const woken: string[] = [];
     const queued: string[] = [];
     const skipped: SkippedFlight[] = [];
     for (const id of new Set(flightIds)) {
       const flight = this.#flights.get(id);
       const promptable =
         flight && !flight.info.exit && (takesPrompt(flight.info) || (!auto && steerable(flight)));
-      if (flight && this.#readiness(flight, auto) === 'now') {
+      if (flight?.asleep) {
+        // Typed once it is awake (#641).
+        if (this.#holdForWake(flight, prompt)) {
+          sent.push(id);
+          woken.push(id);
+        } else {
+          skipped.push({ id, status: flight.info.status, why: 'too much is held for it already' });
+        }
+      } else if (flight && this.#readiness(flight, auto) === 'now') {
         // One still queued from a turn that never said it ended goes in first, with this one.
         const text = flight.queued ? `${flight.queued}\n\n${prompt}` : prompt;
         if (this.#dropQueued(flight, 'typed')) queued.push(id);
@@ -1302,9 +1796,15 @@ export class FlightRegistry {
       }
     }
     // A queue a typed prompt took along changed too, though nothing is held for it now.
-    if (queued.length) this.#pushList(...queued.map((id) => this.#get(id)));
+    const changed = [...queued, ...woken];
+    if (changed.length) this.#pushList(...changed.map((id) => this.#get(id)));
     const held = queued.filter((id) => !sent.includes(id));
-    return { sent, skipped, ...(hold ? { queued: held } : {}) };
+    return {
+      sent,
+      skipped,
+      ...(hold ? { queued: held } : {}),
+      ...(woken.length ? { woken } : {}),
+    };
   }
 
   /**
@@ -1326,9 +1826,12 @@ export class FlightRegistry {
    * (#344) until the turn ends, or for a flight at rest until its prompt box is free. Null when it
    * takes neither.
    */
-  tell(flightId: string, text: string): 'typed' | 'held' | null {
+  tell(flightId: string, text: string): 'typed' | 'held' | 'woken' | null {
     const flight = this.#flights.get(flightId);
     if (!flight || flight.info.exit) return null;
+    if (flight.asleep) {
+      return this.typeFor(flightId, text).sent.length > 0 ? 'woken' : null;
+    }
     if (this.#readiness(flight, true) === 'now') {
       return this.typeFor(flightId, text).sent.length > 0 ? 'typed' : null;
     }
@@ -1401,6 +1904,12 @@ export class FlightRegistry {
         if (this.#dropContinue(flight)) this.#pushList(flight);
         return;
       }
+      if (flight.asleep) {
+        this.#dropContinue(flight);
+        this.#holdForWake(flight, prompt);
+        this.#pushList(flight);
+        return;
+      }
       const ready = this.#readiness(flight, true);
       // Nor over an open menu or a local command (#682): once the prompt box is back.
       if (
@@ -1443,7 +1952,9 @@ export class FlightRegistry {
   #dropQueued(flight: Flight, end: 'typed' | 'dropped' = 'dropped'): boolean {
     if (flight.queued === undefined) return false;
     delete flight.queued;
+    delete flight.queuedAsleep;
     flight.info.queued = undefined;
+    if (end === 'dropped') this.#tellWakers(flight, 'it was cancelled');
     if (flight.queuedByAssistant) {
       delete flight.queuedByAssistant;
       for (const listener of this.#queueListeners) {
@@ -1461,7 +1972,11 @@ export class FlightRegistry {
    */
   #flushQueued(flight: Flight): boolean {
     if (flight.queued === undefined) return false;
-    if (flight.info.exit || flight.info.turnError) return this.#dropQueued(flight);
+    // Not up yet: it goes in once it is.
+    if (flight.asleep) return false;
+    if (flight.info.exit || (flight.info.turnError && !flight.queuedAsleep)) {
+      return this.#dropQueued(flight);
+    }
     const ready = this.#readiness(flight, true);
     if (ready === 'never') return false;
     if (ready === 'wait') {
@@ -1481,6 +1996,11 @@ export class FlightRegistry {
     this.#dropQueued(flight, 'typed');
     trace.debug('flights', 'queued prompt typed', { flightId: flight.info.id }, () => ({ prompt }));
     this.#paste(flight.info.id, prompt);
+    const { typing, wakers } = flight;
+    if (typing && wakers) {
+      delete flight.wakers;
+      typing.settled.push(...wakers);
+    }
     return true;
   }
 
@@ -1879,6 +2399,8 @@ export class FlightRegistry {
       rows: flight.term.rows,
     });
     flight.subscribers.add(sub);
+    // Opened: a sleeping one wakes, unless that failed already, which its row says (#641).
+    if (!flight.info.wakeFailed && this.#wake(flight)) this.#pushList(flight);
     if (flight.info.exit) sub.send({ type: 'exited', flightId, exit: flight.info.exit });
   }
 
@@ -1886,7 +2408,7 @@ export class FlightRegistry {
     trace.debug('flights', 'detach', { flightId }, { viewer: sub.viewer === true });
     const flight = this.#flights.get(flightId);
     if (!flight) return;
-    flight.subscribers.delete(sub);
+    if (flight.subscribers.delete(sub)) flight.shownAt = this.#now();
     // Its size goes with it: if it was the PC's tile, a phone still showing the flight sets it.
     if (flight.wanted.delete(sub)) this.#applySize(flight);
   }
@@ -1899,7 +2421,7 @@ export class FlightRegistry {
   detachAll(sub: Subscriber): void {
     this.#listSubscribers.delete(sub);
     for (const flight of this.#flights.values()) {
-      flight.subscribers.delete(sub);
+      if (flight.subscribers.delete(sub)) flight.shownAt = this.#now();
       if (flight.wanted.delete(sub)) this.#applySize(flight);
     }
   }
@@ -1908,6 +2430,11 @@ export class FlightRegistry {
     trace.trace('flights', 'input', { flightId }, () => ({ data }));
     const flight = this.#get(flightId);
     if (flight.info.exit) return;
+    // Not up yet; a question Claude Code asks as it starts is answered in its tile, though.
+    if (flight.asleep && !flight.local) {
+      if (!onlyReports(data)) this.#keysAsleep(flight, flight.asleep, data);
+      return;
+    }
     if (!onlyReports(data)) flight.keyAt = this.#now();
     // Text typed and not yet sent is a draft; Enter sends it, Ctrl+C, Ctrl+U, or Esc drop it.
     if (/[\r\n]/.test(data) || data === '\x03' || data === '\x15' || data === '\x1b') {
@@ -2146,6 +2673,12 @@ export class FlightRegistry {
     const flight = this.#get(flightId);
     if (flight.info.exit) return;
     flight.info.stopped = true;
+    // Asleep there is no program to end, or it is ending already (#exited).
+    if (flight.asleep && flight.pty === NO_PTY) {
+      if (flight.asleep.falling) this.#pushList(flight);
+      else this.#ended(flight, 0);
+      return;
+    }
     this.#pushList(flight);
     try {
       loopTime.time('end a terminal', () => ignoreIfExited(() => flight.pty.kill()));
@@ -2232,6 +2765,7 @@ export class FlightRegistry {
   #readiness(flight: Flight, auto: boolean): 'now' | 'wait' | 'never' {
     // A background flight with only shells still running takes one too (#555).
     if (flight.info.exit) return 'never';
+    if (flight.asleep) return 'wait';
     // Not between a Stop and the end of the turn it stops: it would be sent as that ends (#694).
     if (flight.stopping) return 'wait';
     if (!takesPrompt(flight.info) && (auto || !steerable(flight))) return 'never';
@@ -2343,7 +2877,14 @@ export class FlightRegistry {
    * something still runs in the flight.
    */
   promptSettled(flightId: string): Promise<string | null> {
-    const typing = this.#flights.get(flightId)?.typing;
+    const flight = this.#flights.get(flightId);
+    if (flight?.asleep && flight.queued !== undefined) {
+      return new Promise((resolve) => {
+        flight.wakers = [...(flight.wakers ?? []), resolve];
+        this.#later(() => resolve(STILL_WAKING), WAKE_TOLD_MS);
+      });
+    }
+    const typing = flight?.typing;
     if (!typing) return Promise.resolve(null);
     return new Promise((resolve) => typing.settled.push(resolve));
   }
@@ -2536,6 +3077,15 @@ export function hasPrintable(data: string): boolean {
   }
   return false;
 }
+
+/** What a waking program starts from: nothing drawn, and nothing seen of it. */
+const freshRun = () => ({ startedAt: 0, drew: false, ready: 0, asking: 0 });
+
+/** RIS: a terminal empty as a new one. */
+const RESET_TERMINAL = '\x1bc';
+const PASTE_START = '\x1b[200~';
+// biome-ignore lint/suspicious/noControlCharactersInRegex: control sequences are what it matches
+const CONTROL_SEQUENCE = /\x1b(?:\[[0-?]*[ -/]*[@-~]|O.|\][^\x07\x1b]*(?:\x07|\x1b\\))/g;
 
 /** DBG_TERMINATE_PROCESS: what Windows ends programs with when the user signs out (#713). */
 const ENDED_BY_WINDOWS = 0x40010004;

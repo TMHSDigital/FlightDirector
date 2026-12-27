@@ -65,7 +65,7 @@ import {
   UNCOUNTED_ACTS,
 } from './assistant-limits.js';
 import { RequestError } from './errors.js';
-import { FlightError } from './flights.js';
+import { FlightError, STILL_WAKING } from './flights.js';
 import { badArguments, type ToolResult } from './mcp-tools.js';
 import { pathKey, samePath } from './path-list.js';
 import { ASK_TOOL } from './status.js';
@@ -1438,8 +1438,10 @@ const windowAct =
   };
 
 /** What a prompt tool answers for a prompt that was typed and not taken (#682). */
-const notTakenText = (name: string, why: string): string =>
-  `${name} did not take the prompt: ${why}. Its text may still be in its prompt box; tell the user rather than type it again.`;
+const notTakenText = (name: string, why: string, asleep = false): string =>
+  asleep
+    ? `${name} was asleep, and ${why}. The prompt is kept and goes in once, when it is awake: do not send it again.`
+    : `${name} did not take the prompt: ${why}. Its text may still be in its prompt box; tell the user rather than type it again.`;
 
 /** Ask for a report on these flights (#534): why there will be none, or null when one comes. */
 const reportOn = (
@@ -1652,7 +1654,8 @@ const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
     const lost = await s.promptSettled?.(flight.id);
     if (lost) {
       await s.log({ tool, text: typed, outcome: `not taken: ${lost}` });
-      return error(notTakenText(label(flight), lost));
+      const text = notTakenText(label(flight), lost, flight.status === 'asleep');
+      return lost === STILL_WAKING ? ok(text) : error(text);
     }
     if (input.report) {
       return ok(
@@ -1736,7 +1739,11 @@ const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
         : null;
     // Each has about ten seconds to be taken, all at once.
     const lost = await Promise.all(
-      sent.map(async (f) => ({ ...f, why: (await s.promptSettled?.(f.id)) ?? null })),
+      sent.map(async (f) => {
+        const why = (await s.promptSettled?.(f.id)) ?? null;
+        // It still goes in, by itself.
+        return { ...f, why: why === STILL_WAKING ? null : why };
+      }),
     );
     const notTaken = lost.filter((f) => f.why !== null);
     const out = {
@@ -1921,7 +1928,7 @@ const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
     const notFinished = (f: FlightInfo): string | null =>
       f.constellation && running.has(f.constellation.id)
         ? 'it is in a running mission, whose Flight Director decides about it'
-        : f.exit || f.status === 'done' || f.status === 'idle' || onlyAsking(c, f)
+        : f.exit || ['done', 'idle', 'asleep'].includes(f.status) || onlyAsking(c, f)
           ? null
           : `it is ${f.status}`;
     const skipped: { id: string; name?: string; why: string }[] = [];

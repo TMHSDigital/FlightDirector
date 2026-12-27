@@ -140,6 +140,11 @@ export const PROMPT_WAIT_MINUTES = { '30': 30, '10': 10 } as const satisfies Rec
   number
 >;
 
+/** After how many minutes at rest a flight is put to sleep (#641), or never. */
+export const SleepAfter = z.enum(['30', '60', '120', '240', '480', 'off']);
+export type SleepAfter = z.infer<typeof SleepAfter>;
+export const DEFAULT_SLEEP_AFTER: SleepAfter = '60';
+
 /** Saved overrides; actions not listed use their default. */
 export const Settings = z.object({
   hotkeys: z.partialRecord(HotkeyAction, Binding).optional(),
@@ -199,6 +204,10 @@ export const Settings = z.object({
   lowPriority: z.boolean().optional(),
   /** How long a permission prompt with a countdown waits (#718). Until answered unless set. */
   promptWait: PromptWait.optional(),
+  /** When flights that have long been idle are put to sleep (#641). After an hour unless set. */
+  sleepAfter: SleepAfter.optional(),
+  /** Whether those with Remote Control sleep too: asleep they cannot be reached that way. */
+  sleepRemote: z.boolean().optional(),
   /**
    * The user's reusable prompts for flights (#607): chips above the prompt boxes fill one in,
    * never sending it. They hold no power, so the Assistant's set_settings may change them.

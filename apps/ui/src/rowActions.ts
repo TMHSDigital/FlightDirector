@@ -12,6 +12,8 @@ export type FlightActionId =
   | 'signIn'
   | 'resume'
   | 'restart'
+  | 'wake'
+  | 'sleep'
   | 'sendPrompt'
   | 'popOut'
   | 'showPr'
@@ -83,6 +85,22 @@ export function flightActionGroups(
       });
     }
   } else {
+    if (flight.status === 'asleep' && !flight.waking) {
+      run.push({
+        id: 'wake',
+        label: 'Wake',
+        title:
+          'Start its Claude Code again with its conversation (claude --resume). Opening it or prompting it does this too.',
+      });
+      // No way back: a new session in its place, with the prompt that was kept for it.
+      if (flight.wakeFailed) {
+        run.push({
+          id: 'restart',
+          label: 'Start again',
+          title: `Start a new session in its place with the same settings and folder${flight.queued ? ', and the prompt kept for it' : ''}. Its conversation does not come along.`,
+        });
+      }
+    }
     if ((flight.hooksMissing || flight.sessionStartMissing) && flight.promptPending) {
       run.push({
         id: 'sendPrompt',
@@ -93,6 +111,15 @@ export function flightActionGroups(
     }
     if (!at.popped && !onPhone) {
       run.push({ id: 'popOut', label: 'Pop out', title: 'Open this flight in its own window' });
+    }
+    // Frees its memory now (#641); by itself it does so after the time in Settings.
+    if (!at.inMission && canSleep(flight)) {
+      end.push({
+        id: 'sleep',
+        label: 'Sleep',
+        title:
+          'End its Claude Code to free memory and keep the flight here. It wakes with its conversation when you open or prompt it.',
+      });
     }
     // A finished run, in no mission: end it and take it off the list in one go (#247).
     if (!at.inMission && finished(flight)) {
@@ -162,7 +189,12 @@ export function flightActionGroups(
     });
   }
   // Stopped on the usage limit: go on once it resets (#363).
-  if (flight.limit && !flight.exit && flight.continueAt === undefined) {
+  if (
+    flight.limit &&
+    !flight.exit &&
+    flight.continueAt === undefined &&
+    flight.status !== 'asleep'
+  ) {
     run.push({
       id: 'continueAt',
       label: 'Continue at...',
@@ -189,7 +221,10 @@ export function flightActionGroups(
     own.push({
       id: 'cancelQueued',
       label: 'Cancel queued prompt',
-      title: 'Forget the prompt waiting to be typed when its turn ends',
+      title:
+        flight.status === 'asleep'
+          ? 'Forget the prompt waiting to be typed once it is awake'
+          : 'Forget the prompt waiting to be typed when its turn ends',
     });
   }
   if (!flight.exit) {
@@ -218,12 +253,26 @@ export function flightActionGroups(
   return [run, own, end].filter((g) => g.length > 0);
 }
 
-/** A running flight whose run is over (done or idle): nothing is lost by ending it now. */
+/** A flight whose run is over (done, idle, or asleep with nothing to do): nothing is lost by ending it now. */
 export const finished = (flight: FlightInfo): boolean =>
-  !flight.exit && (flight.status === 'done' || flight.status === 'idle');
+  !flight.exit &&
+  (flight.status === 'done' ||
+    flight.status === 'idle' ||
+    (flight.status === 'asleep' && !flight.waking && !flight.queued));
 
-/** The actions a sidebar row keeps as buttons: Sign in when it failed for want of one, Stop while it runs, Resume or Start again after. */
-const DIRECT: readonly FlightActionId[] = ['signIn', 'stop', 'resume', 'restart'];
+/** Whether Sleep is offered (#641); the daemon still says no, and why, to one that cannot. */
+export const canSleep = (flight: FlightInfo): boolean =>
+  !flight.exit &&
+  (flight.status === 'done' || flight.status === 'idle') &&
+  flight.role !== 'assistant' &&
+  !flight.signIn &&
+  flight.hasConversation &&
+  flight.sessionId !== null &&
+  !flight.queued &&
+  flight.continueAt === undefined;
+
+/** The actions a sidebar row keeps as buttons: Sign in when it failed for want of one, Wake while it sleeps, Stop while it runs, Resume or Start again after. */
+const DIRECT: readonly FlightActionId[] = ['signIn', 'wake', 'stop', 'resume', 'restart'];
 
 /** The one or two actions a sidebar row shows as buttons on hover; the rest are in its menu. */
 export function directFlightActions(

@@ -15,10 +15,11 @@ import {
 } from '@fd/shared';
 import { RequestError } from '../errors.js';
 import { createFlight, resumeOffer, startExitedAgain } from '../flight-start.js';
-import { type FlightRegistry, UnknownFlightError } from '../flights.js';
+import { FlightError, type FlightRegistry, UnknownFlightError } from '../flights.js';
 import { handOff, handoffDraft } from '../handoff.js';
 import { MAX_SAVE_BODY, readJson, sendJson } from '../http-body.js';
 import { askMoved, moveDraft, startMove } from '../move.js';
+import { awakeReason } from '../sleep.js';
 import type { Call, FixedRoute, Route, Services } from './types.js';
 
 /** The flight with this id, or null after answering 404. */
@@ -84,8 +85,17 @@ export async function handleFlightAction(
   } else if (match[2] === 'stop') {
     registry.stop(id);
     sendJson(res, 200, registry.info(id));
+  } else if (match[2] === 'sleep') {
+    // The user's own Sleep (#641): at once, also one that is on screen, but never one at work.
+    const facts = registry.sleepFactsOf(id);
+    const around = services.sleepAround?.(facts.info) ?? { mission: undefined, running: null };
+    const no = awakeReason(facts, around);
+    if (no) throw new FlightError(`The flight cannot sleep now: ${no}.`);
+    registry.sleep(id);
+    sendJson(res, 200, registry.info(id));
   } else {
     askMoved(registry.info(id), searchParams);
+
     // Resume or Start again: the same function as the Assistant's resume_flight (#435).
     const how = match[2] === 'restart' ? 'restart' : 'resume';
     sendJson(res, 201, await startExitedAgain(services, id, how));
@@ -191,7 +201,7 @@ export const FLIGHT_ROUTES: Route[] = [
   },
   { pattern: /^\/resumable\/([^/]+)(\/resume)?$/, takes: () => true, handle: handleResumable },
   {
-    pattern: /^\/flights\/([^/]+)(?:\/(stop|resume|restart))?$/,
+    pattern: /^\/flights\/([^/]+)(?:\/(stop|sleep|resume|restart))?$/,
     takes: (method, match) => (method === 'POST' ? !!match[2] : method === 'DELETE' && !match[2]),
     handle: handleFlightAction,
   },

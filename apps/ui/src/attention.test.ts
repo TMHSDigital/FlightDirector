@@ -119,6 +119,14 @@ describe('unseen', () => {
 });
 
 describe('houstonState', () => {
+  it('counts one asleep as nothing: not running, not finished, not next (#641)', () => {
+    const asleep = { ...flight('api', 'asleep', 1), unseen: true as const };
+    const state = houstonState([asleep, flight('web', 'idle', 1)]);
+    expect([state.active, state.done, state.blocked]).toEqual([1, [], []]);
+    expect(nextFlight([asleep], null)).toBeNull();
+    expect(unseen(asleep)).toBe(false);
+  });
+
   it('reminds once of a flight whose card is about to close (#349)', () => {
     const api = { ...flight('api', 'needs-you', 1), notice: 'Allow Bash?' };
     const card = {

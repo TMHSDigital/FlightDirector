@@ -9,10 +9,17 @@ import type { Handle, OpenProgram, Processes } from './win-processes.js';
 export type LoadRequest =
   | { type: 'add'; id: string; pid: number }
   | { type: 'remove'; id: string }
+  /** It took a prompt: what runs by now came with the session, not from a command. */
+  | { type: 'prompted'; id: string }
   | { type: 'low'; on: boolean };
-/** What the thread tells: a flight's share of the PC's CPU in percent, or what went wrong. */
+/**
+ * What the thread tells: a flight's share of the PC's CPU in percent, how many programs that its
+ * commands started run (#641), or what went wrong.
+ */
 export type LoadReport =
-  { type: 'cpu'; id: string; percent: number } | { type: 'failed'; text: string };
+  | { type: 'cpu'; id: string; percent: number }
+  | { type: 'running'; id: string; count: number }
+  | { type: 'failed'; text: string };
 
 /** How often new programs are looked for. What a lowered one starts is low from the start. */
 export const LOOK_EVERY_MS = 250;
@@ -50,7 +57,11 @@ export function descendants(
 interface Watched {
   root: number;
   job: Handle;
-  programs: Map<number, OpenProgram & { command: boolean }>;
+  programs: Map<number, OpenProgram & { command: boolean; early: boolean }>;
+  /** Whether it has taken a prompt yet: a program there before that is one of the session's own. */
+  prompted: boolean;
+  /** How many programs of its commands were told to run last; null before the first look. */
+  running: number | null;
   /** CPU time used at the last readings, oldest first. */
   readings: { at: number; ms: number }[];
   shown: number;
@@ -81,6 +92,7 @@ export class LoadWatch {
   receive(request: LoadRequest): void {
     if (request.type === 'add') this.#add(request.id, request.pid);
     else if (request.type === 'remove') this.#remove(request.id);
+    else if (request.type === 'prompted') this.#prompted(request.id);
     else this.#setLow(request.on);
   }
 
@@ -98,7 +110,17 @@ export class LoadWatch {
     }
     // What it started before it was in the job: with an npm install, claude itself.
     for (const child of descendants(pid, native.all())) native.assign(job, child);
-    this.#flights.set(id, { root: pid, job, programs: new Map(), readings: [], shown: 0 });
+    this.#flights.set(id, {
+      ...{ root: pid, job, programs: new Map(), readings: [], shown: 0 },
+      ...{ prompted: false, running: null },
+    });
+  }
+
+  #prompted(id: string): void {
+    const flight = this.#flights.get(id);
+    if (!flight || flight.prompted) return;
+    this.#lookAt(flight);
+    flight.prompted = true;
   }
 
   #remove(id: string): void {
@@ -136,6 +158,10 @@ export class LoadWatch {
     for (const [id, flight] of this.#flights) {
       this.#lookAt(flight);
       if (readCpu) this.#readCpu(id, flight);
+      const count = programsOfCommands(flight);
+      if (count === flight.running) continue;
+      flight.running = count;
+      this.#report({ type: 'running', id, count });
     }
   }
 
@@ -155,7 +181,7 @@ export class LoadWatch {
       const open = this.#native.open(pid);
       // It ended in between, or it is not ours to look at.
       if (!open) continue;
-      programs.set(pid, { ...open, command: false });
+      programs.set(pid, { ...open, command: false, early: !flight.prompted });
       added.push(pid);
     }
     for (const pid of added) {
@@ -203,6 +229,29 @@ function ofCommand({ root, programs }: Watched, pid: number): boolean {
   return false;
 }
 
+/**
+ * How many programs run that a command of the flight's started (#641): those under Claude Code's
+ * shells, and those whose own parent has ended (a server a command left running). What came with
+ * the session (an MCP server, also one started through a shell) is none, nor what that starts.
+ */
+function programsOfCommands({ root, programs }: Watched): number {
+  let count = 0;
+  for (const [pid, p] of programs) {
+    if (pid === root || p.early) continue;
+    let at: number | undefined = p.parent;
+    const seen = new Set<number>();
+    while (at !== undefined && at !== root && !seen.has(at)) {
+      seen.add(at);
+      const above = programs.get(at);
+      if (above?.early) break;
+      at = above?.parent;
+    }
+    const ofSession = at !== undefined && at !== root;
+    if (!ofSession && (p.command || at === undefined)) count++;
+  }
+  return count;
+}
+
 type Thread = {
   postMessage(request: LoadRequest): void;
   on(event: 'message', listener: (report: LoadReport) => void): unknown;
@@ -214,6 +263,7 @@ type Thread = {
 interface Flights {
   list(): readonly { id: string; pid: number; exit: unknown }[];
   onChange(listener: () => void): unknown;
+  onHook(listener: (flightId: string, payload: { hook_event_name: string }) => void): unknown;
   setCpu(flightId: string, percent: number): void;
 }
 
@@ -224,7 +274,9 @@ interface Flights {
 export class FlightLoad {
   readonly #flights: Flights;
   readonly #start: () => Thread;
-  readonly #watched = new Set<string>();
+  /** The flights the thread was told of, with the process id each had: a woken one has another. */
+  readonly #watched = new Map<string, number>();
+  readonly #running = new Map<string, number>();
   #thread: Thread | null = null;
   #failed = false;
   #low: boolean;
@@ -238,6 +290,10 @@ export class FlightLoad {
     this.#low = low;
     this.#start = start;
     flights.onChange(() => this.#sync());
+    flights.onHook((id, { hook_event_name: event }) => {
+      if (event !== 'UserPromptSubmit' || !this.#watched.has(id)) return;
+      this.#thread?.postMessage({ type: 'prompted', id });
+    });
     this.#sync();
   }
 
@@ -248,35 +304,44 @@ export class FlightLoad {
     this.#thread?.postMessage({ type: 'low', on });
   }
 
+  /** How many programs that a flight's commands started still run; null when that is not known. */
+  running(id: string): number | null {
+    return this.#running.get(id) ?? null;
+  }
+
   #sync(): void {
     if (this.#failed) return;
     // A flight that has just been made has no process id yet (0).
     const running = new Map(
       this.#flights.list().flatMap((f) => (f.exit || !f.pid ? [] : [[f.id, f.pid]])),
     );
+    for (const [id, pid] of this.#watched) {
+      if (running.get(id) === pid) continue;
+      this.#watched.delete(id);
+      this.#running.delete(id);
+      this.#thread?.postMessage({ type: 'remove', id });
+    }
     for (const [id, pid] of running) {
       if (this.#watched.has(id)) continue;
-      this.#watched.add(id);
-      this.#running().postMessage({ type: 'add', id, pid });
-    }
-    for (const id of this.#watched) {
-      if (running.has(id)) continue;
-      this.#watched.delete(id);
-      this.#thread?.postMessage({ type: 'remove', id });
+      this.#watched.set(id, pid);
+      this.#started().postMessage({ type: 'add', id, pid });
     }
   }
 
-  #running(): Thread {
+  #started(): Thread {
     if (this.#thread) return this.#thread;
     const thread = this.#start();
     thread.on('message', (report) => {
       if (report.type === 'cpu') this.#flights.setCpu(report.id, report.percent);
-      else console.error(`daemon: flights' programs cannot all be watched: ${report.text}`);
+      else if (report.type === 'running') {
+        if (this.#watched.has(report.id)) this.#running.set(report.id, report.count);
+      } else console.error(`daemon: flights' programs cannot all be watched: ${report.text}`);
     });
     thread.on('error', (err) => {
       this.#failed = true;
       this.#thread = null;
-      for (const id of this.#watched) this.#flights.setCpu(id, 0);
+      this.#running.clear();
+      for (const id of this.#watched.keys()) this.#flights.setCpu(id, 0);
       console.error(
         "daemon: flights' programs are no longer watched, nor run at low priority:",
         err,

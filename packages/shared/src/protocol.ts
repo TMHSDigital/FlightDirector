@@ -932,6 +932,11 @@ export const FlightStatus = z.enum([
   'paused',
   'done',
   'idle',
+  /**
+   * Idle for long, so its Claude Code was ended to free memory (#641). Its conversation is kept, and
+   * it wakes with `--resume` when it is opened, typed into, or prompted.
+   */
+  'asleep',
   'exited',
   'error',
 ]);
@@ -952,9 +957,16 @@ export type BackgroundTask = z.infer<typeof BackgroundTask>;
  * The statuses a follow-up prompt may be typed into: Claude is waiting for the next prompt. Never
  * needs-you (it could answer a permission prompt or question), working, starting, or background
  * (its turn is not over). A scheduled flight waits at its prompt too, between the turns its
- * schedule starts (#546), and so does a paused one until its continue is typed (#545).
+ * schedule starts (#546), and so does a paused one until its continue is typed (#545). One asleep
+ * is woken by it, and the prompt is typed once it is up (#641).
  */
-export const PROMPTABLE: readonly FlightStatus[] = ['idle', 'done', 'scheduled', 'paused'];
+export const PROMPTABLE: readonly FlightStatus[] = [
+  'idle',
+  'done',
+  'scheduled',
+  'paused',
+  'asleep',
+];
 
 /**
  * Whether a prompt can be held for a flight until its turn ends (#707): it is in a turn, starting,
@@ -1006,6 +1018,9 @@ export function asksInBackground(f: Pick<FlightInfo, 'exit' | 'status' | 'asked'
 export function promptable(f: Pick<FlightInfo, 'exit' | 'status' | 'background'>): boolean {
   return !f.exit && takesPrompt(f);
 }
+
+/** How much of Claude's last message is kept, for a handoff (#508) and a flight asleep (#641). */
+export const MAX_LAST_MESSAGE = 6000;
 
 /** The most characters of a tool's name a hook payload and a flight carry. */
 export const MAX_TOOL_NAME = 128;
@@ -1260,6 +1275,14 @@ export const FlightInfo = z.object({
    * is worth showing (#715). Memory only.
    */
   cpu: z.number().int().min(1).max(100).optional(),
+  /** Asleep, and being woken (#641): in line, or its Claude Code is starting. */
+  waking: z.literal(true).optional(),
+  /** Asleep, and why it could not be woken the last time (#641); a held prompt is kept. */
+  wakeFailed: z.string().max(400).optional(),
+  /** It fell asleep with its last run finished and not looked at yet (#641). */
+  unseen: z.literal(true).optional(),
+  /** While asleep: Claude's last message, to read without waking it (#641). */
+  lastMessage: z.string().max(MAX_LAST_MESSAGE).optional(),
 });
 export type FlightInfo = z.infer<typeof FlightInfo>;
 export type AssistantWorkInfo = z.infer<typeof AssistantWorkInfo>;
@@ -1405,6 +1428,22 @@ function runningTasks(list: readonly unknown[]): BackgroundTask[] {
 // Never starting with '-', since it follows --resume on the command line.
 export const SessionId = z.string().regex(/^[0-9a-fA-F][0-9a-fA-F-]{7,63}$/);
 
+/** What a flight asleep keeps in flights.json past a restart (#641). */
+export const SleepRecord = z.object({
+  since: z.number(),
+  summary: z.string().max(400).optional(),
+  lastMessage: z.string().max(MAX_LAST_MESSAGE).optional(),
+  turnError: z.string().max(400).optional(),
+  unseen: z.literal(true).optional(),
+  /** Why it could not be woken. */
+  wakeFailed: z.string().max(400).optional(),
+  /** A prompt held for when it is awake. */
+  prompt: z.string().max(MAX_QUEUED_PROMPT).optional(),
+  /** The permission mode its session was in last, when a hook said so. */
+  mode: z.string().max(40).optional(),
+});
+export type SleepRecord = z.infer<typeof SleepRecord>;
+
 /** A flight that can be resumed: where it ran, its flags, and its Claude session. */
 export const FlightRecord = z.object({
   id: FlightId,
@@ -1441,6 +1480,8 @@ export const FlightRecord = z.object({
   busy: z.boolean().optional(),
   /** Its mission was told the turn was cut off, so a later start does not say it again (#612). */
   cutOffTold: z.boolean().optional(),
+  /** It was asleep (#641): it comes back asleep, with no resume to ask for. */
+  asleep: SleepRecord.optional(),
 });
 export type FlightRecord = z.infer<typeof FlightRecord>;
 
@@ -1935,6 +1976,8 @@ export type PromptFlightsRequest = z.infer<typeof PromptFlightsRequest>;
  */
 export const PromptFlightsResponse = z.object({
   sent: z.array(FlightId),
+  /** Those of `sent` that were asleep: it is typed once each is awake (#641). */
+  woken: z.array(FlightId).optional(),
   /** Held for the end of their turn, when the request asked for that. */
   queued: z.array(FlightId).optional(),
   skipped: z.array(
@@ -1972,6 +2015,8 @@ export const ClientMessage = z.discriminatedUnion('type', [
   z.object({ type: z.literal('set-name'), flightId: FlightId, name: FlightName.nullable() }),
   // Type the flight's pending first prompt now, without waiting for SessionStart.
   z.object({ type: z.literal('send-prompt'), flightId: FlightId }),
+  // Wake a flight that is asleep (#641), also after that failed. Opening or prompting it does too.
+  z.object({ type: z.literal('wake'), flightId: FlightId }),
   z.object({ type: z.literal('detach'), flightId: FlightId }),
   z.object({ type: z.literal('input'), flightId: FlightId, data: z.string().max(INPUT_MAX) }),
   z.object({ type: z.literal('resize'), flightId: FlightId, cols: Cols, rows: Rows }),

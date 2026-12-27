@@ -5,10 +5,12 @@ import {
   type FlightRole,
   type FlightStatus,
   type FlightWorktree,
+  type SleepRecord,
 } from '@fd/shared';
 import type { CreateOptions } from './flights.js';
 import { JsonFileWriter, keepAside, type ReadText, readIfExists } from './json-file.js';
 import { isInside } from './path-list.js';
+import { asleepRecords } from './sleep.js';
 
 /** How many previous flights are offered at most. Ignored offers would otherwise pile up. */
 export const MAX_PENDING = 20;
@@ -20,7 +22,8 @@ function recordsKey(records: readonly FlightRecord[]): string {
 
 /**
  * The previous flights worth offering: one record per Claude session (the newest), and only
- * the newest MAX_PENDING, in their saved order.
+ * the newest MAX_PENDING, in their saved order. Those that were asleep are not offers: they come
+ * back as they were, however many (#641).
  */
 export function carryOver(records: readonly FlightRecord[]): FlightRecord[] {
   const newest = new Map<string, FlightRecord>();
@@ -29,9 +32,12 @@ export function carryOver(records: readonly FlightRecord[]): FlightRecord[] {
     if (!seen || r.savedAt >= seen.savedAt) newest.set(r.sessionId, r);
   }
   const keep = new Set(
-    [...newest.values()].sort((a, b) => b.savedAt - a.savedAt).slice(0, MAX_PENDING),
+    [...newest.values()]
+      .filter((r) => !r.asleep)
+      .sort((a, b) => b.savedAt - a.savedAt)
+      .slice(0, MAX_PENDING),
   );
-  return records.filter((r) => keep.has(r));
+  return records.filter((r) => keep.has(r) || (r.asleep && newest.get(r.sessionId) === r));
 }
 
 /** The records in a parsed flights.json that pass the schema; one bad record drops only itself. */
@@ -137,6 +143,16 @@ export class ResumeLog {
   /** Previous flights waiting for the user to resume or dismiss them. */
   pending(): FlightRecord[] {
     return [...this.#pending];
+  }
+
+  /**
+   * The flights that were asleep when the last run ended, no longer offers: they go on the board,
+   * and the next save has them among the live ones.
+   */
+  takeAsleep(): (FlightRecord & { asleep: SleepRecord })[] {
+    const asleep = asleepRecords(this.#pending);
+    this.#pending = this.#pending.filter((r) => !r.asleep);
+    return asleep;
   }
 
   /** Remove a pending record to resume it; null if there is none with that id. */
@@ -294,7 +310,12 @@ export function resumeOptions(
  * one whose worktree folder was removed. Never the Assistant: it resumes by itself, from its own
  * record (assistant.ts), and is not one of the offers.
  */
-export function resumableRecords(flights: readonly FlightInfo[], now: number): FlightRecord[] {
+export function resumableRecords(
+  flights: readonly FlightInfo[],
+  now: number,
+  /** What is kept of one asleep (#641), so the next run has it asleep too. */
+  asleep: (flightId: string) => SleepRecord | undefined = () => undefined,
+): FlightRecord[] {
   return flights
     .filter(
       (f) =>
@@ -304,7 +325,8 @@ export function resumableRecords(flights: readonly FlightInfo[], now: number): F
         !f.worktreeRemoved &&
         f.role !== 'assistant',
     )
-    .map((f) => ({
+    .map((f) => ({ f, sleep: asleep(f.id) }))
+    .map(({ f, sleep }) => ({
       id: f.id,
       cwd: f.cwd,
       args: f.args,
@@ -324,6 +346,7 @@ export function resumableRecords(flights: readonly FlightInfo[], now: number): F
       // A member resumed after a cut-off turn and not sent on since is still cut off: a second
       // Quit before then must not lose that (#553).
       ...(inATurn(f) || f.interrupted ? { busy: true } : {}),
+      ...(sleep ? { asleep: sleep } : {}),
       savedAt: now,
     }));
 }

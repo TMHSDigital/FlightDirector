@@ -5,13 +5,15 @@
 // It starts its own isolated instance, starts a saved launch of three flights, and checks in the
 // page that all reach done, and that two reach needs-you on the way: one is allowed on its card
 // and one denied, and each tile says which it got, so an answer taken the wrong way fails (#402).
+// A finished flight is put to sleep, which ends its claude, and a prompt from the list view wakes
+// it with its conversation and goes in once (#641).
 // Then a mission on orders-api: its plan approved, its members' cards allowed, landed, and main
 // moved forward fast-forward; and the Assistant at Limited answers a question from the board
 // (#599). It exits non-zero on failure, and always stops its instance and deletes its temp folder.
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { button, DEMO_PORT, openSection, withDemo, within } from './lib.mjs';
+import { button, DEMO_PORT, openSection, row, rowIs, withDemo, within } from './lib.mjs';
 
 const GOAL = 'Add refunds: an API endpoint, a form on the order page, and docs for both.';
 // A landed mission folds to one line in the list, so look for the phase on either form.
@@ -33,7 +35,7 @@ const ASKER = 'cache-question';
 // Runs in the page: keeps every status each flight row has shown, since done turns to idle as
 // soon as the flight is looked at.
 const WATCH = `(() => {
-  const statuses = ['starting', 'idle', 'working', 'needs-you', 'done', 'exited', 'error'];
+  const statuses = ['starting', 'idle', 'working', 'needs-you', 'done', 'asleep', 'exited', 'error'];
   window.__seen = {};
   // Every line each tile has shown, by the name on its tab: a tile draws only the lines in view,
   // so a line can scroll out of a small tile before a check looks for it.
@@ -151,6 +153,51 @@ try {
     );
     // Nothing typed in its tile, so only the card's answer let its turn go on to the end.
     await step(`${ASKER} is done`, saw(ASKER, 'done'));
+
+    // Asleep (#641): its claude ends, its row stays; a prompt wakes it with --resume and is typed
+    // once, which its count of turns says.
+    const claudes = () =>
+      Number(
+        execFileSync(
+          'powershell.exe',
+          [
+            '-NoProfile',
+            '-Command',
+            `@(Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.CommandLine -like '*fake-claude.mjs*' -and $_.CommandLine -like '*${path.basename(demo.root)}*' }).Count`,
+          ],
+          { encoding: 'utf8', windowsHide: true },
+        ).trim(),
+      );
+    const before = claudes();
+    await cdp.js(
+      `${row(ASKER)}.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 60, clientY: 200 }))`,
+    );
+    const item =
+      "[...document.querySelectorAll('[role=menuitem]')].find((i) => i.textContent === 'Sleep')";
+    await cdp.waitFor(`!!${item}`, "Sleep in the flight's menu");
+    await cdp.js(`${item}.click()`);
+    await step(`${ASKER} is asleep`, rowIs(ASKER, 'asleep'));
+    await sleep(1500);
+    const asleep = claudes();
+    if (before > 0 && asleep !== before - 1) {
+      throw new Error(`Asleep, but ${asleep} of ${before} stand-in claudes still run.`);
+    }
+    console.log(`ok  its claude ended (${before} ran, ${asleep} run now)`);
+    await cdp.click(button('List'), 'the list view');
+    await cdp.js(`document.querySelector('[aria-label="Send the prompt to ${ASKER}"]').click()`);
+    await cdp.click("document.querySelector('.prompt-box textarea')", 'the prompt box');
+    await cdp.send('Input.insertText', { text: 'And now the next step' });
+    await cdp.click(button('Send to 1'), 'Send to 1');
+    await cdp.js('window.__seen = {}');
+    await step(`${ASKER} woke and works on the prompt`, saw(ASKER, 'working'));
+    await step(`${ASKER} is done again`, saw(ASKER, 'done'));
+    await cdp.click(button('List'), 'the list view');
+    await cdp.waitFor("!document.querySelector('.list-view')", 'the tiles');
+    await step(`${ASKER} has its conversation`, tileSays(ASKER, 'Conversation resumed'));
+    await step(
+      `${ASKER} got the prompt once`,
+      `[...document.querySelectorAll('.dv-groupview')].some((g) => g.querySelector('.dv-tab')?.textContent.includes(${JSON.stringify(ASKER)}) && [...(g.querySelector('.xterm-rows')?.children ?? [])].filter((l) => l.textContent.includes('And now the next step')).length === 1)`,
+    );
 
     // A mission (#599): started from the Launch dialog, its plan approved on the board, its
     // members' cards allowed, and landed, with the base moved forward fast-forward.

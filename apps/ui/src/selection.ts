@@ -4,7 +4,7 @@
 import { type FlightInfo, promptable } from '@fd/shared';
 import { flightOfRow, type ListRow } from './flightList';
 import { flightLabel } from './layout';
-import { finished, flightActionGroups } from './rowActions';
+import { canSleep, finished, flightActionGroups } from './rowActions';
 
 /** The flights of the list's rows, top to bottom as they show. */
 export function rowFlights(rows: readonly ListRow[]): string[] {
@@ -45,7 +45,7 @@ export function keepShown(
 }
 
 export type BulkId =
-  'stop' | 'stopClose' | 'close' | 'mute' | 'unmute' | 'show' | 'saveAsLaunch' | 'prompt';
+  'stop' | 'sleep' | 'stopClose' | 'close' | 'mute' | 'unmute' | 'show' | 'saveAsLaunch' | 'prompt';
 
 export interface BulkAction {
   id: BulkId;
@@ -74,6 +74,7 @@ export function bulkActions(
   const stop = selected.filter((f) => offers(f, 'stop'));
   // In no mission, as on a row: a mission ends its own flights (#202, #247).
   const stopClose = selected.filter((f) => finished(f) && !f.constellation);
+  const sleep = selected.filter((f) => canSleep(f) && !f.constellation);
   const close = selected.filter((f) => offers(f, 'close'));
   const mutable = selected.filter((f) => offers(f, 'mute'));
   const loud = mutable.filter((f) => !f.muted);
@@ -94,6 +95,12 @@ export function bulkActions(
       label: `Stop and close ${stopClose.length}`,
       title: `End ${some(stopClose.length)} whose run is done or idle, and remove ${stopClose.length === 1 ? 'it' : 'them'} from the list with one Undo. Asks once first.`,
       flights: stopClose,
+    },
+    {
+      id: 'sleep',
+      label: `Sleep ${sleep.length}`,
+      title: `Free the memory of ${some(sleep.length)} that ${sleep.length === 1 ? 'is' : 'are'} done or idle; each wakes with its conversation when you open or prompt it`,
+      flights: sleep,
     },
     {
       id: 'close',
@@ -129,7 +136,7 @@ export function bulkActions(
     {
       id: 'prompt',
       label: `Prompt ${prompt.length}`,
-      title: `Type one prompt into ${some(prompt.length)} that ${prompt.length === 1 ? 'is' : 'are'} idle or done`,
+      title: `Type one prompt into ${some(prompt.length)} that ${prompt.length === 1 ? 'waits' : 'wait'} for a prompt; those asleep wake for it`,
       flights: prompt,
     },
   ];

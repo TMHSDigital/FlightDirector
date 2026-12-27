@@ -19,7 +19,7 @@ const MAX_LINE = 300;
 const MAX_NOTE = 18_000;
 
 /** Statuses a flight rests in once the turn it was given is over. */
-const RESTING: readonly FlightStatus[] = ['done', 'idle', 'scheduled', 'paused'];
+const RESTING: readonly FlightStatus[] = ['done', 'idle', 'scheduled', 'paused', 'asleep'];
 
 export interface ReportDeps {
   flights: () => FlightInfo[];
@@ -67,6 +67,8 @@ export function flightOutcome(
   if (!f) return 'was closed';
   if (f.exit) return f.status === 'error' ? 'ended on an error' : 'ended';
   if (f.notTaken && f.notTaken.at >= since) return `did not take the prompt: ${f.notTaken.why}`;
+  if (f.wakeFailed)
+    return `was asleep and could not be woken: ${f.wakeFailed}. It keeps the prompt`;
   if (f.status === 'needs-you')
     return `needs the user: ${clip(f.notice ?? 'a permission or a question')}`;
   const took = (f.turns ?? 0) > turnsBefore;

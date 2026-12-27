@@ -247,7 +247,7 @@ export function FlightTab(props: IDockviewPanelHeaderProps) {
 }
 
 /** Statuses whose tiles recede on the board, so working and needs-you tiles stand out. */
-const QUIET = new Set<string>(['done', 'idle', 'scheduled', 'paused', 'exited']);
+const QUIET = new Set<string>(['done', 'idle', 'asleep', 'scheduled', 'paused', 'exited']);
 
 /**
  * The right end of a tile's header: the shown flight's status in words. A quiet status dims the
@@ -266,10 +266,17 @@ export function TileStatus({ activePanel }: IDockviewHeaderActionsProps) {
   const choosing = useBoard((s) =>
     s.flights.some((f) => f.id === flightId && f.choosing && !f.exit),
   );
+  const waking = useBoard((s) => s.flights.some((f) => f.id === flightId && f.waking));
   if (!status) return null;
   return (
     <span className={`tile-status tile-status-${status} ${QUIET.has(status) ? 'quiet' : ''}`}>
-      {signingIn ? 'signing in' : choosing ? 'choose a conversation' : STATUS_LABEL[status]}
+      {signingIn
+        ? 'signing in'
+        : choosing
+          ? 'choose a conversation'
+          : waking
+            ? 'waking up'
+            : STATUS_LABEL[status]}
     </span>
   );
 }

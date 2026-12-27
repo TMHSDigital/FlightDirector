@@ -1,7 +1,7 @@
 import os from 'node:os';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
-import { type DaemonReady, remoteSessionName, SIGN_IN_UNKNOWN } from '@fd/shared';
+import { type DaemonReady, type FlightInfo, remoteSessionName, SIGN_IN_UNKNOWN } from '@fd/shared';
 import { AppHostBridge, frontOf, sessionEnding, stoppingWhy } from './app-host.js';
 import { AppsService } from './apps.js';
 import { AssistantService, AssistantStore } from './assistant.js';
@@ -43,7 +43,7 @@ import { createClaudeSpawner } from './pty.js';
 import { QuestionDesk } from './questions.js';
 import { RecentStore } from './recent.js';
 import { RepoDefaultsStore } from './repo-defaults.js';
-import { ResumeLog, resumableRecords } from './resume.js';
+import { ResumeLog, resumableRecords, resumeOptions } from './resume.js';
 import { createDaemonServer } from './server.js';
 import {
   SHUTDOWN_CLONE_WAIT_MS,
@@ -53,6 +53,7 @@ import {
   wireStop,
 } from './shutdown.js';
 import { readAuthStatus, SignInWatch, unknownSignInLogger } from './sign-in.js';
+import { type SleepAround, SleepWatch } from './sleep.js';
 import { watchStalls } from './stall-watch.js';
 import { flushStderr, unblockStderr } from './stderr.js';
 import { surviveStrayErrors } from './stray-errors.js';
@@ -100,7 +101,9 @@ const registry = new FlightRegistry(
 );
 const layouts = new LayoutStore(dataDir ? path.join(dataDir, 'layouts.json') : null);
 const resume = await ResumeLog.open(dataDir ? path.join(dataDir, 'flights.json') : null);
-registry.onChange(() => resume.saveLiveSoon(() => resumableRecords(registry.list(), Date.now())));
+const liveRecords = () =>
+  resumableRecords(registry.list(), Date.now(), (id) => registry.sleepRecord(id));
+registry.onChange(() => resume.saveLiveSoon(liveRecords));
 // Starting git can take Windows seconds on a busy PC: a thread waits for it, not the daemon (#568).
 runProgramsInThread();
 const git = new GitService();
@@ -152,6 +155,16 @@ const load =
   process.platform === 'win32'
     ? new FlightLoad(registry, settings.held()?.lowPriority !== false)
     : undefined;
+// Flights that have long been idle give their memory back (#641).
+const sleepWatch = new SleepWatch(registry, {
+  settings: () => settings.held() ?? undefined,
+  around: (info) => sleepAround(info),
+  knowsRunning: load !== undefined,
+});
+const sleepAround = (info: FlightInfo): SleepAround => ({
+  mission: info.constellation && missions.get(info.constellation.id),
+  running: load?.running(info.id) ?? null,
+});
 const launches = new LaunchStore(dataDir ? path.join(dataDir, 'launches.json') : null);
 const worktreeRepos = new WorktreeRepoStore(
   dataDir ? path.join(dataDir, 'worktree-repos.json') : null,
@@ -290,6 +303,7 @@ const server = createDaemonServer(token, {
   repoDefaults,
   conflictWatch,
   load,
+  sleepAround,
   mission,
   preflight,
   signIn,
@@ -320,6 +334,11 @@ const server = createDaemonServer(token, {
 listenLocal(server).then(
   (port) => {
     daemonUrl = `http://127.0.0.1:${port}`;
+    // Those that slept when the last run ended are on the board as the first window opens.
+    for (const record of resume.takeAsleep()) {
+      registry.restoreAsleep(record, resumeOptions(record, record.sessionId));
+    }
+    sleepWatch.start();
     const ready: DaemonReady = { type: 'ready', port, token };
     process.stdout.write(`${JSON.stringify(ready)}\n`);
     // From here no log line waits for Electron main to read it (#568); while starting they are
@@ -353,6 +372,7 @@ wireStop(
   async (why) => {
     const stopping = Date.now();
     conflictWatch.dispose();
+    sleepWatch.dispose();
     prWatch.dispose();
     assistant.dispose();
     asks.dispose();

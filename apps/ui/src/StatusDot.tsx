@@ -9,6 +9,7 @@ export const STATUS_LABEL: Record<FlightStatus, string> = {
   paused: 'paused',
   done: 'done',
   idle: 'idle',
+  asleep: 'asleep',
   exited: 'exited',
   error: 'error',
 };
@@ -37,6 +38,10 @@ export const SESSION_START_MISSING_NOTE = 'No curl: Claude cannot say this sessi
 
 export const SESSION_START_MISSING_HELP =
   'FlightDirector found no curl when it started, and Claude needs it to report that a session started. The flight shows starting until its first prompt, and a first prompt from a launch is not typed for you: use Send first prompt once Claude is ready. Git for Windows brings curl; quit FlightDirector and start it again after installing.';
+
+/** What to do about a flight that is asleep and could not be woken (#641). */
+export const WAKE_FAILED_HELP =
+  'Its conversation and any prompt kept for it are still here. Wake tries again; Start again puts a new session in its place, with the kept prompt but without the conversation.';
 
 /** A colored dot for a flight's status; the label is its accessible name. */
 export function StatusDot({ status }: { status: FlightStatus }) {

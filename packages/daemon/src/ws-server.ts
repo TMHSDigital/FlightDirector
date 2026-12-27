@@ -46,6 +46,9 @@ function handleClientMessage(
     case 'send-prompt':
       registry.sendPrompt(msg.flightId);
       break;
+    case 'wake':
+      registry.wake(msg.flightId);
+      break;
     case 'detach':
       registry.detach(msg.flightId, sub);
       break;

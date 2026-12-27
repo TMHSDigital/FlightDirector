@@ -207,7 +207,9 @@ function flightOf(f: FlightInfo, facts: BoardFacts, project: (folder: string) =>
     name: f.name,
     project: project(homeOf(f)),
     branch: f.worktree?.branch ?? null,
-    status: f.status,
+    // An app made before flights slept knows this as idle, which it is (#641).
+    status: f.status === 'asleep' ? ('idle' as const) : f.status,
+    ...(f.status === 'asleep' ? { asleep: true } : {}),
     since: f.statusSince,
     startedAt: facts.marks(f.id).startedAt,
     turnSince: f.turnSince ?? null,

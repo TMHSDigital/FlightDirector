@@ -118,7 +118,10 @@ export function houstonState(
   const own = flights.filter((f) => !f.signIn);
   // Nor is the Assistant: it is not counted, and its finished reply raises nothing. When it
   // needs the user or crashes, it says so like any flight.
-  const active = own.filter((f) => f.exit === null && !isAssistant(f)).length;
+  // One asleep runs nothing, and Quit ends nothing of it.
+  const active = own.filter(
+    (f) => f.exit === null && f.status !== 'asleep' && !isAssistant(f),
+  ).length;
   return {
     blocked: own
       .filter((f) => (f.status === 'needs-you' || asking(f, asks)) && !f.muted)

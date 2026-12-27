@@ -4,6 +4,7 @@ import {
   abandonConfirm,
   asksFirst,
   directFlightActions,
+  finished,
   flightActionGroups,
   flightConfirm,
   missionActionGroups,
@@ -173,6 +174,43 @@ describe('flightActionGroups', () => {
     expect(item(flight({ role: 'assistant' }))).toBeUndefined();
     expect(item(flight({ signIn: true }))).toBeUndefined();
     expect(item(flight({ exit, worktree, worktreeRemoved: true }))).toBeUndefined();
+  });
+});
+
+describe('asleep (#641)', () => {
+  const talked = { sessionId: 'deadbeef', hasConversation: true };
+  const offered = (over: Partial<FlightInfo>, at = loose) =>
+    ids(flightActionGroups(flight(over), at)).flat();
+
+  it('offers Sleep for a flight at rest that has a conversation', () => {
+    expect(offered(talked)).toContain('sleep');
+    expect(offered({ ...talked, status: 'done' })).toContain('sleep');
+    for (const no of [
+      { ...talked, status: 'working' as const },
+      { ...talked, queued: true },
+      { ...talked, continueAt: 1 },
+      { ...talked, role: 'assistant' as const },
+      {},
+    ]) {
+      expect(offered(no)).not.toContain('sleep');
+    }
+    expect(offered(talked, { popped: false, inMission: true })).not.toContain('sleep');
+  });
+
+  it('offers Wake and Stop on its row, and Start again only when it cannot wake', () => {
+    const asleep = flight({ ...talked, status: 'asleep' });
+    const direct = (f: FlightInfo) =>
+      directFlightActions(flightActionGroups(f, loose)).map((a) => a.id);
+    expect(direct(asleep)).toEqual(['wake', 'stop']);
+    expect(direct({ ...asleep, wakeFailed: 'gone' })).toEqual(['wake', 'restart', 'stop']);
+    expect(direct({ ...asleep, waking: true })).toEqual(['stop']);
+    expect(offered({ ...talked, status: 'asleep' })).not.toContain('sleep');
+  });
+
+  it('is cleared with the finished, unless it has something to do', () => {
+    expect(finished(flight({ status: 'asleep' }))).toBe(true);
+    expect(finished(flight({ status: 'asleep', queued: true }))).toBe(false);
+    expect(finished(flight({ status: 'asleep', waking: true }))).toBe(false);
   });
 });
 

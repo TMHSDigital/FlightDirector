@@ -362,8 +362,34 @@ export function Tile({
           Not sent: the board is not connected to FlightDirector. Reconnect, then type it again.
         </p>
       )}
+      <SleepNote client={client} flightId={flightId} />
       {finding && <FindBar search={search} onClose={closeFind} first={findFirst} />}
     </div>
+  );
+}
+
+/** Over a tile whose flight is asleep (#641): that it wakes, or why it did not and what to do. */
+function SleepNote({ client, flightId }: { client: DaemonClient; flightId: string }) {
+  const flight = useBoard((s) => s.flights.find((f) => f.id === flightId));
+  if (flight?.status !== 'asleep' || flight.exit) return null;
+  if (flight.waking) {
+    return (
+      <p className="tile-unsent" role="status">
+        Waking up with its conversation. What you type goes in once it is ready.
+      </p>
+    );
+  }
+  return (
+    <p className="tile-unsent tile-asleep" role={flight.wakeFailed ? 'alert' : 'status'}>
+      <span>
+        {flight.wakeFailed
+          ? `Could not wake: ${flight.wakeFailed}.${flight.queued ? ' Your prompt is kept.' : ''} Start again, in its menu in the flight list, puts a new session in its place.`
+          : 'Asleep. It wakes with its conversation when you type here.'}
+      </span>
+      <button type="button" onClick={() => client.wake(flightId)}>
+        Wake
+      </button>
+    </p>
   );
 }
 

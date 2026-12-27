@@ -199,6 +199,20 @@ describe('resumableRecords', () => {
     promptPending: false,
   });
 
+  it('gives back the flights that were asleep, once, and offers the others (#641)', async () => {
+    const live = resumableRecords(
+      [info('sleeper', 'asleep', sid('a')), info('other', 'idle', sid('b'))],
+      7,
+      (id) => (id === 'sleeper' ? { since: 3, prompt: 'go on' } : undefined),
+    );
+    expect(live.map((r) => r.asleep)).toEqual([{ since: 3, prompt: 'go on' }, undefined]);
+    await writeFile(file, JSON.stringify(live));
+    const log = await ResumeLog.open(file);
+    expect(log.takeAsleep().map((r) => [r.id, r.asleep.prompt])).toEqual([['sleeper', 'go on']]);
+    expect(log.takeAsleep()).toEqual([]);
+    expect(log.pending().map((r) => r.id)).toEqual(['other']);
+  });
+
   it('keeps running flights that have a session id and a conversation', () => {
     const flights = [
       info('working', 'working', sid('w')),
@@ -313,6 +327,9 @@ describe('carryOver', () => {
     const kept = carryOver(many);
     expect(kept).toHaveLength(MAX_PENDING);
     expect(kept[0]?.id).toBe('r5');
+    // Those that were asleep are no offers: none is dropped, and they take no other's place (#641).
+    const asleep = many.map((r) => ({ ...r, id: `z${r.id}`, asleep: { since: 1 } }));
+    expect(carryOver(asleep)).toHaveLength(MAX_PENDING + 5);
   });
 });
 

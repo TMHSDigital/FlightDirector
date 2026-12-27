@@ -200,8 +200,8 @@ export function presetPlacements(preset: Preset): Placement[] {
 
 /**
  * Which flight each slot of a preset shows. Flights already visible keep their order; the
- * remaining slots take hidden live flights, oldest first. Exited flights stay if visible but never
- * fill a slot. Unfilled slots are null.
+ * remaining slots take hidden live flights, oldest first. Exited flights and those asleep stay if
+ * visible but never fill a slot. Unfilled slots are null.
  */
 export function assignSlots(
   preset: Preset,
@@ -211,7 +211,9 @@ export function assignSlots(
   const known = new Set(flights.map((f) => f.id));
   const kept = visible.filter((id) => known.has(id)).slice(0, preset);
   const shown = new Set(kept);
-  const fill = flights.filter((f) => f.exit === null && !shown.has(f.id)).map((f) => f.id);
+  const fill = flights
+    .filter((f) => f.exit === null && f.status !== 'asleep' && !shown.has(f.id))
+    .map((f) => f.id);
   const slots: (FlightId | null)[] = [...kept, ...fill].slice(0, preset);
   while (slots.length < preset) slots.push(null);
   return slots;

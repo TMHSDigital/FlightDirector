@@ -19,6 +19,12 @@ export type StatusEvent =
   | { type: 'screen'; shows: LocalKind }
   /** A turn ended and Claude Code went on with a prompt sent during it, which no hook says (#694). */
   | { type: 'went-on' }
+  /**
+   * Its Claude Code was ended to free memory (#641), or did not come up again; and it is there
+   * again, at its prompt.
+   */
+  | { type: 'slept' }
+  | { type: 'woke' }
   | { type: 'screen'; shows: 'prompt'; back: FlightStatus };
 
 /** What a flight between turns does that sends no hook: a menu is open, or a command runs. */
@@ -60,6 +66,10 @@ export function nextStatus(
       return current === 'paused' ? 'idle' : current;
     case 'went-on':
       return AT_REST.includes(current) ? 'working' : current;
+    case 'slept':
+      return 'asleep';
+    case 'woke':
+      return current === 'asleep' ? 'idle' : current;
     case 'screen':
       if (event.shows === 'prompt') return event.back;
       return event.shows === 'menu' ? 'needs-you' : 'working';

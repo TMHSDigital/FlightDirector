@@ -4,7 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import type { FlightInfo, GitSummary } from '@fd/shared';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { startExitedAgain } from './flight-start.js';
 import { FlightRegistry, type PtyLike } from './flights.js';
 import { GitService } from './git.js';
@@ -203,6 +203,29 @@ describe('handing a flight off (#508)', () => {
     registry.stop(next.id);
     await expect.poll(() => registry.info(next.id).exit).not.toBeNull();
     expect((await startExitedAgain(services, old.id)).cwd).toBe(tree);
+  });
+
+  it('starts a flight that cannot be woken again in its place, with the kept prompt (#641)', async () => {
+    const old = registry.create(repo, { name: 'cart' });
+    const hook = (payload: object) =>
+      registry.hook(old.id, {
+        ...payload,
+        session_id: 'deadbeef-0000-4000-8000-000000000001',
+      } as never);
+    hook({ hook_event_name: 'UserPromptSubmit', prompt: 'x' });
+    hook({ hook_event_name: 'Stop', last_assistant_message: 'Done.' });
+    registry.sleep(old.id);
+    await expect(startExitedAgain(services, old.id, 'restart')).rejects.toThrow(/Wake the flight/);
+    registry.promptFlights([old.id], 'run the tests');
+    // Its program ends a moment after it is told to.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    vi.spyOn(registry, 'info').mockImplementationOnce((id) => ({
+      ...(registry.find(id) as FlightInfo),
+      wakeFailed: 'its conversation is gone',
+    }));
+    const next = await startExitedAgain(services, old.id, 'restart');
+    expect(next).toMatchObject({ name: 'cart', promptPending: true, cwd: repo });
+    await expect.poll(() => registry.find(old.id)?.exit).not.toBeNull();
   });
 
   it("refuses the Assistant, a mission's flight, and the sign-in, before anything stops", async () => {

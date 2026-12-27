@@ -13,12 +13,13 @@ const DETAIL_MAX = 140;
  * "stopped 2h", "error 5m (code 1)".
  */
 export function rowStatus(
-  flight: Pick<FlightInfo, 'status' | 'statusSince' | 'exit' | 'stopped' | 'signIn'>,
+  flight: Pick<FlightInfo, 'status' | 'statusSince' | 'exit' | 'stopped' | 'signIn' | 'waking'>,
   now: number,
 ): string {
   const time = shortElapsed(now - flight.statusSince);
   // The sign-in flight has no hooks, so it is never more than started: say what it is doing.
   if (!flight.exit && flight.signIn) return `signing in ${time}`;
+  if (!flight.exit && flight.waking && flight.status === 'asleep') return 'waking up';
   if (!flight.exit) return `${STATUS_LABEL[flight.status]} ${time}`;
   if (flight.stopped) return `stopped ${time}`;
   return `${STATUS_LABEL[flight.status]} ${time} (code ${flight.exit.exitCode})`;
@@ -58,7 +59,7 @@ export function rowDetail(
   const text =
     flight.status === 'needs-you'
       ? flight.notice
-      : flight.status === 'done' || flight.status === 'idle' || flight.status === 'paused'
+      : ['done', 'idle', 'paused', 'asleep'].includes(flight.status)
         ? (flight.turnError ?? flight.work?.note ?? flight.summary)
         : flight.status === 'background'
           ? backgroundText(flight.background ?? [])
@@ -108,12 +109,15 @@ export function rowName(
     | 'summary'
     | 'worktree'
     | 'asked'
+    | 'waking'
   >,
   at: { now: number; placement: Placement; notes?: readonly string[] },
 ): string {
   const time = elapsed(at.now - flight.statusSince);
   const status = !flight.exit
-    ? STATUS_LABEL[flight.status]
+    ? flight.waking && flight.status === 'asleep'
+      ? 'waking up'
+      : STATUS_LABEL[flight.status]
     : flight.stopped
       ? 'stopped'
       : `${STATUS_LABEL[flight.status]} (code ${flight.exit.exitCode})`;

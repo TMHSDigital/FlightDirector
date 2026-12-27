@@ -261,6 +261,11 @@ export class DaemonClient {
     this.#send({ type: 'send-prompt', flightId });
   }
 
+  /** Wake a flight that is asleep (#641), also after that failed. */
+  wake(flightId: FlightId): void {
+    this.#send({ type: 'wake', flightId });
+  }
+
   /** The user is looking at this flight, so a done flight becomes idle. */
   seen(flightId: FlightId): void {
     this.#send({ type: 'seen', flightId });

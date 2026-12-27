@@ -114,6 +114,16 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   },
   {
     page: 'claude',
+    label: 'Put idle flights to sleep',
+    words: 'asleep memory ram wake resume long idle hours never',
+  },
+  {
+    page: 'claude',
+    label: 'Also flights with Remote Control',
+    words: 'sleep asleep idle memory claude.ai duet',
+  },
+  {
+    page: 'claude',
     label: 'Keep a permission prompt waiting',
     words: 'countdown timeout two minutes blocked time limit card auto mode removal',
   },

@@ -2826,6 +2826,10 @@ describe('hooks API', () => {
       name: 'web',
     });
     const own = hookTokens.get(web.id) as string;
+    // Only one at rest with a conversation sleeps, and it says why another does not (#641).
+    const refused = await call('POST', `/flights/${web.id}/sleep`);
+    expect(refused.status).toBe(409);
+    expect(JSON.stringify(await refused.json())).toContain('cannot sleep now');
     expect((await call('POST', `/flights/${web.id}/stop`)).status).toBe(200);
     await vi.waitFor(() => expect(registry.info(web.id).exit).not.toBeNull());
     // A hook that was on its way when the flight ended: no decision at once, nothing held.

@@ -75,6 +75,17 @@ describe('rowStatus', () => {
     ).toBe('starting <1m');
   });
 
+  it('says a flight is asleep, and waking up (#641)', () => {
+    const asleep = { status: 'asleep' as const, statusSince: now - 90 * MIN };
+    expect(rowStatus({ ...asleep, exit: null, stopped: false }, now)).toBe('asleep 1h 30m');
+    expect(rowStatus({ ...asleep, exit: null, stopped: false, waking: true }, now)).toBe(
+      'waking up',
+    );
+    expect(rowDetail({ status: 'asleep', exit: null, notice: null, summary: 'All done.' })).toBe(
+      'All done.',
+    );
+  });
+
   it('says how an ended flight ended, and how long ago', () => {
     expect(
       rowStatus(

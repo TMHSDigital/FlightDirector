@@ -195,6 +195,12 @@ describe('assignSlots', () => {
     expect(assignSlots(8, [], flights)).toEqual(['a', 'b', 'c', 'e', null, null, null, null]);
   });
 
+  it('never fills with one asleep, which showing it would wake (#641)', () => {
+    const asleep = { ...flight('a'), status: 'asleep' as const };
+    expect(assignSlots(2, [], [asleep, flight('b')])).toEqual(['b', null]);
+    expect(assignSlots(2, ['a'], [asleep, flight('b')])).toEqual(['a', 'b']);
+  });
+
   it('keeps a visible exited flight but never fills with one', () => {
     expect(assignSlots(2, ['d'], flights)).toEqual(['d', 'a']);
   });

@@ -423,7 +423,10 @@ export function fillEmptyTiles(api: DockviewApi, flights: readonly FlightInfo[])
       api.removePanel(empty);
     }
   }
-  const hidden = flights.filter((f) => f.exit === null && !api.getPanel(f.id));
+  // One asleep is not put on screen by itself: that would wake it (#641).
+  const hidden = flights.filter(
+    (f) => f.exit === null && f.status !== 'asleep' && !api.getPanel(f.id),
+  );
   const empties = api.panels.filter((p) => p.api.component === EMPTY);
   for (const [i, empty] of empties.entries()) {
     const flight = hidden[i];

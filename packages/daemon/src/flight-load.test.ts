@@ -132,6 +132,35 @@ describe('LoadWatch', () => {
     expect(low()).toEqual([3, 5]);
   });
 
+  it('counts what the commands of a flight left running, and not its own servers (#641)', () => {
+    const { watch, start, end, reports } = watching();
+    start(1, 'claude.exe', 0);
+    // Its MCP servers, one of them through a shell, come up before its first prompt.
+    start(10, 'node.exe', 1);
+    start(11, 'bash.exe', 1);
+    watch.receive({ type: 'add', id: 'f', pid: 1 });
+    watch.look();
+    start(12, 'node.exe', 11);
+    const count = () => {
+      watch.look();
+      const last = reports.filter((r) => r.type === 'running').at(-1);
+      return last?.type === 'running' ? last.count : null;
+    };
+    expect(count()).toBe(0);
+    watch.receive({ type: 'prompted', id: 'f' });
+    // A helper of a server's own, later on.
+    start(13, 'node.exe', 11);
+    expect(count()).toBe(0);
+    // A command: its shell, and the dev server it starts, which outlives the shell.
+    start(20, 'bash.exe', 1);
+    start(21, 'node.exe', 20);
+    expect(count()).toBe(2);
+    end(20);
+    expect(count()).toBe(1);
+    end(21);
+    expect(count()).toBe(0);
+  });
+
   it('says how much of the CPU a flight uses, steadily, and lets go of what ended', () => {
     const { watch, start, end, use, reports, clock, open } = watching();
     start(1, 'claude.exe', 0);
@@ -145,7 +174,7 @@ describe('LoadWatch', () => {
       }
     };
     seconds(10, 100);
-    expect(reports).toEqual([]);
+    expect(reports).toEqual([{ type: 'running', id: 'f', count: 0 }]);
     // Half of ten cores, for long enough to be the average.
     seconds(10, 5000);
     expect(reports.at(-1)).toEqual({ type: 'cpu', id: 'f', percent: 50 });
@@ -190,6 +219,7 @@ describe('FlightLoad', () => {
   function board() {
     let flights: { id: string; pid: number; exit: unknown }[] = [];
     let changed = () => {};
+    let hook: (id: string, payload: { hook_event_name: string }) => void = () => {};
     const cpu: [string, number][] = [];
     return {
       cpu,
@@ -201,9 +231,41 @@ describe('FlightLoad', () => {
       onChange: (l: () => void) => {
         changed = l;
       },
+      onHook: (l: (id: string, payload: { hook_event_name: string }) => void) => {
+        hook = l;
+      },
+      prompted: (id: string) => hook(id, { hook_event_name: 'UserPromptSubmit' }),
       setCpu: (id: string, percent: number) => void cpu.push([id, percent]),
     };
   }
+
+  it('knows what runs for a flight, and starts over with its next program (#641)', () => {
+    const flights = board();
+    const sent: LoadRequest[] = [];
+    const on: Record<string, (arg: never) => void> = {};
+    const load = new FlightLoad(flights, true, () => ({
+      postMessage: (m: LoadRequest) => void sent.push(m),
+      on: (event: string, l: (arg: never) => void) => {
+        on[event] = l;
+      },
+      unref: () => {},
+    }));
+    flights.set([{ id: 'a', pid: 5, exit: null }]);
+    expect(load.running('a')).toBeNull();
+    on.message?.({ type: 'running', id: 'a', count: 2 } as never);
+    expect(load.running('a')).toBe(2);
+    flights.prompted('a');
+    // Asleep it has no program; awake it has another.
+    flights.set([{ id: 'a', pid: 0, exit: null }]);
+    expect(load.running('a')).toBeNull();
+    flights.set([{ id: 'a', pid: 9, exit: null }]);
+    expect(sent.slice(1)).toEqual([
+      { type: 'add', id: 'a', pid: 5 },
+      { type: 'prompted', id: 'a' },
+      { type: 'remove', id: 'a' },
+      { type: 'add', id: 'a', pid: 9 },
+    ]);
+  });
 
   it('tells its thread of flights and the setting, and survives its end', () => {
     const flights = board();

@@ -3,6 +3,7 @@ import {
   assistantEnabled,
   CHANGELOG_URL,
   DEFAULT_MEMBER_CAP,
+  DEFAULT_SLEEP_AFTER,
   DONATE_URL,
   errorText,
   type LaunchWorktree,
@@ -12,6 +13,7 @@ import {
   type PromptWait,
   SECURITY_URL,
   type Settings,
+  type SleepAfter,
   SPONSOR_URL,
   SUPPORT_URL,
   signInText,
@@ -815,6 +817,45 @@ export function SettingsDialog({
                 programs, so the PC stays quick while flights work. They take longer only while
                 something else needs the CPU. Claude Code and the terminals keep their normal
                 priority. A change applies at once.
+              </p>
+              <label className="row">
+                <span>Put idle flights to sleep</span>
+                <select
+                  value={settings.sleepAfter ?? DEFAULT_SLEEP_AFTER}
+                  onChange={(e) => {
+                    const { sleepAfter: _old, ...rest } = settings;
+                    const sleepAfter = e.target.value as SleepAfter;
+                    void save(sleepAfter === DEFAULT_SLEEP_AFTER ? rest : { ...rest, sleepAfter });
+                  }}
+                >
+                  <option value="30">After 30 minutes</option>
+                  <option value="60">After 1 hour</option>
+                  <option value="120">After 2 hours</option>
+                  <option value="240">After 4 hours</option>
+                  <option value="480">After 8 hours</option>
+                  <option value="off">Never</option>
+                </select>
+              </label>
+              <p className="muted">
+                An idle flight keeps hundreds of megabytes of memory. After this long without use,
+                and in no tile on screen, its Claude Code ends and the flight stays in the list,
+                asleep. Open it, type to it, or prompt it, and it wakes with its conversation in a
+                few seconds. Flights that work, wait for you, or have something running never sleep.
+              </p>
+              <label className="row">
+                <input
+                  type="checkbox"
+                  checked={settings.sleepRemote === true}
+                  disabled={settings.sleepAfter === 'off'}
+                  onChange={(e) => {
+                    const { sleepRemote: _old, ...rest } = settings;
+                    void save(e.target.checked ? { ...rest, sleepRemote: true } : rest);
+                  }}
+                />
+                <span>Also flights with Remote Control</span>
+              </label>
+              <p className="muted">
+                Asleep, a flight cannot be reached from claude.ai or the Claude app until it wakes.
               </p>
               <label className="row">
                 <span>Keep a permission prompt waiting</span>

@@ -240,6 +240,8 @@ export interface FlightActions {
   prompt(flightIds: string[], prompt: string, hold?: boolean): Promise<PromptFlightsResponse>;
   /** Cancel the prompt queued for a flight's turn end. */
   cancelQueued(flightId: string): Promise<void>;
+  /** End an idle flight's Claude Code to free its memory; it wakes when opened or prompted (#641). */
+  sleep(flightId: string): Promise<void>;
   /** Forget one of a flight's "Allow like this" answers, or with null all of them (#609). */
   forgetRemembered(flightId: string, id: string | null): Promise<void>;
   /** Type "continue" into a flight at `at` (a usage limit, #363), or cancel that with null. */
@@ -510,6 +512,9 @@ export function flightActions(conn: DaemonConnection): FlightActions {
       const route = `/flights/${encodeURIComponent(flightId)}/continue`;
       if (at === null) await request(conn, 'DELETE', route);
       else await request(conn, 'POST', route, { at } satisfies ContinueRequest);
+    },
+    sleep: async (flightId) => {
+      await request(conn, 'POST', `/flights/${encodeURIComponent(flightId)}/sleep`);
     },
     cancelQueued: async (flightId) => {
       await request(conn, 'DELETE', `/flights/${encodeURIComponent(flightId)}/queued`);

@@ -2,6 +2,12 @@
 
 What changed in each FlightDirector release, newest first. Versions match the installer and the version under **Settings**, and each has a git tag (`v0.1.6` and so on). The design behind all of it is in [`docs/SPEC.md`](docs/SPEC.md).
 
+## Unreleased
+
+### Added
+
+- **Idle flights sleep, and wake when you want them.** An idle Claude Code session keeps hundreds of megabytes of memory. After an hour without use, a flight that no tile shows now ends its Claude Code and stays in the list, asleep, with its last message readable in the list view. Open it, type to it, or prompt it (from the board, a phone, the Assistant, or a connected app), and it wakes with its conversation in a few seconds; a prompt goes in once it is ready, once. If it cannot wake, its row says why and keeps your prompt. A flight that is working, waiting for you, scheduled, in a running mission, or that left something running never sleeps. **Put idle flights to sleep** in **Settings, Claude Code** changes the time or turns it off, and **Sleep** and **Wake** are in a flight's menu (#641).
+
 ## 1.33.1 (2026-12-26)
 
 ### Fixed

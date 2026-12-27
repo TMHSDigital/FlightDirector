@@ -36,6 +36,7 @@ import {
   SESSION_START_MISSING_NOTE,
   StatusDot,
   showsSessionStartMissing,
+  WAKE_FAILED_HELP,
 } from './StatusDot';
 import { useBoard } from './store';
 import { useNow } from './time';
@@ -159,6 +160,8 @@ export function FlightRow({
     conflict?.text,
     flight.merged && MERGED_NOTE,
     flight.moved && movedText(flight.moved),
+    flight.unseen && 'finished, not looked at yet',
+    flight.wakeFailed && `could not wake: ${flight.wakeFailed}`,
     flight.pr && `pull request ${prText(flight.pr)}`,
   ].filter((note): note is string => Boolean(note));
   return (
@@ -216,7 +219,7 @@ export function FlightRow({
         title={[
           flight.worktree ? `${flight.cwd} (worktree on ${flight.worktree.branch})` : flight.cwd,
           flight.task ? `Task: ${flight.task}` : undefined,
-          flight.summary,
+          flight.lastMessage ?? flight.summary,
         ]
           .filter(Boolean)
           .join('\n')}
@@ -243,6 +246,10 @@ export function FlightRow({
           }
           onSelect?.(flight, 'anchor');
           revealFlight(api, flight);
+          // One put to sleep in its tile is on screen already, so showing it wakes nothing (#641).
+          if (flight.status === 'asleep' && !flight.waking && !flight.wakeFailed) {
+            client.wake(flight.id);
+          }
         }}
       >
         <span className="row-grip">
@@ -361,12 +368,33 @@ export function FlightRow({
             Prompt not taken: {flight.notTaken.why}
           </span>
         )}
+        {flight.unseen && !flight.exit && (
+          <span
+            className="queued"
+            title="It fell asleep before you looked at its last run. Opening it wakes it."
+          >
+            Finished, not looked at yet
+          </span>
+        )}
+        {flight.wakeFailed && !flight.exit && (
+          <span className="hooks-missing" title={WAKE_FAILED_HELP}>
+            Could not wake: {flight.wakeFailed}
+          </span>
+        )}
         {flight.queued && !flight.exit && (
           <span
             className="queued"
-            title="A prompt waits to be typed when its turn ends. Cancel it from the row's menu."
+            title={
+              flight.status === 'asleep'
+                ? "A prompt is kept for it and typed once it is awake. Cancel it from the row's menu."
+                : "A prompt waits to be typed when its turn ends. Cancel it from the row's menu."
+            }
           >
-            Prompt queued for when it finishes
+            {flight.status === 'asleep'
+              ? flight.wakeFailed
+                ? 'Prompt kept'
+                : 'Prompt goes in once it is awake'
+              : 'Prompt queued for when it finishes'}
           </span>
         )}
       </button>
@@ -542,6 +570,10 @@ function useFlightActions(flight: FlightInfo, api: DockviewApi | null, client: D
         return onResume(flight);
       case 'restart':
         return onRestart(flight);
+      case 'wake':
+        return client.wake(flight.id);
+      case 'sleep':
+        return useBoard.getState().sleepFlight(flight.id);
       case 'sendPrompt':
         return client.sendPrompt(flight.id);
       case 'popOut':

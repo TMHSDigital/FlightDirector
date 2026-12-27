@@ -33,7 +33,10 @@ const cwd = process.cwd();
 let scenario = scenarios[path.basename(cwd)] ?? scenarios.default;
 // A mission's Director runs the scripted plan; a member picks its scenario by its name.
 let role = 'flight';
-const session = randomUUID();
+// --resume <id>: the same session again, at rest, as a flight that wakes gets it (#641).
+const resumed = process.argv[process.argv.indexOf('--resume') + 1];
+const resumes = process.argv.includes('--resume');
+const session = resumes ? resumed : randomUUID();
 
 const {
   FD_DAEMON_URL: url,
@@ -150,6 +153,7 @@ function banner() {
   out('\x1b[2J\x1b[H');
   out(`${c.orange('✻')} ${c.bold('Agent session')} ${c.gray('(demo)')}\r\n`);
   out(c.gray(`  ${shown}\r\n\r\n`));
+  if (resumes) out(`${c.gray('  Conversation resumed')}\r\n\r\n`);
 }
 
 /** How many rows of the prompt box are above the cursor's. */
@@ -210,7 +214,7 @@ function waitKey() {
 }
 
 let busy = false;
-let runs = 0;
+let runs = resumes ? 1 : 0;
 const finished = new Set();
 
 /** The Director's scripted part: plan, start the crew once approved, merge it, and land. */
@@ -566,10 +570,10 @@ banner();
 promptLine();
 // Claude Code draws its box again when its tile changes size, as each one does when it opens.
 process.stdout.on('resize', () => {
-  if (busy || runs > 0) return;
+  if (busy || runs > (resumes ? 1 : 0)) return;
   banner();
   promptLine(shownLine());
 });
 await sleep(400);
-await hook({ hook_event_name: 'SessionStart', source: 'startup' });
+await hook({ hook_event_name: 'SessionStart', source: resumes ? 'resume' : 'startup' });
 setInterval(() => {}, 1 << 30);

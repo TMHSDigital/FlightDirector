@@ -38,6 +38,7 @@ import {
   STATUS_LABEL,
   StatusDot,
   showsSessionStartMissing,
+  WAKE_FAILED_HELP,
 } from './StatusDot';
 import { useBoard } from './store';
 import { flightActivity, relativeTime, tokensText, tokensTitle, useNow } from './time';
@@ -53,8 +54,12 @@ export function promptReport(
   };
   const n = result.sent.length;
   const q = result.queued?.length ?? 0;
+  const w = result.woken?.length ?? 0;
+  const woke = w
+    ? ` ${w === 1 ? '1 was asleep and gets' : `${w} were asleep and get`} it once awake.`
+    : '';
   const sent = `Sent to ${n} flight${n === 1 ? '' : 's'}.${q ? ` Queued for ${q} when ${q === 1 ? 'its turn ends' : 'their turns end'}.` : ''}`;
-  if (result.skipped.length === 0) return sent;
+  if (result.skipped.length === 0) return sent + woke;
   const skipped = result.skipped
     .map((s) => `${name(s.id)} (${s.why ?? (s.status ? STATUS_LABEL[s.status] : 'closed')})`)
     .join(', ');
@@ -261,7 +266,8 @@ export function ListView({
   }
   // Ticks on flights that have since exited or closed are dropped.
   const selected = rows.filter((f) => !f.exit && ticked.has(f.id)).map((f) => f.id);
-  const ready = rows.filter(promptable);
+  // Not those asleep: one tick of the header would wake them all (#641). Each has its own box.
+  const ready = rows.filter((f) => promptable(f) && f.status !== 'asleep');
   const allReady = ready.length > 0 && ready.every((f) => ticked.has(f.id));
   const toggle = (id: string) =>
     setTicked((t) => {
@@ -348,6 +354,12 @@ export function ListView({
               <td>
                 {STATUS_LABEL[f.status]}
                 {f.muted && <span className="muted-tag">muted</span>}
+                {f.waking && <div className="summary">waking up</div>}
+                {f.wakeFailed && (
+                  <div className="hooks-missing" title={WAKE_FAILED_HELP}>
+                    Could not wake: {f.wakeFailed}
+                  </div>
+                )}
                 {f.status === 'needs-you' && f.notice && <div className="notice">{f.notice}</div>}
                 {f.hooksMissing && !f.exit && (
                   <div className="hooks-missing" title={HOOKS_MISSING_HELP}>
@@ -359,11 +371,19 @@ export function ListView({
                     {SESSION_START_MISSING_NOTE}
                   </div>
                 )}
-                {(f.status === 'done' || f.status === 'idle') && f.turnError && (
+                {['done', 'idle', 'asleep'].includes(f.status) && f.turnError && (
                   <div className="summary turn-error">{f.turnError}</div>
                 )}
-                {(f.status === 'done' || f.status === 'idle') && !f.turnError && f.summary && (
-                  <div className="summary">{f.summary}</div>
+                {f.lastMessage && f.lastMessage !== f.summary ? (
+                  // Asleep: all of it can be read here, without waking the flight.
+                  <details className="summary last-message">
+                    <summary>{f.summary ?? 'Last message'}</summary>
+                    <p>{f.lastMessage}</p>
+                  </details>
+                ) : (
+                  ['done', 'idle', 'asleep'].includes(f.status) &&
+                  !f.turnError &&
+                  f.summary && <div className="summary">{f.summary}</div>
                 )}
               </td>
               <td className="since">{relativeTime(f.statusSince, now)}</td>

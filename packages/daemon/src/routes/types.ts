@@ -1,7 +1,7 @@
 // What every route handler gets: the daemon's services and the request.
 
 import type http from 'node:http';
-import type { DaemonErrors, GitHubRepoList, IssueList, Preflight } from '@fd/shared';
+import type { DaemonErrors, FlightInfo, GitHubRepoList, IssueList, Preflight } from '@fd/shared';
 import type { AppsService } from '../apps.js';
 import type { AssistantService } from '../assistant.js';
 import type { AssistantAsks } from '../assistant-asks.js';
@@ -26,6 +26,7 @@ import type { RepeatService } from '../repeat.js';
 import type { RepoDefaultsStore } from '../repo-defaults.js';
 import type { ReportBack } from '../report-back.js';
 import type { SignInWatch } from '../sign-in.js';
+import type { SleepAround } from '../sleep.js';
 import type { UsageStore } from '../usage.js';
 import type { WindowBridge } from '../window-bridge.js';
 import type { WorktreeRepoStore } from '../worktrees.js';
@@ -43,6 +44,8 @@ export interface DaemonServices extends MissionBase {
   conflictWatch?: { schedule(constellationId: string): void };
   /** Runs what flights start at low priority, as the user's setting says (#714). */
   load?: { setLow(on: boolean): void } | undefined;
+  /** What decides, besides the flight itself, whether it may sleep (sleep.ts, #641). */
+  sleepAround?: ((info: FlightInfo) => SleepAround) | undefined;
   /** The programs not found when the daemon started; none when omitted. */
   preflight?: Preflight;
   /** What changed on the board, for the Assistant's checks; one that keeps nothing when omitted. */

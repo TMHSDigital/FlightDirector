@@ -87,7 +87,8 @@ export const DIGEST_CAP = 200;
 /** How many entries the journal keeps. */
 export const JOURNAL_MAX = 10_000;
 
-const IDLE: readonly FlightStatus[] = ['done', 'idle'];
+// Asleep is idle too (#641): falling asleep and waking are no news.
+const IDLE: readonly FlightStatus[] = ['done', 'idle', 'asleep'];
 const RUNNING_MISSION: readonly MissionPhase[] = ['planning', 'approval', 'working', 'integrating'];
 
 /** The ids of the missions still running: their Director decides about their flights. */

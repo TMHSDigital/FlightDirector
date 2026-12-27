@@ -185,7 +185,7 @@ export function FlightListAside({
     setPointerIn: setPointerInList,
   } = list;
   // Folded while flights run, so the flights have the room, unless the user chose (#666).
-  const running = flights.some((f) => f.exit === null);
+  const running = flights.some((f) => f.exit === null && f.status !== 'asleep');
   const recentOpen = useBoard((s) => s.layouts.recentOpen ?? !running);
   const savedLaunchesOpen = useBoard((s) => s.layouts.savedLaunchesOpen ?? !running);
   const missionHistoryOpen = useBoard((s) => s.layouts.missionHistoryOpen ?? false);

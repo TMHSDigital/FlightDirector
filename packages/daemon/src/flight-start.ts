@@ -85,16 +85,26 @@ export async function startExitedAgain(
   }
   const session = SessionId.safeParse(old.sessionId);
   const resumes = old.hasConversation && session.success;
+  if (old.status === 'asleep') {
+    // Resumed is what waking does, in its own row (#641).
+    if (how !== 'restart') {
+      registry.wake(id);
+      return registry.info(id);
+    }
+    if (!old.wakeFailed) throw new FlightError('Wake the flight, or stop it to start again.');
+  }
+  /** Asleep with no way back: a new session takes its place, and the prompt that was kept. */
+  const lost = old.status === 'asleep';
   if (how === 'resume' && (!old.exit || !resumes)) {
     throw new FlightError(
       'Only a flight that has exited, with a conversation to go back to, can resume.',
     );
   }
-  if (!old.exit) throw new FlightError('Only a flight that has exited can start again.');
+  if (!old.exit && !lost) throw new FlightError('Only a flight that has exited can start again.');
   if (old.worktreeRemoved) throw new FlightError(worktreeGone(old));
   // A flight it was handed off to may be running in its worktree (#508): a worktree is one's own.
   const refuseShared = () => {
-    const running = runningInWorktree(registry, old);
+    const running = runningInWorktree(registry, old, id);
     if (running) {
       throw new FlightError(
         `${running.name ?? 'another flight'} is running in this flight's worktree now`,
@@ -109,6 +119,8 @@ export async function startExitedAgain(
     how !== 'restart' && resumes && session.success
       ? resumeOptions(old, session.data)
       : restartOptions(old);
+  const held = lost ? registry.heldAsleep(id) : undefined;
+  if (held) options.prompt = held;
   return startFlight(services, old.cwd, options, {
     // Throws (a 404) when another request has already started it again, and (a 409) when its
     // worktree was removed while its folder was checked.
@@ -117,7 +129,11 @@ export async function startExitedAgain(
       refuseShared();
       if (signingIn()) throw new FlightError(SIGN_IN_RUNNING);
     },
-    take: () => registry.remove(id),
+    take: () => {
+      if (lost) registry.stop(id);
+      // Its last program can still be ending, for a moment: the row then stays, as a stopped one.
+      if (!lost || registry.info(id).exit) registry.remove(id);
+    },
   });
 }
 
@@ -128,6 +144,7 @@ export async function startExitedAgain(
 export function runningInWorktree(
   registry: Pick<Services['registry'], 'list'>,
   record: { worktree?: FlightInfo['worktree'] | undefined },
+  except?: string,
 ): FlightInfo | undefined {
   const wt = record.worktree?.path;
   if (!wt) return undefined;
@@ -136,6 +153,7 @@ export function runningInWorktree(
     .find(
       (f) =>
         f.exit === null &&
+        (except === undefined || f.id !== except) &&
         (isInside(f.cwd, wt) ||
           (f.worktree != null && (isInside(f.worktree.path, wt) || isInside(wt, f.worktree.path)))),
     );

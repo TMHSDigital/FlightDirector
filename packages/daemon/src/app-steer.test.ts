@@ -211,6 +211,24 @@ describe('flights by voice (#716)', () => {
   });
 });
 
+describe('a flight asleep (#641)', () => {
+  it('is woken by what the user says', async () => {
+    const t = await setUp();
+    const id = await t.flight('idle');
+    await t.hook(id, {
+      ...{ hook_event_name: 'UserPromptSubmit', prompt: 'x' },
+      session_id: 'deadbeef-0000-4000-8000-000000000001',
+    });
+    await t.hook(id, { hook_event_name: 'Stop', last_assistant_message: 'Done.' });
+    t.registry.sleep(id);
+    expect(await t.steer({ do: 'tell', flight: id, text: 'run the tests' })).toMatchObject({
+      result: 'held',
+      say: 'Checkout was asleep. It wakes up and gets this: run the tests.',
+    });
+    expect(t.registry.info(id)).toMatchObject({ waking: true, queued: true });
+  });
+});
+
 describe('promptOf', () => {
   it('never makes a command of the words, and refuses what does not show', () => {
     expect(promptOf(' run the tests ')).toBe('run the tests');

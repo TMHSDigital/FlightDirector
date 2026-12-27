@@ -45,7 +45,7 @@ export const PHONE_ALLOWED: readonly { method: string; path: RegExp }[] = [
   // Flights: start, prompt, stop, resume, close.
   { method: 'POST', path: /^\/flights$/ },
   { method: 'POST', path: /^\/prompt$/ },
-  { method: 'POST', path: /^\/flights\/[^/]+\/(?:stop|resume|restart)$/ },
+  { method: 'POST', path: /^\/flights\/[^/]+\/(?:stop|sleep|resume|restart)$/ },
   // Continue after a usage limit, and a follow-up queued for the end of a turn (#427).
   { method: 'POST', path: /^\/flights\/[^/]+\/continue$/ },
   { method: 'DELETE', path: /^\/flights\/[^/]+\/(?:continue|queued)$/ },

@@ -767,6 +767,9 @@ export function Board({
             setListError(`Could not schedule the continue: ${errorText(err)}`),
           );
       },
+      sleepFlight: (flightId) => {
+        actions.sleep(flightId).catch((err: unknown) => setListError(errorText(err)));
+      },
       cancelQueued: (flightId) => {
         actions
           .cancelQueued(flightId)
@@ -942,6 +945,8 @@ export function Board({
       closeAll(targets);
       // Its button goes with the flights, and the bar may too: focus moves to the list.
       listKeys.focus();
+    } else if (id === 'sleep') {
+      for (const f of targets) actions.sleep(f.id).catch(failed(`put ${flightLabel(f)} to sleep`));
     } else if (id === 'mute' || id === 'unmute') {
       for (const f of targets) client.setMuted(f.id, id === 'mute');
     } else if (id === 'saveAsLaunch') {

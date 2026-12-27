@@ -60,6 +60,16 @@ describe('the change journal', () => {
     expect(journal.read(read.cursor, board).finished).toEqual([]);
   });
 
+  it('says nothing of a flight that falls asleep or wakes, which stays idle (#641)', () => {
+    see([flight('a', 'done')]);
+    const from = journal.cursor();
+    see([flight('a', 'asleep')]);
+    const board = see([flight('a', 'idle')]);
+    expect(journal.cursor()).toBe(from);
+    expect(journal.idle(board.flights, []).map((f) => f.id)).toEqual(['a']);
+    expect(journal.idle([flight('a', 'asleep')], []).map((f) => f.id)).toEqual(['a']);
+  });
+
   it('sorts what changed into needs you, failed, exited, started, and mission phases', () => {
     see([flight('a', 'working'), flight('b', 'working')], [mission('m', 'working')]);
     const from = journal.cursor();

@@ -60,7 +60,9 @@ export function remapLayout(
     const params = flightParams(state);
     let flight = params ? byId.get(params.flightId) : undefined;
     if (params && !flight) {
-      flight = flights.find((f) => f.exit === null && f.cwd === params.cwd && !used.has(f.id));
+      flight = flights.find(
+        (f) => f.exit === null && f.status !== 'asleep' && f.cwd === params.cwd && !used.has(f.id),
+      );
       if (flight) used.add(flight.id);
     }
     const next: GroupviewPanelState = flight
@@ -159,7 +161,12 @@ export function restoreBoard(
 ): void {
   if (last && loadLayout(api, last, flights)) return;
   if (built) fillEmptyTiles(api, flights);
-  else applyPreset(api, initialPreset(flights.filter((f) => f.exit === null).length), flights);
+  else
+    applyPreset(
+      api,
+      initialPreset(flights.filter((f) => f.exit === null && f.status !== 'asleep').length),
+      flights,
+    );
 }
 
 /** The board as JSON for the daemon to store. */

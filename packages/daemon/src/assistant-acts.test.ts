@@ -1557,11 +1557,15 @@ describe('acting on many flights, and on issues', () => {
   });
 
   it('set_followup records leave it and ask me later for flights it can see', async () => {
-    const { run, done } = setup({ flights: [ME, idle('a'), idle('b')] });
+    const { run, done } = setup({
+      flights: [ME, flight('a', { status: 'idle', name: 'api' }), idle('b')],
+    });
     const left = JSON.parse(
       (await run('set_followup', { flights: ['a', 'me', 'nope'], decision: 'leave' })).text,
     );
     expect(left.recorded).toEqual(['a']);
+    // The log names the flight, as for every other tool (#725).
+    expect(done.log.at(-1)?.text).toBe('Leave 1 flight: api');
     await run('set_followup', { flights: ['b'], decision: 'later', minutes: 30 });
     expect(done.followUps).toEqual([
       [['a'], 'leave', undefined],

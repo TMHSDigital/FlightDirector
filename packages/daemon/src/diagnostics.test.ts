@@ -364,6 +364,68 @@ describe('redact: tokens', () => {
     }
   });
 
+  it('keeps paths with a random folder, names from code, and ids (#725)', () => {
+    const id = '0b1c2d3e-1111-4222-8333-a1b2c3d4e5f6';
+    for (const text of [
+      'cat "C:/Users/me/AppData/Local/Temp/claude/0123456789abcdef/tasks/bh9ajni2h.output"',
+      'PhysicsRayQueryParameters3D.create(a, b)',
+      'Get-CimInstance Win32_PerfFormattedData_PerfOS_Processor',
+      `Leave 1 flight: ${id}`,
+      `cat /c/Users/me/.claude/projects/web-app/${id}/subagents/agent.jsonl`,
+      'gh api /repos/acme/web/actions/runs/12345678901/jobs',
+      'NavigationRegionBakeSettings2D=1',
+    ]) {
+      expect(scrubSecrets(text)).toBe(text);
+    }
+    // A piece that looks random goes by itself, and the rest of the path stays.
+    const key = 'Xk3f9QpLm2Z8aBYt7wE0r1sDvNhQ';
+    expect(scrubSecrets(`cat /home/me/projects/keys/${key}/notes`)).toBe(
+      'cat /home/me/projects/keys/<token>/notes',
+    );
+    expect(scrubSecrets(`curl https://hooks.example.com/services/T0AB12CD3/B0AB12CD3/${key}`)).toBe(
+      // Too few plain words beside it to be sure of a path: all of it goes.
+      'curl https://hooks.example.<token>',
+    );
+  });
+
+  it('still takes out secrets that hold slashes, or sit where a path or an id could (#725)', () => {
+    const slashed = 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYzEXAMPLEKEY';
+    expect(scrubSecrets(`use ${slashed} now`)).toBe('use <token> now');
+    expect(scrubSecrets(`x /home/me/projects/web/keys/${slashed}`)).toBe(
+      'x /home/me/projects/web/keys/<token>',
+    );
+    expect(scrubSecrets('API_TOKEN=0b1c2d3e-1111-4222-8333-a1b2c3d4e5f6')).toBe(
+      'API_TOKEN=<token>',
+    );
+    expect(scrubSecrets(`https://me:hunter2@example.com/services/web/app`)).not.toContain(
+      'hunter2',
+    );
+    expect(scrubSecrets(`/srv/web/app/${'9f3c'.repeat(16)}/log`)).toBe('/srv/web/app/<token>/log');
+  });
+
+  it('takes out random tokens of every usual alphabet (#725)', () => {
+    // The same tokens on every run.
+    let seed = 725;
+    const next = (n: number) => {
+      seed = (seed * 48271) % 2147483647;
+      return seed % n;
+    };
+    const lower = 'abcdefghijklmnopqrstuvwxyz';
+    const base62 = `${lower}${lower.toUpperCase()}0123456789`;
+    const base32 = `${lower.toUpperCase()}234567`;
+    for (const chars of [`${base62}+/`, `${base62}-_`, base62, `${lower}0123456789`, base32]) {
+      let kept = 0;
+      const count = 5000;
+      for (let i = 0; i < count; i++) {
+        const length = 32 + next(33);
+        const token = Array.from({ length }, () => chars[next(chars.length)]).join('');
+        if (scrubSecrets(`key ${token} here`) !== 'key <token> here') kept++;
+      }
+      // Letters alone, by chance, were never told from words.
+      expect(kept / count, chars).toBeLessThan(0.005);
+    }
+  });
+
   it('removes a known token however short the text around it', () => {
     expect(clean(`x${DAEMON_TOKEN}y`)).toBe('x<token>y');
     expect(redact('key zzzzzzzz9 here', { tokens: ['zzzzzzzz9'], names: {} })).toBe(

@@ -112,6 +112,91 @@ function looksLikeSlug(run: string): boolean {
   return words * 3 >= pieces.length * 2 && pieces.every((p) => word(p) || p.length <= 8);
 }
 
+const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+/** A piece of a path from this long goes when it looks random. */
+const MIN_RANDOM_PIECE = 20;
+
+/** The words of an identifier: `Physics`, `Ray`, `OS`; its digits are left out. */
+const camelWords = (name: string) => name.match(/[A-Z]?[a-z]+|[A-Z]+(?![a-z])/g) ?? [];
+
+/** Whether the words of an identifier are as long as real ones: a token's letters change case often. */
+function realWords(words: readonly string[]): boolean {
+  const letters = words.reduce((n, w) => n + w.length, 0);
+  return words.length > 0 && words.every((w) => w.length > 1) && letters >= words.length * 4;
+}
+
+/**
+ * Whether a run is a name from code made of several words (#725):
+ * `PhysicsRayQueryParameters3D`, `Win32_PerfFormattedData_PerfOS_Processor`. Digits only end a
+ * part of it, and words are told apart by case or `_` alone, so a token of one case, such as
+ * base32, never counts.
+ */
+function looksLikeIdentifier(run: string): boolean {
+  const parts = run.split('_').filter(Boolean);
+  if (!parts.every((p) => /^[A-Za-z]+(?:\d{1,4}[A-Z]?)?$/.test(p))) return false;
+  const words = parts.flatMap((p) => camelWords(p.replace(/\d+[A-Z]?$/, '')));
+  return (
+    words.length >= 3 && realWords(words) && words.every((w) => w.length < 4 || /[aeiouy]/i.test(w))
+  );
+}
+
+/** Whether a run, or one piece of a path, is a secret as far as its look tells. */
+function looksSecret(run: string): boolean {
+  // An id is not a secret (#725); what stands around it is judged without it.
+  const rest = run.replace(UUID, '');
+  return (
+    rest.length >= MIN_RANDOM_PIECE &&
+    !/^[0-9a-f]{24,40}$/i.test(rest) &&
+    !looksLikeSlug(rest) &&
+    !looksLikeIdentifier(rest) &&
+    looksRandom(rest)
+  );
+}
+
+/** A plain word or name between two slashes of a path: `tasks`, `AppData`, `node_modules`. */
+const plainPiece = (piece: string) =>
+  piece
+    .split(/[_-]+/)
+    .filter(Boolean)
+    .every(
+      (p) =>
+        /^(?:[A-Z]?[a-z]{2,}|[A-Z]{3,})$/.test(p) || (!/\d|\+/.test(p) && realWords(camelWords(p))),
+    );
+
+/**
+ * A long run without its secrets (#725). A path is judged piece by piece, so one random folder
+ * name does not take the rest with it: it is one when at least two of its pieces, and half of
+ * them, are plain words, which base64 that holds slashes never comes near. Pieces that are not
+ * plain and stand side by side are judged as one, since they may be such base64.
+ */
+function scrubRun(run: string): string {
+  const body = run.replace(/=+$/, '');
+  if (run.endsWith('==')) return looksRandom(run) ? '<token>' : run;
+  const pieces = body.split('/');
+  const named = pieces.filter(Boolean);
+  const plain = named.filter(plainPiece).length;
+  if (plain < 2 || plain * 2 < named.length) return looksSecret(body) ? '<token>' : run;
+  const kept: string[] = [];
+  let odd: string[] = [];
+  const settle = () => {
+    if (odd.length === 0) return;
+    const joined = odd.join('/');
+    if (looksSecret(joined)) kept.push('<token>');
+    else kept.push(joined);
+    odd = [];
+  };
+  for (const piece of pieces) {
+    if (piece !== '' && !plainPiece(piece)) {
+      odd.push(piece);
+      continue;
+    }
+    settle();
+    kept.push(piece);
+  }
+  settle();
+  return kept.join('/') + run.slice(body.length);
+}
+
 /** A name that holds a secret: the word may end a longer name (`DB_PASSWORD`, `PGPASSWORD`,
  * `GITHUB_TOKEN`, `_authToken`, `--password`, `MYSQL_PWD`; not `$PWD`, the current folder). */
 const SECRET_NAME = String.raw`(?:[A-Za-z0-9_-]*?(?:token|secret|password|passwd|(?:api|access|private)[_-]?key)|[A-Za-z0-9]+_pwd)`;
@@ -180,11 +265,9 @@ export function scrubSecrets(text: string, known: readonly string[] = []): strin
       .replace(/\b(?:gh[pousr]_|github_pat_|sk-|xox[a-z]-)[A-Za-z0-9_-]{8,}/g, '<token>')
       // From 48: a git commit's 40 stay, a 64-character token goes.
       .replace(/\b[0-9a-f]{48,}\b/gi, '<token>')
-      // A commit (hex, at most 40) stays, and so do a path and a dated file name (#679); other
-      // random runs go.
-      .replace(/[A-Za-z0-9+/_-]{24,}={0,2}/g, (run) =>
-        /^[0-9a-f]{24,40}$/i.test(run) || looksLikeSlug(run) || !looksRandom(run) ? run : '<token>',
-      )
+      // A commit (hex, at most 40) stays, and so do an id, a path, a name from code, and a dated
+      // file name (#679, #725); other random runs go.
+      .replace(/[A-Za-z0-9+/_-]{24,}={0,2}/g, scrubRun)
   );
 }
 

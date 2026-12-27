@@ -1841,12 +1841,12 @@ const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
     return ok(`Typed the user's answer to ${label(flight)}. flight_detail shows what it answers.`);
   },
   set_followup: async (c, input) => {
-    const { s, tool, target } = c;
+    const { s, tool, target, label } = c;
     const known = [...new Set(input.flights)].filter((id) => target(id));
     const recorded = known.length ? s.followUp(known, input.decision, input.minutes) : [];
     await s.log({
       tool,
-      text: `${input.decision === 'leave' ? 'Leave' : `Ask again in ${input.minutes ?? 60} minutes about`} ${recorded.length} flight${recorded.length === 1 ? '' : 's'}: ${recorded.join(', ')}`,
+      text: `${input.decision === 'leave' ? 'Leave' : `Ask again in ${input.minutes ?? 60} minutes about`} ${recorded.length} flight${recorded.length === 1 ? '' : 's'}: ${recorded.map((id) => label(target(id) as FlightInfo)).join(', ')}`,
     });
     return ok({ recorded, decision: input.decision });
   },

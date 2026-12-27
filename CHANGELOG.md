@@ -10,6 +10,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - The PC's sleep is no longer logged as a stall of the event loop, or counted as one in Copy diagnostics. The log says how long the PC slept instead (#721).
 - A report to the Assistant says how each flight stands when the note is typed. It could say "still working" about a flight that had finished while the note waited. A flight the Assistant has prompted again, stopped, or closed itself is left out (#722).
 - After the "still working" note at 30 minutes, the Assistant gets one more note as each of those flights finishes, needs you, or ends (#723).
+- The activity record and the Assistant's log keep paths, names from code, and flight ids that were taken for secrets and shown as `<token>`. In a path, only the piece that looks random goes. "Leave it" and "Ask me later" are logged with the flight's name. Copy diagnostics is as strict as before (#725).
 
 ## 1.34.0 (2026-12-27)
 

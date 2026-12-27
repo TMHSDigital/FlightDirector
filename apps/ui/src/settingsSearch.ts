@@ -74,6 +74,11 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { page: 'assistant', label: 'Its permission mode', words: 'assistant mode' },
   { page: 'assistant', label: 'Its model', words: 'assistant' },
   { page: 'assistant', label: 'Let it use Claude in Chrome', words: 'chrome browser' },
+  {
+    page: 'assistant',
+    label: 'Your notes for the Assistant',
+    words: 'instructions standing nickname remember always',
+  },
   { page: 'assistant', label: 'Remote Control', words: 'duet claude.ai claude app away' },
   { page: 'assistant', label: 'Reachable from Claude Duet', words: 'remote control' },
   { page: 'assistant', label: 'Session name', words: 'remote control duet' },

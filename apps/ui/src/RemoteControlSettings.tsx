@@ -4,6 +4,7 @@
 // the Assistant's reads or changes these settings.
 import { REMOTE_NAME_MAX, RemoteName, remoteEligible, type Settings } from '@fd/shared';
 import { useState } from 'react';
+import { RestartAssistant } from './RestartAssistant';
 import { useBoard } from './store';
 
 type AssistantSettings = NonNullable<Settings['assistant']>;
@@ -24,10 +25,6 @@ export function RemoteControlSettings({
   const a = settings.assistant ?? {};
   const [name, setName] = useState(a.remoteName ?? '');
   const [nameError, setNameError] = useState<string | null>(null);
-  const [restart, setRestart] = useState<{ busy: boolean; text: string | null }>({
-    busy: false,
-    text: null,
-  });
   const eligible = remoteEligible(signIn);
 
   const saveName = () => {
@@ -113,35 +110,16 @@ export function RemoteControlSettings({
         when the Assistant has told you what it asks, but that is a request to Duet, not something
         the app can enforce.
       </p>
-      <div className="row">
-        <button
-          type="button"
-          disabled={!running || restart.busy}
-          title="Stop the Assistant and start it again on the same conversation, so these settings apply now."
-          onClick={() => {
-            setRestart({ busy: true, text: null });
-            onRestart().then(
-              () => setRestart({ busy: false, text: 'The Assistant started again.' }),
-              (err: unknown) =>
-                setRestart({
-                  busy: false,
-                  text: `Could not restart it: ${err instanceof Error ? err.message : String(err)}`,
-                }),
-            );
-          }}
-          data-assistant-protected
-        >
-          {restart.busy ? 'Restarting...' : 'Restart the Assistant'}
-        </button>
-        <span className="muted" role="status">
-          {restart.text ??
-            (running
-              ? live
-                ? `Running with Remote Control as "${live}".`
-                : 'Running without Remote Control.'
-              : '')}
-        </span>
-      </div>
+      <RestartAssistant
+        onRestart={onRestart}
+        idle={
+          running
+            ? live
+              ? `Running with Remote Control as "${live}".`
+              : 'Running without Remote Control.'
+            : ''
+        }
+      />
     </div>
   );
 }

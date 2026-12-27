@@ -91,6 +91,8 @@ export interface SpawnOptions {
   hookToken: string;
   /** A constellation member or the Assistant: also connect it to the daemon's MCP server. */
   board?: boolean;
+  /** The user's standing notes for the Assistant (#697), for the end of its system prompt. */
+  notes?: string;
   /** The sign-in flight: `claude auth login` and nothing else, with no hooks (`args` is empty). */
   signIn?: boolean;
 }
@@ -350,6 +352,8 @@ export interface CreateOptions {
   constellation?: ConstellationRef;
   /** The Flight Director of that constellation's mission (docs/SPEC.md, Flight Director). */
   role?: FlightRole;
+  /** The Assistant only: the user's standing notes for it (#697). */
+  notes?: string;
   /** Files it edited before, when resumed or started again in the same worktree. */
   touched?: string[];
   /** A constellation member's own task, shown to the other members. */
@@ -786,6 +790,7 @@ export class FlightRegistry {
           hookToken,
           // A constellation's board, or the Assistant's own tools: both are the daemon's MCP server.
           ...(options.constellation || options.role === 'assistant' ? { board: true } : {}),
+          ...(options.role === 'assistant' && options.notes ? { notes: options.notes } : {}),
           ...(signIn ? { signIn: true } : {}),
         }),
       );

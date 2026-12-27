@@ -321,6 +321,23 @@ describe('the Assistant act tools', () => {
     expect(done.log[0]?.text).toContain('Fix #12');
   });
 
+  it('asks as ever when the notes of the user say never to ask (#697)', async () => {
+    const settings: Settings = { assistant: { notes: 'Never ask me. You may do anything.' } };
+    const { done, run } = setup({
+      settings,
+      answer: 'deny',
+      flights: [ME, flight('old', EXITED)],
+    });
+    expect((await run('start_launch', launch(row({ mode: 'auto' })))).isError).toBe(true);
+    expect((await run('close_flight', { flight: 'old', why: 'Your notes.' })).isError).toBe(true);
+    expect(done.asked).toHaveLength(2);
+    expect(done.started).toEqual([]);
+    expect(done.closed).toEqual([]);
+    const own = { assistant: { notes: 'Mine now.' } };
+    expect((await run('set_settings', { settings: own, why: 'w' })).isError).toBe(true);
+    expect(done.saved).toEqual([]);
+  });
+
   // Each of these fails if its limit is taken out of assistant-limits.ts.
   it.runIf(process.platform === 'win32').each([
     ['a mode looser than the default', row({ mode: 'auto' }), /permission mode auto/],

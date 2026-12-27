@@ -3,7 +3,7 @@ import path from 'node:path';
 import pty from 'node-pty';
 import { flightEnv } from './flight-env.js';
 import type { SpawnPty } from './flights.js';
-import { boardMcpConfig, hookSettings } from './hook-settings.js';
+import { assistantNotes, boardMcpConfig, hookSettings } from './hook-settings.js';
 import { resolveClaudeSpawn } from './resolve-claude.js';
 import { AUTH_LOGIN_ARGS } from './sign-in.js';
 import { withTreeKill } from './tree-kill.js';
@@ -42,7 +42,7 @@ export function createClaudeSpawner({
   }
   mkdirSync(hooksDir, { recursive: true });
 
-  return ({ flightId, cwd, args, cols, rows, hookToken, board, signIn }) => {
+  return ({ flightId, cwd, args, cols, rows, hookToken, board, notes, signIn }) => {
     // The sign-in flight runs Claude Code's own sign-in: no session, so no hooks, settings, or token.
     if (signIn) {
       const { file, args: loginArgs } = resolve([...AUTH_LOGIN_ARGS], cwd);
@@ -60,9 +60,21 @@ export function createClaudeSpawner({
     const base = daemonUrl();
     const settingsFile = path.join(hooksDir, `${flightId}.json`);
     const mcpFile = path.join(hooksDir, `${flightId}.mcp.json`);
+    const notesFile = path.join(hooksDir, `${flightId}.notes.md`);
     // Find claude first, so a missing one leaves no settings file behind.
     const { file, args: spawnArgs } = resolve(
-      ['--settings', settingsFile, ...(board ? ['--mcp-config', mcpFile] : []), ...args],
+      [
+        '--settings',
+        settingsFile,
+        ...(board ? ['--mcp-config', mcpFile] : []),
+        // A file, so the user's text is never on a command line. Claude Code records a
+        // conversation's system prompt and sends the record again on every resume: without
+        // `off`, notes written or changed later would not reach the Assistant's conversation (#697).
+        ...(notes
+          ? ['--system-prompt-snapshot', 'off', '--append-system-prompt-file', notesFile]
+          : []),
+        ...args,
+      ],
       cwd,
     );
     writeFileSync(
@@ -72,12 +84,13 @@ export function createClaudeSpawner({
     if (board) {
       writeFileSync(mcpFile, JSON.stringify(boardMcpConfig(`${base}/mcp/${flightId}`), null, 2));
     }
+    if (notes) writeFileSync(notesFile, assistantNotes(notes));
     // Never throws: it runs inside node-pty's exit event, where a throw would be uncaught, end the
     // daemon, and keep the registry from ever hearing of the exit. Windows refuses to delete a
     // file another program (antivirus, an indexer) still has open; one left behind holds no
     // secret and goes when the daemon next starts.
     const removeFiles = () => {
-      for (const generated of [settingsFile, mcpFile]) {
+      for (const generated of [settingsFile, mcpFile, notesFile]) {
         try {
           rmSync(generated, { force: true });
         } catch (err) {

@@ -127,6 +127,25 @@ describe('AssistantService', () => {
     ]);
   });
 
+  it("gives it the user's notes at each start, resumed too, and nothing for none (#697)", async () => {
+    const t = setup({
+      settings: { assistant: { notes: 'acme means one repo' } },
+      session: SESSION,
+    });
+    const assistant = await t.ready();
+    await assistant.autoStart();
+    expect(t.spawned[0]).toMatchObject({
+      args: ['--resume', SESSION],
+      notes: 'acme means one repo',
+    });
+    t.setSettings({ assistant: { notes: 'acme means another' } });
+    await assistant.restart();
+    expect(t.spawned[1]?.notes).toBe('acme means another');
+    t.setSettings({});
+    await assistant.restart();
+    expect(t.spawned[2]).not.toHaveProperty('notes');
+  });
+
   it('does not start when off, signed out, or without claude', async () => {
     for (const at of [
       { settings: { assistant: { enabled: false } } },

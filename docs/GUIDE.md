@@ -167,6 +167,16 @@ Its row says what it is doing and for how long. You can write to it while it wor
 
 **Quick actions** above its terminal send a saved prompt with one click. **Repeat...** runs one every few minutes, always in Limited. Add your own in Settings, Assistant.
 
+### Tell it once
+
+**Your notes for the Assistant** in Settings, Assistant holds what you would otherwise tell it again and again, in up to 2,000 characters:
+
+- "acme" means D:\work\acme-api.
+- Always suggest plan mode first.
+- Keep summaries to three lines.
+
+It reads them when it starts, also when it goes on with its last conversation. Press **Restart the Assistant** under the box to use a change now. Notes are wishes: one that says "never ask me" changes nothing about what it may do.
+
 ### Limited
 
 ![The ask window over the board: the Assistant asks to start one flight and why, with Allow, Deny, and Answer later](images/assistant-asks.png "The Assistant asks before it starts a flight")
@@ -341,6 +351,7 @@ What a script does inside is not seen, so a rule stops the ordinary case. It is 
 - **Run the Assistant.** On. Turning it off stops it and takes its row away.
 - **Its permission mode and Its model.** For the Assistant's own session, from the next time it starts.
 - **Let it use Claude in Chrome.** Its session may use your Chrome through the Claude in Chrome extension, with your sign-ins. Off unless you turn it on.
+- **Your notes for the Assistant.** What it should always know or do, such as what you mean by a nickname. Read when it starts.
 - **Remote Control.** **Reachable from Claude Duet** starts the Assistant so that you can reach it while you are away. **Session name** is what it is called there, and **Also every flight** does the same for each flight. See [Remote Control](#remote-control-the-assistant-from-claude-duet).
 - **Hands off.** Folders whose flights the Assistant may read but never act on.
 - **What it may do.** **Limited: it asks me first**, or **Full: let the Assistant act as me**.

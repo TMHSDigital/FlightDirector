@@ -26,6 +26,7 @@ import markUrl from '../../../docs/brand/mark.svg';
 import { AppsSettings } from './AppsSettings';
 import { AssistantLevelSettings } from './AssistantLevelSettings';
 import type { LogQuery } from './AssistantLogView';
+import { AssistantNotesSettings } from './AssistantNotesSettings';
 import { DaemonErrorsList } from './DaemonErrorsList';
 import type { AppsApi, LaunchApi, PhoneApi } from './daemon';
 import { useDialogFocus } from './dialogFocus';
@@ -92,16 +93,21 @@ export function SettingsDialog({
   const settings = useBoard((s) => s.settings);
   const [saveError, setSaveError] = useState<string | null>(null);
   // Every change saves at once; a refused one is said here, whatever page is showing.
+  const saving = useRef<Promise<unknown>>(Promise.resolve());
   const save = (next: Settings) => {
     setSaveError(null);
-    return onSaveSettings(next).then(
+    const saved = onSaveSettings(next).then(
       () => true,
       (err: unknown) => {
         setSaveError(errorText(err));
         return false;
       },
     );
+    saving.current = saved;
+    return saved;
   };
+  // The click that restarts it also ends typing in a box, which saves: the restart waits for that.
+  const restartAssistant = () => saving.current.then(onRestartAssistant);
   const dialog = useDialogFocus<HTMLDivElement>();
   // Opened with no page asked for (the sidebar's Settings, the palette's), the search takes focus
   // after the dialog has (#526).
@@ -701,11 +707,16 @@ export function SettingsDialog({
                 />
                 Let it use Claude in Chrome
               </label>
+              <AssistantNotesSettings
+                notes={settings.assistant?.notes ?? ''}
+                onSave={(notes) => saveAssistant({ notes })}
+                onRestart={restartAssistant}
+              />
               <RemoteControlSettings
                 key={settings.assistant?.remoteName ?? ''}
                 settings={settings}
                 saveAssistant={saveAssistant}
-                onRestart={onRestartAssistant}
+                onRestart={restartAssistant}
               />
               <h4>Hands off</h4>
               <p className="muted">

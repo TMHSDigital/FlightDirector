@@ -36,6 +36,8 @@ export const MAX_HANDS_OFF_FOLDERS = 50;
 export const MAX_QUICK_ACTIONS = 30;
 export const MAX_QUICK_ACTION_NAME = 40;
 export const MAX_QUICK_ACTION_PROMPT = 4000;
+/** The most the user's standing notes for the Assistant may hold (#697). */
+export const MAX_ASSISTANT_NOTES = 2000;
 
 /** The groups quick actions are shown in; the user's own go in Yours unless they pick another. */
 export const QUICK_ACTION_GROUPS = [
@@ -242,6 +244,11 @@ export const Settings = z.object({
       mode: z.enum(ASSISTANT_LEVELS).optional(),
       permissionMode: z.enum(PERMISSION_MODES).optional(),
       model: z.string().trim().min(1).max(100).optional(),
+      /**
+       * The user's standing notes for it (#697), given to its session at its next start. Wishes, not
+       * rights: no limit reads them. The user's alone, like the whole section.
+       */
+      notes: z.string().trim().min(1).max(MAX_ASSISTANT_NOTES).optional(),
       /** Its own session may use Claude in Chrome (`claude --chrome`), from its next start. */
       chrome: z.boolean().optional(),
       /**

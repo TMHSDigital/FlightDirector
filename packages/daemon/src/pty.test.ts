@@ -4,7 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import type pty from 'node-pty';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { boardMcpConfig, hookSettings } from './hook-settings.js';
+import { ASSISTANT_INSTRUCTIONS } from './assistant-tools.js';
+import { assistantNotes, boardMcpConfig, hookSettings } from './hook-settings.js';
 import { createClaudeSpawner } from './pty.js';
 
 const TOKEN = 'secret-token-0123456789abcdef';
@@ -115,6 +116,42 @@ describe('createClaudeSpawner', () => {
     expect(fake.calls[0]?.args).toEqual(['--settings', settingsFile, '--mcp-config', mcpFile]);
     fake.exit();
     expect(existsSync(mcpFile)).toBe(false);
+  });
+
+  it("gives the Assistant the user's notes whole, beside its built-in instructions (#697)", () => {
+    const fake = fakeSpawn();
+    const spawnClaude = createClaudeSpawner({
+      daemonUrl: () => URL,
+      hooksDir,
+      spawn: fake.spawn,
+      resolve: (args) => ({ file: 'claude.exe', args }),
+    });
+    const notes = `"acme" means D:\\work\\acme-api & more\n${'n'.repeat(1950)} the end`;
+    const start = { cwd: base, args: [], cols: 80, rows: 24, hookToken: TOKEN, board: true };
+    spawnClaude({ ...start, flightId: 'f-3', notes });
+
+    const args = fake.calls[0]?.args as string[];
+    const file = path.join(hooksDir, 'f-3.notes.md');
+    // Without `off`, a resumed conversation sends the prompt it recorded, not these notes.
+    expect(args.slice(4)).toEqual([
+      '--system-prompt-snapshot',
+      'off',
+      '--append-system-prompt-file',
+      file,
+    ]);
+    expect(args.join(' ')).not.toContain('acme');
+    expect(readFileSync(file, 'utf8')).toBe(assistantNotes(notes));
+    expect(readFileSync(file, 'utf8')).toContain(notes);
+    // The built-in ones come from its MCP server, of which Claude Code reads 4,096 characters.
+    expect(args.slice(2, 4)).toEqual(['--mcp-config', path.join(hooksDir, 'f-3.mcp.json')]);
+    expect(ASSISTANT_INSTRUCTIONS.length).toBeLessThanOrEqual(4096);
+    fake.exit();
+    expect(existsSync(file)).toBe(false);
+
+    // None: started as ever.
+    spawnClaude({ ...start, flightId: 'f-4' });
+    expect(fake.calls[1]?.args).toHaveLength(4);
+    expect(existsSync(path.join(hooksDir, 'f-4.notes.md'))).toBe(false);
   });
 
   it('runs only claude auth login for the sign-in flight, with no settings or token (#335)', () => {

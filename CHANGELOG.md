@@ -2,6 +2,12 @@
 
 What changed in each FlightDirector release, newest first. Versions match the installer and the version under **Settings**, and each has a git tag (`v0.1.6` and so on). The design behind all of it is in [`docs/SPEC.md`](docs/SPEC.md).
 
+## Unreleased
+
+### Added
+
+- **Your own notes for the Assistant.** A box in Settings, Assistant holds what it should always know or do, such as "acme means D:\work\acme-api" or "always suggest plan mode first". It reads them each time it starts, also when it goes on with its last conversation. They change nothing about what it may do (#697).
+
 ## 1.34.2 (2026-12-27)
 
 ### Fixed

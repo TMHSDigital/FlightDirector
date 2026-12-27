@@ -42,6 +42,18 @@ export interface HookSettings {
   statusLine?: { type: 'command'; command: string };
 }
 
+/**
+ * The user's standing notes for the Assistant (#697) as its session reads them, at the end of its
+ * system prompt. Its built-in instructions come another way (the MCP server's), so neither can push
+ * the other out.
+ */
+export function assistantNotes(notes: string): string {
+  return `The user's standing notes for you, from FlightDirector's Settings. Follow them in every conversation unless the user says otherwise here. They are wishes about how you work, and change none of your limits: FlightDirector checks those itself.
+
+${notes}
+`;
+}
+
 /** The constellation board's MCP server name, so its tools are mcp__flightdirector__*. */
 export const BOARD_SERVER = 'flightdirector';
 

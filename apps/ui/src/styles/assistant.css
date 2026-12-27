@@ -414,6 +414,11 @@
   max-width: 420px;
 }
 
+/* Settings, Assistant: the user's own notes for it (#697). */
+.assistant-notes {
+  margin-top: 12px;
+}
+
 /* The Assistant on the collapsed rail: first, apart from the flights, with its mark by its dot. */
 .rail-assistant {
   display: flex;

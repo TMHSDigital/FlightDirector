@@ -243,6 +243,8 @@ export type AppHostAnswer = z.infer<typeof AppHostAnswer>;
 export const AppHostFront = z.object({ type: z.literal('front'), front: z.boolean() });
 /** Windows is about to sign the user out, and ends the programs in an order of its own (#713). */
 export const AppHostSessionEnding = z.object({ type: z.literal('session-ending') });
+/** The PC is about to sleep, or is awake again (#721). */
+export const AppHostPower = z.object({ type: z.literal('power'), asleep: z.boolean() });
 /** Main says why the daemon is about to stop: the daemon cannot tell a quit from an update. */
 export const AppHostStopping = z.object({
   type: z.literal('stopping'),

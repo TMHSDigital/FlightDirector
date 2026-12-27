@@ -22,7 +22,7 @@ import { createRoot } from 'react-dom/client';
 import { installAssistantDrive, mainDriving } from './assistantDrive';
 import { Board, type Resume } from './Board';
 import { DaemonClient } from './client';
-import { appendLog } from './constellation';
+import { appendLog, mergeLog } from './constellation';
 import {
   addFlight,
   dismissOneResumable,
@@ -50,6 +50,7 @@ import { ErrorBoundary } from './ErrorBoundary';
 import { timedOutCards } from './expiredCards';
 import type { GitApi } from './GitPanel';
 import { latestOnce, saveQueue } from './inOrder';
+import { type KeptConnection, keepConnected } from './keepConnected';
 import { PhonePair } from './PhonePair';
 import { Popout } from './Popout';
 import { reportPageError, setPageErrorSender } from './pageErrors';
@@ -109,6 +110,7 @@ function App() {
   useEffect(() => {
     let cancelled = false;
     let client: DaemonClient | undefined;
+    let kept: KeptConnection | undefined;
     (async () => {
       const conn = await getConnection();
       const [layouts, resumable, settings] = await Promise.all([
@@ -203,6 +205,25 @@ function App() {
           },
         );
       };
+      // Connected again after a loss: the daemon pushes most of the board by itself on every
+      // connection, and this is the rest, which may have changed meanwhile.
+      const catchUp = async () => {
+        const [settings, resumable] = await Promise.all([getSettings(conn), getResumable(conn)]);
+        if (cancelled) return;
+        settings$.pushed(settings);
+        useBoard.setState((s) => ({
+          resumable,
+          gitTicks: Object.fromEntries(s.flights.map((f) => [f.id, (s.gitTicks[f.id] ?? 0) + 1])),
+        }));
+        for (const id of Object.keys(useBoard.getState().missionLogs)) {
+          // A mission forgotten meanwhile has no log.
+          const entries = await launches.missionLog(id).catch(() => []);
+          useBoard.setState((s) => ({
+            missionLogs: { ...s.missionLogs, [id]: mergeLog(entries, s.missionLogs[id]) },
+          }));
+        }
+      };
+      const launches = launchApi(conn);
       client = new DaemonClient(
         openSocket(conn),
         // A burst of pushes (one per flight) is one store update, and one render (#421).
@@ -213,11 +234,22 @@ function App() {
           })),
         // Closing the socket on the way out (a reconnect, a reload) is not a dropped connection.
         () => {
-          if (!cancelled) useBoard.setState({ disconnected: true });
+          if (cancelled) return;
+          useBoard.setState({ disconnected: true });
+          kept?.lost();
         },
         (pushed) => settings$.pushed(pushed),
         (resumeUnsaved) => useBoard.setState({ resumeUnsaved }),
         {
+          onOpened: () => {
+            kept?.opened();
+            if (cancelled || !useBoard.getState().disconnected) return;
+            useBoard.setState({ disconnected: false });
+            traceUi('board', 'connected again');
+            catchUp().catch((err: unknown) =>
+              console.error('could not read what changed while disconnected:', err),
+            );
+          },
           onBoardNotes: (id, notes) =>
             useBoard.setState((s) => ({ boardNotes: { ...s.boardNotes, [id]: notes } })),
           onMissions: (missions) => useBoard.setState({ missions, missionsKnown: true }),
@@ -258,6 +290,10 @@ function App() {
             })),
         },
       );
+      // A phone's page loads anew instead, below.
+      if (!onPhone) {
+        kept = keepConnected(() => client?.reopen(openSocket(conn)), window.fd.onPcAwake);
+      }
       const actions = flightActions(conn);
       useBoard.setState({ repeatApi: actions.repeat });
       setState({
@@ -265,7 +301,7 @@ function App() {
         client,
         saveLayouts,
         addFlight: (conversation) => addFlight(conn, conversation),
-        launches: launchApi(conn),
+        launches,
         actions,
         resume,
         git: gitApi(conn),
@@ -280,6 +316,7 @@ function App() {
     });
     return () => {
       cancelled = true;
+      kept?.dispose();
       client?.close();
     };
   }, [attempt]);

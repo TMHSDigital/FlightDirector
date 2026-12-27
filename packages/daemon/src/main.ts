@@ -2,7 +2,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
 import { type DaemonReady, type FlightInfo, remoteSessionName, SIGN_IN_UNKNOWN } from '@fd/shared';
-import { AppHostBridge, frontOf, sessionEnding, stoppingWhy } from './app-host.js';
+import { AppHostBridge, asleepOf, frontOf, sessionEnding, stoppingWhy } from './app-host.js';
 import { AppsService } from './apps.js';
 import { AssistantService, AssistantStore } from './assistant.js';
 import { AssistantAsks } from './assistant-asks.js';
@@ -54,7 +54,7 @@ import {
 } from './shutdown.js';
 import { readAuthStatus, SignInWatch, unknownSignInLogger } from './sign-in.js';
 import { type SleepAround, SleepWatch } from './sleep.js';
-import { watchStalls } from './stall-watch.js';
+import { type StallWatch, watchStalls } from './stall-watch.js';
 import { flushStderr, unblockStderr } from './stderr.js';
 import { surviveStrayErrors } from './stray-errors.js';
 import { trace } from './trace.js';
@@ -241,6 +241,8 @@ const apps = new AppsService({
   startedAt,
 });
 let stoppingFor: 'quit' | 'update' = 'quit';
+/** The watch on the event loop, once the daemon listens. */
+let stalls: StallWatch | null = null;
 createInterface({ input: process.stdin }).on('line', (line) => {
   windowBridge.receive(line);
   appHost.receive(line);
@@ -248,6 +250,8 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   if (sessionEnding(line)) registry.windowsEnding();
   const front = frontOf(line);
   if (front !== null) apps.onFront(front);
+  const asleep = asleepOf(line);
+  if (asleep !== null) stalls?.power(asleep, performance.now());
 });
 // What the Assistant asks the user to allow; released on shutdown so Quit never waits on one.
 const asks = new AssistantAsks();
@@ -347,11 +351,12 @@ listenLocal(server).then(
     void apps.load();
     // Stalls of the event loop go to daemon.log with what was in progress (#549); from here, so
     // the work of starting up is not taken for one.
-    const stalls = watchStalls(() => registry.list().length);
+    const watch = watchStalls(() => registry.list().length);
+    stalls = watch;
     watchHealth({
       version: process.env.FD_APP_VERSION ?? null,
       flights: () => registry.list(),
-      longestDelay: () => stalls.takeLongestDelay(),
+      longestDelay: () => watch.takeLongestDelay(),
     });
     // Once Claude Code's sign-in is known: signed out, it waits for the sign-in instead.
     void signIn

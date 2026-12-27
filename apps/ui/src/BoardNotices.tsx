@@ -50,7 +50,7 @@ export function BoardNotices({
         <p className="board-notice board-disconnected" role="alert">
           <span>
             Disconnected from FlightDirector. The board is out of date, and what you type does not
-            reach your flights.
+            reach your flights. It keeps trying to connect again.
           </span>
           <button
             type="button"

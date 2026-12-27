@@ -82,4 +82,6 @@ export interface FdApi {
   onFlushCloses(listener: () => Promise<void>): () => void;
   /** The board window was hidden (closed to the tray) or shown again. Returns a function that stops listening. */
   onBoardHidden(listener: (hidden: unknown) => void): () => void;
+  /** The PC woke from sleep (#720). Returns a function that stops listening. */
+  onPcAwake(listener: () => void): () => void;
 }

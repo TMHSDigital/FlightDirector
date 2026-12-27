@@ -4,6 +4,7 @@
 import {
   AppHostAnswer,
   AppHostFront,
+  AppHostPower,
   type AppHostRequest,
   AppHostSessionEnding,
   AppHostStopping,
@@ -34,6 +35,16 @@ export function frontOf(line: string): boolean | null {
   if (!line.includes('"front"')) return null;
   try {
     return AppHostFront.safeParse(JSON.parse(line)).data?.front ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Whether the PC is about to sleep (true) or awake again (false), if `line` says so (#721). */
+export function asleepOf(line: string): boolean | null {
+  if (!line.includes('"power"')) return null;
+  try {
+    return AppHostPower.safeParse(JSON.parse(line)).data?.asleep ?? null;
   } catch {
     return null;
   }

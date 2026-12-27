@@ -12,6 +12,7 @@ import {
   postTrace,
 } from './daemon';
 import { PROTECTED_MARK, useHandsOff } from './handsOff';
+import { type KeptConnection, keepConnected } from './keepConnected';
 import { flightLabel } from './layout';
 import { setPageErrorSender } from './pageErrors';
 import { STATUS_LABEL, StatusDot } from './StatusDot';
@@ -35,8 +36,11 @@ export function Popout({ flightId }: { flightId: string }) {
 
   useEffect(() => {
     let c: DaemonClient | undefined;
+    let kept: KeptConnection | undefined;
+    let gone = false;
     getConnection()
       .then((conn: DaemonConnection) => {
+        if (gone) return;
         c = new DaemonClient(
           openSocket(conn),
           (flights) => {
@@ -44,9 +48,21 @@ export function Popout({ flightId }: { flightId: string }) {
             setListed(true);
           },
           undefined,
-          () => setDisconnected(true),
+          () => {
+            if (gone) return;
+            setDisconnected(true);
+            kept?.lost();
+          },
           (settings) => useBoard.setState({ settings }),
+          undefined,
+          {
+            onOpened: () => {
+              kept?.opened();
+              setDisconnected(false);
+            },
+          },
         );
+        kept = keepConnected(() => c?.reopen(openSocket(conn)), window.fd.onPcAwake);
         setClient(c);
         // Its errors go to daemon.log (#463), and its events to the detailed trace, as the board's.
         setPageErrorSender((errors) => postPageErrors(conn, errors));
@@ -58,7 +74,11 @@ export function Popout({ flightId }: { flightId: string }) {
         );
       })
       .catch((err: unknown) => setError(errorText(err)));
-    return () => c?.close();
+    return () => {
+      gone = true;
+      kept?.dispose();
+      c?.close();
+    };
   }, []);
 
   useEffect(() => {
@@ -85,7 +105,7 @@ export function Popout({ flightId }: { flightId: string }) {
 
   if (error) return <p className="app-status">Could not reach FlightDirector: {error}</p>;
   if (disconnected) {
-    return <p className="app-status">Disconnected from FlightDirector. Close this window.</p>;
+    return <p className="app-status">Disconnected from FlightDirector. Connecting again...</p>;
   }
   if (!client || (!flight && !listed)) return <p className="app-status">Connecting...</p>;
   if (!flight) return <p className="app-status">This flight is no longer running.</p>;

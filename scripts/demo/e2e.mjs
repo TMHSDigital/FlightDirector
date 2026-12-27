@@ -6,7 +6,8 @@
 // page that all reach done, and that two reach needs-you on the way: one is allowed on its card
 // and one denied, and each tile says which it got, so an answer taken the wrong way fails (#402).
 // A finished flight is put to sleep, which ends its claude, and a prompt from the list view wakes
-// it with its conversation and goes in once (#641).
+// it with its conversation and goes in once (#641). Before that the board's connection is closed,
+// as the PC's sleep does, and it has to come back by itself (#720).
 // Then a mission on orders-api: its plan approved, its members' cards allowed, landed, and main
 // moved forward fast-forward; and the Assistant at Limited answers a question from the board
 // (#599). It exits non-zero on failure, and always stops its instance and deletes its temp folder.
@@ -153,6 +154,31 @@ try {
     );
     // Nothing typed in its tile, so only the card's answer let its turn go on to the end.
     await step(`${ASKER} is done`, saw(ASKER, 'done'));
+
+    // The PC's sleep closes the board's connection (#720): closed here the same way, from the page's
+    // own socket. The board says so, connects again by itself, and everything below works on it.
+    const { result: proto } = await cdp.send('Runtime.evaluate', {
+      expression: 'WebSocket.prototype',
+    });
+    const { objects } = await cdp.send('Runtime.queryObjects', {
+      prototypeObjectId: proto.objectId,
+    });
+    await cdp.js('window.__sameBoard = true');
+    const { result: closed } = await cdp.send('Runtime.callFunctionOn', {
+      objectId: objects.objectId,
+      functionDeclaration:
+        'function () { const open = this.filter((s) => s.readyState === 1); for (const s of open) s.close(); return open.length; }',
+      returnByValue: true,
+    });
+    if (closed.value !== 1) throw new Error(`The board has ${closed.value} open connections.`);
+    await step(
+      'the board says it is disconnected',
+      "!!document.querySelector('.board-disconnected')",
+    );
+    await step(
+      'the board connected again by itself',
+      "!document.querySelector('.board-disconnected') && window.__sameBoard === true",
+    );
 
     // Asleep (#641): its claude ends, its row stays; a prompt wakes it with --resume and is typed
     // once, which its count of turns says.

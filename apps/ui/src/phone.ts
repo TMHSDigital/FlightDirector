@@ -122,6 +122,7 @@ const phoneFd: FdApi = {
   onAssistant: never,
   onFlushCloses: never,
   onBoardHidden: never,
+  onPcAwake: never,
 };
 
 /**

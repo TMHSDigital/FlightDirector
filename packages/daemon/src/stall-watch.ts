@@ -11,6 +11,18 @@ export const STALL_MS = 1000;
 export const TICK_MS = 100;
 /** At most this many stall lines go to daemon.log in a minute; the trace has them all. */
 export const MAX_STALL_LINES_PER_MINUTE = 3;
+/**
+ * How long a gap in which the daemon was only waiting is held before it is told (#721): it may be
+ * the PC's sleep, and Electron main hears of that, and passes it on, a moment after the wake.
+ */
+export const SLEEP_NOTICE_MS = 5000;
+/**
+ * A gap this long with next to no CPU used is taken for sleep though nothing said so: Windows does
+ * not promise to tell of every short sleep, and no stall seen for real came near it (#721).
+ */
+export const SLEEP_GAP_MS = 2 * 60_000;
+/** A PC said to be asleep that goes on this long without a gap is awake: the notice was lost. */
+const AWAKE_AFTER_MS = 10 * 60_000;
 /** At most this many kinds of work are named in a line. */
 const MAX_KINDS = 8;
 
@@ -257,6 +269,13 @@ export function stallLine(f: StallFacts, held?: HeldStalls): string {
   return `daemon: the event loop stalled for ${f.ms} ms (${f.flights} flight${f.flights === 1 ? '' : 's'}, ${f.rssMb} MB in use; ${f.busy ? `in progress: ${f.busy}` : 'no request in progress'}${waiting}${spent}); hooks were not answered meanwhile${before}`;
 }
 
+/** "6 h 58 min", "12 min", "9 s". */
+function longTime(ms: number): string {
+  const minutes = Math.round(ms / 60_000);
+  if (ms < 60_000) return `${Math.round(ms / 1000)} s`;
+  return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+}
+
 /** The process's CPU time (user and system, ms) and page faults since it started. */
 export interface ProcessUsage {
   cpuMs: number;
@@ -290,8 +309,14 @@ export class StallWatch {
   #delay = 0;
   #told: number[] = [];
   #held: HeldStalls = { count: 0, longestMs: 0, totalMs: 0 };
-  /** A stall seen, told at the next tick so garbage collection told late can be in it. */
-  #pending: { facts: StallFacts; from: number; to: number } | null = null;
+  /**
+   * Gaps seen and not told yet: until the next tick, so garbage collection told late can be in
+   * it, or while it may turn out to be the PC's sleep (`maybeSleep`).
+   */
+  #pending: { facts: StallFacts; from: number; to: number; maybeSleep: boolean }[] = [];
+  /** The PC's sleep as Electron main tells it: since when, and when it last woke (#721). */
+  #asleepSince: number | null = null;
+  #awakeAt: number | null = null;
   readonly #facts: () => Omit<StallFacts, 'ms' | 'spent' | 'gc'>;
   readonly #warn: (line: string) => void;
   readonly #spent: () => Spent;
@@ -323,17 +348,16 @@ export class StallWatch {
     const before = this.#lastUsage;
     const usage = this.#usage?.() ?? null;
     this.#lastUsage = usage;
-    if (this.#pending) {
-      const { facts, from, to } = this.#pending;
-      this.#pending = null;
-      this.#tell({ ...facts, gc: this.#gc?.(from, to) ?? '' }, to);
+    if (this.#asleepSince !== null && now - this.#asleepSince > AWAKE_AFTER_MS) {
+      if (last !== null && now - last <= STALL_MS) this.#asleepSince = null;
     }
+    this.#settle(now);
     if (last === null) return;
     const ms = Math.round(now - last - TICK_MS);
-    this.#delay = Math.max(this.#delay, ms);
-    if (ms <= STALL_MS) return;
-    this.#count += 1;
-    this.#longest = Math.max(this.#longest, ms);
+    if (ms <= STALL_MS) {
+      this.#delay = Math.max(this.#delay, ms);
+      return;
+    }
     const facts: StallFacts = {
       ms,
       ...this.#facts(),
@@ -342,8 +366,46 @@ export class StallWatch {
         ? { cpuMs: Math.round(usage.cpuMs - before.cpuMs), faults: usage.faults - before.faults }
         : {}),
     };
-    if (this.#gc) this.#pending = { facts, from: last, to: now };
-    else this.#tell(facts, now);
+    const maybeSleep = facts.cpuMs !== undefined && facts.cpuMs < ms / 4;
+    this.#pending.push({ facts, from: last, to: now, maybeSleep });
+    if (!this.#gc) this.#settle(now);
+  }
+
+  /** The PC is about to sleep, or is awake again (powerMonitor, through Electron main). */
+  power(asleep: boolean, now: number): void {
+    if (asleep) this.#asleepSince = now;
+    else {
+      this.#asleepSince = null;
+      this.#awakeAt = now;
+    }
+  }
+
+  /** Tells the gaps that waited long enough, each as a stall or as the PC's sleep. */
+  #settle(now: number): void {
+    const waiting = this.#pending;
+    this.#pending = [];
+    for (const gap of waiting) {
+      const { facts, from, to, maybeSleep } = gap;
+      if (maybeSleep && this.#slept(facts, from)) {
+        if (this.#asleepSince !== null) this.#asleepSince = now;
+        trace.info('loop', 'slept', {}, { ms: facts.ms });
+        this.#warn(`daemon: the PC slept for ${longTime(facts.ms)}`);
+      } else if (maybeSleep && now - to < SLEEP_NOTICE_MS) this.#pending.push(gap);
+      else {
+        this.#delay = Math.max(this.#delay, facts.ms);
+        this.#count += 1;
+        this.#longest = Math.max(this.#longest, facts.ms);
+        this.#tell(this.#gc ? { ...facts, gc: this.#gc(from, to) } : facts, to);
+      }
+    }
+  }
+
+  /** Whether a gap since `from`, spent waiting, was the PC's sleep. */
+  #slept({ ms, cpuMs = 0 }: StallFacts, from: number): boolean {
+    if (this.#asleepSince !== null || (this.#awakeAt !== null && this.#awakeAt >= from)) {
+      return true;
+    }
+    return ms >= SLEEP_GAP_MS && cpuMs < ms / 100;
   }
 
   #tell(facts: StallFacts, now: number): void {

@@ -85,4 +85,9 @@ contextBridge.exposeInMainWorld('fd', {
     ipcRenderer.on('fd:board-hidden', handler);
     return () => ipcRenderer.off('fd:board-hidden', handler);
   },
+  onPcAwake: (listener: () => void): (() => void) => {
+    const handler = () => listener();
+    ipcRenderer.on('fd:pc-awake', handler);
+    return () => ipcRenderer.off('fd:pc-awake', handler);
+  },
 } satisfies FdApi);

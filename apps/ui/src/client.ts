@@ -39,6 +39,8 @@ export type TileMessage = Exclude<
 
 /** What the daemon pushes besides tile output; each is optional. */
 export interface ClientEvents {
+  /** The connection is open, the first time and after each `reopen`. */
+  onOpened?: () => void;
   /** A constellation's board notes, all of them. */
   onBoardNotes?: (constellationId: string, notes: BoardNote[]) => void;
   /** Every mission, whenever one changes. */
@@ -107,7 +109,8 @@ function messageType(raw: string): unknown {
  * flight replaces the previous handler.
  */
 export class DaemonClient {
-  readonly #socket: SocketLike;
+  #socket: SocketLike;
+  readonly #wire: (socket: SocketLike) => void;
   readonly #tiles = new Map<FlightId, { handler: TileHandler; cols: number; rows: number }>();
   readonly #resizes = new Map<FlightId, ReturnType<typeof setTimeout>>();
   /** Whether the last flight list from the daemon failed the schema and was dropped. */
@@ -128,12 +131,20 @@ export class DaemonClient {
     events: ClientEvents = {},
   ) {
     this.#socket = socket;
-    socket.onclose = () => onClosed();
-    socket.onopen = () => {
-      this.#send({ type: 'subscribe-flights' });
-      for (const [flightId, { cols, rows }] of this.#tiles) this.#sendAttach(flightId, cols, rows);
+    this.#wire = (socket) => {
+      socket.onclose = () => {
+        if (this.#socket === socket) onClosed();
+      };
+      socket.onopen = () => {
+        this.#send({ type: 'subscribe-flights' });
+        for (const [flightId, { cols, rows }] of this.#tiles) {
+          this.#sendAttach(flightId, cols, rows);
+        }
+        events.onOpened?.();
+      };
+      socket.onmessage = onMessage;
     };
-    socket.onmessage = (event) => {
+    const onMessage = (event: MessageEvent) => {
       const msg = parseMessage(ServerMessage, String(event.data));
       if (!msg) {
         // Dropped, so the board keeps what it had; say so where a developer can find it.
@@ -188,6 +199,19 @@ export class DaemonClient {
         events.onError?.(msg.message, msg.stray === true);
       } else this.#tiles.get(msg.flightId)?.handler(msg);
     };
+    this.#wire(socket);
+  }
+
+  /**
+   * Go on over a new socket after the last one closed (#720): the daemon sends everything again,
+   * and each tile gets its terminal as it is now. The board, its dialogs, and unsaved edits stay.
+   */
+  reopen(socket: SocketLike): void {
+    const old = this.#socket;
+    this.#socket = socket;
+    this.#wire(socket);
+    old.onmessage = null;
+    old.close();
   }
 
   /**

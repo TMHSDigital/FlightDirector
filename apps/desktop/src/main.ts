@@ -5,7 +5,16 @@ import { spawn } from 'node:child_process';
 import { stat } from 'node:fs/promises';
 import path from 'node:path';
 import { type DaemonConnection, HEALTH, HEALTH_EVERY_MS, WindowRequest } from '@fd/shared';
-import { app, BrowserWindow, dialog, ipcMain, safeStorage, screen, shell } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  powerMonitor,
+  safeStorage,
+  screen,
+  shell,
+} from 'electron';
 import { createAppHost } from './app-host.js';
 import { createWindowControl, type Page, type WindowControl } from './assistant-window.js';
 import {
@@ -33,6 +42,7 @@ import {
 import { appMemory, MainTrace, traceSender } from './main-trace.js';
 import { flightFolder, openFlightFolder, openLegal } from './open-actions.js';
 import { startPopouts } from './popouts.js';
+import { watchPower } from './power.js';
 import { onDaemonClosed } from './supervise.js';
 import { findTailscale, phoneServe } from './tailscale.js';
 import { createTray, startHouston } from './tray.js';
@@ -139,6 +149,16 @@ app
       }, 50);
     app.on('browser-window-focus', lookFront);
     app.on('browser-window-blur', lookFront);
+    watchPower(powerMonitor, {
+      tell: (line) => {
+        if (daemon.child.stdin.writable) daemon.child.stdin.write(`${line}\n`);
+      },
+      awake: () => {
+        for (const w of BrowserWindow.getAllWindows()) {
+          if (!w.isDestroyed()) w.webContents.send('fd:pc-awake');
+        }
+      },
+    });
     // Updated in place when the daemon is restarted; the renderer reads it on every load.
     const connection: DaemonConnection = {
       port: daemon.ready.port,

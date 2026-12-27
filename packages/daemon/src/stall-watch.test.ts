@@ -6,6 +6,7 @@ import {
   LoopTime,
   MAX_STALL_LINES_PER_MINUTE,
   routeLabel,
+  SLEEP_NOTICE_MS,
   StallWatch,
   stallLine,
   TICK_MS,
@@ -160,6 +161,9 @@ describe('StallWatch with garbage collection (#568)', () => {
     // Waiting, not computing: little CPU across a long stall.
     usage = { cpuMs: 1040.4, faults: 92_500 };
     watch.tick(TICK_MS + 46_000);
+    // Held a moment: it could have been the PC's sleep (#721).
+    expect(lines).toEqual([]);
+    watch.tick(TICK_MS + 46_000 + SLEEP_NOTICE_MS);
     expect(lines).toEqual([
       'daemon: the event loop stalled for 46000 ms (8 flights, 126 MB in use; no request in progress; CPU 40 ms, 92000 page faults; it was waiting, not working: Windows held it up, as on a busy PC or disk); hooks were not answered meanwhile',
     ]);
@@ -192,6 +196,106 @@ describe('StallWatch with garbage collection (#568)', () => {
     // Kept for a minute only.
     gc.add(70_000, 10);
     expect(gc.within(0, 5000)).toBe('');
+  });
+});
+
+describe("the PC's sleep (#721)", () => {
+  const setup = () => {
+    const lines: string[] = [];
+    let cpuMs = 0;
+    let now = 0;
+    const watch = new StallWatch(
+      () => ({ flights: 2, rssMb: 115, busy: '' }),
+      (l) => lines.push(l),
+      () => ({ kinds: '', ms: 0 }),
+      () => '',
+      () => ({ cpuMs, faults: 0 }),
+    );
+    watch.tick(0);
+    /** The loop is held up this long, using this much CPU. */
+    const gap = (ms: number, cpu = 0) => {
+      cpuMs += cpu;
+      now += TICK_MS + ms;
+      watch.tick(now);
+    };
+    const run = (ms: number) => {
+      for (const end = now + ms; now < end; ) {
+        now += TICK_MS;
+        watch.tick(now);
+      }
+    };
+    return { watch, lines, gap, run, power: (asleep: boolean) => watch.power(asleep, now) };
+  };
+  const nothing = { count: 0, longestMs: 0 };
+
+  it('is told as sleep, and is no stall, when the PC said so', () => {
+    const t = setup();
+    // Heard before it slept; then only after it woke, both at once.
+    t.power(true);
+    t.gap(25_075_774);
+    t.power(false);
+    t.run(SLEEP_NOTICE_MS * 2);
+    expect(t.lines).toEqual(['daemon: the PC slept for 6 h 58 min']);
+    t.gap(9000);
+    t.run(1000);
+    t.power(true);
+    t.power(false);
+    t.run(SLEEP_NOTICE_MS * 2);
+    expect(t.lines.slice(1)).toEqual(['daemon: the PC slept for 9 s']);
+    expect(t.watch.summary()).toEqual(nothing);
+    expect(t.watch.takeLongestDelay()).toBeLessThan(TICK_MS);
+  });
+
+  it('is known by a gap of minutes with no CPU used when nothing was said', () => {
+    const t = setup();
+    t.gap(3_639_228);
+    t.run(SLEEP_NOTICE_MS * 2);
+    expect(t.lines).toEqual(['daemon: the PC slept for 1 h 1 min']);
+    expect(t.watch.summary()).toEqual(nothing);
+  });
+
+  it('covers each stretch of one sleep with short wakes between them', () => {
+    const t = setup();
+    t.power(true);
+    t.gap(60_000);
+    t.run(20_000);
+    t.gap(40_000);
+    t.power(false);
+    t.run(SLEEP_NOTICE_MS * 2);
+    expect(t.lines).toEqual(['daemon: the PC slept for 1 min', 'daemon: the PC slept for 40 s']);
+  });
+
+  it('leaves real stalls as they were: before a sleep, after it, or busy during it', () => {
+    const t = setup();
+    t.gap(46_000, 40);
+    t.run(SLEEP_NOTICE_MS * 2);
+    t.power(true);
+    t.gap(600_000);
+    t.power(false);
+    t.run(1000);
+    t.gap(3000);
+    t.run(SLEEP_NOTICE_MS * 2);
+    t.power(true);
+    t.gap(4000, 3900);
+    t.run(TICK_MS);
+    expect(t.lines.map((l) => l.replace(/ms \(.*/, 'ms'))).toEqual([
+      'daemon: the event loop stalled for 46000 ms',
+      'daemon: the PC slept for 10 min',
+      'daemon: the event loop stalled for 3000 ms',
+      'daemon: the event loop stalled for 4000 ms',
+    ]);
+    expect(t.watch.summary()).toEqual({ count: 3, longestMs: 46_000 });
+    expect(t.watch.takeLongestDelay()).toBe(46_000);
+  });
+
+  it('does not take stalls for sleep for good when the notice of waking was lost', () => {
+    const t = setup();
+    t.power(true);
+    t.gap(600_000);
+    t.run(11 * 60_000);
+    t.gap(3000);
+    t.run(SLEEP_NOTICE_MS * 2);
+    expect(t.lines.at(-1)).toMatch(/stalled for 3000 ms/);
   });
 });
 

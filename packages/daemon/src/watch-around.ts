@@ -53,15 +53,20 @@ export function watchAround(
     }
   };
   const start = (rel: string, recursive: boolean, on: Listener) => {
+    // It can end when its folder is deleted, most of the time: made again, its parent says so.
+    const ended = (err: unknown) => {
+      if (closed || open.get(keyOf(rel)) !== watcher) return;
+      if (rel === '') failed(err);
+      else drop(rel);
+    };
     const watcher = watch(path.join(root, rel), recursive, (event, name) => {
-      if (!closed) on(event, name);
+      if (closed) return;
+      // Windows gives a deleted folder's own full path, again and again, until its watch is closed.
+      if (name !== null && path.isAbsolute(name)) ended(new Error('the folder is gone'));
+      else on(event, name);
     });
     open.set(keyOf(rel), watcher);
-    // Deleted, most of the time: made again, its parent says so.
-    watcher.on('error', (err) => {
-      if (rel === '') failed(err);
-      else if (open.get(keyOf(rel)) === watcher) drop(rel);
-    });
+    watcher.on('error', ended);
   };
   /** Watch one folder below the root: whole, around what is skipped in it, or not at all. */
   const add = (rel: string) => {
@@ -80,10 +85,11 @@ export function watchAround(
     start(rel, false, (event, name) => {
       if (name === null) return listener(null);
       const child = path.join(rel, name);
-      // Something came, went, or got another name.
+      // Something came, went, or got another name. A folder can be deleted and made again before
+      // this is heard, so a watch it already has may be the old one's.
       if (event === 'rename') {
+        drop(child);
         if (isFolder(path.join(root, child))) add(child);
-        else drop(child);
       }
       listener(child);
     });

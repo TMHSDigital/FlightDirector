@@ -803,3 +803,25 @@ describe('GitService.pr (#490)', () => {
     expect(asked).toEqual(['feature-a', 'feature-b']);
   });
 });
+
+describe('a folder that is no project (#727)', () => {
+  it('is in no repo, whatever holds it, and git is not asked', async () => {
+    const asked: string[] = [];
+    const own = 'C:\\Users\\Jane Doe\\AppData\\Roaming\\FlightDirector\\assistant';
+    const svc = new GitService(
+      async (cwd) => {
+        asked.push(cwd);
+        return 'C:/Users/Jane Doe\n';
+      },
+      undefined,
+      undefined,
+      (cwd) => isInside(cwd, own),
+    );
+    expect(await svc.root(own)).toBeNull();
+    expect(await svc.cachedRoot(own)).toBeNull();
+    expect(await svc.summary(own)).toBeNull();
+    expect(await svc.prBranch(own)).toBeNull();
+    expect(asked).toEqual([]);
+    expect(await svc.root('C:\\Users\\Jane Doe\\notes')).toBe('C:\\Users\\Jane Doe');
+  });
+});

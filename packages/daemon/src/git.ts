@@ -309,11 +309,19 @@ export class GitService {
   readonly #roots = new Map<string, { at: number; root: Promise<string | null> }>();
   /** One summary at a time per repo root and base, however often the panel asks. */
   readonly #summaries = new Coalescer<GitSummary>();
+  readonly #noRepo: (cwd: string) => boolean;
 
-  constructor(run: RunGit = runGit, prs: PrCache = new PrCache(), now: () => number = Date.now) {
+  constructor(
+    run: RunGit = runGit,
+    prs: PrCache = new PrCache(),
+    now: () => number = Date.now,
+    /** Folders that are never in a repo, whatever holds them: the Assistant's own (#727). */
+    noRepo: (cwd: string) => boolean = () => false,
+  ) {
     this.#run = run;
     this.#prs = prs;
     this.#now = now;
+    this.#noRepo = noRepo;
   }
 
   /** The pull request for the branch checked out in `root`, or null; cached 30 seconds. */
@@ -334,6 +342,7 @@ export class GitService {
 
   /** The branch and commit a folder is on, or null outside a repo, on no branch, or with no commit. */
   async prBranch(cwd: string): Promise<PrBranch | null> {
+    if (this.#noRepo(cwd)) return null;
     const out = await this.#run(cwd, [
       'rev-parse',
       '--show-toplevel',
@@ -350,6 +359,7 @@ export class GitService {
 
   /** The repo root containing `cwd`, or null if `cwd` is not in a git repo. */
   async root(cwd: string): Promise<string | null> {
+    if (this.#noRepo(cwd)) return null;
     try {
       return path.normalize((await this.#run(cwd, ['rev-parse', '--show-toplevel'])).trim());
     } catch {

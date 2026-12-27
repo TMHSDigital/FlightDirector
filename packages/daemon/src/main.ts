@@ -33,6 +33,7 @@ import { MissionService } from './missions.js';
 import { backsFor } from './move-back.js';
 import { MoveOpenService } from './move-open.js';
 import { MovePackService } from './move-pack.js';
+import { isInside } from './path-list.js';
 import { PermissionDesk } from './permissions.js';
 import { PhoneService } from './phone.js';
 import { listenLocal } from './port.js';
@@ -106,7 +107,11 @@ const liveRecords = () =>
 registry.onChange(() => resume.saveLiveSoon(liveRecords));
 // Starting git can take Windows seconds on a busy PC: a thread waits for it, not the daemon (#568).
 runProgramsInThread();
-const git = new GitService();
+// The Assistant's folder is no project: in a home folder kept in git, that repo is not its own (#727).
+const assistantFolder = path.join(dataDir ?? path.join(os.tmpdir(), 'FlightDirector'), 'assistant');
+const git = new GitService(undefined, undefined, undefined, (cwd) =>
+  isInside(cwd, assistantFolder),
+);
 // Git panel refreshes: when a flight's repo changes on disk, and whenever Claude finishes a turn.
 const gitWatch = new GitWatch(
   (cwd) => git.root(cwd),
@@ -118,6 +123,13 @@ const gitWatch = new GitWatch(
       path.join(os.homedir(), '.claude'),
       path.join(os.homedir(), 'AppData'),
     ],
+    // Nor does a flight at the top of a whole drive need Windows' own.
+    system: [
+      process.env.SystemRoot,
+      process.env.ProgramData,
+      process.env.ProgramFiles,
+      process.env['ProgramFiles(x86)'],
+    ].filter((dir) => dir !== undefined),
     // And so can whatever the repo's own .gitignore names (#291).
     gitIgnores: gitIgnoresWith(runGit),
   },
@@ -221,7 +233,7 @@ const assistant = new AssistantService({
   settings,
   signIn,
   store: assistantStore,
-  folder: path.join(dataDir ?? path.join(os.tmpdir(), 'FlightDirector'), 'assistant'),
+  folder: assistantFolder,
   claudeMissing: preflight.missing.includes('claude'),
   canStart: () => daemonUrl !== '',
   log: (entry) => assistantLog.add(entry),

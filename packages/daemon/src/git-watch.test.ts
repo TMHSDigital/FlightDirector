@@ -287,6 +287,34 @@ describe('GitWatch', () => {
     expect(changed).toEqual(['f1']);
   });
 
+  it('does not watch what it skips, nor Windows folders under a whole drive (#727)', async () => {
+    const asked: [string, readonly string[] | undefined][] = [];
+    const home = 'C:\\Users\\Jane Doe';
+    const gw = new GitWatch(
+      async (cwd) => cwd,
+      () => {},
+      {
+        watch: (dir, _listener, skip) => {
+          asked.push([dir, skip]);
+          return new FakeWatcher();
+        },
+        skip: [`${home}\\AppData`, `${home}\\.claude`],
+        system: ['C:\\Windows'],
+        gitDir: async () => null,
+      },
+    );
+    await gw.track('home', home);
+    await gw.track('drive', 'C:\\');
+    await gw.track('repo', `${home}\\shop`);
+    await gw.track('temp', `${home}\\AppData\\Local\\Temp\\shop`);
+    expect(asked).toEqual([
+      [home, [`${home}\\AppData`, `${home}\\.claude`]],
+      ['C:\\', [`${home}\\AppData`, `${home}\\.claude`, 'C:\\Windows']],
+      [`${home}\\shop`, []],
+      [`${home}\\AppData\\Local\\Temp\\shop`, []],
+    ]);
+  });
+
   it('closes the watcher when the last flight in the repo is untracked', async () => {
     const { gw, watchers } = setup({ 'C:\\r\\a': 'C:\\r', 'C:\\r\\b': 'C:\\r' });
     await gw.track('f1', 'C:\\r\\a');

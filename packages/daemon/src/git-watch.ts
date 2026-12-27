@@ -4,7 +4,7 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { FlightRegistry } from './flights.js';
-import { isInside } from './path-list.js';
+import { isInside, samePath } from './path-list.js';
 import { threadWatch } from './watch-thread.js';
 
 export interface WatcherLike {
@@ -15,6 +15,8 @@ export interface WatcherLike {
 export type WatchFn = (
   dir: string,
   listener: (event: string, filename: string | null) => void,
+  /** Folders below `dir` that are not watched at all (#727). */
+  skip?: readonly string[],
 ) => WatcherLike;
 
 const DEBOUNCE_MS = 500;
@@ -155,6 +157,8 @@ export class GitWatch {
   // that holds the home folder, for example): the app's own data and Claude Code's session files,
   // which change on every status change and every message.
   readonly #skip: readonly string[];
+  // Windows' own folders: left out only of a repo that holds them (a whole drive).
+  readonly #system: readonly string[];
   readonly #gitDir: (root: string) => Promise<string | null>;
   readonly #gitIgnores: GitIgnores | null;
 
@@ -164,11 +168,13 @@ export class GitWatch {
     {
       watch = threadWatch(),
       skip = [],
+      system = [],
       gitDir = linkedGitDir,
       gitIgnores = null,
     }: {
       watch?: WatchFn;
       skip?: readonly string[];
+      system?: readonly string[];
       gitDir?: (root: string) => Promise<string | null>;
       gitIgnores?: GitIgnores | null;
     } = {},
@@ -177,6 +183,7 @@ export class GitWatch {
     this.#announce = announce;
     this.#watch = watch;
     this.#skip = skip;
+    this.#system = system;
     this.#gitDir = gitDir;
     this.#gitIgnores = gitIgnores;
   }
@@ -281,14 +288,19 @@ export class GitWatch {
       since: 0,
     };
     this.#repos.set(root, repo);
+    // Never watched, not only ignored: a home folder's AppData changes many times a second (#727).
+    const below = [...this.#skip, ...this.#system].filter(
+      (dir) => isInside(dir, root) && !samePath(dir, root),
+    );
     const start = (dir: string, ignored: (rel: string) => boolean, inRoot: boolean) => {
       try {
-        const watcher = this.#watch(dir, (_event, filename) => {
+        const listener = (_event: string, filename: string | null) => {
           if (filename === null) this.#changed(repo);
           else if (ignored(filename)) return;
           else if (inRoot) this.#changedAt(root, repo, filename);
           else this.#changed(repo);
-        });
+        };
+        const watcher = this.#watch(dir, listener, inRoot ? below : []);
         repo.watchers.push(watcher);
         // A deleted or unreadable folder ends the watch; Stop hooks still refresh the panel.
         watcher.on('error', () => this.#closeRepo(root));

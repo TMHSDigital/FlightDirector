@@ -68,12 +68,13 @@ describe('serveWatches', () => {
     const { events, sent, thread } = fakeThread();
     const changed = new Map<string, (name: string | null) => void>();
     const watchers = new Map<string, EventEmitter & { close: () => void }>();
-    serveWatches(thread, (dir, listener) => {
+    serveWatches(thread, (dir, listener, _skip, failed) => {
       if (dir === 'missing') throw new Error('not there');
       changed.set(dir, listener);
       const watcher = Object.assign(new EventEmitter(), { close: vi.fn() });
+      watcher.on('error', failed);
       watchers.set(dir, watcher);
-      return watcher as never;
+      return watcher;
     });
     events.emit('message', { open: 1, dir: 'a' });
     events.emit('message', { open: 2, dir: 'missing' });

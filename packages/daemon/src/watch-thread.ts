@@ -5,9 +5,10 @@
 import { type FSWatcher, watch as fsWatch } from 'node:fs';
 import { Worker } from 'node:worker_threads';
 import type { WatcherLike, WatchFn } from './git-watch.js';
+import { watchAround } from './watch-around.js';
 
 /** What the daemon asks of the thread. */
-export type WatchRequest = { open: number; dir: string } | { close: number };
+export type WatchRequest = { open: number; dir: string; skip?: string[] } | { close: number };
 /** What the thread tells: names that changed in a watched folder (null: unknown), or its end. */
 export type WatchReport = { id: number; names: (string | null)[] } | { id: number; error: string };
 
@@ -19,16 +20,30 @@ interface Port<In, Out> {
   postMessage(message: Out): void;
 }
 
+/** One recursive watch, or, when folders in it are to be left out, one around them (#727). */
+function watchFolder(
+  dir: string,
+  listener: (name: string | null) => void,
+  skip: readonly string[],
+  failed: (err: unknown) => void,
+): Pick<FSWatcher, 'close'> {
+  if (skip.length > 0) return watchAround(dir, skip, listener, failed);
+  const watcher = fsWatch(dir, { recursive: true }, (_event, name) => listener(name));
+  watcher.on('error', failed);
+  return watcher;
+}
+
 /** The thread's side: watches the folders it is asked to. */
 export function serveWatches(
   port: Port<WatchRequest, WatchReport>,
   watch: (
     dir: string,
     listener: (name: string | null) => void,
-  ) => Pick<FSWatcher, 'close' | 'on'> = (dir, listener) =>
-    fsWatch(dir, { recursive: true }, (_event, name) => listener(name)),
+    skip: readonly string[],
+    failed: (err: unknown) => void,
+  ) => Pick<FSWatcher, 'close'> = watchFolder,
 ): void {
-  const open = new Map<number, Pick<FSWatcher, 'close' | 'on'>>();
+  const open = new Map<number, Pick<FSWatcher, 'close'>>();
   const names = new Map<number, Set<string | null>>();
   let timer: ReturnType<typeof setTimeout> | null = null;
   const send = () => {
@@ -52,14 +67,13 @@ export function serveWatches(
       port.postMessage({ id, error: err instanceof Error ? err.message : String(err) });
     };
     try {
-      const watcher = watch(request.dir, (name) => {
+      const changed = (name: string | null) => {
         if (!open.has(id)) return;
-        const changed = names.get(id) ?? new Set();
-        names.set(id, changed.add(name));
+        const all = names.get(id) ?? new Set();
+        names.set(id, all.add(name));
         if (timer === null) timer = setTimeout(send, GATHER_MS);
-      });
-      open.set(id, watcher);
-      watcher.on('error', failed);
+      };
+      open.set(id, watch(request.dir, changed, request.skip ?? [], failed));
     } catch (err) {
       failed(err);
     }
@@ -113,12 +127,12 @@ export function threadWatch(
     current = mine;
     return mine;
   };
-  return (dir, listener): WatcherLike => {
+  return (dir, listener, skip = []): WatcherLike => {
     const { thread, watched } = running();
     const id = nextId++;
     const entry: Watched = { listener, failed: [] };
     watched.set(id, entry);
-    thread.postMessage({ open: id, dir });
+    thread.postMessage({ open: id, dir, ...(skip.length > 0 ? { skip: [...skip] } : {}) });
     return {
       close: () => {
         if (watched.delete(id)) thread.postMessage({ close: id });

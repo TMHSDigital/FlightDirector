@@ -8,7 +8,6 @@ import {
   FlightId,
   type FlightInfo,
   FlightStatus,
-  type GitSummary,
   type IssueList,
   type LaunchesState,
   MISSION_OVER_PHASES,
@@ -27,6 +26,7 @@ import { handsOffFolder } from './assistant-limits.js';
 import { boardDigest } from './board-digest.js';
 import type { ChangeDigest } from './changes.js';
 import { FlightError } from './flights.js';
+import type { GitGlance } from './git.js';
 import {
   ISSUE_BODY_CHARS,
   type IssueDetail,
@@ -218,7 +218,8 @@ export interface AssistantToolServices {
    */
   knownFolders: () => Promise<string[]>;
   gitRoot: (cwd: string) => Promise<string | null>;
-  gitSummary: (cwd: string, base?: string) => Promise<GitSummary | null>;
+  /** A repo's git summary as far as it is known within a moment (#729). */
+  gitGlance: (cwd: string, base?: string) => Promise<GitGlance>;
   issues: (root: string, query?: IssueQuery) => Promise<IssueList['issues']>;
   issueDetail: (root: string, issue: number) => Promise<IssueDetail | null>;
   /** What changed on the board since a cursor (changes.ts). */
@@ -379,8 +380,8 @@ export async function callAssistantTool(
         if (!(err instanceof FlightError)) throw err;
         return error(`No flight has the id ${id}. app_status lists them.`);
       }
-      // A folder that is not a repo, or a git that fails, is no reason to lose the rest.
-      const git = await s.gitSummary(flight.cwd, flight.worktree?.base).catch(() => null);
+      // A folder that is not a repo, or a git that fails or is slow, is no reason to lose the rest.
+      const { git, note } = await s.gitGlance(flight.cwd, flight.worktree?.base);
       return ok({
         ...brief(flight, missions, handsOffFolders),
         waitsOn: flight.notice,
@@ -390,6 +391,7 @@ export async function callAssistantTool(
         filesEdited: flight.touched ?? [],
         output,
         git,
+        ...(note ? { gitNote: note } : {}),
       });
     }
     case 'mission_detail': {

@@ -614,7 +614,7 @@ function assistantTools(services: Services): AssistantToolServices {
       ];
     },
     gitRoot: (cwd) => services.git.root(cwd),
-    gitSummary: (cwd, base) => services.git.summary(cwd, base),
+    gitGlance: (cwd, base) => services.git.glance(cwd, base),
     issues: services.issues,
     issueDetail: services.issueDetail,
     changes: (cursor) => {

@@ -66,7 +66,7 @@ function services(over: Partial<AssistantToolServices> = {}): AssistantToolServi
     launches: async () => ({ launches: [] }),
     knownFolders: async () => ['C:\\work\\shop'],
     gitRoot: async (cwd) => (cwd.startsWith('C:\\work') ? 'C:\\work\\shop' : null),
-    gitSummary: async () => null,
+    gitGlance: async () => ({ git: null }),
     issues: async () => [{ number: 3, title: 'Refunds fail', labels: ['bug'] }],
     issueDetail: async (_root, n) =>
       n === 3
@@ -210,14 +210,13 @@ describe('the Assistant tools', () => {
     expect(json.claudeCodeSignedIn).toBe('unknown');
   });
 
-  it('flight_detail gives the output tail and survives a git that fails', async () => {
-    const s = services({
-      gitSummary: async () => {
-        throw new Error('git broke');
-      },
-    });
+  it('flight_detail gives the output tail, and says when git is missing (#729)', async () => {
+    const s = services({ gitGlance: async () => ({ git: null, note: 'Git is slow right now' }) });
     const { json } = await run('flight_detail', { flight: 'a', lines: 2 }, s);
     expect(json).toMatchObject({ id: 'a', output: ['two', 'three'], git: null, exited: false });
+    expect(json.gitNote).toBe('Git is slow right now');
+    // No note for a folder that simply is no repo.
+    expect((await run('flight_detail', { flight: 'a' })).json).not.toHaveProperty('gitNote');
     expect((await run('flight_detail', { flight: 'a' })).json.output).toHaveLength(3);
     expect(DETAIL_LINES.default).toBe(40);
   });

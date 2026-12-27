@@ -301,6 +301,17 @@ export class Coalescer<T> {
  */
 export const ROOT_REUSE_MS = 5000;
 
+/** How long a glance waits for git: longer than a summary takes on a PC with time to spare. */
+export const GLANCE_WAIT_MS = 1000;
+/** Summaries kept for a glance at a repo whose git is slow. */
+const MAX_KEPT_SUMMARIES = 100;
+
+/** A git summary as far as it is known, and what to say when it is missing or not from now (#729). */
+export interface GitGlance {
+  git: GitSummary | null;
+  note?: string;
+}
+
 export class GitService {
   readonly #run: RunGit;
   readonly #prs: PrCache;
@@ -309,6 +320,8 @@ export class GitService {
   readonly #roots = new Map<string, { at: number; root: Promise<string | null> }>();
   /** One summary at a time per repo root and base, however often the panel asks. */
   readonly #summaries = new Coalescer<GitSummary>();
+  /** Each folder's last summary, by folder and base, for a glance (#729). */
+  readonly #kept = new Map<string, { at: number; git: GitSummary }>();
   readonly #noRepo: (cwd: string) => boolean;
 
   constructor(
@@ -406,18 +419,61 @@ export class GitService {
    * worktree flight's launch base) is compared against when it exists, else the default base.
    */
   async summary(cwd: string, preferredBase?: string): Promise<GitSummary | null> {
+    const key = `${cwd}\0${preferredBase ?? ''}`;
+    const asked = this.#now();
     const root = await this.cachedRoot(cwd);
-    if (!root) return null;
+    if (!root) {
+      this.#kept.delete(key);
+      return null;
+    }
     try {
-      return await this.#summaries.run(`${root}\0${preferredBase ?? ''}`, () =>
+      const git = await this.#summaries.run(`${root}\0${preferredBase ?? ''}`, () =>
         this.#summarize(root, preferredBase),
       );
+      this.#kept.delete(key);
+      this.#kept.set(key, { at: asked, git });
+      const oldest = this.#kept.keys().next();
+      if (this.#kept.size > MAX_KEPT_SUMMARIES && !oldest.done) this.#kept.delete(oldest.value);
+      return git;
     } catch (err) {
       // The reused root may be gone (a removed worktree): then this is no repo, not a failure.
       this.#roots.delete(cwd);
       if (await this.root(cwd)) throw err;
       return null;
     }
+  }
+
+  /**
+   * summary() as far as it is known within `waitMs` (#729): when git is slower, the last one read
+   * for this folder, with its age, or none. Git goes on, so the next look has it. Never throws.
+   */
+  async glance(cwd: string, preferredBase?: string, waitMs = GLANCE_WAIT_MS): Promise<GitGlance> {
+    const read = this.summary(cwd, preferredBase).then(
+      (git): GitGlance => ({ git }),
+      (): GitGlance => ({
+        git: null,
+        note: 'Git failed here, so its summary is missing. That does not mean the folder is no repo.',
+      }),
+    );
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<GitGlance>((resolve) => {
+      timer = setTimeout(() => {
+        const kept = this.#kept.get(`${cwd}\0${preferredBase ?? ''}`);
+        if (!kept) {
+          resolve({
+            git: null,
+            note: 'Git is slow right now, so its summary is missing. That does not mean the folder is no repo. Ask again in a while.',
+          });
+          return;
+        }
+        const seconds = Math.max(1, Math.round((this.#now() - kept.at) / 1000));
+        resolve({
+          git: kept.git,
+          note: `Git is slow right now: this summary is from ${seconds} s ago and may be out of date.`,
+        });
+      }, waitMs);
+    });
+    return Promise.race([read, late]).finally(() => clearTimeout(timer));
   }
 
   async #summarize(root: string, preferredBase?: string): Promise<GitSummary> {

@@ -804,6 +804,57 @@ describe('GitService.pr (#490)', () => {
   });
 });
 
+describe('GitService.glance (#729)', () => {
+  /** A repo whose git takes as long as `gate` says. */
+  const repoWith = (gate: () => Promise<void>) => {
+    const run: RunGit = async (_cwd, args) => {
+      await gate();
+      if (args[1] === '--show-toplevel') return 'C:/repo\n';
+      if (args[0] === 'status') return '# branch.head main\0';
+      throw new Error('nothing there');
+    };
+    let clock = 0;
+    const svc = new GitService(run, undefined, () => clock);
+    return { svc, pass: (ms: number) => (clock += ms) };
+  };
+
+  it('answers without a slow git, then with the last summary and its age', async () => {
+    let slow: Promise<void> | null = null;
+    const { svc, pass } = repoWith(async () => slow ?? undefined);
+    let open = () => {};
+    slow = new Promise((resolve) => (open = resolve));
+    const missing = await svc.glance('C:\\repo', undefined, 20);
+    expect(missing.git).toBeNull();
+    expect(missing.note).toMatch(/slow.*missing/);
+    // Git goes on, and the next look has what it read.
+    open();
+    slow = null;
+    const fresh = await svc.glance('C:\\repo', undefined, 5000);
+    expect(fresh.git?.status.branch).toBe('main');
+    expect(fresh.note).toBeUndefined();
+    pass(90_000);
+    slow = new Promise(() => {});
+    const older = await svc.glance('C:\\repo', undefined, 20);
+    expect(older.git).toEqual(fresh.git);
+    expect(older.note).toMatch(/from 90 s ago/);
+    // Another base is another summary.
+    expect((await svc.glance('C:\\repo', 'main', 20)).git).toBeNull();
+  });
+
+  it('tells a folder in no repo from a git that fails', async () => {
+    const none = new GitService(async () => {
+      throw new Error('not a repo');
+    });
+    expect(await none.glance('C:\\x')).toEqual({ git: null });
+    const broken = new GitService(async (_cwd, args) => {
+      if (args[1] === '--show-toplevel') return 'C:/repo\n';
+      throw new Error('git broke');
+    });
+    const { git, note } = await broken.glance('C:\\repo');
+    expect([git, /failed/.test(note ?? '')]).toEqual([null, true]);
+  });
+});
+
 describe('a folder that is no project (#727)', () => {
   it('is in no repo, whatever holds it, and git is not asked', async () => {
     const asked: string[] = [];

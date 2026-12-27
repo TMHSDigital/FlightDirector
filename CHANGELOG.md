@@ -2,6 +2,15 @@
 
 What changed in each FlightDirector release, newest first. Versions match the installer and the version under **Settings**, and each has a git tag (`v0.1.6` and so on). The design behind all of it is in [`docs/SPEC.md`](docs/SPEC.md).
 
+## 1.34.2 (2026-12-27)
+
+### Fixed
+
+- **A report reaches the Assistant while a background command of its own still runs.** The note about finished flights used to wait until that command ended, sometimes for hours. It still never breaks into a turn that is working. A note the Assistant did not take is no longer lost: it comes again once it is sure that the first one never will (#726).
+- **Much less work in the background when your home folder is a git repo.** FlightDirector took the whole home folder for the Assistant's project and followed every change in it, temporary files and browser caches included. The Assistant's folder no longer counts as part of that repo. A flight you start in your home folder, or at the top of a drive, keeps its live git status, but AppData and Windows' own folders are no longer watched (#727).
+- **A prompt taken late is no longer reported as lost.** On a busy PC Claude can be seconds late to start on a prompt. FlightDirector now waits longer, then says "not taken yet", and the Assistant gets a note if the prompt goes in after all, or if another went in instead. It never types a prompt twice (#728).
+- **The Assistant's look at a flight no longer waits for a slow git.** After a second it gets everything else, with the last git summary and its age, or a line that says it is missing (#729).
+
 ## 1.34.1 (2026-12-27)
 
 ### Fixed

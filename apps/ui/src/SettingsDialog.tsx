@@ -27,6 +27,7 @@ import { AppsSettings } from './AppsSettings';
 import { AssistantLevelSettings } from './AssistantLevelSettings';
 import type { LogQuery } from './AssistantLogView';
 import { AssistantNotesSettings } from './AssistantNotesSettings';
+import { AssistantTalkSettings } from './AssistantTalkSettings';
 import { DaemonErrorsList } from './DaemonErrorsList';
 import type { AppsApi, LaunchApi, PhoneApi } from './daemon';
 import { useDialogFocus } from './dialogFocus';
@@ -710,6 +711,11 @@ export function SettingsDialog({
               <AssistantNotesSettings
                 notes={settings.assistant?.notes ?? ''}
                 onSave={(notes) => saveAssistant({ notes })}
+                onRestart={restartAssistant}
+              />
+              <AssistantTalkSettings
+                settings={settings}
+                onSave={(voice) => saveAssistant({ voice: voice || undefined })}
                 onRestart={restartAssistant}
               />
               <RemoteControlSettings

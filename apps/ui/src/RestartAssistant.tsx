@@ -18,7 +18,7 @@ export function RestartAssistant({
     text: null,
   });
   return (
-    <div className="row">
+    <div className="row assistant-restart">
       <button
         type="button"
         disabled={!running || restart.busy}

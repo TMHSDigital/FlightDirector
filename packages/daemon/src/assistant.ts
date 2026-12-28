@@ -193,8 +193,9 @@ export class AssistantService {
   }
 
   /**
-   * Restart it so a setting that applies at its start (Remote Control, #637, its notes, mode,
-   * model, or Chrome) applies now: the one running is stopped, then started again on the same
+   * Restart it so a setting that applies at its start (Remote Control, #637, its notes,
+   * dictation, mode, model, or Chrome) applies now: the one running is stopped, then started
+   * again on the same
    * conversation. Only the user asks for this, from Settings.
    */
   async restart(): Promise<FlightInfo> {
@@ -224,7 +225,7 @@ export class AssistantService {
     this.#noteSaved(settings);
     // Its own permission mode and model, as chosen in Settings; they apply from this start on.
     // Claude in Chrome too: only the user turns it on, in Settings, which no tool of its own can.
-    const { permissionMode, model, chrome, notes } = settings.assistant ?? {};
+    const { permissionMode, model, chrome, notes, voice } = settings.assistant ?? {};
     const args = claudeFlags({ mode: permissionMode, model, chrome });
     await (this.#deps.mkdir ?? ((f: string) => mkdir(f, { recursive: true })))(folder);
     // An assistant.json that cannot be read is no reason not to start: a new conversation then.
@@ -247,6 +248,7 @@ export class AssistantService {
       color: ASSISTANT_COLOR,
       args,
       ...(notes ? { notes } : {}),
+      ...(voice ? { voice } : {}),
       ...(sessionId ? { resumeSessionId: sessionId } : {}),
     });
     this.#resumed = sessionId ? { id: flight.id, at: this.#now() } : null;

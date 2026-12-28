@@ -146,6 +146,18 @@ describe('AssistantService', () => {
     expect(t.spawned[2]).not.toHaveProperty('notes');
   });
 
+  it('starts with dictation only while its switch is on (#698)', async () => {
+    const t = setup({ settings: { assistant: { voice: true } } });
+    const assistant = await t.ready();
+    await assistant.autoStart();
+    expect(t.spawned[0]?.voice).toBe(true);
+    expect(assistant.flight()?.voice).toBe(true);
+    t.setSettings({});
+    await assistant.restart();
+    expect(t.spawned[1]).not.toHaveProperty('voice');
+    expect(assistant.flight()).not.toHaveProperty('voice');
+  });
+
   it('does not start when off, signed out, or without claude', async () => {
     for (const at of [
       { settings: { assistant: { enabled: false } } },

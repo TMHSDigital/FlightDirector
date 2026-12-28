@@ -252,6 +252,11 @@ export const Settings = z.object({
       /** Its own session may use Claude in Chrome (`claude --chrome`), from its next start. */
       chrome: z.boolean().optional(),
       /**
+       * Talk to the Assistant (#698): Claude Code's own dictation, on for its session only, from
+       * its next start. The user's alone, like the whole section.
+       */
+      voice: z.boolean().optional(),
+      /**
        * In Full only: it may answer a permission card one of a flight's agents asked for, as the
        * user tells it to (#681). Off by default; the user's alone, like the whole section.
        */

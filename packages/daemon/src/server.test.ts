@@ -812,6 +812,19 @@ describe('Assistant asks (#393)', () => {
     expect(await atFull()).toBe(true);
   });
 
+  it("ends the repeat's Limited turn on the tap that sends what the user dictated (#698)", async () => {
+    await call('PUT', '/settings', { assistant: { voice: true } });
+    const { assistant, atFull, send } = await repeatTurn();
+    const rule = '─'.repeat(60);
+    ptys.at(-1)?.print(`\x1b[2J\x1b[H${rule}\r\n❯ \r\n${rule}\x1b[2;3H`);
+    const tap = { type: 'input', flightId: assistant.id, data: ' ' };
+    await vi.waitFor(() => expect(registry.tail(assistant.id, 5).join('')).toContain('❯'));
+    await send(tap);
+    expect(await atFull()).toBe(false);
+    await send(tap);
+    expect(await atFull()).toBe(true);
+  });
+
   it("ends the repeat's Limited turn on a launch's prompt sent by hand (#605)", async () => {
     const { assistant, atFull, send } = await repeatTurn();
     await send({ type: 'send-prompt', flightId: assistant.id });

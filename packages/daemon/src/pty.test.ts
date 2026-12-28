@@ -5,6 +5,7 @@ import path from 'node:path';
 import type pty from 'node-pty';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ASSISTANT_INSTRUCTIONS } from './assistant-tools.js';
+import { FlightRegistry } from './flights.js';
 import { assistantNotes, boardMcpConfig, hookSettings } from './hook-settings.js';
 import { createClaudeSpawner } from './pty.js';
 
@@ -152,6 +153,26 @@ describe('createClaudeSpawner', () => {
     spawnClaude({ ...start, flightId: 'f-4' });
     expect(fake.calls[1]?.args).toHaveLength(4);
     expect(existsSync(path.join(hooksDir, 'f-4.notes.md'))).toBe(false);
+  });
+
+  it("turns dictation on in the Assistant's own settings file, and no other (#698)", () => {
+    const fake = fakeSpawn();
+    const registry = new FlightRegistry(
+      createClaudeSpawner({
+        daemonUrl: () => URL,
+        hooksDir,
+        spawn: fake.spawn,
+        resolve: (args) => ({ file: 'claude.exe', args }),
+      }),
+    );
+    const settingsOf = (id: string) =>
+      JSON.parse(readFileSync(path.join(hooksDir, `${id}.json`), 'utf8'));
+    const me = registry.create(base, { role: 'assistant', voice: true });
+    const other = registry.create(base, { voice: true });
+    expect(settingsOf(me.id).voice).toEqual({ enabled: true, mode: 'tap' });
+    expect(settingsOf(other.id)).not.toHaveProperty('voice');
+    expect(other).not.toHaveProperty('voice');
+    expect(fake.calls.flatMap((call) => call.args).join(' ')).not.toContain('voice');
   });
 
   it('runs only claude auth login for the sign-in flight, with no settings or token (#335)', () => {

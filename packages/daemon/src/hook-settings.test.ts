@@ -93,6 +93,14 @@ describe('hookSettings', () => {
     expect(mission.permissions).toEqual({ allow: ['mcp__flightdirector'] });
   });
 
+  it("turns Claude Code's dictation on only when asked, and says nothing of it otherwise (#698)", () => {
+    expect(settings).not.toHaveProperty('voice');
+    expect(hookSettings(url, true, true)).not.toHaveProperty('voice');
+    const { voice, ...rest } = hookSettings(url, true, true, true);
+    expect(voice).toEqual({ enabled: true, mode: 'tap' });
+    expect(rest).toEqual(hookSettings(url, true, true));
+  });
+
   it("adds the status line that reports the plan's usage only when asked (#640)", () => {
     expect(settings.statusLine).toBeUndefined();
     const line = hookSettings(url, false, true).statusLine;

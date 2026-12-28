@@ -9,6 +9,7 @@ import {
 import { lazy, Suspense, useContext, useEffect, useRef, useState } from 'react';
 import markUrl from '../../../docs/brand/mark.svg';
 import { ASSISTANT_TITLE, AssistantMark } from './AssistantMark';
+import { TalkLine } from './AssistantTalkSettings';
 import { unseen } from './attention';
 import {
   BoardHiddenContext,
@@ -172,6 +173,7 @@ function FlightPanel({ api, params }: IDockviewPanelProps<FlightParams>) {
     <div className="assistant-tile" data-assistant-protected>
       <QuickActions />
       {tile}
+      <TalkLine flightId={params.flightId} />
     </div>
   );
 }

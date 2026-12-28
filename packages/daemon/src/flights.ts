@@ -93,6 +93,8 @@ export interface SpawnOptions {
   board?: boolean;
   /** The user's standing notes for the Assistant (#697), for the end of its system prompt. */
   notes?: string;
+  /** The Assistant with Claude Code's dictation on (#698). */
+  voice?: boolean;
   /** The sign-in flight: `claude auth login` and nothing else, with no hooks (`args` is empty). */
   signIn?: boolean;
 }
@@ -354,6 +356,8 @@ export interface CreateOptions {
   role?: FlightRole;
   /** The Assistant only: the user's standing notes for it (#697). */
   notes?: string;
+  /** The Assistant only: Claude Code's dictation is on in its session (#698). */
+  voice?: boolean;
   /** Files it edited before, when resumed or started again in the same worktree. */
   touched?: string[];
   /** A constellation member's own task, shown to the other members. */
@@ -569,6 +573,8 @@ interface Flight {
   local?: { from: FlightStatus };
   /** When text was last typed into the tile and not yet sent; 0 for none. */
   draftAt: number;
+  /** The user dictates into the Assistant's box (#698): when they last tapped Space for it. */
+  spoken?: { at: number; sent: boolean };
   /** When a key was last pressed in its tile (not a focus or mouse report of the terminal's). */
   keyAt?: number;
   /** A prompt queued for the end of its turn (#344), in memory only. */
@@ -667,6 +673,7 @@ export class FlightRegistry {
   readonly #listSubscribers = new Set<Subscriber>();
   readonly #changeListeners = new Set<() => void>();
   readonly #hookListeners = new Set<(flightId: string, payload: HookPayload) => void>();
+  readonly #spokenListeners = new Set<(flightId: string) => void>();
   readonly #lateListeners = new Set<(flightId: string, text: string, taken: boolean) => void>();
   readonly #queueListeners = new Set<(flightId: string, end: 'typed' | 'dropped') => void>();
   readonly #spawn: SpawnPty;
@@ -791,6 +798,7 @@ export class FlightRegistry {
           // A constellation's board, or the Assistant's own tools: both are the daemon's MCP server.
           ...(options.constellation || options.role === 'assistant' ? { board: true } : {}),
           ...(options.role === 'assistant' && options.notes ? { notes: options.notes } : {}),
+          ...(options.role === 'assistant' && options.voice ? { voice: true } : {}),
           ...(signIn ? { signIn: true } : {}),
         }),
       );
@@ -884,6 +892,7 @@ export class FlightRegistry {
         ...(issue !== null ? { issue } : {}),
         ...(signIn ? { signIn: true as const } : {}),
         ...(remote ? { remote } : {}),
+        ...(options.role === 'assistant' && options.voice ? { voice: true as const } : {}),
         stopped: false,
         crashSeen: false,
         hooksMissing: false,
@@ -1623,6 +1632,7 @@ export class FlightRegistry {
     let changed = false;
     flight.promptUntil = 0;
     flight.draftAt = 0;
+    if (flight.spoken?.sent) delete flight.spoken;
     // One that came between the paste and its Enter is another prompt (a background agent's).
     if (flight.typing?.entered) this.#settle(flight, null);
     if (flight.info.notTaken) {
@@ -1931,6 +1941,11 @@ export class FlightRegistry {
     const told = cleanPrompt(text).trim();
     if (began === told) return 'runs';
     return `\n\n${began}\n\n`.includes(`\n\n${told}\n\n`) ? 'with-others' : 'over';
+  }
+
+  /** Called when the user sends the Assistant what they dictated (#698): a tap, with no Enter. */
+  onSpoken(listener: (flightId: string) => void): void {
+    this.#spokenListeners.add(listener);
   }
 
   /**
@@ -2501,7 +2516,8 @@ export class FlightRegistry {
     }
   }
 
-  input(flightId: string, data: string): void {
+  /** `viewer`: typed on a paired phone or another PC, not at this one. */
+  input(flightId: string, data: string, viewer = false): void {
     trace.trace('flights', 'input', { flightId }, () => ({ data }));
     const flight = this.#get(flightId);
     if (flight.info.exit) return;
@@ -2510,6 +2526,7 @@ export class FlightRegistry {
       if (!onlyReports(data)) this.#keysAsleep(flight, flight.asleep, data);
       return;
     }
+    if (flight.info.voice && !onlyReports(data) && !this.#dictation(flight, data, viewer)) return;
     if (!onlyReports(data)) flight.keyAt = this.#now();
     // Text typed and not yet sent is a draft; Enter sends it, Ctrl+C, Ctrl+U, or Esc drop it.
     if (/[\r\n]/.test(data) || data === '\x03' || data === '\x15' || data === '\x1b') {
@@ -2529,6 +2546,46 @@ export class FlightRegistry {
     if (data === '\r' && resting) flight.touched = 'sent';
     else flight.touched ??= 'keys';
     this.#lookSoon(flight);
+  }
+
+  /**
+   * Keys for the Assistant while Claude Code's dictation is on (#698). Space in its empty box starts
+   * it, and the next one ends it and sends what was said, with no Enter: that tap is the user
+   * sending it. Any other key ends the dictation. False for a Space that must not reach Claude: one
+   * tapped on another device would open the microphone of this PC.
+   */
+  #dictation(flight: Flight, data: string, viewer: boolean): boolean {
+    if (data !== ' ') {
+      delete flight.spoken;
+      return true;
+    }
+    // One that ran out by itself is over: this tap starts anew.
+    if (flight.spoken && !this.#dictates(flight)) delete flight.spoken;
+    if (!flight.spoken) {
+      const { shows, text } = this.#screen(flight);
+      if ((shows !== 'prompt' && shows !== 'busy') || text !== '') return true;
+    }
+    if (viewer) return false;
+    const sent = flight.spoken !== undefined;
+    flight.spoken = { at: this.#now(), sent };
+    if (sent) for (const listener of this.#spokenListeners) listener(flight.info.id);
+    return true;
+  }
+
+  /**
+   * Whether the user may still be dictating: for as long as Claude Code goes on without a word, and
+   * up to its own limit while the box holds words or it says that it listens. Pasting now would end
+   * the dictation, and send what was said so far with the paste.
+   */
+  #dictates(flight: Flight): boolean {
+    if (!flight.spoken) return false;
+    const age = this.#now() - flight.spoken.at;
+    if (age < SPOKEN_SILENCE_MS) return true;
+    if (age >= SPOKEN_MAX_MS) return false;
+    return (
+      this.#screen(flight).text !== '' ||
+      this.#screenLines(flight, 0).some((l) => l.includes('tap to send'))
+    );
   }
 
   /** What the flight's screen shows where Claude's prompt box belongs (prompt-box.ts). */
@@ -2667,6 +2724,7 @@ export class FlightRegistry {
   hasDraft(flightId: string): boolean {
     const flight = this.#flights.get(flightId);
     if (!flight) return false;
+    if (this.#dictates(flight)) return true;
     return flight.draftAt > 0 && this.#now() - flight.draftAt < DRAFT_MS;
   }
 
@@ -3182,6 +3240,9 @@ const WINDOWS_ENDING_MS = 2 * 60_000;
 
 /** How long unsent typing counts as a draft (see FlightRegistry.hasDraft). */
 export const DRAFT_MS = 60_000;
+/** Claude Code ends a dictation after a minute without a word, or after ten (#698); and a little. */
+export const SPOKEN_SILENCE_MS = 65_000;
+export const SPOKEN_MAX_MS = 10.5 * 60_000;
 
 /**
  * The exit code to keep for a flight. node-pty on Windows can report none: after a kill, the

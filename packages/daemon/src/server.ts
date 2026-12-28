@@ -144,6 +144,8 @@ export function createDaemonServer(token: string, withoutDefaults: DaemonService
       outcome: end === 'typed' ? 'typed, its turn ended' : 'dropped, never typed',
     });
   });
+  // Dictated to the Assistant and sent with a tap (#698): the user's own, as Enter in its tile is.
+  services.registry.onSpoken((flightId) => services.repeat.userActed(flightId));
   services.registry.onLatePrompt((flightId, text, taken) =>
     services.assistantReports.latePrompt(flightId, text, taken),
   );

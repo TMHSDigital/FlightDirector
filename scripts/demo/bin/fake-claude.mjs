@@ -169,11 +169,16 @@ function promptLine(shown = '') {
   drawInput(shown);
 }
 
+/** Under the box while it listens, as Claude Code's own footer says it. */
+let footer = '';
+
 function drawInput(shown) {
   const cols = process.stdout.columns || 80;
   const at = 2 + shown.length;
   out(`${above ? `\x1b[${above}A` : ''}\r\x1b[J${c.bold('>')} ${shown}\r\n`);
-  out(`${c.gray('─'.repeat(Math.min(48, cols - 1)))}\x1b[1A\x1b[${(at % cols) + 1}G`);
+  const under = footer ? `\r\n${c.orange('●')} ${footer}` : '';
+  out(`${c.gray('─'.repeat(Math.min(48, cols - 1)))}${under}`);
+  out(`\x1b[${footer ? 2 : 1}A\x1b[${(at % cols) + 1}G`);
   above = Math.floor(at / cols);
 }
 
@@ -516,8 +521,55 @@ const PASTE = { start: '\x1b[200~', end: '\x1b[201~' };
 let line = '';
 let pasted = null;
 
+/**
+ * Dictation (#698), when the generated settings turn it on: Space in the empty box starts it, words
+ * appear as if spoken, and the next Space sends them (three or more, as Claude Code does). There is
+ * no microphone in it. Esc drops the words; any other key ends it and leaves them.
+ */
+const given = process.argv[process.argv.indexOf('--settings') + 1];
+const talks = (() => {
+  try {
+    const { voice } = JSON.parse(readFileSync(given, 'utf8'));
+    return voice?.enabled === true && voice.mode === 'tap';
+  } catch {
+    return false;
+  }
+})();
+const SPOKEN = 'Which of my flights need me right now'.split(' ');
+let speech = null;
+
+function listen() {
+  let said = 0;
+  footer = 'REC · tap to send';
+  drawInput('');
+  speech = setInterval(() => {
+    if (said >= SPOKEN.length) return;
+    line = SPOKEN.slice(0, ++said).join(' ');
+    drawInput(line);
+  }, 250);
+}
+
+function stopListening(keep) {
+  clearInterval(speech);
+  speech = null;
+  footer = '';
+  if (!keep) line = '';
+  drawInput(line);
+}
+
 /** Takes typed characters; false once a line was submitted and the rest is dropped. */
 function keys(text) {
+  if (speech) {
+    stopListening(text !== '\x1b');
+    if (text === '\x1b') return true;
+    if (text === ' ') {
+      if (line.split(' ').length < 3) return true;
+      text = '\r';
+    }
+  } else if (talks && text === ' ' && line === '') {
+    listen();
+    return true;
+  }
   for (const ch of text) {
     if (ch === '\r') {
       const prompt = line.trim();

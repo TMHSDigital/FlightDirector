@@ -53,7 +53,7 @@ function handleClientMessage(
       registry.detach(msg.flightId, sub);
       break;
     case 'input':
-      registry.input(msg.flightId, msg.data);
+      registry.input(msg.flightId, msg.data, sub.viewer === true);
       break;
     case 'resize':
       registry.resize(msg.flightId, msg.cols, msg.rows, sub);

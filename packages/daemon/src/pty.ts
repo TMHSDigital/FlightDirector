@@ -42,7 +42,7 @@ export function createClaudeSpawner({
   }
   mkdirSync(hooksDir, { recursive: true });
 
-  return ({ flightId, cwd, args, cols, rows, hookToken, board, notes, signIn }) => {
+  return ({ flightId, cwd, args, cols, rows, hookToken, board, notes, voice, signIn }) => {
     // The sign-in flight runs Claude Code's own sign-in: no session, so no hooks, settings, or token.
     if (signIn) {
       const { file, args: loginArgs } = resolve([...AUTH_LOGIN_ARGS], cwd);
@@ -79,7 +79,11 @@ export function createClaudeSpawner({
     );
     writeFileSync(
       settingsFile,
-      JSON.stringify(hookSettings(`${base}/hooks/${flightId}`, board, statusLine()), null, 2),
+      JSON.stringify(
+        hookSettings(`${base}/hooks/${flightId}`, board, statusLine(), voice),
+        null,
+        2,
+      ),
     );
     if (board) {
       writeFileSync(mcpFile, JSON.stringify(boardMcpConfig(`${base}/mcp/${flightId}`), null, 2));

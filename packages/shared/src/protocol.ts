@@ -1196,6 +1196,8 @@ export const FlightInfo = z.object({
    * Duet, claude.ai, and the Claude app can reach it; absent when it was started without.
    */
   remote: z.string().max(200).optional(),
+  /** The Assistant only: its session was started with Claude Code's dictation on (#698). */
+  voice: z.literal(true).optional(),
   /** Claude's last message ended on a question (#571); gone with the next prompt. */
   asked: z.literal(true).optional(),
   /**

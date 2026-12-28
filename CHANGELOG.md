@@ -7,6 +7,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 ### Added
 
 - **Your own notes for the Assistant.** A box in Settings, Assistant holds what it should always know or do, such as "acme means D:\work\acme-api" or "always suggest plan mode first". It reads them each time it starts, also when it goes on with its last conversation. They change nothing about what it may do (#697).
+- **Talk to the Assistant.** With the switch on in Settings, Assistant, tap Space in its empty box, speak, and tap Space again to send. The words appear as you speak. It is Claude Code's own dictation, for the Assistant's session only: your voice is sent to Anthropic to be turned into text, and it needs Claude Code signed in with a claude.ai account. Off by default (#698).
 
 ## 1.34.2 (2026-12-27)
 

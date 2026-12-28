@@ -12,6 +12,7 @@ import { AssistantAsks } from './AssistantAsks';
 import { ASSISTANT_TITLE, AssistantMark } from './AssistantMark';
 import { type AssistantRowState, inTurn, STOP_TITLE } from './assistant';
 import { PermissionCards } from './PermissionCards';
+import { onPhone } from './phone';
 import { QuickActionStrip, RepeatLine } from './QuickActionStrip';
 import { workLine } from './rowText';
 import { SectionResize, useSectionSize } from './SectionResize';
@@ -281,6 +282,9 @@ export function AssistantListPanel({ assistant }: { assistant: AssistantInList }
                 {works ? 'Send' : 'Ask'}
               </button>
             </form>
+            {flight.voice && !onPhone && (
+              <p className="muted assistant-talk">To talk to it, press Open and tap Space there.</p>
+            )}
             <QuickActionStrip onRun={quick} disabled={busy} />
           </>
         )}

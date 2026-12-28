@@ -414,9 +414,32 @@
   max-width: 420px;
 }
 
-/* Settings, Assistant: the user's own notes for it (#697). */
-.assistant-notes {
+/* Settings, Assistant: the user's own notes for it (#697), and talking to it (#698). */
+.assistant-notes,
+.assistant-talk-settings {
   margin-top: 12px;
+}
+
+.assistant-restart {
+  align-items: center;
+}
+
+/* Under the Assistant's terminal while its session takes dictation (#698): how, in one line. */
+.assistant-talk {
+  margin: 0;
+  font-size: 12px;
+}
+
+.assistant-tile > .assistant-talk {
+  flex: none;
+  padding: 4px 12px 6px;
+  border-top: 1px solid var(--line);
+  background: var(--surface-1);
+}
+
+.assistant-talk kbd {
+  font-family: var(--font-mono);
+  color: var(--text);
 }
 
 /* The Assistant on the collapsed rail: first, apart from the flights, with its mark by its dot. */

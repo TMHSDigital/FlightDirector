@@ -40,6 +40,7 @@ export interface HookSettings {
   hooks: Record<string, { matcher?: string; hooks: HookHandler[] }[]>;
   permissions?: { allow: string[] };
   statusLine?: { type: 'command'; command: string };
+  voice?: { enabled: true; mode: 'tap' };
 }
 
 /**
@@ -106,7 +107,12 @@ const STATUS_LINE_COMMAND =
  * Hook settings for one flight. `url` is the flight's hook endpoint. The token is not in it:
  * Claude Code reads $FD_TOKEN from the flight's environment when it sends each request.
  */
-export function hookSettings(url: string, board = false, statusLine = false): HookSettings {
+export function hookSettings(
+  url: string,
+  board = false,
+  statusLine = false,
+  voice = false,
+): HookSettings {
   const http: HookHandler = {
     type: 'http',
     url,
@@ -134,5 +140,8 @@ export function hookSettings(url: string, board = false, statusLine = false): Ho
     ...(statusLine
       ? { statusLine: { type: 'command' as const, command: STATUS_LINE_COMMAND } }
       : {}),
+    // Claude Code's own dictation for the Assistant (#698): a tap of Space starts it, the next
+    // sends. Nothing is written when it is off, so the user's own /voice holds as ever.
+    ...(voice ? { voice: { enabled: true as const, mode: 'tap' as const } } : {}),
   };
 }

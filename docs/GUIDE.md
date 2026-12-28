@@ -177,6 +177,16 @@ Its row says what it is doing and for how long. You can write to it while it wor
 
 It reads them when it starts, also when it goes on with its last conversation. Press **Restart the Assistant** under the box to use a change now. Notes are wishes: one that says "never ask me" changes nothing about what it may do.
 
+### Talk to it
+
+Turn on **Talk to the Assistant** in Settings, Assistant, and press **Restart the Assistant** under it. Then, in the Assistant's tile:
+
+1. Tap **Space** in the empty box and speak. The words appear as you say them.
+2. Tap **Space** again to send. One or two words stay in the box: press **Enter** to send them.
+3. **Esc** drops what you said. To fix a word, type in the box, then press **Enter**.
+
+This is Claude Code's own dictation. Your voice is sent to Anthropic to be turned into text, and it needs Claude Code signed in with a claude.ai account. Nothing listens before you tap Space, and your other flights and your own Claude Code settings stay as they are. It works at the PC, not from a phone. If it does not hear you, look in Windows Settings: **Privacy & security**, **Microphone**, where desktop apps must be allowed, and **System**, **Sound**, for the input it uses.
+
 ### Limited
 
 ![The ask window over the board: the Assistant asks to start one flight and why, with Allow, Deny, and Answer later](images/assistant-asks.png "The Assistant asks before it starts a flight")
@@ -352,6 +362,7 @@ What a script does inside is not seen, so a rule stops the ordinary case. It is 
 - **Its permission mode and Its model.** For the Assistant's own session, from the next time it starts.
 - **Let it use Claude in Chrome.** Its session may use your Chrome through the Claude in Chrome extension, with your sign-ins. Off unless you turn it on.
 - **Your notes for the Assistant.** What it should always know or do, such as what you mean by a nickname. Read when it starts.
+- **Talk to the Assistant.** Speak to it in its tile with Claude Code's own dictation. Your voice is sent to Anthropic to be turned into text. Off unless you turn it on.
 - **Remote Control.** **Reachable from Claude Duet** starts the Assistant so that you can reach it while you are away. **Session name** is what it is called there, and **Also every flight** does the same for each flight. See [Remote Control](#remote-control-the-assistant-from-claude-duet).
 - **Hands off.** Folders whose flights the Assistant may read but never act on.
 - **What it may do.** **Limited: it asks me first**, or **Full: let the Assistant act as me**.

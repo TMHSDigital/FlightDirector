@@ -17,6 +17,13 @@ export interface OpenProgram {
 export interface Processes {
   /** A job object without limits, or null. It ends nothing when it is closed. */
   job(): Handle | null;
+  /**
+   * One for what commands start, whose programs stay in it (#771). Git Bash starts every program
+   * outside a job that lets it, so without this one most of a command would be out of the first.
+   */
+  commandJob(): Handle | null;
+  /** Hold all of a command job at Below Normal, whatever a program asks for itself, or let go. */
+  hold(job: Handle, low: boolean): boolean;
   /** Put a running program into a job; what it starts from then on is in it by itself. */
   assign(job: Handle, pid: number): boolean;
   /** The ids of the programs of a job that run now, or null when Windows does not say. */
@@ -46,6 +53,9 @@ const JOB_LIMITS_SIZE = 144;
 const JOB_LIMIT_FLAGS_AT = 16;
 /** A program that asks to start another outside the job (some browsers do) still can. */
 const BREAKAWAY_OK = 0x800;
+/** The one limit ever set: the priority class of the programs in the job. */
+const HOLD_PRIORITY = 0x20;
+const JOB_PRIORITY_AT = 56;
 const SNAPSHOT_PROCESSES = 0x2;
 /** PROCESSENTRY32W on 64 bit. */
 const ENTRY = { size: 568, pid: 8, parent: 32 };
@@ -89,6 +99,14 @@ export function windowsProcesses(): Processes {
       'int32 __stdcall NtQueryInformationProcess(void *process, int kind, void *info, uint32 size, void *got)',
     );
 
+  /** Sets all of a job's limits: these flags, and the priority class HOLD_PRIORITY means. */
+  const limit = (job: Handle, flags: number) => {
+    const limits = Buffer.alloc(JOB_LIMITS_SIZE);
+    limits.writeUInt32LE(flags, JOB_LIMIT_FLAGS_AT);
+    if (flags & HOLD_PRIORITY) limits.writeUInt32LE(BELOW_NORMAL, JOB_PRIORITY_AT);
+    return setJob(job, JOB_LIMITS, limits, limits.length) as boolean;
+  };
+
   const list = Buffer.alloc(8 + MAX_PIDS * 8);
   const accounting = Buffer.alloc(48);
   const basic = Buffer.alloc(48);
@@ -98,12 +116,12 @@ export function windowsProcesses(): Processes {
     job() {
       const job = createJob(null, null) as Handle | null;
       if (!job) return null;
-      const limits = Buffer.alloc(JOB_LIMITS_SIZE);
-      limits.writeUInt32LE(BREAKAWAY_OK, JOB_LIMIT_FLAGS_AT);
-      if (setJob(job, JOB_LIMITS, limits, limits.length)) return job;
+      if (limit(job, BREAKAWAY_OK)) return job;
       closeHandle(job);
       return null;
     },
+    commandJob: () => createJob(null, null) as Handle | null,
+    hold: (job, low) => limit(job, low ? HOLD_PRIORITY : 0),
     assign(job, pid) {
       const process = openProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, false, pid);
       if (!process) return false;

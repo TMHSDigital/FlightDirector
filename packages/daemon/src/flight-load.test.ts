@@ -15,18 +15,31 @@ import { type Processes, windowsProcesses } from './win-processes.js';
 function fakeWindows() {
   const running = new Map<number, { name: string; parent: number; low: boolean }>();
   const jobs: Set<number>[] = [];
+  const held = new Set<unknown>();
   const open = new Set<unknown>();
   let ms = 0;
   const start = (pid: number, name: string, parent: number) => {
     running.set(pid, { name, parent, low: running.get(parent)?.low ?? false });
     for (const job of jobs) if (job.has(parent)) job.add(pid);
   };
+  const job = () => {
+    const made = new Set<number>();
+    jobs.push(made);
+    open.add(made);
+    return made;
+  };
   const native: Processes = {
-    job() {
-      const job = new Set<number>();
-      jobs.push(job);
-      open.add(job);
-      return job;
+    job,
+    commandJob: job,
+    hold(job, low) {
+      if (low) held.add(job);
+      else held.delete(job);
+      // What was held low stays so until it is raised, as on Windows.
+      for (const pid of job as Set<number>) {
+        const p = running.get(pid);
+        if (p) p.low = true;
+      }
+      return true;
     },
     assign(job, pid) {
       if (!running.has(pid)) return false;
@@ -59,6 +72,12 @@ function fakeWindows() {
     use: (more: number) => {
       ms += more;
     },
+    /** A program sets its own priority, as a browser does: in vain in a job that holds it. */
+    raiseItself(pid: number) {
+      const p = running.get(pid);
+      if (p && !jobs.some((job) => held.has(job) && job.has(pid))) p.low = false;
+    },
+    held,
     low: () => [...running].filter(([, p]) => p.low).map(([pid]) => pid),
   };
 }
@@ -117,6 +136,58 @@ describe('LoadWatch', () => {
     expect(low()).toEqual([20, 21]);
     watch.receive({ type: 'low', on: false });
     expect(low()).toEqual([]);
+  });
+
+  it("knows a program whose shell copy ended before the look as a command's (#771)", () => {
+    const { watch, start, end, low } = watching();
+    start(1, 'claude.exe', 0);
+    start(10, 'node.exe', 1);
+    watch.receive({ type: 'low', on: true });
+    watch.receive({ type: 'add', id: 'f', pid: 1 });
+    // A server that came with the session, through a program that has ended.
+    start(11, 'cmd.exe', 1);
+    start(12, 'node.exe', 11);
+    end(11);
+    watch.receive({ type: 'prompted', id: 'f' });
+    start(20, 'bash.exe', 1);
+    start(21, 'bash.exe', 20);
+    start(22, 'node.exe', 21);
+    start(23, 'chrome.exe', 22);
+    end(21);
+    // Claude Code's own, started by one of its helpers.
+    start(30, 'node.exe', 1);
+    start(31, 'claude.exe', 30);
+    start(32, 'node.exe', 31);
+    end(30);
+    watch.look();
+    expect(low()).toEqual([20, 22, 23]);
+    watch.receive({ type: 'low', on: false });
+    expect(low()).toEqual([]);
+  });
+
+  it('keeps a program low that raises itself, until the setting is off (#771)', () => {
+    const { watch, start, raiseItself, low, open, held } = watching();
+    start(1, 'claude.exe', 0);
+    start(10, 'node.exe', 1);
+    watch.receive({ type: 'low', on: true });
+    watch.receive({ type: 'add', id: 'f', pid: 1 });
+    start(20, 'bash.exe', 1);
+    start(21, 'chrome.exe', 20);
+    watch.look();
+    // Its next one is in the job from its first moment, before any look.
+    start(22, 'chrome.exe', 21);
+    raiseItself(21);
+    raiseItself(22);
+    expect(low()).toEqual([20, 21, 22]);
+    watch.receive({ type: 'low', on: false });
+    expect(low()).toEqual([]);
+    watch.receive({ type: 'low', on: true });
+    raiseItself(21);
+    expect(low()).toEqual([20, 21, 22]);
+    // The flight ends: what outlives it is no longer held, and nothing stays open.
+    watch.receive({ type: 'remove', id: 'f' });
+    expect(held.size).toBe(0);
+    expect(open.size).toBe(0);
   });
 
   it('finds the claude an npm install starts from cmd.exe', () => {
@@ -306,9 +377,10 @@ describe('FlightLoad', () => {
 });
 
 describe.runIf(process.platform === 'win32')('on real programs', () => {
-  it("lowers a command's child and grandchild, and not a server beside it", async () => {
+  it("holds a command's child and grandchild low, and not a server beside it", async () => {
     // A stand-in for claude: it runs a command in PowerShell and a server beside it, once told to.
-    const grandchild = `console.log('grandchild',process.pid);setInterval(()=>{},1e3)`;
+    // The grandchild asks for more all the time, as a browser's own programs do (#771).
+    const grandchild = `console.log('grandchild',process.pid);setInterval(()=>{try{require('os').setPriority(-7)}catch{}},20)`;
     const child = `require('child_process').spawn(process.execPath,['-e',${JSON.stringify(grandchild)}],{stdio:'inherit',windowsHide:true});console.log('child',process.pid);setInterval(()=>{},1e3)`;
     const claude = `process.stdin.once('data',()=>{const {spawn}=require('child_process');const o={stdio:['ignore','inherit','inherit'],windowsHide:true};
       spawn('powershell.exe',['-NoProfile','-Command','Start-Sleep 1; & $env:FD_NODE -e $env:FD_CHILD'],o);
@@ -337,24 +409,25 @@ describe.runIf(process.platform === 'win32')('on real programs', () => {
       });
       root.stdin?.write('go\n');
       await vi.waitFor(() => expect(pids.size).toBe(3), { timeout: 25_000, interval: 50 });
-      const { PRIORITY_BELOW_NORMAL, PRIORITY_NORMAL } = os.constants.priority;
+      const { PRIORITY_BELOW_NORMAL, PRIORITY_ABOVE_NORMAL } = os.constants.priority;
       const priority = (who: string) => os.getPriority(pids.get(who) as number);
-      expect([priority('child'), priority('grandchild')]).toEqual([
-        PRIORITY_NORMAL,
-        PRIORITY_NORMAL,
-      ]);
+      // Below Normal when a flight runs these tests: it holds them there.
+      const normal = os.getPriority(root.pid as number);
+      const above = normal === PRIORITY_BELOW_NORMAL ? normal : PRIORITY_ABOVE_NORMAL;
+      expect(priority('child')).toBe(normal);
+      await vi.waitFor(() => expect(priority('grandchild')).toBe(above), { timeout: 5000 });
       watch.receive({ type: 'low', on: true });
       watch.look();
       expect([priority('child'), priority('grandchild')]).toEqual([
         PRIORITY_BELOW_NORMAL,
         PRIORITY_BELOW_NORMAL,
       ]);
-      expect([priority('server'), os.getPriority(root.pid as number)]).toEqual([
-        PRIORITY_NORMAL,
-        PRIORITY_NORMAL,
-      ]);
+      await new Promise((r) => setTimeout(r, 200));
+      expect(priority('grandchild')).toBe(PRIORITY_BELOW_NORMAL);
+      expect([priority('server'), os.getPriority(root.pid as number)]).toEqual([normal, normal]);
       watch.receive({ type: 'low', on: false });
-      expect(priority('grandchild')).toBe(PRIORITY_NORMAL);
+      expect(priority('child')).toBe(normal);
+      await vi.waitFor(() => expect(priority('grandchild')).toBe(above), { timeout: 5000 });
     } finally {
       clearInterval(timer);
       const all = native.all();

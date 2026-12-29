@@ -20,6 +20,8 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ### Fixed
 
+- **Browsers and tests that flights start stay at low priority.** Some programs raise their own priority, browsers above all, and so took the CPU from your programs. With **Run what flights start at low priority** on, Windows now keeps them low (#771).
+- A flight's CPU, and the check for programs still running before it goes to sleep, now count what its commands start through Git Bash (#771).
 - **A flight stopped by the usage limit or an overloaded Claude no longer looks done.** It says "stopped" in amber, in the list, on its tile, and everywhere else (#731).
 - A flight's buttons no longer show through the heading of the flight list, and asking "Stop?" no longer hides the flight's name (#732, #751).
 - Tab names stay readable beside each other, and terminals in quiet tiles are easier to read (#734, #735).

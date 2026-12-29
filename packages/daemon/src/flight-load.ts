@@ -57,6 +57,13 @@ export function descendants(
 interface Watched {
   root: number;
   job: Handle;
+  /**
+   * Jobs inside the first for what its commands started, the first made with the first of them,
+   * so that Git Bash's programs stay the flight's. With the setting on, Windows keeps them at
+   * Below Normal there, also one that raises itself, as browsers do (#771). One is enough for most: a program that is in a job of its parent's own as well, as
+   * those Node starts are, cannot join its parent's here, and gets the next.
+   */
+  commands: Handle[];
   programs: Map<number, OpenProgram & { command: boolean; early: boolean }>;
   /** Whether it has taken a prompt yet: a program there before that is one of the session's own. */
   prompted: boolean;
@@ -111,7 +118,7 @@ export class LoadWatch {
     // What it started before it was in the job: with an npm install, claude itself.
     for (const child of descendants(pid, native.all())) native.assign(job, child);
     this.#flights.set(id, {
-      ...{ root: pid, job, programs: new Map(), readings: [], shown: 0 },
+      ...{ root: pid, job, commands: [], programs: new Map(), readings: [], shown: 0 },
       ...{ prompted: false, running: null },
     });
   }
@@ -128,6 +135,11 @@ export class LoadWatch {
     if (!flight) return;
     this.#flights.delete(id);
     for (const p of flight.programs.values()) this.#native.close(p.handle);
+    // Its programs may outlive it, and a job nobody can reach would hold them for good.
+    for (const job of flight.commands) {
+      if (this.#low) this.#native.hold(job, false);
+      this.#native.close(job);
+    }
     this.#native.close(flight.job);
   }
 
@@ -135,6 +147,7 @@ export class LoadWatch {
     if (on === this.#low) return;
     this.#low = on;
     for (const flight of this.#flights.values()) {
+      for (const job of flight.commands) this.#native.hold(job, on);
       this.#setPriority(flight);
       if (on) continue;
       // What a low one started since the last look is low too. Its parent is not any more, so what
@@ -150,6 +163,16 @@ export class LoadWatch {
       if (this.#low) this.#native.lower(p.handle);
       else this.#native.raise(p.handle);
     }
+  }
+
+  /** Put a program of a command into the flight's job for those, or a next one if refused. */
+  #keep(flight: Watched, pid: number): void {
+    if (flight.commands.some((job) => this.#native.assign(job, pid))) return;
+    const job = this.#native.commandJob();
+    if (!job) return;
+    if (this.#low) this.#native.hold(job, true);
+    if (this.#native.assign(job, pid)) flight.commands.push(job);
+    else this.#native.close(job);
   }
 
   /** One look: new programs are lowered if a command started them, and the CPU is read. */
@@ -188,6 +211,8 @@ export class LoadWatch {
       const p = programs.get(pid);
       if (!p || !ofCommand(flight, pid)) continue;
       p.command = true;
+      this.#keep(flight, pid);
+      // Also when Windows refused the job: it is then lowered this once.
       if (this.#low) this.#native.lower(p.handle);
     }
   }
@@ -207,7 +232,11 @@ export class LoadWatch {
   }
 }
 
-/** Whether a command started the program: it is Claude Code's shell for one, or under one. */
+/**
+ * Whether a command started the program: it is Claude Code's shell for one, or under one. Git
+ * Bash starts a program from a copy of itself that ends at once, so one that came after the first
+ * prompt and whose own parent is gone is a command's too (#771), but for Claude Code's own.
+ */
 function ofCommand({ root, programs }: Watched, pid: number): boolean {
   // An npm install runs claude from a cmd.exe of its own.
   const shim = programs.get(root)?.name === 'cmd.exe';
@@ -218,6 +247,7 @@ function ofCommand({ root, programs }: Watched, pid: number): boolean {
     const p = programs.get(at);
     if (!p || at === root) return false;
     if (p.command) return true;
+    if (!programs.has(p.parent)) return !p.early && p.name !== 'claude.exe';
     if (SHELLS.has(p.name)) {
       if (isClaude(p.parent)) return true;
       // Claude Code starts PowerShell through a cmd.exe that sets the code page.

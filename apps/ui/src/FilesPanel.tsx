@@ -199,7 +199,7 @@ export function FilesPanel({
   return (
     <div className="files">
       <input
-        className="go-to-file"
+        className="small go-to-file"
         type="search"
         aria-label="Go to file"
         title="Type part of a file's path to find it, then Enter to open it"

@@ -39,6 +39,10 @@ export function FindInFiles({
     setFound(null);
   }, [flightId]);
 
+  const clear = () => {
+    asked.current++;
+    setFound(null);
+  };
   const search = () => {
     const q = query.trim();
     if (q.length < FIND_QUERY.min) return;
@@ -54,20 +58,25 @@ export function FindInFiles({
     <div className="find-in-files">
       <div className="find-row">
         <input
+          className="small"
           type="search"
           aria-label="Find in files"
           title="Type text to find in this flight's files, then Enter. Ignored and binary files are left out."
           placeholder="Find in files"
           maxLength={FIND_QUERY.max}
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            // An empty box shows no results, and a search still on its way is dropped (#765).
+            if (e.target.value === '') clear();
+          }}
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
               e.preventDefault();
               search();
             } else if (e.key === 'Escape') {
               setQuery('');
-              setFound(null);
+              clear();
             }
           }}
         />

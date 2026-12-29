@@ -11,6 +11,7 @@ import { type GitApi, GitPanel, type OpenDiff } from './GitPanel';
 import { flightLabel, SIDE_PANEL_MIN, sidePanelMax, sidePanelWidth } from './layout';
 import { onPhone } from './phone';
 import { StatusDot } from './StatusDot';
+import { shownStatus } from './shownStatus';
 import { useBoard } from './store';
 
 export const SIDE_PANEL_DEFAULT: GitPanelState = { open: true, width: 360, view: 'git' };
@@ -166,7 +167,7 @@ export const SidePanel = memo(function SidePanel({
           className={`panel-flight ${pinned ? 'pinned' : ''}`}
           style={flight ? ({ '--accent': flight.color } as CSSProperties) : undefined}
         >
-          {flight && <StatusDot status={flight.status} />}
+          {flight && <StatusDot status={shownStatus(flight)} />}
           <select
             aria-label="Flight the panel shows"
             title="Whose files and git the panel shows. Picking a flight pins the panel to it."
@@ -183,7 +184,7 @@ export const SidePanel = memo(function SidePanel({
           {flight && (
             <button
               type="button"
-              className="panel-pin"
+              className="small panel-pin"
               aria-pressed={pinned}
               title={
                 pinned

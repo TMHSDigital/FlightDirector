@@ -69,6 +69,7 @@ export function ImageView({
         </span>
         <button
           type="button"
+          className={fit ? 'small' : 'small on'}
           aria-pressed={!fit}
           title={
             fit

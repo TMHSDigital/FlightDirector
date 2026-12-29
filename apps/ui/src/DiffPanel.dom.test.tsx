@@ -2,7 +2,7 @@
 import type { LayoutsState } from '@fd/shared';
 import { act } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import DiffPanel from './DiffPanel';
+import DiffPanel, { oneSided } from './DiffPanel';
 import type { GitApi } from './GitPanel';
 import { useBoard } from './store';
 import { click, render } from './testDom';
@@ -68,6 +68,22 @@ function show(layouts: LayoutsState = { last: null, saved: [] }, showViewBar = t
     [...view.host.querySelectorAll('button')].find((b) => b.textContent?.trim() === text);
   return { ...view, button };
 }
+
+describe('oneSided (#764)', () => {
+  const text = (original: string, modified: string) => ({
+    original: { text: original },
+    modified: { text: modified },
+  });
+  it('is a new file with added lines only, and a deleted one with removed lines only', () => {
+    expect(oneSided(text('', 'a\n'))).toEqual({ side: 'added', text: 'a\n' });
+    expect(oneSided(text('a\n', ''))).toEqual({ side: 'removed', text: 'a\n' });
+  });
+  it('is none of a changed file, an empty one, or one that is not text', () => {
+    expect(oneSided(text('a\n', 'b\n'))).toBeNull();
+    expect(oneSided(text('', ''))).toBeNull();
+    expect(oneSided({ original: { text: '' }, modified: { binary: true } })).toBeNull();
+  });
+});
 
 describe('DiffPanel diff view', () => {
   beforeEach(() => {

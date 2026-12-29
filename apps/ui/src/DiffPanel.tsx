@@ -17,6 +17,107 @@ function why(side: FileText): string | null {
   return null;
 }
 
+/** The lines selected in an editor (or its cursor's line), told as they change (#301). */
+function onLines(
+  editor: monaco.editor.ICodeEditor,
+  told: () => ((lines: { start: number; end: number; text: string }) => void) | undefined,
+): monaco.IDisposable {
+  return editor.onDidChangeCursorSelection(({ selection: s }) => {
+    const model = editor.getModel();
+    const tell = told();
+    if (!model || !tell) return;
+    const start = s.startLineNumber;
+    // A selection that ends at the start of a line does not take that line.
+    const end =
+      s.endLineNumber > start && s.endColumn === 1 ? s.endLineNumber - 1 : s.endLineNumber;
+    const text = model.getValueInRange({
+      startLineNumber: start,
+      startColumn: 1,
+      endLineNumber: end,
+      endColumn: model.getLineMaxColumn(end),
+    });
+    tell({ start, end, text });
+  });
+}
+
+/** Which side alone has text: a new file's diff only adds lines, a deleted one's only removes them. */
+export function oneSided(diff: DiffResponse): { side: 'added' | 'removed'; text: string } | null {
+  if (!('text' in diff.original) || !('text' in diff.modified)) return null;
+  const { original, modified } = diff;
+  if (original.text === '' && modified.text !== '') return { side: 'added', text: modified.text };
+  if (modified.text === '' && original.text !== '') return { side: 'removed', text: original.text };
+  return null;
+}
+
+/**
+ * A new or a deleted file, every line of it added or removed (#764). Monaco's diff editor counts
+ * an empty side as one empty line, and shows that line as removed (or added) too.
+ */
+function WholeFile({
+  side,
+  text,
+  path,
+  told,
+}: {
+  side: 'added' | 'removed';
+  text: string;
+  path: string;
+  told: () => ((lines: { start: number; end: number; text: string }) => void) | undefined;
+}) {
+  const host = useRef<HTMLDivElement>(null);
+  const editor = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
+  const [marks, setMarks] = useState<monaco.editor.IEditorDecorationsCollection | null>(null);
+  const latestTold = useRef(told);
+  latestTold.current = told;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: made once; its text is set below
+  useEffect(() => {
+    if (!host.current) return;
+    const ed = monaco.editor.create(host.current, {
+      model: monaco.editor.createModel(text, languageFor(path)),
+      readOnly: true,
+      automaticLayout: true,
+      theme: 'fd-dark',
+      minimap: { enabled: false },
+      scrollBeyondLastLine: false,
+      renderLineHighlight: 'none',
+      renderFinalNewline: 'off',
+      fontFamily: EDITOR_FONT,
+      fontSize: currentFontSize(),
+    });
+    editor.current = ed;
+    setMarks(ed.createDecorationsCollection());
+    const lines = side === 'added' ? onLines(ed, () => latestTold.current()) : null;
+    return () => {
+      lines?.dispose();
+      const model = ed.getModel();
+      ed.dispose();
+      model?.dispose();
+      editor.current = null;
+    };
+  }, []);
+  useEditorFontSize(editor);
+  useEffect(() => {
+    const model = editor.current?.getModel();
+    if (!model || !marks) return;
+    if (model.getValue() !== text) model.setValue(text);
+    // The empty line after a last line break is no line of the file.
+    const last = model.getLineCount() - (text.endsWith('\n') ? 1 : 0);
+    const kind = side === 'added' ? 'insert' : 'delete';
+    marks.set([
+      {
+        range: new monaco.Range(1, 1, Math.max(1, last), 1),
+        options: {
+          isWholeLine: true,
+          className: `line-${kind}`,
+          marginClassName: `gutter-${kind}`,
+          linesDecorationsClassName: `${kind}-sign codicon codicon-diff-${side === 'added' ? 'insert' : 'remove'}`,
+        },
+      },
+    ]);
+  }, [marks, text, side]);
+  return <div ref={host} className="diff-editor" data-side={side} />;
+}
+
 /**
  * A read-only Monaco diff of one file. Working tree diffs follow the repo as it changes, while
  * the tab is shown; a hidden tab catches up once it is shown again.
@@ -121,22 +222,7 @@ export default function DiffPanel({
     });
     editor.current = ed;
     // The lines selected on the changed side (or the cursor's line), for a review comment (#301).
-    const changed = ed.getModifiedEditor();
-    const selection = changed.onDidChangeCursorSelection(({ selection: s }) => {
-      const model = changed.getModel();
-      if (!model || !onSelectRef.current) return;
-      const start = s.startLineNumber;
-      // A selection that ends at the start of a line does not take that line.
-      const end =
-        s.endLineNumber > start && s.endColumn === 1 ? s.endLineNumber - 1 : s.endLineNumber;
-      const text = model.getValueInRange({
-        startLineNumber: start,
-        startColumn: 1,
-        endLineNumber: end,
-        endColumn: model.getLineMaxColumn(end),
-      });
-      onSelectRef.current({ start, end, text });
-    });
+    const selection = onLines(ed.getModifiedEditor(), () => onSelectRef.current);
     return () => {
       selection.dispose();
       const model = ed.getModel();
@@ -180,19 +266,25 @@ export default function DiffPanel({
     });
   }, [diff, params.spec.path]);
 
+  const whole = diff && oneSided(diff);
   const note = error ?? (diff ? (why(diff.original) ?? why(diff.modified)) : null);
   return (
     <div className="diff">
       {(onEdit || showViewBar) && (
         <div className="editor-bar">
           {onEdit && (
-            <button type="button" onClick={onEdit} title="Open this file in the editor">
+            <button
+              type="button"
+              className="small"
+              onClick={onEdit}
+              title="Open this file in the editor"
+            >
               Edit file
             </button>
           )}
-          {showViewBar && (
+          {showViewBar && !whole && (
             <>
-              <fieldset className="seg">
+              <fieldset className="seg small">
                 <legend className="sr-only">Diff view</legend>
                 <button
                   type="button"
@@ -219,7 +311,7 @@ export default function DiffPanel({
               </fieldset>
               <button
                 type="button"
-                className={hideUnchanged ? 'on' : ''}
+                className={hideUnchanged ? 'small on' : 'small'}
                 aria-pressed={hideUnchanged}
                 title="Hide the lines that did not change"
                 onClick={() => patchLayouts({ diffHideUnchanged: !hideUnchanged })}
@@ -248,7 +340,16 @@ export default function DiffPanel({
           )}
         </p>
       )}
-      <div ref={host} className="diff-editor" hidden={note !== null} />
+      {whole && note === null && (
+        <WholeFile
+          key={whole.side}
+          side={whole.side}
+          text={whole.text}
+          path={params.spec.path}
+          told={() => onSelectRef.current}
+        />
+      )}
+      <div ref={host} className="diff-editor" hidden={note !== null || whole !== null} />
     </div>
   );
 }

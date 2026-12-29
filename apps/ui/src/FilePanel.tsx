@@ -377,25 +377,28 @@ function TextFilePanel({
         </div>
       )}
       {markdown && !note && (
-        // biome-ignore lint/a11y/useSemanticElements: a labelled row of toggle buttons, not a form fieldset
-        <div className="editor-bar markdown-modes" role="group" aria-label="Show the file as">
-          {(
-            [
-              ['edit', 'Edit', 'Only the text, to edit'],
-              ['split', 'Split', 'The text on the left, rendered on the right'],
-              ['preview', 'Preview', 'Only the rendered file'],
-            ] as const
-          ).map(([m, label, tip]) => (
-            <button
-              key={m}
-              type="button"
-              title={tip}
-              aria-pressed={mode === m}
-              onClick={() => setMode(m)}
-            >
-              {label}
-            </button>
-          ))}
+        <div className="editor-bar">
+          <fieldset className="seg small markdown-modes">
+            <legend className="sr-only">Show the file as</legend>
+            {(
+              [
+                ['edit', 'Edit', 'Only the text, to edit'],
+                ['split', 'Split', 'The text on the left, rendered on the right'],
+                ['preview', 'Preview', 'Only the rendered file'],
+              ] as const
+            ).map(([m, label, tip]) => (
+              <button
+                key={m}
+                type="button"
+                className={mode === m ? 'on' : ''}
+                title={tip}
+                aria-pressed={mode === m}
+                onClick={() => setMode(m)}
+              >
+                {label}
+              </button>
+            ))}
+          </fieldset>
         </div>
       )}
       <div className={`file-body markdown-${markdown ? mode : 'edit'}`} hidden={note !== null}>

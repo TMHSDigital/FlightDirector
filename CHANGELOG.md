@@ -4,6 +4,10 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+## 1.36.1 (2026-12-29)
+
+Permission prompts really wait for you now, and four small fixes.
+
 - **Permission prompts now really wait for you.** In a flight that otherwise asks nothing, Claude Code gives you two minutes for some permissions, such as a removal its safety check stops, and then blocks the call. FlightDirector was meant to stop that countdown since 1.33.0, but in the installed app it never did: Claude Code draws its prompts slightly differently there, and FlightDirector did not recognize them. Now it does, and it stops the countdown of such a removal even when it cannot read the prompt. The prompt waits until you answer, or for the time you chose in **Settings**, Claude Code (#718).
 - **A flight keeps its pull request on its row when git is slow.** On a very busy disk the pull request could vanish for a few minutes, and if its checks failed just then, you were not told (#782).
 - **The Assistant is told which prompt a report is about.** Its reports now quote the first words of the prompt, and say whether a prompt that was never sent was cancelled, or the turn it waited for was stopped or failed (#783).

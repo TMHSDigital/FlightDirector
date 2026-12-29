@@ -4,16 +4,14 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
-### Added
+## 1.36.0 (2026-12-28)
 
-- **Start flights without your MCP servers.** A choice in the Launch dialog, and in Settings, Repos for every flight in a repo. Claude Code starts all your MCP servers for each flight; without them a flight has a few programs instead of about 20, takes less memory, and can't use their tools. Off unless you turn it on (#777).
+A new look for Settings and for what waits on you, many visual fixes, and much less load on your PC while flights work.
 
-### Changed
+### What you will notice first
 
-- **Terminals take much less of the CPU while flights work.** They are drawn with the graphics card: five working flights on screen took about a third of what they did. Letters sit a little closer together. Settings, Font size has a switch for it (#774).
-- **Low priority covers the disk too.** With **Run what flights start at low priority** on, builds and tests also let your own programs read and write first (#773).
+- **Settings in five groups.** You, Flights, Assistant, Devices and apps, and FlightDirector, each with its pages as tabs, and a search box that jumps straight to any setting. Settings opens where you left it, and the command palette now finds every setting too. Quick actions and the Assistant log have pages of their own (#769).
 - **Waiting on you, one at a time.** What waits on you now opens in the middle of the board: one card with room to read it, what the flight did before, and the others in a list beside it. After an answer the next one comes up, and the buttons never move, so you can go through many without moving the mouse. A double click never answers two. Open it from **Waiting on you** in the flight list or with `Ctrl+Alt+P`; Esc brings the tiles back as they were (#770).
-- **Settings in five groups.** You, Flights, Assistant, Devices and apps, and FlightDirector, each with its pages as tabs. Settings opens where you left it, and the command palette now finds every setting too. Quick actions and the Assistant log have pages of their own (#769).
 - **One set of sizes for the whole app.** Buttons, text boxes, menus, tick boxes, headings, and the space between them now come from one scale, so things in one row line up and the same kind of button looks the same everywhere (#741, #742, #752, #753, #754, #755, #763, #772).
 - **Flights that matter come first, in the same order everywhere.** The list sorted by status, the list view, the switcher, missions, and "next flight" go by: needs you, crashed or stopped, done, working, then the rest (#739).
 - **Room for your flights in a low window.** The list always keeps about three flights in sight. What waits on you takes one short line each. What a command may do ("deletes or overwrites") now stands above it (#730, #733).
@@ -24,13 +22,24 @@ What changed in each FlightDirector release, newest first. Versions match the in
 - **Cancel is beside the main button** at the bottom right of every dialog that does something (#758).
 - **Files and Git.** A changed file takes one line. Go to file and Find in files are the same size, and Edit, Split, and Preview are one switch (#746, #766, #767).
 
-### Fixed
+### Lighter on your PC
 
-- Idle flights no longer run git every two minutes to look for their pull request (#780).
-- The plan's usage is reported about once a minute for all flights together, not after every message of each one, so fewer programs start while flights work. What is shown can be up to a minute old (#779).
-- The pulsing dot of a working flight no longer makes the window draw 60 times a second; it costs less than half the CPU it did (#778).
+Measured on one PC, before and after. Yours will differ.
+
+- **Terminals are now drawn with the graphics card.** Five working flights on screen took 12% of one processor core, down from 42%. Letters are as sharp as before but sit slightly closer together. If you prefer the old spacing, turn off **Draw terminals with the graphics card** in Settings, Font size; it changes at once. A PC whose graphics card can't do it draws them as before (#774).
+- **Low priority covers the disk too.** Builds and tests that flights start now let your own programs read and write first. On a busy hard disk, the slowest reads of another program (one in twenty) took 47 to 67 ms or more, where it was 89 to 130 ms (#773).
 - **Browsers and tests that flights start stay at low priority.** Some programs raise their own priority, browsers above all, and so took the CPU from your programs. With **Run what flights start at low priority** on, Windows now keeps them low (#771).
 - A flight's CPU, and the check for programs still running before it goes to sleep, now count what its commands start through Git Bash (#771).
+- The pulsing dot of a working flight costs less: with five quiet flights at work, the window took 4.9% of a core, down from 8.6% (#778).
+- The plan's usage is reported about once a minute for all flights together, not after every message of each one: 5 reports where there were 35 in a test with five flights. What is shown can be up to a minute old (#779).
+- Idle flights no longer run git every two minutes to look for their pull request: 12 runs an hour for five flights, down from 447 (#780).
+
+### Added
+
+- **Start flights without your MCP servers.** A choice in the Launch dialog, and in Settings, Repos for every flight in a repo. Claude Code starts all your MCP servers for each flight; without them a flight has a few programs instead of about 20, takes less memory, and can't use their tools. Off unless you turn it on (#777).
+
+### Fixed
+
 - **A flight stopped by the usage limit or an overloaded Claude no longer looks done.** It says "stopped" in amber, in the list, on its tile, and everywhere else (#731).
 - A flight's buttons no longer show through the heading of the flight list, and asking "Stop?" no longer hides the flight's name (#732, #751).
 - Tab names stay readable beside each other, and terminals in quiet tiles are easier to read (#734, #735).

@@ -7,17 +7,17 @@
   height: 100%;
   box-sizing: border-box;
   overflow-y: auto;
-  padding: 14px 16px 24px;
+  padding: var(--space-3) var(--space-4) var(--space-5);
   background: var(--surface-1);
   color: var(--text-2);
-  font-size: 13px;
+  font-size: var(--text-base);
 }
 
 .mission-panel header h2 {
   margin: 0;
   overflow: hidden;
   color: var(--text);
-  font-size: 16px;
+  font-size: var(--text-title);
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -32,30 +32,30 @@
 }
 
 .mission-goal {
-  margin: 4px 0 6px;
+  margin: var(--space-1) 0 var(--space-2);
   color: var(--text);
   white-space: pre-wrap;
 }
 
 .mission-panel .mission-phase {
   padding: 0;
-  font-size: 12px;
+  font-size: var(--text-small);
 }
 
 .mission-panel section {
-  margin-top: 16px;
+  margin-top: var(--space-4);
 }
 
 .mission-panel h3 {
-  margin: 0 0 6px;
+  margin: 0 0 var(--space-2);
   color: var(--text-3);
-  font-size: 12px;
+  font-size: var(--text-small);
   font-weight: 600;
 }
 
 .mission-panel .plan-card,
 .mission-panel .permission-cards {
-  margin: 12px 0 0;
+  margin: var(--space-3) 0 0;
 }
 
 .mission-crew {
@@ -65,14 +65,14 @@
 }
 
 .mission-crew li {
-  padding: 6px 0;
+  padding: var(--space-2) 0;
   border-top: 1px solid var(--line);
 }
 
 .mission-crew button {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   padding: 0;
   border: none;
   background: none;
@@ -95,7 +95,7 @@
 
 .crew-state {
   color: var(--text-3);
-  font-size: 12px;
+  font-size: var(--text-small);
 }
 
 .crew-task {
@@ -107,7 +107,7 @@
   overflow: hidden;
   color: var(--text-3);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--text-small);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -117,7 +117,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 /* Mission history: a past mission's name, and below it its repo, how it ended, and the day. */
@@ -125,17 +125,17 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: var(--space-2);
 }
 
 .mission-history .history-filter {
-  padding: 4px 0 2px;
+  padding: var(--space-1) 0 2px;
 }
 
 .mission-history .history-filter input {
   width: 100%;
-  padding: 3px 8px;
-  font-size: 12px;
+  padding: var(--space-1) var(--space-2);
+  font-size: var(--text-small);
 }
 
 .mission-history li {
@@ -154,21 +154,21 @@
   max-width: 100%;
   overflow: hidden;
   color: var(--text-3);
-  font-size: 11px;
+  font-size: var(--text-small);
   font-variant-numeric: tabular-nums;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .mission-history .history-none {
-  margin: 4px 0 0;
-  font-size: 12px;
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-small);
 }
 
 /* Remove from history asks first, in place (#444). */
 .mission-forget-confirm {
-  margin: 8px 0;
-  padding: 10px 12px;
+  margin: var(--space-2) 0;
+  padding: var(--space-2) var(--space-3);
   border: 1px solid var(--amber);
   border-radius: var(--radius);
   background: var(--surface-2);
@@ -178,14 +178,14 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  font-size: 12px;
+  font-size: var(--text-small);
 }
 
 .mission-log li {
   display: grid;
   grid-template-columns: auto 72px 1fr;
-  gap: 8px;
-  padding: 3px 0;
+  gap: var(--space-2);
+  padding: var(--space-1) 0;
   border-top: 1px solid var(--line);
 }
 
@@ -211,7 +211,7 @@
 @container mission-panel (max-width: 460px) {
   .mission-log li {
     grid-template-columns: auto 1fr;
-    gap: 0 8px;
+    gap: 0 var(--space-2);
   }
 
   .mission-log .log-text {
@@ -220,7 +220,7 @@
 
   .mission-log .log-when,
   .mission-log .log-kind {
-    font-size: 11px;
+    font-size: var(--text-small);
   }
 }
 
@@ -258,10 +258,10 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 3px;
+  gap: var(--space-1);
   min-width: 0;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--text-small);
 }
 
 /* The Mission form's goal templates: one click fills the goal. */
@@ -269,44 +269,44 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  margin: 6px 0 4px;
-  font-size: 12px;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 var(--space-1);
+  font-size: var(--text-small);
 }
 
 .mission-templates button {
-  padding: 2px 9px;
+  padding: 2px var(--space-2);
   border-radius: 999px;
   min-height: var(--control-h-sm);
   font-weight: 400;
 }
 
 .mission-filled {
-  margin: 4px 0 0;
-  font-size: 11px;
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-small);
 }
 
 /* Settings, Missions: standing instructions and the templates. */
 .mission-templates-settings {
-  margin-top: 10px;
+  margin-top: var(--space-3);
 }
 
 .mission-templates-settings h4 {
-  margin: 12px 0 2px;
-  font-size: 12px;
+  margin: var(--space-3) 0 2px;
+  font-size: var(--text-small);
   font-weight: 600;
 }
 
 .settings-field {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: var(--space-1);
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--text-small);
 }
 
 .template-list {
-  margin: 6px 0;
+  margin: var(--space-2) 0;
   padding: 0;
   list-style: none;
 }
@@ -314,17 +314,17 @@
 .template-list li {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 3px 0;
+  gap: var(--space-2);
+  padding: var(--space-1) 0;
   border-top: 1px solid var(--line);
-  font-size: 12px;
+  font-size: var(--text-small);
 }
 
 .template-builtin {
   display: flex;
   flex: none;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
 }
 
 .template-name {
@@ -345,8 +345,8 @@
 .template-editor {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  margin-top: 6px;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
 }
 
 /* A mission's plan waits for you: a pointer to the mission view, where it is reviewed (#255). */
@@ -354,13 +354,13 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 6px;
-  margin: 4px 14px 8px;
-  padding: 8px 10px;
+  gap: var(--space-2);
+  margin: var(--space-1) var(--space-3) var(--space-2);
+  padding: var(--space-2) var(--space-3);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius);
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--text-small);
 }
 
 /* Show in tile... (#260): each tile numbered over a dimmed board, to click or press its number. */
@@ -377,13 +377,13 @@
   left: 50%;
   z-index: 1;
   margin: 0;
-  padding: 6px 12px;
+  padding: var(--space-2) var(--space-3);
   transform: translateX(-50%);
   background: var(--surface-3);
   color: var(--text);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius);
-  font-size: 13px;
+  font-size: var(--text-base);
 }
 
 .tile-picker-tile {
@@ -436,28 +436,29 @@
 
 /* Review all (#262): every diff of a flight's changes in one tab. */
 .git-sections .review-all {
-  margin: 2px 14px 6px;
-  font-size: 12px;
+  margin: 2px var(--space-3) var(--space-2);
+  padding: 0;
+  font-size: var(--text-small);
 }
 
 .review {
   height: 100%;
   overflow-y: auto;
-  padding: 8px 12px 24px;
-  font-size: 12px;
+  padding: var(--space-2) var(--space-3) var(--space-5);
+  font-size: var(--text-small);
 }
 
 .review-head {
   display: flex;
   align-items: center;
-  gap: 12px;
-  margin-bottom: 6px;
+  gap: var(--space-3);
+  margin-bottom: var(--space-2);
   color: var(--text-2);
 }
 
 .review-index {
-  margin: 0 0 12px;
-  padding-left: 22px;
+  margin: 0 0 var(--space-3);
+  padding-left: var(--space-5);
   columns: 2 240px;
 }
 
@@ -470,7 +471,7 @@
 }
 
 .review section {
-  margin-bottom: 8px;
+  margin-bottom: var(--space-2);
   border: 1px solid var(--line);
   border-radius: var(--radius);
 }
@@ -478,9 +479,9 @@
 .review-file {
   display: flex;
   align-items: baseline;
-  gap: 8px;
+  gap: var(--space-2);
   width: 100%;
-  padding: 6px 10px;
+  padding: var(--space-2) var(--space-3);
   background: var(--surface-2);
   color: var(--text);
   border: none;
@@ -500,24 +501,24 @@
 
 /* Comments on a file's lines, and the box to add one, under its diff (#301). */
 .review-comments {
-  margin: 4px 12px;
+  margin: var(--space-1) var(--space-3);
   padding: 0;
   list-style: none;
-  font-size: 12px;
+  font-size: var(--text-small);
 }
 
 .review-comments li {
   display: flex;
   align-items: baseline;
-  gap: 6px;
+  gap: var(--space-2);
   padding: 2px 0;
 }
 
 .review-comment-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  margin: 4px 12px 10px;
+  gap: var(--space-2);
+  margin: var(--space-1) var(--space-3) var(--space-3);
 }
 
 .review-comment-row input {
@@ -564,9 +565,9 @@
 .clone-form {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin: 8px 0 4px;
-  padding: 12px;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 var(--space-1);
+  padding: var(--space-3);
   background: var(--surface-0);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius);
@@ -586,13 +587,13 @@
 .clone-repos {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
 }
 
 .clone-repos ul {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: var(--space-1);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -601,15 +602,15 @@
 .clone-repo {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   min-height: var(--control-h-sm);
-  padding: 0 8px;
+  padding: 0 var(--space-2);
   background: var(--surface-2);
   color: var(--text-2);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--text-small);
   cursor: pointer;
 }
 
@@ -622,18 +623,26 @@
 
 .clone-repo .tag {
   color: var(--text-3);
-  font-size: 11px;
+  font-size: var(--text-tiny);
 }
 
 .clone-where {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 8px;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+/* The folder and its button on the line of the box beside them (#760). */
+.clone-into {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-h);
 }
 
 .clone-where > .launch-field {
-  flex: 1 1 200px;
+  flex: 1 1 260px;
   min-width: 0;
 }
 
@@ -644,18 +653,13 @@
 .clone-progress {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-2);
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--text-small);
 }
 
 .clone-progress progress {
   flex: 1;
   height: 6px;
   accent-color: var(--fd-primary);
-}
-
-.clone-actions {
-  display: flex;
-  gap: 6px;
 }

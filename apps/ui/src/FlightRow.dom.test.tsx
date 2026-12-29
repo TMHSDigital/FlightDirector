@@ -293,7 +293,7 @@ const menuItem = (label: string) => {
   return item;
 };
 const stopButton = (id: string) =>
-  find('.row-quick .row-action:not(.row-more)', rowOf(id).closest('li') as HTMLElement);
+  find('.row-quick .small:not(.row-more)', rowOf(id).closest('li') as HTMLElement);
 
 describe('a question on a flight row', () => {
   beforeEach(() => {

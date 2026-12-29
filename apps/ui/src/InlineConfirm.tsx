@@ -81,7 +81,7 @@ export function InlineConfirm({
       <button
         ref={yes}
         type="button"
-        className="row-action"
+        className="small"
         // The second click of a double click on the action is not an answer.
         onClick={(e) => {
           if (e.detail <= 1) answer(true);
@@ -89,7 +89,7 @@ export function InlineConfirm({
       >
         Yes
       </button>
-      <button type="button" className="row-action" onClick={() => answer(false)}>
+      <button type="button" className="small" onClick={() => answer(false)}>
         No
       </button>
     </span>

@@ -102,7 +102,7 @@ export function RecentFolders({
                 {f.exists && (
                   <button
                     type="button"
-                    className="row-action"
+                    className="small"
                     title="Open Launch with this folder, for a first prompt, options, or a worktree"
                     onClick={() => onLaunchIn(f.path)}
                   >
@@ -111,7 +111,7 @@ export function RecentFolders({
                 )}
                 <button
                   type="button"
-                  className="row-action"
+                  className="small"
                   aria-label={`Remove ${name} from recent`}
                   title="Remove from recent"
                   disabled={busy !== null}
@@ -125,7 +125,7 @@ export function RecentFolders({
         })}
       </ul>
       {open && recent.length > RECENT_SHOWN && (
-        <button type="button" className="sidebar-link" onClick={() => setAll((a) => !a)}>
+        <button type="button" className="quiet small" onClick={() => setAll((a) => !a)}>
           {all ? 'Fewer' : `More (${recent.length - RECENT_SHOWN})`}
         </button>
       )}

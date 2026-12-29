@@ -149,7 +149,7 @@ export function QuestionItem({
           <button
             type="button"
             className="permission-flight"
-            title="Show this flight, where Claude Code asks too"
+            title={`Show ${card.member}, where Claude Code asks too`}
             onClick={() => onShow(card.flightId)}
           >
             {card.member}

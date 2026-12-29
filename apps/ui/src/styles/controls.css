@@ -5,12 +5,28 @@
 /* Every native control gets the dark treatment, so no white field can appear anywhere. */
 :where(input, select, textarea) {
   box-sizing: border-box;
-  padding: 5px 8px;
+  padding: var(--space-1) var(--space-2);
   background: var(--surface-0);
   color: var(--text);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius);
   font: inherit;
+}
+
+/* A box or a menu is as high as a button, so what shares a row lines up (#755). */
+:where(input, select) {
+  height: var(--control-h);
+  padding: 0 var(--space-2);
+}
+
+/* Ticks and choices: one size, in the selection's neutral color, not the browser's blue. */
+:where(input[type="checkbox"], input[type="radio"]) {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--fd-select);
 }
 
 :where(input, select, textarea)::placeholder {
@@ -23,7 +39,7 @@
 }
 
 :where(button) {
-  padding: 4px 10px;
+  padding: var(--space-1) var(--space-2);
   background: var(--surface-2);
   color: var(--text-2);
   border: 1px solid var(--line-strong);
@@ -50,7 +66,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: var(--space-2);
   min-height: var(--control-h);
   padding: 0 var(--control-pad);
   color: var(--text);
@@ -111,7 +127,68 @@
 :where(button.small) {
   min-height: var(--control-h-sm);
   padding: 0 var(--control-pad-sm);
-  font-size: 12px;
+  font-size: var(--text-small);
+}
+
+:where(input.small, select.small) {
+  height: var(--control-h-sm);
+  font-size: var(--text-small);
+}
+
+/* A choice of one among a few (fieldset.seg): one bordered strip, the chosen part lit and
+   underlined. As high as the buttons around it: 28 px, or 24 with small. */
+.seg {
+  display: flex;
+  flex: none;
+  box-sizing: border-box;
+  min-width: 0;
+  height: var(--control-h);
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.seg.small {
+  height: var(--control-h-sm);
+}
+
+.seg button {
+  flex: none;
+  min-height: 0;
+  padding: 0 var(--space-3);
+  background: var(--surface-1);
+  color: var(--text-2);
+  border: none;
+  border-radius: 0;
+  font-size: var(--text-small);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.seg button + button {
+  border-left: 1px solid var(--line-strong);
+}
+
+.seg button.on {
+  background: var(--surface-3);
+  color: var(--text);
+  box-shadow: inset 0 -2px 0 var(--fd-select);
+}
+
+/* The strip cuts off a ring drawn outside a part, so it is drawn inside. */
+.seg button:focus-visible {
+  outline-offset: -2px;
+}
+
+/* A dialog that ends in an action: Cancel right beside it, at the bottom right (#758). */
+.dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -64,7 +64,7 @@ export function BulkBar({
             <span aria-hidden="true">{n} selected</span>
             <button
               type="button"
-              className="sidebar-link"
+              className="quiet small"
               title="Clear the selection (Esc in the flight list)"
               onClick={onClear}
             >
@@ -83,7 +83,7 @@ export function BulkBar({
                 }}
                 // To Clear, which stays: the Stop button goes once the flights have stopped.
                 returnFocus={() =>
-                  bar.current?.querySelector<HTMLElement>('.sidebar-link')?.focus()
+                  bar.current?.querySelector<HTMLElement>('.bulk-head .quiet')?.focus()
                 }
               />
             ) : (
@@ -91,7 +91,7 @@ export function BulkBar({
                 <button
                   key={a.id}
                   type="button"
-                  className="row-action"
+                  className="small"
                   title={a.title}
                   aria-expanded={a.id === 'prompt' ? prompting : undefined}
                   onClick={() => {
@@ -108,7 +108,7 @@ export function BulkBar({
             {prompting && !prompt && !asking && (
               <button
                 type="button"
-                className="row-action"
+                className="small"
                 title="Hide the prompt box. None of the selected flights is idle or done now."
                 aria-expanded="true"
                 onClick={() => setPrompting(false)}

@@ -116,6 +116,7 @@ function RepeatForm({ onClose }: { onClose: () => void }) {
   return (
     <div className="repeat-form">
       <select
+        className="small"
         aria-label="Quick action to repeat"
         value={key}
         onChange={(e) => setKey(e.target.value)}
@@ -126,7 +127,12 @@ function RepeatForm({ onClose }: { onClose: () => void }) {
           </option>
         ))}
       </select>
-      <select aria-label="Every" value={every} onChange={(e) => setEvery(e.target.value)}>
+      <select
+        className="small"
+        aria-label="Every"
+        value={every}
+        onChange={(e) => setEvery(e.target.value)}
+      >
         {EVERY.map((m) => (
           <option key={m} value={String(m)}>
             every {m < 60 ? `${m} min` : `${m / 60} h`}
@@ -136,6 +142,7 @@ function RepeatForm({ onClose }: { onClose: () => void }) {
       </select>
       {every === 'custom' && (
         <input
+          className="small"
           aria-label="Minutes"
           type="number"
           min={REPEAT_MINUTES.min}
@@ -147,7 +154,12 @@ function RepeatForm({ onClose }: { onClose: () => void }) {
       )}
       {needsRepo &&
         (folders.length > 0 ? (
-          <select aria-label="Repo" value={repo} onChange={(e) => setRepo(e.target.value)}>
+          <select
+            className="small"
+            aria-label="Repo"
+            value={repo}
+            onChange={(e) => setRepo(e.target.value)}
+          >
             {folders.map((f) => (
               <option key={f} value={f}>
                 {f}
@@ -159,14 +171,14 @@ function RepeatForm({ onClose }: { onClose: () => void }) {
         ))}
       <button
         type="button"
-        className="primary"
+        className="primary small"
         disabled={!valid || busy}
         title="It types this to the Assistant on its time, when the Assistant is free and, for a check, only when something changed. Its turns run at Limited."
         onClick={() => void start()}
       >
         Start repeating
       </button>
-      <button type="button" onClick={onClose}>
+      <button type="button" className="quiet small" onClick={onClose}>
         Cancel
       </button>
       {error && <p className="error">{error}</p>}
@@ -208,7 +220,7 @@ export function QuickActionStrip({
         )}
         <button
           type="button"
-          className="repeat-open"
+          className="small repeat-open"
           aria-expanded={repeating}
           title="Run one quick action every few minutes, on its own"
           onClick={() => setRepeating((r) => !r)}
@@ -257,11 +269,21 @@ export function RepeatLine() {
             : ''}
       </span>
       {state.paused && (
-        <button type="button" title="Let it run again" onClick={() => run(api?.resume)}>
+        <button
+          type="button"
+          className="small"
+          title="Let it run again"
+          onClick={() => run(api?.resume)}
+        >
           Resume
         </button>
       )}
-      <button type="button" title="Stop repeating it" onClick={() => run(api?.stop)}>
+      <button
+        type="button"
+        className="small"
+        title="Stop repeating it"
+        onClick={() => run(api?.stop)}
+      >
         Stop
       </button>
       {error && <span className="error">{error}</span>}

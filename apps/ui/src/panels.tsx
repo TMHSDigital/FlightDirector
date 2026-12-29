@@ -46,6 +46,7 @@ import { QuickActions } from './QuickActions';
 import { RemoteMark } from './RemoteMark';
 import type { ReviewParams } from './ReviewPanel';
 import { STATUS_LABEL, StatusDot } from './StatusDot';
+import { shownStatus } from './shownStatus';
 import { useBoard } from './store';
 import { Tile } from './Tile';
 
@@ -185,7 +186,10 @@ const HIDE_TILE = 'Hide from the board (the flight keeps running)';
 export function FlightTab(props: IDockviewPanelHeaderProps) {
   const flightId =
     props.api.component === FLIGHT ? (props.params as Partial<FlightParams>).flightId : undefined;
-  const status = useBoard((s) => s.flights.find((f) => f.id === flightId)?.status);
+  const status = useBoard((s) => {
+    const flight = s.flights.find((f) => f.id === flightId);
+    return flight && shownStatus(flight);
+  });
   const color = useBoard((s) => s.flights.find((f) => f.id === flightId)?.color);
   const role = useBoard((s) => s.flights.find((f) => f.id === flightId)?.role);
   const signIn = useBoard((s) => s.flights.find((f) => f.id === flightId)?.signIn === true);
@@ -260,7 +264,10 @@ export function TileStatus({ activePanel }: IDockviewHeaderActionsProps) {
     activePanel?.api.component === FLIGHT
       ? (activePanel.params as Partial<FlightParams> | undefined)?.flightId
       : undefined;
-  const status = useBoard((s) => s.flights.find((f) => f.id === flightId)?.status);
+  const status = useBoard((s) => {
+    const flight = s.flights.find((f) => f.id === flightId);
+    return flight && shownStatus(flight);
+  });
   // The sign-in flight has no hooks, so it never gets past starting: say what it is doing.
   const signingIn = useBoard((s) =>
     s.flights.some((f) => f.id === flightId && f.signIn && !f.exit),
@@ -329,16 +336,16 @@ export function Watermark() {
             <span>Several folders at once, or a saved launch</span>
           </li>
           <li>
-            <button type="button" onClick={start.openMoved}>
-              Open a moved project...
-            </button>
-            <span>Work that another PC packed with Move to another computer...</span>
-          </li>
-          <li>
             <button type="button" onClick={start.mission}>
               Mission
             </button>
             <span>A Flight Director plans a crew on one repo and lands the result</span>
+          </li>
+          <li>
+            <button type="button" onClick={start.openMoved}>
+              Open a moved project...
+            </button>
+            <span>Work that another PC packed with Move to another computer...</span>
           </li>
         </ul>
       )}
@@ -403,7 +410,7 @@ function EmptyPanel({ api, containerApi }: IDockviewPanelProps) {
                   showFlight(containerApi, f, { group: api.group, position: 'center' })
                 }
               >
-                <StatusDot status={f.status} />
+                <StatusDot status={shownStatus(f)} />
                 <span className="accent" style={{ background: f.color }} aria-hidden="true" />
                 <span className="name">{flightLabel(f)}</span>
               </button>

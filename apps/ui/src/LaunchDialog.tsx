@@ -32,7 +32,7 @@ import {
   uniqueName,
   withRepoBase,
 } from './launchForm';
-import { flightTitle } from './layout';
+import { flightTitle, pathTail } from './layout';
 import { MissionForm, nextCrewKey } from './MissionForm';
 import {
   EMPTY_MISSION,
@@ -429,6 +429,7 @@ export function LaunchDialog({
     }
   };
 
+  const anyIssues = rows.some((r) => !r.conversation && (issues[r.repoPath] ?? []).length > 0);
   const included = rows.filter((r) => r.include).length;
   const recentToAdd = recent.filter((p) => !rows.some((r) => samePath(r.repoPath, p)));
   const onMission = kind === 'mission';
@@ -444,7 +445,7 @@ export function LaunchDialog({
         className="settings launch"
         role="dialog"
         aria-modal="true"
-        aria-label="Launch"
+        aria-label={onMission ? 'New mission' : 'Launch flights'}
         onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => {
           if (e.key === 'Escape') dismiss();
@@ -452,7 +453,7 @@ export function LaunchDialog({
         }}
       >
         <div className="hotkeys-head">
-          <span>Launch</span>
+          <span>{onMission ? 'New mission' : 'Launch flights'}</span>
           <span className="head-actions">
             <button
               type="button"
@@ -470,7 +471,8 @@ export function LaunchDialog({
         </div>
 
         <section>
-          <div className="launch-mode">
+          <fieldset className="seg launch-mode">
+            <legend className="sr-only">What to start</legend>
             <button
               type="button"
               aria-pressed={!onMission}
@@ -489,7 +491,7 @@ export function LaunchDialog({
             >
               Mission
             </button>
-          </div>
+          </fieldset>
           <p className="launch-tip" aria-live="polite">
             <span>{launchTip(onMission, rows.length)}</span>
             <button type="button" className="link-button" onClick={() => onHelp(helpTopic)}>
@@ -588,116 +590,124 @@ export function LaunchDialog({
             <ul className="launch-rows">
               {rows.map((r) => (
                 <li key={r.key}>
-                  <input
-                    type="checkbox"
-                    checked={r.include}
-                    aria-label={`Launch ${r.name}`}
-                    title="Start this one when you press Launch"
-                    onChange={(e) => update(r.key, { include: e.target.checked })}
-                  />
-                  <button
-                    type="button"
-                    className="swatch"
-                    style={{ background: r.color }}
-                    title="Accent color (click for the next one)"
-                    aria-label={`Accent color for ${r.name}`}
-                    onClick={() => {
-                      const i = FLIGHT_COLORS.indexOf(r.color as (typeof FLIGHT_COLORS)[number]);
-                      update(r.key, {
-                        color: FLIGHT_COLORS[(i + 1) % FLIGHT_COLORS.length] as string,
-                      });
-                    }}
-                  />
-                  <input
-                    className="launch-name"
-                    value={r.name}
-                    aria-label="Flight name"
-                    title="The flight name shown on the board, its tab, and toasts"
-                    onChange={(e) => update(r.key, { name: e.target.value })}
-                  />
-                  <span className="launch-path" title={r.repoPath}>
-                    {r.repoPath}
-                  </span>
-                  <select
-                    className="launch-conversation"
-                    value={r.conversation ?? ''}
-                    aria-label={`Conversation for ${r.name}`}
-                    title="Start a new conversation, or continue one Claude Code already has in this folder, from a terminal or VS Code too. A saved launch always starts new ones."
-                    onChange={(e) =>
-                      update(r.key, {
-                        conversation: (e.target.value || undefined) as Row['conversation'],
-                      })
-                    }
-                  >
-                    <option value="">New conversation</option>
-                    <option value="pick">Past conversation...</option>
-                    <option value="latest">Most recent one</option>
-                  </select>
-                  <label
-                    className="launch-wt"
-                    title={
-                      r.conversation
-                        ? 'A new worktree has no past conversation to continue'
-                        : 'Run this flight in its own git worktree'
-                    }
-                  >
+                  <div className="launch-row">
                     <input
                       type="checkbox"
-                      checked={r.worktree && !r.conversation}
-                      disabled={r.conversation !== undefined}
+                      checked={r.include}
+                      aria-label={`Launch ${r.name}`}
+                      title="Start this one when you press Launch"
+                      onChange={(e) => update(r.key, { include: e.target.checked })}
+                    />
+                    <button
+                      type="button"
+                      className="swatch"
+                      style={{ background: r.color }}
+                      title="Accent color (click for the next one)"
+                      aria-label={`Accent color for ${r.name}`}
+                      onClick={() => {
+                        const i = FLIGHT_COLORS.indexOf(r.color as (typeof FLIGHT_COLORS)[number]);
+                        update(r.key, {
+                          color: FLIGHT_COLORS[(i + 1) % FLIGHT_COLORS.length] as string,
+                        });
+                      }}
+                    />
+                    <div className="launch-folder">
+                      <input
+                        className="launch-name"
+                        value={r.name}
+                        aria-label="Flight name"
+                        title="The flight name shown on the board, its tab, and toasts"
+                        onChange={(e) => update(r.key, { name: e.target.value })}
+                      />
+                      <span className="launch-path" title={r.repoPath}>
+                        {pathTail(r.repoPath)}
+                      </span>
+                    </div>
+                    <select
+                      className="launch-conversation"
+                      value={r.conversation ?? ''}
+                      aria-label={`Conversation for ${r.name}`}
+                      title="Start a new conversation, or continue one Claude Code already has in this folder, from a terminal or VS Code too. A saved launch always starts new ones."
                       onChange={(e) =>
                         update(r.key, {
-                          worktree: e.target.checked,
-                          branch: r.branch || branchFor(r.name),
+                          conversation: (e.target.value || undefined) as Row['conversation'],
                         })
                       }
-                    />
-                    Worktree
-                  </label>
-                  <button
-                    type="button"
-                    className={`launch-own ${ownPrompt(r) ? 'on' : ''}`}
-                    aria-pressed={ownPrompt(r)}
-                    disabled={r.conversation !== undefined}
-                    title={
-                      r.conversation
-                        ? 'A flight that continues a conversation takes no first prompt'
-                        : 'Give this flight its own first prompt instead of the shared one'
-                    }
-                    onClick={() => update(r.key, toggleOwnPrompt(r))}
-                  >
-                    Prompt
-                  </button>
-                  {!r.conversation && (issues[r.repoPath] ?? []).length > 0 && (
-                    <select
-                      className="launch-issue"
-                      value=""
-                      aria-label={`Work on an issue in ${r.name}`}
-                      title="Pick an open GitHub issue: it becomes this flight's first prompt, and its worktree branch is issue-<number>"
-                      onChange={(e) => {
-                        const issue = issues[r.repoPath]?.find(
-                          (i) => String(i.number) === e.target.value,
-                        );
-                        if (issue) update(r.key, fromIssue(issue));
-                      }}
                     >
-                      <option value="">Issue...</option>
-                      {(issues[r.repoPath] ?? []).map((i) => (
-                        <option key={i.number} value={i.number}>
-                          #{i.number} {i.title}
-                        </option>
-                      ))}
+                      <option value="">New conversation</option>
+                      <option value="pick">Past conversation...</option>
+                      <option value="latest">Most recent one</option>
                     </select>
-                  )}
-                  <button
-                    type="button"
-                    className="remove"
-                    aria-label={`Remove ${r.name}`}
-                    title="Take this row out of the launch"
-                    onClick={() => setRows((old) => old.filter((x) => x.key !== r.key))}
-                  >
-                    Remove
-                  </button>
+                    <label
+                      className="launch-wt"
+                      title={
+                        r.conversation
+                          ? 'A new worktree has no past conversation to continue'
+                          : 'Run this flight in its own git worktree'
+                      }
+                    >
+                      <input
+                        type="checkbox"
+                        checked={r.worktree && !r.conversation}
+                        disabled={r.conversation !== undefined}
+                        onChange={(e) =>
+                          update(r.key, {
+                            worktree: e.target.checked,
+                            branch: r.branch || branchFor(r.name),
+                          })
+                        }
+                      />
+                      Worktree
+                    </label>
+                    <button
+                      type="button"
+                      className={`launch-own ${ownPrompt(r) ? 'on' : ''}`}
+                      aria-pressed={ownPrompt(r)}
+                      disabled={r.conversation !== undefined}
+                      title={
+                        r.conversation
+                          ? 'A flight that continues a conversation takes no first prompt'
+                          : 'Give this flight its own first prompt instead of the shared one'
+                      }
+                      onClick={() => update(r.key, toggleOwnPrompt(r))}
+                    >
+                      Prompt
+                    </button>
+                    {!r.conversation && (issues[r.repoPath] ?? []).length > 0 && (
+                      <select
+                        className="launch-issue"
+                        value=""
+                        aria-label={`Work on an issue in ${r.name}`}
+                        title="Pick an open GitHub issue: it becomes this flight's first prompt, and its worktree branch is issue-<number>"
+                        onChange={(e) => {
+                          const issue = issues[r.repoPath]?.find(
+                            (i) => String(i.number) === e.target.value,
+                          );
+                          if (issue) update(r.key, fromIssue(issue));
+                        }}
+                      >
+                        <option value="">Issue...</option>
+                        {(issues[r.repoPath] ?? []).map((i) => (
+                          <option key={i.number} value={i.number}>
+                            #{i.number} {i.title}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                    {/* Beside a row with the menu, one without keeps its place, so the columns line up. */}
+                    {anyIssues && (r.conversation || !(issues[r.repoPath] ?? []).length) && (
+                      <span className="launch-issue" />
+                    )}
+                    <button
+                      type="button"
+                      className="quiet small remove"
+                      aria-label={`Remove ${r.name}`}
+                      title="Take this row out of the launch"
+                      onClick={() => setRows((old) => old.filter((x) => x.key !== r.key))}
+                    >
+                      {'×'}
+                    </button>
+                  </div>
                   {r.conversation && (
                     <p className="muted launch-conversation-note">
                       {r.conversation === 'pick'

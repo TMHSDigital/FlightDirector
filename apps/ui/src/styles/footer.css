@@ -13,10 +13,11 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 16px;
+  min-height: var(--control-h);
+  padding: var(--space-3) var(--space-4);
   border-bottom: 1px solid var(--line);
   color: var(--text);
-  font-size: 14px;
+  font-size: var(--text-title);
   font-weight: 600;
 }
 
@@ -26,22 +27,24 @@
 }
 
 .hotkeys td {
-  padding: 6px 12px;
+  padding: var(--space-1) var(--space-3);
   border-bottom: 1px solid var(--line);
-  vertical-align: top;
+  vertical-align: middle;
 }
 
 .hotkeys .binding {
+  box-sizing: border-box;
+  width: 220px;
   white-space: nowrap;
 }
 
 .hotkeys kbd {
-  padding: 1px 6px;
+  padding: 1px var(--space-2);
   background: var(--surface-0);
   border: 1px solid var(--line-strong);
   border-radius: 3px;
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 12px;
+  font-size: var(--text-small);
 }
 
 .hotkeys .recording {
@@ -55,18 +58,18 @@
 
 .hotkeys button,
 .hotkeys-head button {
-  margin-left: 4px;
+  margin-left: var(--space-1);
 }
 
 .hotkeys-problem,
 .hotkeys-note {
-  margin: 0;
-  padding: 8px 12px;
+  color: var(--text-2);
+  font-size: var(--text-small);
 }
 
 .hotkeys-note {
   color: var(--text-3);
-  font-size: 11px;
+  font-size: var(--text-small);
 }
 
 .popout {
@@ -78,8 +81,8 @@
 .popout-head {
   display: flex;
   align-items: baseline;
-  gap: 8px;
-  padding: 6px 10px;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
   border-bottom: 1px solid var(--line);
 }
 
@@ -89,14 +92,14 @@
 
 .popout-head .meta {
   color: var(--text-3);
-  font-size: 11px;
+  font-size: var(--text-small);
 }
 
 .popout-head .notice {
   min-width: 0;
   overflow: hidden;
   color: var(--red-text);
-  font-size: 11px;
+  font-size: var(--text-small);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -114,18 +117,14 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  padding: 8px 14px 10px;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-1);
   border-top: 1px solid var(--line);
-}
-
-.sidebar-footer .sidebar-link {
-  margin: 0;
 }
 
 .sidebar-footer .version {
   color: var(--text-3);
-  font-size: 11px;
+  font-size: var(--text-small);
 }
 
 .sidebar-footer .update-link {
@@ -137,13 +136,13 @@
 .sign-in-status {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   margin: 0;
-  padding: 6px 14px 0;
+  padding: var(--space-2) var(--space-3) 0;
   border: 0;
   background: transparent;
   color: var(--text-3);
-  font-size: 11px;
+  font-size: var(--text-small);
   text-align: left;
   cursor: pointer;
 }
@@ -179,15 +178,15 @@
 
 /* The guide, at the far right of the footer. */
 .sidebar-help {
-  width: 20px;
-  height: 20px;
+  width: var(--control-h-sm);
+  height: var(--control-h-sm);
   margin-left: auto;
   padding: 0;
   border: 1px solid var(--line-strong);
   border-radius: 50%;
   background: transparent;
-  color: var(--text-3);
-  font-size: 11px;
+  color: var(--text-2);
+  font-size: var(--text-small);
   font-weight: 600;
   line-height: 1;
   cursor: pointer;
@@ -217,14 +216,19 @@
   outline: none;
 }
 
+/* With no usage line under it, the sign-in keeps the same room above the divider (#752). */
+.sign-in-status:has(+ .sidebar-footer) {
+  padding-bottom: var(--space-2);
+}
+
 /* The plan's most used usage window (#640): quiet, amber past 80% (never red). */
 .usage-meter {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 4px 14px 0;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3) var(--space-2);
   color: var(--text-3);
-  font-size: 11px;
+  font-size: var(--text-small);
 }
 
 .usage-bar {
@@ -251,7 +255,11 @@
 }
 
 .usage-note {
-  margin: 0 0 6px;
+  margin: 0 0 var(--space-2);
   color: var(--amber);
-  font-size: 12px;
+  font-size: var(--text-small);
+}
+
+.hotkeys-head button {
+  font-size: var(--text-base);
 }

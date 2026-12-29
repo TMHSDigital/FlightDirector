@@ -92,7 +92,7 @@ export function MissionHistory({
           <button
             ref={opener}
             type="button"
-            className="row-action flight-filter-open"
+            className="small flight-filter-open"
             aria-label="Filter past missions"
             aria-expanded={boxOpen}
             title="Filter past missions by name, repo, or how they ended"
@@ -152,7 +152,7 @@ export function MissionHistory({
         <p className="muted history-none">No past mission matches.</p>
       )}
       {open && !filtering && missions.length > HISTORY_SHOWN && (
-        <button type="button" className="sidebar-link" onClick={() => setAll((a) => !a)}>
+        <button type="button" className="quiet small" onClick={() => setAll((a) => !a)}>
           {all ? 'Fewer' : `More (${missions.length - HISTORY_SHOWN})`}
         </button>
       )}

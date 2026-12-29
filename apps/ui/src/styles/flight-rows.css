@@ -2,21 +2,22 @@
   Director's plan. */
 
 /* A flight's buttons (#147, #199): the action used most and a "more" button for its menu, at the
-   row's right edge, over the end of its text only, so nothing else is covered while the pointer
-   crosses the list. Shown once the pointer has rested on the row (.hovering, set by FlightRow
+   row's right edge, as tall as the row, so no line of its text is cut across the middle (#751): the
+   text fades out before them. Shown once the pointer has rested on the row (.hovering, set by FlightRow
    after a short delay, so a quick click never hits a button it could not see), while focus is in
    them, or while the menu is open. They are not tab stops (#205): the list is one, and the row's
    menu has every action. */
 .row-quick {
   position: absolute;
   z-index: 2;
-  top: 3px;
-  right: 6px;
+  top: 0;
+  right: 0;
+  bottom: 0;
   display: flex;
-  gap: 4px;
-  padding: 2px 2px 2px 8px;
-  border-radius: 4px;
-  background: var(--surface-2);
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 6px 0 var(--space-5);
+  background: linear-gradient(to right, transparent, var(--surface-2) var(--space-5));
   opacity: 0;
   pointer-events: none;
   transition: opacity 90ms ease-in;
@@ -30,9 +31,28 @@
   transition: opacity 150ms ease-out;
 }
 
+/* While the row asks ("Stop? Yes No"), the question takes its lower lines: its name stays in sight,
+   so it is clear which flight is meant (#751). */
+.row-quick.asking {
+  top: auto;
+  left: 2px;
+  justify-content: flex-end;
+  padding: 0 6px 0 var(--space-3);
+  background: var(--surface-2);
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* Two pixels less than the small size, so the strip ends below the name. */
+.row-quick.asking button {
+  height: 22px;
+  min-height: 0;
+}
+
 .row-more {
-  padding: 2px 6px;
-  font-weight: 700;
+  min-width: var(--control-h-sm);
+  padding: 0 var(--space-1);
+  font-weight: 600;
   line-height: 1;
 }
 
@@ -47,33 +67,11 @@
   box-sizing: border-box;
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 5px 8px 5px 12px;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3);
   border-left: 2px solid var(--flight-color, var(--line-strong));
   background: var(--surface-2);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
-}
-
-.row-action {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--control-h-sm);
-  padding: 0 var(--control-pad-sm);
-  border-radius: var(--radius);
-  font-size: 12px;
-  background: var(--surface-2);
-  color: var(--text);
-  border: 1px solid var(--line-strong);
-  font-family: inherit;
-  font-weight: 500;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.row-action:hover,
-.row-action:focus-visible {
-  background: var(--surface-3);
-  border-color: var(--control-border-hover);
 }
 
 /* The list view's Stop, Close, and Remove worktree: set apart at the right end, without red (red
@@ -81,9 +79,9 @@
 .row-actions-end {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: var(--space-1);
   margin-left: auto;
-  padding-left: 8px;
+  padding-left: var(--space-2);
   border-left: 1px solid var(--line-strong);
 }
 
@@ -100,7 +98,7 @@
   max-height: calc(100vh - 8px);
   overflow-y: auto;
   box-sizing: border-box;
-  padding: 4px;
+  padding: var(--space-1);
   background: var(--surface-1);
   border: 1px solid var(--line-strong);
   border-radius: 6px;
@@ -108,21 +106,21 @@
 }
 
 .menu-group {
-  margin-top: 4px;
-  padding-top: 4px;
+  margin-top: var(--space-1);
+  padding-top: var(--space-1);
   border-top: 1px solid var(--line-strong);
 }
 
 .menu [role="menuitem"] {
   display: block;
   width: 100%;
-  padding: 5px 10px;
+  padding: var(--space-1) var(--space-3);
   background: none;
   border: none;
   border-radius: 4px;
   color: var(--text-2);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--text-small);
   text-align: left;
   white-space: nowrap;
   cursor: pointer;
@@ -144,7 +142,7 @@
 .rename {
   display: flex;
   flex: 1;
-  gap: 4px;
+  gap: var(--space-1);
   min-width: 0;
 }
 
@@ -155,9 +153,6 @@
 
 .rename input {
   width: 14ch;
-  padding: 1px 6px;
-  font: inherit;
-  font-size: 11px;
 }
 
 .switcher-backdrop {
@@ -195,21 +190,21 @@
 .switcher input {
   box-sizing: border-box;
   width: 100%;
-  padding: 12px 16px;
+  padding: var(--space-3) var(--space-4);
   background: var(--surface-1);
   color: var(--text);
   border: none;
   border-bottom: 1px solid var(--line);
   border-radius: 0;
   font: inherit;
-  font-size: 14px;
+  font-size: var(--text-base);
   outline: none;
 }
 
 .switcher ul {
   list-style: none;
   margin: 0;
-  padding: 6px;
+  padding: var(--space-2);
   max-height: 50vh;
   overflow-y: auto;
 }
@@ -218,9 +213,9 @@
 .switcher li button {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   width: 100%;
-  padding: 7px 10px;
+  padding: var(--space-2) var(--space-3);
   background: none;
   border: none;
   border-radius: var(--radius);
@@ -245,13 +240,18 @@
   white-space: nowrap;
 }
 
+/* A command has no path: its name takes the room, so every hotkey is at the right edge (#762). */
+.switcher .command .name {
+  flex: 1;
+}
+
 .switcher .path {
   flex: 1;
   min-width: 0;
   overflow: hidden;
   color: var(--text-3);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--text-small);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -259,11 +259,11 @@
 .switcher .status {
   flex: none;
   color: var(--text-3);
-  font-size: 11px;
+  font-size: var(--text-small);
 }
 
 .switcher .none {
-  padding: 8px 12px;
+  padding: var(--space-2) var(--space-3);
   color: var(--text-3);
 }
 
@@ -286,16 +286,16 @@
 .list-view th {
   position: sticky;
   top: 0;
-  padding: 6px 10px;
+  padding: var(--space-2) var(--space-3);
   background: var(--surface-1);
   color: var(--text-3);
-  font-size: 12px;
+  font-size: var(--text-small);
   font-weight: 600;
   text-align: left;
 }
 
 .list-view td {
-  padding: 6px 10px;
+  padding: var(--space-2) var(--space-3);
   border-bottom: 1px solid var(--line);
   vertical-align: top;
 }
@@ -309,9 +309,9 @@
 .prompt-box {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-2);
   align-items: flex-start;
-  padding: 8px 10px;
+  padding: var(--space-2) var(--space-3);
   border-bottom: 1px solid var(--line);
 }
 
@@ -325,16 +325,16 @@
 .prompt-hold {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--text-small);
 }
 
 .prompt-report {
   flex-basis: 100%;
   margin: 0;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--text-small);
 }
 
 .list-view tr.row-needs-you {
@@ -351,10 +351,26 @@
   white-space: nowrap;
 }
 
+/* A long name is cut first (#737, #738), so its status, folder, and buttons keep their room. */
+.list-view td.flight {
+  max-width: min(360px, 32cqw);
+}
+
+.list-view .list-name {
+  display: flex;
+  align-items: center;
+  max-width: 100%;
+}
+
+.list-view .list-name .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .list-constellation {
-  padding-left: 22px;
+  padding-left: var(--space-5);
   color: var(--text-3);
-  font-size: 12px;
+  font-size: var(--text-small);
 }
 
 .list-name:hover {
@@ -376,21 +392,22 @@
   overflow: hidden;
   color: var(--text);
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--text-small);
   text-overflow: ellipsis;
 }
 
 .list-view .activity .turn {
   color: var(--text-3);
-  font-size: 11px;
+  font-size: var(--text-small);
 }
 
 .list-view .folder {
+  width: 24%;
+  min-width: 160px;
   max-width: 0;
-  width: 40%;
   overflow: hidden;
   color: var(--text-3);
-  font-size: 11px;
+  font-size: var(--text-small);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -398,7 +415,7 @@
 .list-view .notice {
   margin-top: 2px;
   color: var(--red-text);
-  font-size: 11px;
+  font-size: var(--text-small);
 }
 
 /* Hooks are not reaching the daemon. Amber, not red: red is only for needs-you. */
@@ -406,7 +423,7 @@
 .list-view .hooks-missing {
   margin-top: 2px;
   color: var(--amber);
-  font-size: 11px;
+  font-size: var(--text-small);
 }
 
 /* A constellation member edited a file another member also edited, or would conflict: a warning,
@@ -416,7 +433,7 @@
   display: block;
   margin-top: 2px;
   color: var(--amber);
-  font-size: 11px;
+  font-size: var(--text-small);
   overflow-wrap: anywhere;
 }
 
@@ -428,14 +445,14 @@
   display: block;
   margin-top: 2px;
   color: var(--text-3);
-  font-size: 11px;
+  font-size: var(--text-small);
 }
 
 /* Where a mission is, under its heading (docs/SPEC.md, Flight Director). */
 .mission-phase {
-  padding: 0 14px 2px;
+  padding: 0 var(--space-3) 2px;
   color: var(--text-2);
-  font-size: 11px;
+  font-size: var(--text-small);
 }
 
 .mission-phase.phase-approval {
@@ -449,13 +466,13 @@
 
 /* What a mission waits on the user for, beyond its cards: "needs you", so red. */
 .mission-controls {
-  padding: 0 14px;
-  font-size: 11px;
+  padding: 0 var(--space-3);
+  font-size: var(--text-small);
 }
 
 .mission-panel .mission-controls {
   padding: 0;
-  font-size: 12px;
+  font-size: var(--text-small);
 }
 
 .mission-controls:empty {
@@ -465,13 +482,13 @@
 .mission-controls .row {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  margin: 4px 0 6px;
+  gap: var(--space-2);
+  margin: var(--space-1) 0 var(--space-2);
 }
 
 .mission-blocked {
-  margin: 2px 0 4px;
-  padding-left: 6px;
+  margin: 2px 0 var(--space-1);
+  padding-left: var(--space-2);
   border-left: 2px solid var(--red);
   color: var(--text-2);
   overflow-wrap: anywhere;
@@ -482,23 +499,23 @@
 }
 
 .mission-note {
-  margin: 2px 0 4px;
+  margin: 2px 0 var(--space-1);
   color: var(--text-3);
 }
 
 /* Permissions a mission's flights wait on: "needs you", so red, as everywhere. */
 .permission-cards {
-  margin: 4px 14px 6px;
+  margin: var(--space-1) var(--space-3) var(--space-2);
   padding: 0;
   list-style: none;
 }
 
 /* A card that timed out while its flight still asks in the tile (#249). Still needs you, so red. */
 .permission-expired {
-  margin: 2px 12px 10px;
+  margin: 2px var(--space-3) var(--space-3);
   padding: 0;
   list-style: none;
-  font-size: 12px;
+  font-size: var(--text-small);
   color: var(--text-2);
 }
 
@@ -506,8 +523,8 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 6px;
-  padding: 8px 10px;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
   border: 1px solid var(--line-strong);
   border-left: 3px solid var(--red);
   border-radius: var(--radius);
@@ -519,7 +536,7 @@
 }
 
 .permission-expired li + li {
-  margin-top: 6px;
+  margin-top: var(--space-2);
 }
 
 .permission-expired strong {
@@ -527,16 +544,16 @@
 }
 
 .permission-card {
-  padding: 8px 10px;
+  padding: var(--space-2) var(--space-3);
   border: 1px solid var(--line-strong);
   border-left: 3px solid var(--red);
   border-radius: var(--radius);
   background: var(--surface-1);
-  font-size: 12px;
+  font-size: var(--text-small);
 }
 
 .permission-card + .permission-card {
-  margin-top: 6px;
+  margin-top: var(--space-2);
 }
 
 .permission-who {
@@ -547,18 +564,18 @@
 .permission-signals {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
-  margin: 4px 0 0;
+  gap: var(--space-1);
+  margin: var(--space-1) 0 0;
   padding: 0;
   list-style: none;
 }
 
 .permission-signals li {
-  padding: 0 6px;
+  padding: 0 var(--space-2);
   border: 1px solid var(--amber);
   border-radius: var(--radius);
   color: var(--amber);
-  font-size: 11px;
+  font-size: var(--text-tiny);
 }
 
 .permission-who strong {
@@ -567,14 +584,14 @@
 
 .permission-what {
   display: block;
-  margin: 4px 0;
-  padding: 3px 6px;
+  margin: var(--space-1) 0;
+  padding: var(--space-1) var(--space-2);
   overflow: hidden;
   border-radius: 3px;
   background: var(--surface-0);
   color: var(--text);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--text-small);
   /* The whole command, wrapped: what is approved must be readable without hovering. */
   max-height: 9.5em;
   overflow-y: auto;
@@ -591,8 +608,8 @@
 
 /* An edit's change (#439): what it replaces and what it writes, readable without the tile. */
 .permission-change {
-  margin: 4px 0;
-  font-size: 11px;
+  margin: var(--space-1) 0;
+  font-size: var(--text-small);
 }
 
 .permission-change summary {
@@ -601,8 +618,8 @@
 }
 
 .permission-change pre {
-  margin: 4px 0 0;
-  padding: 3px 6px;
+  margin: var(--space-1) 0 0;
+  padding: var(--space-1) var(--space-2);
   border-radius: 3px;
   background: var(--surface-0);
   color: var(--text);
@@ -614,27 +631,27 @@
 }
 
 .permission-like {
-  margin: 4px 0 0;
+  margin: var(--space-1) 0 0;
   color: var(--text-3);
-  font-size: 11px;
+  font-size: var(--text-small);
 }
 
 .permission-why {
-  margin: 0 0 6px;
+  margin: 0 0 var(--space-2);
   color: var(--text-3);
 }
 
 /* A card one of the flight's agents asked for, which can outlive the main agent's turn (#681). */
 .permission-agent {
-  margin: 2px 0 4px;
+  margin: 2px 0 var(--space-1);
   color: var(--text-3);
-  font-size: 11px;
+  font-size: var(--text-small);
 }
 
 .permission-card .row {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--space-2);
 }
 
 /* The reason box takes a line of its own, so Deny and Cancel never squeeze it (#650). */
@@ -651,14 +668,17 @@
 /* The cards of flights in no mission, above the part of the sidebar that scrolls, so every
    flight's prompt is answered in one place. It scrolls by itself when there are many. */
 .flight-permissions {
-  flex: none;
+  display: flex;
+  /* Gives way before the flights below it do (#730). */
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-height: 120px;
   max-height: 30%;
-  overflow-y: auto;
   border-bottom: 1px solid var(--line);
 }
 
 .flight-permissions .section-label {
-  padding-top: 8px;
+  padding-top: var(--space-2);
   color: var(--red-text);
 }
 
@@ -669,22 +689,26 @@
 
 .permission-lapsed .row {
   display: flex;
-  gap: 6px;
+  gap: var(--space-2);
 }
 
 .flight-permissions .permission-expired,
 .flight-permissions .permission-cards {
-  margin: 2px 12px 10px;
+  margin: 2px var(--space-3) var(--space-3);
 }
 
 /* The flight that asks: click to go to its tile. */
 .permission-flight {
+  height: auto;
+  min-height: 0;
   padding: 0;
   background: none;
   border: none;
   color: var(--text);
   font: inherit;
   font-weight: 600;
+  text-align: left;
+  white-space: normal;
   cursor: pointer;
 }
 
@@ -698,15 +722,15 @@
   flex: none;
   min-width: 20px;
   height: 20px;
-  margin-top: 6px;
-  padding: 0 5px;
+  margin-top: var(--space-2);
+  padding: 0 var(--space-2);
   border: none;
   border-radius: 10px;
   background: var(--red);
   color: var(--fd-on-primary);
   font: inherit;
-  font-size: 11px;
-  font-weight: 700;
+  font-size: var(--text-tiny);
+  font-weight: 600;
   line-height: 20px;
   cursor: pointer;
 }
@@ -718,13 +742,13 @@
 
 /* A Director's plan, waiting for the user: the one thing on the mission to act on. */
 .plan-card {
-  margin: 4px 14px 6px;
-  padding: 8px 10px;
+  margin: var(--space-1) var(--space-3) var(--space-2);
+  padding: var(--space-2) var(--space-3);
   border: 1px solid var(--line-strong);
   border-left: 3px solid var(--fd-primary);
   border-radius: var(--radius);
   background: var(--surface-1);
-  font-size: 12px;
+  font-size: var(--text-small);
 }
 
 .plan-title {
@@ -733,7 +757,7 @@
 }
 
 .plan-summary {
-  margin: 4px 0 0;
+  margin: var(--space-1) 0 0;
   color: var(--text-2);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -742,14 +766,14 @@
 /* The whole plan, scrolled when long: what is approved must be readable without hovering. */
 .plan-members {
   max-height: 40vh;
-  margin: 6px 0 8px;
+  margin: var(--space-2) 0 var(--space-2);
   padding: 0;
   overflow-y: auto;
   list-style: none;
 }
 
 .plan-members li + li {
-  margin-top: 4px;
+  margin-top: var(--space-1);
 }
 
 .plan-member {
@@ -766,29 +790,29 @@
   display: block;
   color: var(--text-3);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--text-small);
   overflow-wrap: anywhere;
 }
 
 .plan-card .row {
   display: flex;
-  gap: 6px;
+  gap: var(--space-2);
 }
 
 .plan-change textarea {
   box-sizing: border-box;
   width: 100%;
-  margin-bottom: 6px;
+  margin-bottom: var(--space-2);
 }
 
 .constellation-status {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 2px 10px;
-  padding: 0 14px 2px;
+  gap: 2px var(--space-3);
+  padding: 0 var(--space-3) 2px;
   color: var(--text-3);
-  font-size: 11px;
+  font-size: var(--text-small);
 }
 
 .constellation-status .warn {
@@ -801,7 +825,7 @@
   border: 0;
   background: none;
   color: var(--text-2);
-  font-size: 11px;
+  font-size: var(--text-small);
   cursor: pointer;
 }
 
@@ -813,18 +837,18 @@
 
 .constellation-notes {
   max-height: 220px;
-  margin: 2px 14px 4px;
-  padding: 6px 8px;
+  margin: 2px var(--space-3) var(--space-1);
+  padding: var(--space-2) var(--space-2);
   overflow-y: auto;
   list-style: none;
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--surface-1);
-  font-size: 11px;
+  font-size: var(--text-small);
 }
 
 .constellation-notes li + li {
-  margin-top: 6px;
+  margin-top: var(--space-2);
 }
 
 .constellation-notes .who {
@@ -833,7 +857,7 @@
 }
 
 .constellation-notes .when {
-  margin-left: 6px;
+  margin-left: var(--space-2);
   color: var(--text-3);
 }
 
@@ -854,15 +878,15 @@
   margin-top: 2px;
   overflow: hidden;
   color: var(--text-3);
-  font-size: 11px;
+  font-size: var(--text-small);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .list-view .muted-tag {
-  margin-left: 6px;
+  margin-left: var(--space-2);
   color: var(--text-3);
-  font-size: 11px;
+  font-size: var(--text-tiny);
 }
 
 .list-view .actions {
@@ -879,7 +903,7 @@
 }
 
 .list-view .actions button {
-  margin-left: 4px;
+  margin-left: var(--space-1);
 }
 
 /* Narrow (a small window, or the side panel open): the lowest-priority columns go first, so the
@@ -898,11 +922,23 @@
 
 /* The centre is kept at least 500 px wide (#672): there the activity column goes, so the row's
    buttons fit on one line without scrolling sideways. */
-@container (max-width: 600px) {
+/* Flight, Status, and the row's buttons always fit (#738): Activity is cut, then left out. */
+@container (max-width: 960px) {
+  .list-view .activity .turn,
+  .list-view .activity .tool {
+    max-width: 15cqw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+@container (max-width: 740px) {
   .list-view .activity {
     display: none;
   }
+}
 
+@container (max-width: 600px) {
   .list-view .summary {
     max-width: 18ch;
   }
@@ -917,78 +953,61 @@
   white-space: nowrap;
 }
 
-.sidebar-link {
-  margin: 0 8px 4px;
-  padding: 2px 0;
-  background: none;
-  border: none;
-  color: var(--text-3);
-  font: inherit;
-  font-size: 11px;
-  text-align: left;
-  cursor: pointer;
-}
-
-.sidebar-link:hover {
-  color: var(--text-2);
-  text-decoration: underline;
-}
-
 /* Question cards (#637): a flight's question menu, answered here. Waits on the user, so red. */
 .question-cards {
-  margin: 4px 14px 6px;
+  margin: var(--space-1) var(--space-3) var(--space-2);
   padding: 0;
   list-style: none;
 }
 
 .question-card {
-  padding: 8px 10px;
+  padding: var(--space-2) var(--space-3);
   border: 1px solid var(--line-strong);
   border-left: 3px solid var(--red);
   border-radius: var(--radius);
   background: var(--surface-1);
-  font-size: 12px;
+  font-size: var(--text-small);
 }
 
 .question-card + .question-card {
-  margin-top: 6px;
+  margin-top: var(--space-2);
 }
 
 .question-card .question {
-  margin: 6px 0 0;
+  margin: var(--space-2) 0 0;
   padding: 0;
   border: none;
 }
 
 .question-card legend {
   padding: 0;
-  margin-bottom: 4px;
+  margin-bottom: var(--space-1);
   color: var(--text-1);
 }
 
 .question-card .question-header {
-  margin-right: 6px;
+  margin-right: var(--space-2);
   color: var(--text-3);
   text-transform: uppercase;
-  font-size: 10px;
+  font-size: var(--text-tiny);
   letter-spacing: 0.04em;
 }
 
 .question-card .row {
   display: flex;
   align-items: baseline;
-  gap: 6px;
-  margin-top: 4px;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
 }
 
 .question-card .question-other {
   width: 100%;
-  margin-top: 4px;
+  margin-top: var(--space-1);
 }
 
 .question-card .question-option-about {
   display: block;
-  font-size: 11px;
+  font-size: var(--text-small);
 }
 
 /* The ask window (docs/SPEC.md, The ask window): one card at a time, larger than in the sidebar. */
@@ -1009,30 +1028,30 @@
   display: flex;
   justify-content: space-between;
   align-items: baseline;
-  gap: 12px;
-  padding: 14px 16px 8px;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4) var(--space-2);
 }
 
 .ask-window-head h2 {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--text-title);
 }
 
 .ask-window-card {
   margin: 0;
-  padding: 0 16px;
+  padding: 0 var(--space-4);
   list-style: none;
   overflow: auto;
 }
 
 .ask-window-card .permission-card,
 .ask-window-card .question-card {
-  font-size: 13px;
+  font-size: var(--text-base);
 }
 
 .ask-window-foot {
-  gap: 8px;
-  padding: 12px 16px 14px;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4) var(--space-3);
 }
 
 .ask-window-later {
@@ -1042,13 +1061,13 @@
 /* A flight's pull request (#643): amber when its checks fail, dimmed once it is over. */
 .pr-chip {
   flex: none;
-  padding: 0 5px;
+  padding: 0 var(--space-2);
   border: 1px solid var(--line-strong);
   border-radius: 8px;
   background: none;
   color: var(--text-2);
   font: inherit;
-  font-size: 11px;
+  font-size: var(--text-small);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -1069,11 +1088,11 @@
 }
 
 .list-view td .pr-chip {
-  margin: 2px 0 0 22px;
+  margin: 2px 0 0 var(--space-5);
 }
 
 .list-view .pr-filters {
-  padding: 6px 0;
+  padding: var(--space-2) 0;
 }
 
 /* A flight's Allow like this answers (#609): the count on its row, and the list of them. */
@@ -1103,10 +1122,10 @@
 
 .remembered-list li {
   display: flex;
-  gap: 12px;
+  gap: var(--space-3);
   align-items: flex-start;
   justify-content: space-between;
-  padding: 8px 0;
+  padding: var(--space-2) 0;
   overflow-wrap: anywhere;
 }
 
@@ -1120,4 +1139,54 @@
   font-weight: normal;
   overflow-wrap: anywhere;
   white-space: normal;
+}
+
+/* Two questions at once stand apart, and so does the button that answers them (#753). */
+.question-card .question + .question {
+  margin-top: var(--space-4);
+}
+
+.question-card .question + .row {
+  margin-top: var(--space-3);
+}
+
+.flight-permissions-cards {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.flight-permissions > .section-label {
+  box-sizing: border-box;
+  display: flex;
+  min-height: 32px;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* How many cards are below what shows, on the heading's line (#733). */
+.flight-permissions .cards-more {
+  margin-left: auto;
+}
+
+/* A card's buttons stay at the bottom of what shows while its text scrolls above them (#733), but
+   never over the name of the flight that asks. */
+.flight-permissions .card-body > .row:last-of-type,
+.flight-permissions .question-card form > .row {
+  position: sticky;
+  bottom: 0;
+  padding: var(--space-2) 0;
+  background: var(--surface-1);
+}
+
+.flight-permissions .permission-card,
+.flight-permissions .question-card {
+  padding-bottom: 0;
+}
+
+.question-card .row > input {
+  flex: none;
+  align-self: flex-start;
+  margin-top: 1px;
 }

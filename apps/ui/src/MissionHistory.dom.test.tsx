@@ -107,11 +107,11 @@ describe('Mission history filter (#444)', () => {
     const many = Array.from({ length: 8 }, (_, i) => mission(`Mission ${i}`));
     history(many);
     expect(names()).toHaveLength(5);
-    expect(find('.mission-history .sidebar-link').textContent).toBe('More (3)');
+    expect(find('.mission-history .quiet').textContent).toBe('More (3)');
     click(find('.mission-history .flight-filter-open'));
     type(box() as HTMLInputElement, 'mission');
     expect(names()).toHaveLength(8);
-    expect(document.querySelector('.mission-history .sidebar-link')).toBeNull();
+    expect(document.querySelector('.mission-history .quiet')).toBeNull();
   });
 
   it('closes on Esc, clears the filter, and hands focus back to its button', () => {

@@ -177,11 +177,11 @@ export function ActivityDialog({
                     <li key={line.cursor} className={`activity-${line.kind}`}>
                       <time dateTime={new Date(line.at).toISOString()}>{when(line.at, now)}</time>
                       {go ? (
-                        <button type="button" title={`Go to ${line.name}`} onClick={go}>
+                        <button type="button" title={`${what}. Go to ${line.name}`} onClick={go}>
                           {what}
                         </button>
                       ) : (
-                        <span>{what}</span>
+                        <span title={what}>{what}</span>
                       )}
                       {line.at > seenAt && <span className="activity-new">new</span>}
                     </li>

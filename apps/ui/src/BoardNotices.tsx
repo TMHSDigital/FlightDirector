@@ -1,6 +1,7 @@
 // The notices across the top of the board (#304): the daemon connection lost, an error the daemon
 // carried on from, and layouts or flights that cannot be saved.
 import { assistantEnabled, quickActionByKey } from '@fd/shared';
+import { type ReactNode, useState } from 'react';
 import { drivingText } from './assistant';
 import { daemonErrorNotice } from './daemonError';
 import { confirmUnsaved, useBoard } from './store';
@@ -44,6 +45,135 @@ export function BoardNotices({
   const daemonError = useBoard((s) => s.daemonError);
   const layoutsUnsaved = useBoard((s) => s.layoutsUnsaved);
   const resumeUnsaved = useBoard((s) => s.resumeUnsaved);
+  // One at a time (#736), the most urgent first: each on a row of its own, they pushed the board out
+  // of the window. The one the user went to stays until it is gone.
+  const [picked, setPicked] = useState<string | null>(null);
+  const notices: { key: string; notice: ReactNode }[] = [];
+  if (daemonError) {
+    notices.push({
+      key: 'daemonError',
+      notice: (
+        <p className="board-notice board-daemon-error" role="status">
+          <span>
+            {daemonErrorNotice(daemonError)}
+            <span className="reason">Last error: {daemonError.reason}</span>
+          </span>
+          <button
+            type="button"
+            title="Hide this notice. It comes back if the daemon hits another error."
+            onClick={() => useBoard.setState({ daemonError: null })}
+          >
+            Dismiss
+          </button>
+        </p>
+      ),
+    });
+  }
+  if (fullPending) {
+    notices.push({
+      key: 'fullPending',
+      notice: (
+        <p className="board-notice board-assistant-note" role="status" data-assistant-protected>
+          <span>
+            The Assistant was in Full ("act as me") when FlightDirector last closed. It is in
+            Limited now, and asks you first, until you say to keep Full: in Full it answers
+            permission cards, approves plans, and changes settings without asking.
+          </span>
+          <button
+            type="button"
+            title="Full again: the Assistant acts as you, without asking"
+            onClick={() => onAssistantLevel('full')}
+          >
+            Keep Full
+          </button>
+          <button
+            type="button"
+            className="primary"
+            title="Leave it in Limited: it asks you first"
+            onClick={() => onAssistantLevel('limited')}
+          >
+            Stay Limited
+          </button>
+        </p>
+      ),
+    });
+  }
+  if (repeatPending) {
+    notices.push({
+      key: 'repeatPending',
+      notice: (
+        <p className="board-notice board-assistant-note" role="status" data-assistant-protected>
+          <span>
+            "{repeatName}" was repeating every {repeatPending.minutes} minutes
+            {repeatPending.repo ? ` in ${repeatPending.repo}` : ''} when FlightDirector last closed.
+            It does not start again until you say so.
+          </span>
+          <button
+            type="button"
+            title="Repeat it again, as before"
+            onClick={() => void useBoard.getState().repeatApi?.confirm(true)}
+          >
+            Keep it
+          </button>
+          <button
+            type="button"
+            className="primary"
+            title="Stop repeating it"
+            onClick={() => void useBoard.getState().repeatApi?.confirm(false)}
+          >
+            Stop
+          </button>
+        </p>
+      ),
+    });
+  }
+  if (layoutsUnsaved) {
+    notices.push({
+      key: 'layoutsUnsaved',
+      notice: (
+        <p className="board-notice" role="status">
+          The layout could not be saved to layouts.json, so changes to it are lost when the app
+          restarts. The daemon log says why.
+        </p>
+      ),
+    });
+  }
+  if (resumeUnsaved) {
+    notices.push({
+      key: 'resumeUnsaved',
+      notice: (
+        <p className="board-notice" role="status">
+          Flights cannot be saved for resume: flights.json could not be read. They will be saved
+          once it can be.
+        </p>
+      ),
+    });
+  }
+  if (assistantNote) {
+    notices.push({
+      key: 'assistantNote',
+      notice: (
+        <p className="board-notice board-assistant-note" role="status" data-assistant-protected>
+          <span>
+            The Assistant is on: an agent you can ask about everything running here. Click its row
+            at the top of the flight list to talk to it (the first time, Claude Code asks whether to
+            trust its folder). You can turn it off in Settings, Assistant.
+          </span>
+          <button type="button" title="Open Settings at the Assistant" onClick={onSettings}>
+            Settings
+          </button>
+          <button type="button" title="Hide this note for good" onClick={onAssistantNoted}>
+            Got it
+          </button>
+        </p>
+      ),
+    });
+  }
+  const at = Math.max(
+    0,
+    notices.findIndex((n) => n.key === picked),
+  );
+  const go = (to: number) => setPicked(notices[to]?.key ?? null);
   return (
     <>
       {disconnected && (
@@ -61,21 +191,6 @@ export function BoardNotices({
             }}
           >
             Reconnect
-          </button>
-        </p>
-      )}
-      {daemonError && (
-        <p className="board-notice board-daemon-error" role="status">
-          <span>
-            {daemonErrorNotice(daemonError)}
-            <span className="reason">Last error: {daemonError.reason}</span>
-          </span>
-          <button
-            type="button"
-            title="Hide this notice. It comes back if the daemon hits another error."
-            onClick={() => useBoard.setState({ daemonError: null })}
-          >
-            Dismiss
           </button>
         </p>
       )}
@@ -110,80 +225,34 @@ export function BoardNotices({
           </button>
         </p>
       )}
-      {repeatPending && (
-        <p className="board-notice board-assistant-note" role="status" data-assistant-protected>
-          <span>
-            "{repeatName}" was repeating every {repeatPending.minutes} minutes
-            {repeatPending.repo ? ` in ${repeatPending.repo}` : ''} when FlightDirector last closed.
-            It does not start again until you say so.
-          </span>
-          <button
-            type="button"
-            title="Repeat it again, as before"
-            onClick={() => void useBoard.getState().repeatApi?.confirm(true)}
-          >
-            Keep it
-          </button>
-          <button
-            type="button"
-            className="primary"
-            title="Stop repeating it"
-            onClick={() => void useBoard.getState().repeatApi?.confirm(false)}
-          >
-            Stop
-          </button>
-        </p>
-      )}
-      {fullPending && (
-        <p className="board-notice board-assistant-note" role="status" data-assistant-protected>
-          <span>
-            The Assistant was in Full ("act as me") when FlightDirector last closed. It is in
-            Limited now, and asks you first, until you say to keep Full: in Full it answers
-            permission cards, approves plans, and changes settings without asking.
-          </span>
-          <button
-            type="button"
-            title="Full again: the Assistant acts as you, without asking"
-            onClick={() => onAssistantLevel('full')}
-          >
-            Keep Full
-          </button>
-          <button
-            type="button"
-            className="primary"
-            title="Leave it in Limited: it asks you first"
-            onClick={() => onAssistantLevel('limited')}
-          >
-            Stay Limited
-          </button>
-        </p>
-      )}
-      {assistantNote && (
-        <p className="board-notice board-assistant-note" role="status" data-assistant-protected>
-          <span>
-            The Assistant is on: an agent you can ask about everything running here. Click its row
-            at the top of the flight list to talk to it (the first time, Claude Code asks whether to
-            trust its folder). You can turn it off in Settings, Assistant.
-          </span>
-          <button type="button" title="Open Settings at the Assistant" onClick={onSettings}>
-            Settings
-          </button>
-          <button type="button" title="Hide this note for good" onClick={onAssistantNoted}>
-            Got it
-          </button>
-        </p>
-      )}
-      {layoutsUnsaved && (
-        <p className="board-notice" role="status">
-          The layout could not be saved to layouts.json, so changes to it are lost when the app
-          restarts. The daemon log says why.
-        </p>
-      )}
-      {resumeUnsaved && (
-        <p className="board-notice" role="status">
-          Flights cannot be saved for resume: flights.json could not be read. They will be saved
-          once it can be.
-        </p>
+      {notices[at] && (
+        <div className="board-notices">
+          {notices[at].notice}
+          {notices.length > 1 && (
+            // The user's own: paging past a note about the Assistant hides it.
+            <span className="board-notices-pages" data-assistant-protected>
+              <button
+                type="button"
+                className="small"
+                disabled={at === 0}
+                onClick={() => go(at - 1)}
+              >
+                Previous
+              </button>
+              <span className="muted">
+                {at + 1} of {notices.length}
+              </span>
+              <button
+                type="button"
+                className="small"
+                disabled={at === notices.length - 1}
+                onClick={() => go(at + 1)}
+              >
+                Next
+              </button>
+            </span>
+          )}
+        </div>
       )}
     </>
   );

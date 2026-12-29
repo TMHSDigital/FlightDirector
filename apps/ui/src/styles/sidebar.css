@@ -5,10 +5,10 @@
 .brand-bar {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   /* The same inset as the buttons under it, so the mark and Launch share a left edge, and the
      collapse button and Mission a right one. */
-  padding: 12px 12px 10px;
+  padding: var(--space-3) var(--space-3) var(--space-2);
 }
 
 .brand-bar .sidebar-collapse {
@@ -33,10 +33,10 @@
 .section-label {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 12px 14px 4px;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-3) var(--space-1);
   color: var(--text-3);
-  font-size: 12px;
+  font-size: var(--text-small);
   font-weight: 600;
 }
 
@@ -52,18 +52,15 @@
 }
 
 .flight-sort {
-  padding: 1px 2px;
+  padding: 0 2px;
   background: var(--surface-1);
   color: var(--text-2);
-  font-size: 11px;
   font-weight: 400;
-  border-radius: 4px;
 }
 
 .flight-filter-open {
-  display: flex;
-  align-items: center;
-  padding: 2px 6px;
+  width: var(--control-h-sm);
+  padding: 0;
 }
 
 .flight-filter-open[aria-expanded="true"] {
@@ -71,28 +68,59 @@
   color: var(--text);
 }
 
-/* One line that scrolls sideways: as counts change, the list below never moves (#650). */
+/* One line: as counts change, the list below never moves (#650). In a sidebar of the usual width
+   each is its status dot and number, so all fit (#749); its word is in its tooltip and name, and
+   shows where there is room. Should there still be more, the line scrolls and fades at its edge. */
 .status-chips {
   display: flex;
   flex-wrap: nowrap;
-  gap: 4px;
+  gap: 2px;
   min-width: 0;
   margin: 0;
-  padding: 2px 14px 6px;
+  padding: 2px var(--space-3) var(--space-2) var(--space-2);
   border: none;
   overflow-x: auto;
   scrollbar-width: none;
+  mask-image: linear-gradient(to right, #000 calc(100% - var(--space-4)), transparent);
 }
 
 .status-chip {
+  display: inline-flex;
   flex: none;
-  padding: 1px 7px;
+  align-items: center;
+  height: 20px;
+  min-height: 0;
+  padding: 0 5px;
   background: none;
   color: var(--text-2);
-  border: 1px solid var(--line-strong);
-  border-radius: 9px;
-  font-size: 11px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  font-size: var(--text-tiny);
   white-space: nowrap;
+}
+
+.status-chip:hover {
+  border-color: var(--line-strong);
+}
+
+.status-chip .status-dot {
+  margin-right: var(--space-1);
+  animation: none;
+}
+
+.chip-word {
+  display: none;
+  white-space: pre;
+}
+
+.flights-head {
+  container: flights-head / inline-size;
+}
+
+@container flights-head (min-width: 520px) {
+  .chip-word {
+    display: inline;
+  }
 }
 
 .status-chip.on {
@@ -108,18 +136,16 @@
 }
 
 .flight-filter {
-  padding: 0 14px 6px;
+  padding: 0 var(--space-3) var(--space-2);
 }
 
 .flight-filter input {
   width: 100%;
-  padding: 3px 8px;
-  font-size: 12px;
 }
 
 /* Ended flights that are in no mission, under their own heading. */
 .ended-group .section-toggle {
-  padding: 8px 14px 2px;
+  padding: var(--space-2) var(--space-3) 2px;
   font-weight: 600;
 }
 
@@ -130,27 +156,25 @@
 .flights-none {
   display: flex;
   align-items: baseline;
-  gap: 8px;
+  gap: var(--space-2);
   margin: 0;
-  padding: 2px 14px 8px;
+  padding: 2px var(--space-3) var(--space-2);
   color: var(--text-3);
-  font-size: 12px;
-}
-
-/* After .sidebar-link, which it also is. */
-.flights-none .sidebar-link {
-  margin: 0;
-  padding: 0;
+  font-size: var(--text-small);
 }
 
 .flight-list ul.flights {
   flex: 1;
-  padding: 2px 0 8px;
+  padding: 2px 0 var(--space-2);
 }
 
 /* A constellation's members, grouped under its name and base (docs/SPEC.md, Constellation). */
+.flight-list ul.flights:empty {
+  display: none;
+}
+
 .flight-list li.constellation {
-  margin: 4px 0;
+  margin: var(--space-1) 0;
 }
 
 /* The name has the room first: what follows it (the phase or base, the count, the menu) goes to a
@@ -159,9 +183,9 @@
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 0 6px;
-  padding: 4px 14px 2px;
-  font-size: 12px;
+  gap: 0 var(--space-2);
+  padding: var(--space-1) var(--space-3) 2px;
+  font-size: var(--text-small);
   color: var(--text-2);
 }
 
@@ -180,7 +204,7 @@
   min-width: 6ch;
   color: var(--text-3);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--text-small);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -200,7 +224,7 @@
   background: none;
   color: var(--text-3);
   font: inherit;
-  font-size: 10px;
+  font-size: var(--text-tiny);
   cursor: pointer;
 }
 
@@ -218,7 +242,7 @@
 }
 
 .constellation-head.collapsed {
-  padding-bottom: 4px;
+  padding-bottom: var(--space-1);
 }
 
 .constellation-head .collapsed-phase {
@@ -230,7 +254,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--text-2);
-  font-size: 11px;
+  font-size: var(--text-small);
 }
 
 .constellation-head .collapsed-phase.phase-landed {
@@ -244,18 +268,17 @@
 
 .constellation-head .collapsed-needs {
   color: var(--red-text);
-  font-size: 11px;
+  font-size: var(--text-small);
   font-weight: 600;
 }
 
 .constellation-head .row-more {
   flex: none;
-  min-height: 0;
   align-self: center;
 }
 
 .flight-list li.constellation > ul {
-  margin-left: 14px;
+  margin-left: var(--space-3);
   border-left: 1px solid var(--line-strong);
 }
 
@@ -279,19 +302,14 @@
   border-left-color: var(--text-3);
 }
 
-/* After .sidebar-link, which it also is. */
 /* Clear exited and Clear finished, under the flight list's scrolling part (#283). */
 .list-clear {
   flex: none;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 2px 12px;
-  padding: 4px 14px 6px;
-}
-
-.clear-exited {
-  margin: 0;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
 }
 
 /* A question asked in place of the action it is about (InlineConfirm, #207): "Stop? Yes No" on a
@@ -300,29 +318,19 @@
   flex: none;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
 }
 
 .confirm-question {
   margin-right: 2px;
   color: var(--text);
-  font-size: 11px;
+  font-size: var(--text-small);
   font-weight: 600;
   white-space: nowrap;
 }
 
-/* On a row it shows without the pointer, for as long as it asks. */
-.row-quick.asking {
-  opacity: 1;
-  pointer-events: auto;
-}
-
 .constellation-head .confirm-inline {
   margin-left: auto;
-}
-
-.constellation-head .confirm-inline .row-action {
-  min-height: 0;
 }
 
 /* A flight selected to act on with others (#206): a mark down its left edge and a lighter ground.
@@ -359,7 +367,7 @@
   top: -100px;
   left: 0;
   max-width: 240px;
-  padding: 4px 10px 4px 8px;
+  padding: var(--space-1) var(--space-3) var(--space-1) var(--space-2);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius);
   background: var(--surface-2);
@@ -401,36 +409,30 @@
   flex: none;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 6px 12px 8px;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3) var(--space-2);
   border-top: 1px solid var(--line);
-  font-size: 12px;
+  font-size: var(--text-small);
 }
 
 .bulk-head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   color: var(--text);
-}
-
-/* After .sidebar-link, which it also is. */
-.bulk-head .sidebar-link {
-  margin: 0;
-  padding: 0;
 }
 
 .bulk-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: var(--space-1);
 }
 
 /* After .prompt-box, which is laid out for the list view's width. */
 .bulk-bar .prompt-box {
   padding: 0;
   border-bottom: none;
-  gap: 6px;
+  gap: var(--space-2);
 }
 
 .bulk-bar .prompt-box textarea {
@@ -450,13 +452,13 @@
 
 .list-foot-line {
   display: flex;
-  align-items: baseline;
-  gap: 8px;
+  align-items: center;
+  gap: var(--space-2);
   margin: 0;
-  padding: 6px 12px;
+  padding: var(--space-2) var(--space-3);
   border-top: 1px solid var(--line);
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--text-small);
   overflow-wrap: anywhere;
 }
 
@@ -465,66 +467,39 @@
   min-width: 0;
 }
 
-/* After .sidebar-link, which it also is. */
-.list-foot-line .sidebar-link {
+.list-foot-line button {
   flex: none;
-  margin: 0;
-  padding: 0;
-  color: var(--text);
-  text-decoration: underline;
 }
 
 .sidebar-controls {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 10px 12px;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
   border-top: 1px solid var(--line);
 }
 
 .control-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .control-label {
   flex: 0 0 40px;
   color: var(--text-3);
-  font-size: 12px;
+  font-size: var(--text-small);
 }
 
-/* A segmented control: one bordered strip, the active segment lit. */
-.seg {
-  display: flex;
+/* The sidebar's switches share its width. */
+.control-row .seg {
+  flex: 1;
+}
+
+.control-row .seg button {
   flex: 1;
   min-width: 0;
-  margin: 0;
   padding: 0;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius);
-  overflow: hidden;
-}
-
-.seg button {
-  flex: 1;
-  min-width: 0;
-  padding: 3px 0;
-  background: var(--surface-1);
-  color: var(--text-2);
-  border: none;
-  border-radius: 0;
-  font-size: 12px;
-}
-
-.seg button + button {
-  border-left: 1px solid var(--line-strong);
-}
-
-.seg button.on {
-  background: var(--surface-3);
-  color: var(--text);
-  box-shadow: inset 0 -2px 0 var(--fd-select);
 }
 
 .sidebar-controls .layouts {
@@ -534,14 +509,58 @@
 
 .sidebar-controls .layouts select,
 .sidebar-controls .layouts input {
-  padding: 3px 6px;
   background: var(--surface-1);
-  font-size: 12px;
 }
 
-.sidebar-controls .layouts button {
-  padding: 3px 8px;
-  background: var(--surface-2);
-  border-color: var(--line-strong);
-  font-size: 12px;
+.list-clear .small {
+  padding: 0 4px;
+  font-weight: 400;
+}
+
+/* Both in the small size, so "Saved layouts" is read in full beside "Save current". */
+.sidebar-controls .layouts-row > select,
+.sidebar-controls .layouts-row > button {
+  padding: 0 var(--space-2);
+  font-size: var(--text-small);
+}
+
+.layouts-row button {
+  flex: none;
+}
+
+@media (max-height: 800px) {
+  html:not(.phone) .sidebar-controls {
+    --control-h: 24px;
+    gap: var(--space-1);
+  }
+
+  /* A sign-in that is good needs no line of its own; one that ends soon still shows. */
+  html:not(.phone) .sign-in-status.sign-in-ok {
+    display: none;
+  }
+
+  html:not(.phone) .usage-meter {
+    padding-top: var(--space-2);
+  }
+
+  html:not(.phone) .usage-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Who asks, on one line, so the card's buttons fit under it (#733). */
+  .flight-permissions .permission-who {
+    display: flex;
+    gap: var(--space-1);
+    white-space: nowrap;
+  }
+
+  .flight-permissions .permission-flight {
+    display: block;
+    flex: 0 1 auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 }

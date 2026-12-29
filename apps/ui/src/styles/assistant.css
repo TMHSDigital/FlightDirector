@@ -10,7 +10,7 @@
 }
 
 .fd-tab .assistant-mark {
-  margin: 0 4px 0 0;
+  margin: 0 var(--space-1) 0 0;
 }
 
 /* The Assistant's tab, set like its panel above the flight list: its name like the wordmark, and
@@ -26,7 +26,7 @@
 
 .dock .fd-tab.assistant .dv-default-tab-content {
   font-family: var(--fd-wordmark);
-  font-size: 11px;
+  font-size: var(--text-tiny);
   font-weight: 600;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -43,14 +43,14 @@
 .assistant-tab-full,
 .assistant-list .assistant-full-mark {
   flex: none;
-  margin-right: 6px;
-  padding: 1px 5px 0;
+  margin-right: var(--space-2);
+  padding: 1px var(--space-2) 0;
   border: none;
   border-radius: 2px;
   background: var(--amber);
   color: var(--fd-on-primary);
   font-family: var(--fd-wordmark);
-  font-size: 10px;
+  font-size: var(--text-tiny);
   font-weight: 600;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -83,7 +83,7 @@
 /* The Assistant's panel: a raised piece of the frame above the flight list, not a row in it. */
 .assistant-row {
   flex: none;
-  margin: 8px 8px 6px;
+  margin: var(--space-2) var(--space-2) var(--space-2);
   overflow: hidden;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius);
@@ -104,11 +104,11 @@
 }
 
 .assistant-full-strip {
-  padding: 2px 10px 1px;
+  padding: 2px var(--space-3) 1px;
   background: var(--amber);
   color: var(--fd-on-primary);
   font-family: var(--fd-wordmark);
-  font-size: 10px;
+  font-size: var(--text-tiny);
   font-weight: 600;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -120,7 +120,7 @@
   display: flex;
   align-items: center;
   gap: 2px;
-  padding-right: 6px;
+  padding-right: var(--space-2);
 }
 
 .assistant-open,
@@ -128,9 +128,9 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 3px;
+  gap: var(--space-1);
   min-width: 0;
-  padding: 8px 4px 8px 10px;
+  padding: var(--space-2) var(--space-1) var(--space-2) var(--space-3);
   border: none;
   background: none;
   color: inherit;
@@ -159,7 +159,7 @@
 .assistant-idle .row-top {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: var(--space-2);
   min-width: 0;
   white-space: nowrap;
 }
@@ -180,7 +180,7 @@
 .assistant-row .name {
   color: var(--text);
   font-family: var(--fd-wordmark);
-  font-size: 12px;
+  font-size: var(--text-small);
   font-weight: 600;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -189,11 +189,11 @@
 .assistant-row .detail {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   min-width: 0;
   /* Not as dim as a flight's: the step it is on and why it stopped are read here (#693). */
   color: var(--text-2);
-  font-size: 11px;
+  font-size: var(--text-small);
   white-space: nowrap;
 }
 
@@ -221,7 +221,7 @@
   background: transparent;
   color: var(--text-2);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--text-small);
   cursor: pointer;
 }
 
@@ -231,7 +231,7 @@
 }
 
 .assistant-action:not(.icon) {
-  margin-right: 4px;
+  margin-right: var(--space-1);
 }
 
 .assistant-action.icon {
@@ -253,7 +253,7 @@
 .board-assistant-note {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 /* While the Assistant drives the window, a pill over its bottom edge, out of the page flow: one
@@ -273,11 +273,11 @@
 /* The Assistant's asks sit under its row like permission cards; its quick actions are a strip
    above its terminal. */
 .assistant-asks {
-  padding: 0 10px 8px;
+  padding: 0 var(--space-3) var(--space-2);
 }
 
 .assistant-ask-what {
-  margin: 4px 0;
+  margin: var(--space-1) 0;
   color: var(--text);
   overflow-wrap: anywhere;
 }
@@ -298,34 +298,17 @@
   display: flex;
   flex: none;
   flex-wrap: wrap;
-  gap: 6px;
-  padding: 6px 8px;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-2);
   border-bottom: 1px solid var(--line);
   background: var(--surface-1);
 }
 
-.quick-actions button {
-  height: var(--control-h-sm);
-  padding: 0 var(--control-pad-sm);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius);
-  background: transparent;
-  color: var(--text-2);
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.quick-actions button:hover {
-  border-color: var(--control-border-hover);
-  color: var(--text);
-}
-
 .assistant-ask-details {
-  margin: 4px 0;
-  padding-left: 16px;
+  margin: var(--space-1) 0;
+  padding-left: var(--space-4);
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--text-small);
   overflow-wrap: anywhere;
 }
 
@@ -336,18 +319,18 @@
 /* Full: the Assistant acts as the user. Amber, a caution; red stays "needs you". */
 .assistant-full-mark {
   flex: none;
-  padding: 0 5px;
+  padding: 0 var(--space-2);
   border: 1px solid var(--amber);
   border-radius: 3px;
   color: var(--amber);
-  font-size: 10px;
+  font-size: var(--text-tiny);
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
 
 .assistant-full-confirm {
-  margin: 8px 0;
-  padding: 10px 12px;
+  margin: var(--space-2) 0;
+  padding: var(--space-2) var(--space-3);
   border: 1px solid var(--amber);
   border-radius: var(--radius);
   background: var(--surface-2);
@@ -359,10 +342,10 @@
 
 .assistant-log {
   max-height: 320px;
-  margin: 8px 0;
+  margin: var(--space-2) 0;
   overflow: auto;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--text-small);
   overflow-wrap: anywhere;
 }
 
@@ -372,8 +355,8 @@
 }
 
 .assistant-log ol {
-  margin: 0 0 6px;
-  padding-left: 20px;
+  margin: 0 0 var(--space-2);
+  padding-left: var(--space-5);
 }
 
 /* One turn of the Assistant's (#542): a line that opens to what it did. */
@@ -396,12 +379,12 @@
 /* A session started with Remote Control (#637): quiet, an outline, never the red of needs-you. */
 .remote-mark {
   flex: none;
-  margin: 0 4px;
-  padding: 0 4px;
+  margin: 0 var(--space-1);
+  padding: 0 var(--space-1);
   border: 1px solid var(--line-strong);
   border-radius: 2px;
   color: var(--text-2);
-  font-size: 10px;
+  font-size: var(--text-tiny);
   line-height: 14px;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -410,29 +393,29 @@
 .remote-control .remote-name {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
   max-width: 420px;
 }
 
 /* Settings, Assistant: the user's own notes for it (#697), and talking to it (#698). */
 .assistant-notes,
 .assistant-talk-settings {
-  margin-top: 12px;
+  margin-top: var(--space-3);
 }
 
 .assistant-restart {
-  align-items: center;
+  flex-wrap: wrap;
 }
 
 /* Under the Assistant's terminal while its session takes dictation (#698): how, in one line. */
 .assistant-talk {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--text-small);
 }
 
 .assistant-tile > .assistant-talk {
   flex: none;
-  padding: 4px 12px 6px;
+  padding: var(--space-1) var(--space-3) var(--space-2);
   border-top: 1px solid var(--line);
   background: var(--surface-1);
 }
@@ -447,16 +430,16 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 3px;
-  margin-bottom: 6px;
-  padding-bottom: 6px;
+  gap: var(--space-1);
+  margin-bottom: var(--space-2);
+  padding-bottom: var(--space-2);
   border-bottom: 1px solid var(--line);
 }
 
 /* The Assistant at the top of the list view: above the table, with a box to ask it something. */
 .assistant-list {
-  margin-bottom: 12px;
-  padding: 10px 12px;
+  margin-bottom: var(--space-3);
+  padding: var(--space-2) var(--space-3);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius);
   background: var(--surface-1);
@@ -466,14 +449,14 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
 }
 
 .assistant-list-head .list-name {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   color: var(--text);
 }
 
@@ -481,7 +464,7 @@
   min-width: 0;
   overflow: hidden;
   color: var(--text-3);
-  font-size: 12px;
+  font-size: var(--text-small);
   /* One line, as "done, just now", cut with an ellipsis where there is no room (#677). */
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -489,12 +472,12 @@
 
 .assistant-list-actions {
   display: flex;
-  gap: 6px;
+  gap: var(--space-2);
   margin-left: auto;
 }
 
 .assistant-list .notice {
-  margin: 6px 0 0;
+  margin: var(--space-2) 0 0;
   color: var(--text-2);
   overflow-wrap: anywhere;
 }
@@ -532,7 +515,7 @@
 /* Its reply, whole, as it wrote it; a long one scrolls in place. */
 .assistant-reply {
   max-height: 14em;
-  margin: 8px 0 0;
+  margin: var(--space-2) 0 0;
   overflow: auto;
   color: var(--text);
   line-height: 1.45;
@@ -546,7 +529,7 @@
 
 /* Why its last turn ended early (#693). */
 .assistant-note {
-  margin: 8px 0 0;
+  margin: var(--space-2) 0 0;
   color: var(--text-2);
   line-height: 1.45;
 }
@@ -557,8 +540,8 @@
 
 .assistant-ask {
   display: flex;
-  gap: 6px;
-  margin-top: 8px;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
 }
 
 .assistant-ask input {
@@ -567,14 +550,14 @@
 }
 
 .assistant-list .quick-actions {
-  margin-top: 8px;
+  margin-top: var(--space-2);
   padding: 0;
   border: none;
   background: none;
 }
 
 .assistant-list .assistant-asks {
-  padding: 8px 0 0;
+  padding: var(--space-2) 0 0;
 }
 
 /* The sign-in flight's tile is wrapped only to carry its protection mark (#482). */

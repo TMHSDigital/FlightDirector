@@ -227,9 +227,11 @@ export function MoveDialog({
       >
         <div className="hotkeys-head">
           <span>Move {flightLabel(flight)} to another computer</span>
-          <button type="button" disabled={packing} onClick={dismiss}>
-            {done ? 'Close' : 'Cancel'}
-          </button>
+          {done && (
+            <button type="button" onClick={dismiss}>
+              Close
+            </button>
+          )}
         </div>
         {done ? (
           <div className="feedback-form">
@@ -454,9 +456,11 @@ export function MoveDialog({
                 {error}
               </p>
             )}
-            <div className="feedback-actions move-actions">
+            <div className="dialog-actions">
               {items.length > 0 && (
-                <span className="muted">Files picked: {bytesText(size)}, before packing</span>
+                <span className="muted move-size">
+                  Files picked: {bytesText(size)}, before packing
+                </span>
               )}
               {running ? (
                 <button
@@ -468,9 +472,14 @@ export function MoveDialog({
                   Stop packing
                 </button>
               ) : (
-                <button type="submit" className="primary" disabled={!ready}>
-                  {busy ? 'Starting...' : now.exit ? 'Pack' : 'Stop it and pack'}
-                </button>
+                <>
+                  <button type="button" className="quiet" disabled={packing} onClick={dismiss}>
+                    Cancel
+                  </button>
+                  <button type="submit" className="primary" disabled={!ready}>
+                    {busy ? 'Starting...' : now.exit ? 'Pack' : 'Stop it and pack'}
+                  </button>
+                </>
               )}
             </div>
           </form>

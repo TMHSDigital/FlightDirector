@@ -64,9 +64,6 @@ export function FeedbackDialog({ view, onClose }: { view: string; onClose: () =>
       >
         <div className="hotkeys-head">
           <span>Send feedback</span>
-          <button type="button" onClick={onClose}>
-            Cancel
-          </button>
         </div>
         <form
           className="feedback-form"
@@ -126,7 +123,10 @@ export function FeedbackDialog({ view, onClose }: { view: string; onClose: () =>
             and press Submit there: it is posted publicly, under your GitHub account. FlightDirector
             adds no paths, names, prompts, terminal text, or logs.
           </p>
-          <div className="feedback-actions">
+          <div className="dialog-actions">
+            <button type="button" className="quiet" onClick={onClose}>
+              Cancel
+            </button>
             <button type="submit" className="primary" disabled={!ready}>
               Open on GitHub
             </button>

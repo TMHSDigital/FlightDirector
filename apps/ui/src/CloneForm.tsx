@@ -172,18 +172,15 @@ export function CloneForm({
       <div className="clone-where">
         <div className="launch-field">
           <span>Into</span>
-          <span className="launch-path" title={parent}>
-            {parent || 'Choose a folder'}
-          </span>
+          <div className="clone-into">
+            <span className="launch-path" title={parent}>
+              {parent || 'Choose a folder'}
+            </span>
+            <button type="button" disabled={cloning} onClick={() => void pickParent()}>
+              Choose folder...
+            </button>
+          </div>
         </div>
-        <button
-          type="button"
-          className="small"
-          disabled={cloning}
-          onClick={() => void pickParent()}
-        >
-          Choose folder...
-        </button>
         <label className="launch-field clone-name">
           <span>Folder name</span>
           <input
@@ -209,7 +206,10 @@ export function CloneForm({
         </div>
       )}
       {error && <p className="error">{error}</p>}
-      <div className="clone-actions">
+      <div className="dialog-actions">
+        <button type="button" className="quiet" disabled={cloning} onClick={onClose}>
+          Cancel
+        </button>
         {cloning ? (
           <button
             type="button"
@@ -229,9 +229,6 @@ export function CloneForm({
             Clone
           </button>
         )}
-        <button type="button" className="quiet" disabled={cloning} onClick={onClose}>
-          Cancel
-        </button>
       </div>
     </section>
   );

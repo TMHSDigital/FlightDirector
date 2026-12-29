@@ -33,7 +33,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8px 10px;
+  padding: var(--space-2) var(--space-3);
   border-bottom: 1px solid var(--line);
   color: var(--text);
 }
@@ -44,13 +44,13 @@
 }
 
 .panel-tabs button {
-  padding: 2px 8px;
+  padding: 2px var(--space-2);
   border: 0;
   border-radius: 3px;
   background: none;
   color: var(--text-3);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--text-small);
   cursor: pointer;
 }
 
@@ -68,8 +68,8 @@
 .panel-flight {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px 10px 6px 8px;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-2);
   border-bottom: 1px solid var(--line);
   border-left: 3px solid var(--accent, transparent);
 }
@@ -77,13 +77,13 @@
 .panel-flight select {
   flex: 1;
   min-width: 0;
-  padding: 3px 4px;
+  padding: var(--space-1) var(--space-1);
   background: transparent;
   color: var(--text);
   border: 1px solid transparent;
   border-radius: var(--radius);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--text-base);
   font-weight: 600;
   text-overflow: ellipsis;
   cursor: pointer;
@@ -101,19 +101,6 @@
 
 .panel-pin {
   flex: none;
-  min-height: var(--control-h-sm);
-  padding: 0 var(--control-pad-sm);
-  border-radius: var(--radius);
-  font-size: 12px;
-  background: none;
-  color: var(--text-2);
-  border: 1px solid var(--line-strong);
-  font-family: inherit;
-  cursor: pointer;
-}
-
-.panel-pin:hover {
-  color: var(--text);
 }
 
 .panel-flight.pinned .panel-pin {
@@ -131,9 +118,9 @@
 }
 
 .git-sections summary {
-  padding: 8px 12px;
+  padding: var(--space-2) var(--space-3);
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--text-small);
   font-weight: 600;
   cursor: pointer;
   user-select: none;
@@ -148,12 +135,12 @@
 
 .git-note {
   margin: 0;
-  padding: 8px 10px;
+  padding: var(--space-2) var(--space-3);
   color: var(--text-3);
 }
 
 .git-branch {
-  padding: 0 10px 8px;
+  padding: 0 var(--space-3) var(--space-2);
 }
 
 .git-branch-name {
@@ -162,13 +149,13 @@
 
 .git-meta {
   color: var(--text-3);
-  font-size: 11px;
+  font-size: var(--text-small);
 }
 
 .git-subhead {
-  padding: 4px 10px 2px;
+  padding: var(--space-1) var(--space-3) 2px;
   color: var(--text-3);
-  font-size: 11px;
+  font-size: var(--text-small);
 }
 
 /* The simple editor (file tabs) */
@@ -183,19 +170,15 @@
 }
 
 /* Each button keeps its label on one line; in a narrow tile whole buttons wrap (#676). */
-.editor-bar button {
-  white-space: nowrap;
-}
-
 .editor-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  padding: 4px 10px;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
   border-bottom: 1px solid var(--line);
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--text-small);
 }
 
 .editor-bar.conflict {
@@ -212,7 +195,7 @@
   min-height: var(--control-h-sm);
   padding: 0 var(--control-pad-sm);
   border-radius: var(--radius);
-  font-size: 12px;
+  font-size: var(--text-small);
   background: var(--surface-2);
   color: var(--text);
   border: 1px solid var(--line-strong);
@@ -220,20 +203,7 @@
   cursor: pointer;
 }
 
-/* The diff view toggles on a diff's bar (#445): the strip keeps its own width there, and a
-   pressed toggle is lit as a segmented control's active segment is. */
-.editor-bar .seg {
-  flex: none;
-}
-
-/* Each as wide as its label: a sidebar switch shares its width evenly, which here clipped "Side by
-   side" once it stopped wrapping (#676). */
-.editor-bar .seg button {
-  flex: none;
-  min-width: auto;
-  padding: 3px 10px;
-}
-
+/* A pressed toggle on a diff's bar (#445) is lit as a switch's chosen part is. */
 .editor-bar button.on {
   background: var(--surface-3);
   box-shadow: inset 0 -2px 0 var(--fd-select);
@@ -249,20 +219,20 @@
 }
 
 .tree {
-  padding-bottom: 6px;
+  padding-bottom: var(--space-2);
 }
 
 .tree-row {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
   width: 100%;
-  padding: 2px 10px 2px 8px;
+  padding: 2px var(--space-3) 2px var(--space-2);
   border: 0;
   background: none;
   color: var(--text-2);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--text-small);
   text-align: left;
   cursor: pointer;
 }
@@ -274,12 +244,8 @@
 
 /* Go to file: a box above the tree, and its matches in place of the tree. */
 .go-to-file {
-  box-sizing: border-box;
   width: calc(100% - 16px);
-  margin: 6px 8px 2px;
-  padding: 3px 8px;
-  font: inherit;
-  font-size: 12px;
+  margin: var(--space-2) var(--space-2) 0;
 }
 
 .file-matches .tree-name {
@@ -290,7 +256,7 @@
 .file-matches .match-dir {
   overflow: hidden;
   color: var(--text-3);
-  font-size: 11px;
+  font-size: var(--text-tiny);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -326,31 +292,30 @@
 
 .tree-status {
   flex: none;
-  font-size: 11px;
+  font-size: var(--text-tiny);
   font-weight: 600;
 }
 
 .tree-note {
-  padding: 2px 10px;
+  padding: 2px var(--space-3);
   color: var(--text-3);
-  font-size: 11px;
+  font-size: var(--text-small);
 }
 
 .git-files,
 .git-commits {
   list-style: none;
   margin: 0;
-  padding: 0 0 6px;
+  padding: 0 0 var(--space-2);
 }
 
-.git-files button,
 .git-commit {
   display: flex;
   flex-direction: column;
   width: 100%;
   align-items: baseline;
   gap: 0;
-  padding: 4px 10px;
+  padding: var(--space-1) var(--space-3);
   background: none;
   border: none;
   color: inherit;
@@ -368,14 +333,14 @@
 }
 
 .git-files.nested button {
-  padding-left: 22px;
+  padding-left: var(--space-5);
 }
 
 .git-files .kind {
   flex: none;
   width: 12px;
   font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 11px;
+  font-size: var(--text-tiny);
   font-weight: 600;
 }
 
@@ -398,15 +363,20 @@
 }
 
 .git-files .file {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
   color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .git-files .dir {
+  flex: 1 100 0;
   min-width: 0;
   overflow: hidden;
   color: var(--text-3);
-  font-size: 11px;
+  font-size: var(--text-small);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -435,7 +405,7 @@
 }
 
 .git-pr {
-  padding: 0 10px 8px;
+  padding: 0 var(--space-3) var(--space-2);
 }
 
 .git-pr-title {
@@ -473,7 +443,7 @@
 .pr-checks {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-2);
   margin-top: 2px;
 }
 
@@ -492,9 +462,9 @@
 
 .git-checks {
   list-style: none;
-  margin: 4px 0 0;
+  margin: var(--space-1) 0 0;
   padding: 0;
-  font-size: 11px;
+  font-size: var(--text-small);
 }
 
 .flight-item {
@@ -530,11 +500,6 @@
 
 .markdown-split > .markdown-pane {
   border-left: 1px solid var(--line);
-}
-
-.markdown-modes button[aria-pressed="true"] {
-  background: var(--surface-3);
-  color: var(--text);
 }
 
 .markdown-view {
@@ -650,7 +615,7 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 12px;
+  padding: var(--space-3);
   background: var(--surface-0);
 }
 
@@ -664,4 +629,26 @@
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;
+}
+
+/* A changed file is one line, as in the Files view: its letter, name, and folder (#746). */
+.git-files button {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-start;
+  gap: var(--space-2);
+  width: 100%;
+  height: auto;
+  min-height: 24px;
+  padding: 2px var(--space-3);
+  background: none;
+  border: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.git-files.nested button {
+  padding-left: var(--space-5);
 }

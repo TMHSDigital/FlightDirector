@@ -73,7 +73,7 @@ export function UsageMeter() {
       <span className="usage-bar" aria-hidden="true">
         <span style={{ width: `${Math.round(meter.pct)}%` }} />
       </span>
-      {meter.text}
+      <span className="usage-text">{meter.text}</span>
     </div>
   );
 }

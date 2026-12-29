@@ -36,7 +36,21 @@
   --fd-select-quiet: #8b939e;
   --focus: rgba(233, 236, 239, 0.55);
   --radius: 5px;
-  /* Command buttons (the :where(button) base): two heights, one radius, one padding each. */
+  /* The scale (docs/BRAND.md, #772). Every margin, padding, and gap is one of five steps: 4 inside
+     one thing (a label and its help), 8 between controls, 12 at a card's sides, 16 between
+     settings and around a dialog, 24 between groups. 1 and 2 px are for borders and nudges. */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  /* Text: a title, text (headings are the same size at 600), small, and tiny, which is only for
+     what sits inside a chip or a mark. Weights are 400, 500 (buttons), and 600. */
+  --text-title: 16px;
+  --text-base: 13px;
+  --text-small: 12px;
+  --text-tiny: 11px;
+  /* Controls (buttons, boxes, and menus alike): two heights, one radius, one padding each. */
   --control-h: 28px;
   --control-h-sm: 24px;
   --control-pad: 12px;
@@ -56,19 +70,19 @@ body,
   background: var(--surface-0);
   color: var(--text-2);
   font-family: var(--font-ui);
-  font-size: 13px;
+  font-size: var(--text-base);
 }
 
 .app-status {
-  padding: 16px;
+  padding: var(--space-4);
 }
 
 .app-status p {
-  margin: 0 0 12px;
+  margin: 0 0 var(--space-3);
 }
 
 /* A window that could not be drawn (#463). */
 .app-status h1 {
-  font-size: 16px;
-  margin: 0 0 12px;
+  font-size: var(--text-title);
+  margin: 0 0 var(--space-3);
 }

@@ -386,7 +386,7 @@ function SleepNote({ client, flightId }: { client: DaemonClient; flightId: strin
           ? `Could not wake: ${flight.wakeFailed}.${flight.queued ? ' Your prompt is kept.' : ''} Start again, in its menu in the flight list, puts a new session in its place.`
           : 'Asleep. It wakes with its conversation when you type here.'}
       </span>
-      <button type="button" onClick={() => client.wake(flightId)}>
+      <button type="button" className="small" onClick={() => client.wake(flightId)}>
         Wake
       </button>
     </p>
@@ -460,13 +460,18 @@ function FindBar({
         />
         Aa
       </label>
-      <button type="button" title="Previous match (Shift+Enter)" onClick={() => find(false)}>
+      <button
+        type="button"
+        className="small"
+        title="Previous match (Shift+Enter)"
+        onClick={() => find(false)}
+      >
         Previous
       </button>
-      <button type="button" title="Next match (Enter)" onClick={() => find(true)}>
+      <button type="button" className="small" title="Next match (Enter)" onClick={() => find(true)}>
         Next
       </button>
-      <button type="button" title="Close (Esc)" onClick={onClose}>
+      <button type="button" className="small" title="Close (Esc)" onClick={onClose}>
         Close
       </button>
     </search>

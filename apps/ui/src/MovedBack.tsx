@@ -91,7 +91,7 @@ export function MovedBack({
           {status.error}
         </p>
       )}
-      <div className="feedback-actions">
+      <div className="dialog-actions">
         {plan && (
           <button type="button" disabled={busy} onClick={onAgain}>
             Look again

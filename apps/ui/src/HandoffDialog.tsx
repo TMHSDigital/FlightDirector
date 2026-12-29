@@ -90,9 +90,6 @@ export function HandoffDialog({
       >
         <div className="hotkeys-head">
           <span>Hand off {flightLabel(flight)} to a new flight</span>
-          <button type="button" disabled={busy} onClick={onClose}>
-            Cancel
-          </button>
         </div>
         <form
           className="feedback-form"
@@ -169,7 +166,10 @@ export function HandoffDialog({
             onChange={(e) => setEdited(e.target.value)}
           />
           {error && <p className="error">{error}</p>}
-          <div className="feedback-actions">
+          <div className="dialog-actions">
+            <button type="button" className="quiet" disabled={busy} onClick={onClose}>
+              Cancel
+            </button>
             <button type="submit" className="primary" disabled={!ready}>
               {busy ? 'Starting...' : stops ? 'Stop it and hand off' : 'Hand off'}
             </button>

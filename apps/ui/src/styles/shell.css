@@ -48,22 +48,6 @@
    .add-flight selectors outrank that row's own button styles. */
 .sidebar-collapse,
 .add-flight .sidebar-collapse {
-  flex: none;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  background: none;
-  border: 1px solid transparent;
-  border-radius: var(--radius);
-  color: var(--text-3);
-  font: inherit;
-  font-size: 14px;
-  font-weight: 400;
-  line-height: 1;
-  cursor: pointer;
-}
-
-.add-flight .sidebar-collapse {
   height: auto;
 }
 
@@ -83,7 +67,7 @@
   flex-direction: column;
   align-items: center;
   min-height: 0;
-  padding-top: 10px;
+  padding-top: var(--space-2);
   background: var(--surface-1);
   border-right: 1px solid var(--line);
 }
@@ -92,8 +76,8 @@
   flex: 1;
   min-height: 0;
   width: 100%;
-  margin: 6px 0 0;
-  padding: 0 0 6px;
+  margin: var(--space-2) 0 0;
+  padding: 0 0 var(--space-2);
   overflow-y: auto;
   list-style: none;
   scrollbar-width: none;
@@ -185,13 +169,16 @@
 /* Saved launches, Recent, Mission history, and the flights scroll as one (#666). */
 .sidebar-middle.sidebar-flights {
   flex: 1 1 0;
+  /* The heading and three rows, whatever waits above them (#730). */
+  min-height: 218px;
 }
 
 /* The flights' heading (sort, filter) stays in reach while the list scrolls under it. */
 .sidebar-flights .flights-head {
   position: sticky;
   top: 0;
-  z-index: 1;
+  /* Above the rows and their buttons and forms (z-index 2 and 3), which scroll under it (#732). */
+  z-index: 4;
   background: var(--surface-1);
 }
 
@@ -199,6 +186,8 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  /* A row scrolled into view stops under the flights' heading, which stays at the top. */
+  scroll-padding-top: 76px;
 }
 
 .sidebar-scroll-body {
@@ -239,14 +228,14 @@
   flex: 1;
   list-style: none;
   margin: 0;
-  padding: 4px 0;
+  padding: var(--space-1) 0;
 }
 
 .flight-row {
   display: flex;
   flex-direction: column;
   width: 100%;
-  padding: 7px 14px;
+  padding: var(--space-2) var(--space-3);
   background: none;
   border: none;
   border-left: 2px solid transparent;
@@ -263,7 +252,7 @@
 .flight-row .meta {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   min-width: 0;
   white-space: nowrap;
 }
@@ -282,7 +271,7 @@
   min-width: 3ch;
   color: var(--text-3);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--text-small);
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -296,7 +285,7 @@
 
 .flight-row .meta {
   color: var(--text-3);
-  font-size: 11px;
+  font-size: var(--text-small);
 }
 
 .flight-row .status-text {
@@ -354,11 +343,11 @@
   right: 18px;
   z-index: 5;
   margin: 0;
-  padding: 4px 8px;
+  padding: var(--space-1) var(--space-2);
   background: var(--surface-2);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius);
-  font-size: 12px;
+  font-size: var(--text-small);
   pointer-events: none;
 }
 
@@ -366,7 +355,7 @@
 .tile-asleep {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   pointer-events: auto;
 }
 
@@ -377,7 +366,7 @@
 
 .list-view .last-message p {
   max-height: 220px;
-  margin: 4px 0 0;
+  margin: var(--space-1) 0 0;
   overflow: auto;
   white-space: pre-wrap;
 }
@@ -390,41 +379,23 @@
   z-index: 5;
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 4px 6px;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
   background: var(--surface-2);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius);
-  font-size: 12px;
+  font-size: var(--text-small);
 }
 
 .find-bar input[type="text"] {
   width: 160px;
-  padding: 2px 6px;
-  background: var(--surface-0);
-  color: var(--text);
-  border: 1px solid var(--line-strong);
-  border-radius: 3px;
-  font: inherit;
 }
 
 .find-bar label {
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: var(--space-1);
   color: var(--text-2);
-}
-
-.find-bar button {
-  min-height: var(--control-h-sm);
-  padding: 0 var(--control-pad-sm);
-  border-radius: var(--radius);
-  font-size: 12px;
-  background: var(--surface-3);
-  color: var(--text);
-  border: 1px solid var(--line-strong);
-  font-family: inherit;
-  cursor: pointer;
 }
 
 .find-bar .find-missed {
@@ -433,7 +404,7 @@
 
 .empty {
   margin: 0;
-  padding: 16px;
+  padding: var(--space-4);
   color: var(--text-3);
 }
 
@@ -446,18 +417,18 @@
 
 .empty-tile ul {
   margin: 0;
-  padding: 0 16px 12px;
+  padding: 0 var(--space-4) var(--space-3);
   list-style: none;
 }
 
 .empty-tile li {
-  padding: 3px 0;
+  padding: var(--space-1) 0;
 }
 
 .empty-tile .list-name {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   max-width: 100%;
 }
 
@@ -474,9 +445,13 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 14px;
+  justify-content: safe center;
+  gap: var(--space-3);
+  box-sizing: border-box;
   height: 100%;
+  padding: var(--space-4);
+  overflow-x: hidden;
+  overflow-y: auto;
   color: var(--text-3);
   text-align: center;
 }
@@ -502,14 +477,14 @@
 /* The ways to start, each a button with a line on what it does (#244). */
 .board-start {
   display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 8px 12px;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-2) var(--space-3);
   align-items: center;
   margin: 0;
   padding: 0;
   list-style: none;
   text-align: left;
-  font-size: 13px;
+  font-size: var(--text-base);
 }
 
 .board-start li {
@@ -523,19 +498,19 @@
 /* Programs the daemon did not find at start: a warning, so amber; the optional one stays quiet. */
 .board-empty .preflight {
   max-width: 560px;
-  padding: 0 16px;
+  padding: 0 var(--space-4);
   text-align: left;
-  font-size: 12px;
+  font-size: var(--text-small);
 }
 
 .board-empty .preflight ul {
   margin: 0;
-  padding-left: 18px;
+  padding-left: var(--space-4);
   color: var(--amber);
 }
 
 .board-empty .preflight li + li {
-  margin-top: 6px;
+  margin-top: var(--space-2);
 }
 
 .board-empty .preflight li.optional {
@@ -543,15 +518,15 @@
 }
 
 .board-empty .preflight p {
-  margin: 8px 0 0;
+  margin: var(--space-2) 0 0;
 }
 
 /* Settings: the brand line above the sections. */
 .settings-brand {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 12px 12px 4px;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-3) var(--space-1);
 }
 
 .settings-brand img {
@@ -565,54 +540,35 @@
 
 .settings-brand .version {
   color: var(--text-3);
-  font-size: 12px;
+  font-size: var(--text-small);
 }
 
 .layouts {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 8px;
+  gap: var(--space-1);
+  padding: var(--space-2);
   border-bottom: 1px solid var(--line);
 }
 
 .layouts-row {
   display: flex;
-  gap: 4px;
+  gap: var(--space-1);
 }
 
 .layouts select,
 .layouts input {
   flex: 1;
   min-width: 0;
-  padding: 3px 4px;
   background: var(--surface-2);
   color: var(--text-2);
-  border: 1px solid var(--line-strong);
-  border-radius: 3px;
-  font: inherit;
-}
-
-.layouts button {
-  padding: 3px 8px;
-  background: var(--surface-2);
-  color: var(--text-2);
-  border: 1px solid var(--line-strong);
-  border-radius: 3px;
-  font: inherit;
-  cursor: pointer;
-}
-
-.layouts button:disabled {
-  opacity: 0.5;
-  cursor: default;
 }
 
 .add-flight {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
-  padding: 0 12px 12px;
+  gap: var(--space-1);
+  padding: 0 var(--space-3) var(--space-3);
   border-bottom: 1px solid var(--line);
 }
 
@@ -622,27 +578,27 @@
 
 /* Saved launches under Launch, each one click to start. */
 .saved-launches {
-  padding: 8px 12px 10px;
+  padding: var(--space-2) var(--space-3) var(--space-2);
   border-bottom: 1px solid var(--line);
 }
 
 .saved-launch-list {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
-  margin-top: 4px;
+  gap: var(--space-1);
+  margin-top: var(--space-1);
 }
 
 .saved-launch-list button {
   max-width: 100%;
-  padding: 3px 8px;
+  padding: var(--space-1) var(--space-2);
   overflow: hidden;
   background: var(--surface-2);
   color: var(--text-2);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--text-small);
   text-overflow: ellipsis;
   white-space: nowrap;
   cursor: pointer;
@@ -664,25 +620,25 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
-  margin: 6px 0;
+  gap: var(--space-1);
+  margin: var(--space-2) 0;
 }
 
 .launch-empty {
-  margin: 8px 0;
-  font-size: 12px;
+  margin: var(--space-2) 0;
+  font-size: var(--text-small);
 }
 
 .launch-recent button {
   max-width: 200px;
-  padding: 2px 8px;
+  padding: 2px var(--space-2);
   overflow: hidden;
   background: var(--surface-2);
   color: var(--text-2);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--text-small);
   text-overflow: ellipsis;
   white-space: nowrap;
   cursor: pointer;
@@ -696,14 +652,14 @@
 }
 
 .recent-folders {
-  padding: 8px 12px 10px;
+  padding: var(--space-2) var(--space-3) var(--space-2);
   border-bottom: 1px solid var(--line);
 }
 
 .section-toggle {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   /* A short label such as Mission history never breaks over two lines (#677). */
   white-space: nowrap;
   padding: 0;
@@ -715,19 +671,15 @@
 
 .section-toggle::before {
   content: "\25BE";
-  font-size: 10px;
+  font-size: var(--text-tiny);
 }
 
 .section-toggle[aria-expanded="false"]::before {
   content: "\25B8";
 }
 
-.recent-folders .sidebar-link {
-  margin: 2px 0 0;
-}
-
 .recent-folders ul {
-  margin: 4px 0 0;
+  margin: var(--space-1) 0 0;
   padding: 0;
   list-style: none;
 }
@@ -736,20 +688,20 @@
   position: relative;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
 }
 
 /* As wide as the name, so the actions shown over the row's end never take a click meant for it. */
 .recent-start {
   flex: 0 1 auto;
   min-width: 0;
-  padding: 3px 0;
+  padding: var(--space-1) 0;
   overflow: hidden;
   background: none;
   color: var(--text-2);
   border: 0;
   font: inherit;
-  font-size: 12px;
+  font-size: var(--text-small);
   text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -780,8 +732,8 @@
   bottom: 0;
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding-left: 6px;
+  gap: var(--space-1);
+  padding-left: var(--space-2);
   background: var(--surface-1);
   opacity: 0;
   pointer-events: none;
@@ -794,11 +746,6 @@
   padding-left: 0;
 }
 
-.recent-folders .row-action {
-  min-height: 0;
-  padding: 1px 6px;
-}
-
 .recent-folders li:hover .recent-actions,
 .recent-folders li:focus-within .recent-actions,
 .recent-folders li.gone .recent-actions {
@@ -809,7 +756,7 @@
 .add-flight-row {
   display: flex;
   flex-basis: 100%;
-  gap: 6px;
+  gap: var(--space-2);
   min-width: 0;
 }
 
@@ -817,14 +764,14 @@
 .add-flight-row button {
   flex: 1 1 0;
   min-width: 0;
-  padding: 0 4px;
+  padding: 0 var(--space-1);
 }
 
 /* Amber, like a crashed flight's dot: red is only for needs-you (docs/BRAND.md). */
 .error {
-  margin: 6px 0 0;
+  margin: var(--space-2) 0 0;
   color: var(--amber);
-  font-size: 12px;
+  font-size: var(--text-small);
   overflow-wrap: anywhere;
 }
 
@@ -879,6 +826,12 @@
 .status-idle {
   background: transparent;
   box-shadow: inset 0 0 0 1px var(--text-3);
+}
+
+/* Amber like a crash, and a square: it can still take a prompt, but its run did not finish (#731). */
+.status-stopped {
+  border-radius: 2px;
+  background: var(--amber);
 }
 
 /* A crescent: idle's color, and a shape of its own. */
@@ -941,6 +894,12 @@
     background: radial-gradient(circle, CanvasText 0 1.5px, Canvas 2px);
     border: 1px solid CanvasText;
   }
+  /* A square with an empty middle. */
+  .status-stopped {
+    border: 2px solid CanvasText;
+    border-radius: 0;
+    background: Canvas;
+  }
   .status-idle {
     background: Canvas;
     border: 1px solid CanvasText;
@@ -1001,6 +960,10 @@
   color: var(--green);
 }
 
+.flight-row.row-stopped .meta {
+  color: var(--amber);
+}
+
 /* A flight's accent color: a stripe at its tab's left edge, and a short bar before its name in
    lists. */
 .fd-tab.accented {
@@ -1012,7 +975,7 @@
   flex: none;
   width: 3px;
   height: 12px;
-  margin-right: 6px;
+  margin-right: var(--space-2);
   border-radius: 1px;
   vertical-align: -1px;
 }
@@ -1021,7 +984,7 @@
   display: flex;
   align-items: center;
   height: 100%;
-  padding-left: 10px;
+  padding-left: var(--space-3);
 }
 
 .main {
@@ -1029,21 +992,51 @@
   flex: 1;
   flex-direction: column;
   min-width: 0;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .board-notice {
   margin: 0;
-  padding: 8px 12px;
+  padding: var(--space-2) var(--space-3);
   background: var(--surface-1);
   color: var(--text);
   border-bottom: 1px solid var(--line);
+}
+
+/* The notices that can wait, one at a time, with how many there are at the right (#736). */
+.board-notices {
+  display: flex;
+  flex: none;
+  /* Too narrow for both beside each other: the pages go under the text. */
+  flex-wrap: wrap;
+  background: var(--surface-1);
+  border-bottom: 1px solid var(--line);
+}
+
+.board-notices > .board-notice {
+  flex: 1 1 480px;
+  min-width: 0;
+  border-bottom: none;
+}
+
+.board-notices-pages {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+  padding: var(--space-2) var(--space-3);
+  color: var(--text-2);
+  font-size: var(--text-small);
+  white-space: nowrap;
 }
 
 .board-disconnected,
 .board-daemon-error {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .board-disconnected > span,
@@ -1061,7 +1054,7 @@
   display: block;
   overflow: hidden;
   color: var(--text-3);
-  font-size: 11px;
+  font-size: var(--text-small);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1069,14 +1062,19 @@
 /* Flights to resume (ResumeBanner): a card on the board's ground, narrow enough that each
    flight's actions sit beside its name. */
 .resume {
-  padding: 12px 12px 0;
+  box-sizing: border-box;
+  flex: 0 1 auto;
+  /* A long list scrolls here: the window never does, and the ways to start stay below it (#736). */
+  max-height: 55%;
+  overflow-y: auto;
+  padding: var(--space-3) var(--space-3) 0;
   background: var(--ground);
 }
 
 .resume-card {
   max-width: 760px;
   margin: 0 auto;
-  padding: 14px 16px 10px;
+  padding: var(--space-3) var(--space-4) var(--space-2);
   background: var(--surface-1);
   border: 1px solid var(--line-strong);
   border-radius: 8px;
@@ -1086,8 +1084,8 @@
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
-  gap: 8px 16px;
-  margin-bottom: 10px;
+  gap: var(--space-2) var(--space-4);
+  margin-bottom: var(--space-3);
 }
 
 .resume-text {
@@ -1098,20 +1096,20 @@
 .resume-text h2 {
   margin: 0;
   color: var(--text);
-  font-size: 14px;
+  font-size: var(--text-base);
   font-weight: 600;
 }
 
 .resume-text p {
-  margin: 3px 0 0;
+  margin: var(--space-1) 0 0;
   color: var(--text-3);
-  font-size: 12px;
+  font-size: var(--text-small);
 }
 
 .resume-actions {
   display: flex;
   flex: none;
-  gap: 6px;
+  gap: var(--space-2);
 }
 
 .resume ul {
@@ -1124,9 +1122,9 @@
 .resume li {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-2);
   min-height: 36px;
-  padding: 4px 4px 4px 0;
+  padding: var(--space-1) var(--space-1) var(--space-1) 0;
   border-bottom: 1px solid var(--line);
 }
 
@@ -1160,20 +1158,37 @@
   overflow: hidden;
   color: var(--text-3);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--text-small);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .resume li .gone {
   flex: none;
-  padding: 2px 8px;
+  padding: 2px var(--space-2);
   color: var(--text-2);
   border: 1px solid var(--line-strong);
   border-radius: 999px;
-  font-size: 11px;
+  font-size: var(--text-small);
 }
 
 .resume .error {
-  margin: 8px 0 0;
+  margin: var(--space-2) 0 0;
+}
+
+.board-empty > * {
+  flex: none;
+  max-width: 100%;
+}
+
+/* With little height, under a list of flights to resume, the ways to start come first. */
+.board-empty {
+  container: board-empty / size;
+}
+
+@container board-empty (max-height: 260px) {
+  .board-empty > img,
+  .board-empty > .wordmark {
+    display: none;
+  }
 }

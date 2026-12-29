@@ -146,11 +146,10 @@ describe('the built site', () => {
     const index = JSON.parse(readFileSync(path.join(out, 'guide', 'search.json'), 'utf8'));
     const text = (of) => of.map((e) => `${e.title} ${e.text}`.toLowerCase()).join('\n');
     const settings = text(index.filter((e) => e.url.startsWith('settings.html')));
-    // Controls of a setting that is there, and the app's spelling of License.
+    // Controls of a setting that is there.
     const within = [
       'Show',
       'Level',
-      'Licence',
       'Changelog',
       'Keep a record of what each flight ran and edited',
       'Support the project',

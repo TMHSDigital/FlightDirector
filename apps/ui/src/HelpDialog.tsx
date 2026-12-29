@@ -1,18 +1,13 @@
-import {
-  type FlightStatus,
-  HOTKEY_LABELS,
-  HotkeyAction,
-  resolveHotkeys,
-  SUPPORT_URL,
-} from '@fd/shared';
+import { HOTKEY_LABELS, HotkeyAction, resolveHotkeys, SUPPORT_URL } from '@fd/shared';
 import { createContext, type ReactNode, useContext, useState } from 'react';
 import { useDialogFocus } from './dialogFocus';
 import { PageNav, usePageTop } from './PageNav';
 import { STATUS_LABEL, StatusDot } from './StatusDot';
+import type { ShownStatus } from './shownStatus';
 import { useBoard } from './store';
 
 /** What each status dot means, in the order a flight usually goes through them. */
-const STATUS_HELP: [FlightStatus, string][] = [
+const STATUS_HELP: [ShownStatus, string][] = [
   ['starting', 'Claude is starting up in the folder.'],
   ['working', 'Claude is busy. Leave it be.'],
   [
@@ -24,6 +19,10 @@ const STATUS_HELP: [FlightStatus, string][] = [
     'Claude is waiting on you: a permission prompt, a question, or an MCP server asking for input. The tile turns red, and Houston raises a toast (when FlightDirector is not in front) and a tray alert.',
   ],
   ['done', 'A run finished and you have not looked at it yet.'],
+  [
+    'stopped',
+    'Its last turn ended on an error, such as the usage limit or Claude being overloaded, so the work is not finished. The row says why; prompt it to go on.',
+  ],
   ['idle', 'Waiting for your next prompt, and you have seen its last run.'],
   [
     'asleep',
@@ -634,7 +633,7 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                     the support page.
                   </li>
                   <li>
-                    <strong>About</strong>: the licence, third-party notices, the changelog,
+                    <strong>About</strong>: the license, third-party notices, the changelog,
                     support, and donations.
                   </li>
                 </ul>
@@ -661,24 +660,22 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                   For a bug, say which version you run and what you did, and paste the report from{' '}
                   <strong>Copy diagnostics</strong> in Settings instead of the logs.
                 </p>
-                <p>
+                <div className="row">
                   <button
                     type="button"
-                    className="link-button"
                     title="Open SUPPORT.md on GitHub in your browser: where to ask, and what to put in a bug report"
                     onClick={() => window.fd.openExternal(SUPPORT_URL)}
                   >
                     Open the support page on GitHub
-                  </button>{' '}
+                  </button>
                   <button
                     type="button"
-                    className="link-button"
                     title="Write a bug report or an idea, then open it on GitHub's new-issue page to submit it"
                     onClick={() => useBoard.getState().openFeedback()}
                   >
-                    Send feedback
+                    Send feedback...
                   </button>
-                </p>
+                </div>
               </Topic>
             </div>
           </PageContext.Provider>

@@ -38,6 +38,7 @@ import {
   showsSessionStartMissing,
   WAKE_FAILED_HELP,
 } from './StatusDot';
+import { shownStatus } from './shownStatus';
 import { useBoard } from './store';
 import { useNow } from './time';
 import type { SelectHow } from './useSelection';
@@ -208,7 +209,7 @@ export function FlightRow({
       <button
         ref={rowButton}
         type="button"
-        className={`flight-row ${state === 'shown' ? 'shown' : ''} row-${flight.status}`}
+        className={`flight-row ${state === 'shown' ? 'shown' : ''} row-${shownStatus(flight)}`}
         data-row={rowKey}
         tabIndex={tabStop ? 0 : -1}
         aria-label={`${rowName(flight, { now, placement: state, notes })}${selected ? ', selected' : ''}`}
@@ -264,7 +265,7 @@ export function FlightRow({
         </span>
         <span className="row-top">
           <span className="name">
-            <StatusDot status={flight.status} />
+            <StatusDot status={shownStatus(flight)} />
             <span className="accent" style={{ background: flight.color }} aria-hidden="true" />
             {flightLabel(flight)}
           </span>
@@ -437,7 +438,7 @@ export function FlightRow({
           ))}
           <button
             type="button"
-            className="row-action row-more"
+            className="small row-more"
             tabIndex={-1}
             aria-haspopup="menu"
             aria-expanded={menu.anchor !== null}
@@ -661,7 +662,7 @@ function ActionButton({
   return (
     <button
       type="button"
-      className="row-action"
+      className="small"
       tabIndex={tabIndex}
       aria-pressed={action.pressed}
       title={action.title}
@@ -715,7 +716,7 @@ export function FlightRowActions<Extra extends string>({
       ))}
       <button
         type="button"
-        className="row-action row-more"
+        className="small row-more"
         aria-haspopup="menu"
         aria-expanded={menu.anchor !== null}
         aria-label={`Actions for ${flightLabel(flight)}`}
@@ -841,10 +842,10 @@ function ContinueForm({ flight, onDone }: { flight: FlightInfo; onDone: () => vo
           }
         }}
       />
-      <button type="submit" className="row-action" disabled={at === null}>
+      <button type="submit" className="small" disabled={at === null}>
         Continue then
       </button>
-      <button type="button" className="row-action" onClick={onDone}>
+      <button type="button" className="small" onClick={onDone}>
         Cancel
       </button>
     </form>
@@ -891,10 +892,10 @@ function RenameForm({
           }
         }}
       />
-      <button type="submit" className="row-action">
+      <button type="submit" className="small">
         Save
       </button>
-      <button type="button" className="row-action" onClick={onDone}>
+      <button type="button" className="small" onClick={onDone}>
         Cancel
       </button>
     </form>

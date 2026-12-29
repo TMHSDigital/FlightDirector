@@ -17,7 +17,7 @@ import { conflictNote, overlapNote, overlapsBesideConflicts } from './constellat
 import { FlightRowActions, MERGED_NOTE } from './FlightRow';
 import { filledWith } from './flightPrompts';
 import { rankFlights } from './fuzzy';
-import { flightLabel } from './layout';
+import { flightLabel, pathTail } from './layout';
 import {
   PR_CHIP_TITLE,
   PR_FILTERS,
@@ -40,6 +40,7 @@ import {
   showsSessionStartMissing,
   WAKE_FAILED_HELP,
 } from './StatusDot';
+import { shownStatus } from './shownStatus';
 import { useBoard } from './store';
 import { flightActivity, relativeTime, tokensText, tokensTitle, useNow } from './time';
 
@@ -316,11 +317,16 @@ export function ListView({
                   onChange={() => toggle(f.id)}
                 />
               </td>
-              <td>
-                <button type="button" className="list-name" onClick={() => onOpen(f)}>
-                  <StatusDot status={f.status} />
+              <td className="flight">
+                <button
+                  type="button"
+                  className="list-name"
+                  title={`Show ${flightLabel(f)}`}
+                  onClick={() => onOpen(f)}
+                >
+                  <StatusDot status={shownStatus(f)} />
                   <span className="accent" style={{ background: f.color }} aria-hidden="true" />
-                  {flightLabel(f)}
+                  <span className="name">{flightLabel(f)}</span>
                 </button>
                 {f.constellation && (
                   <div className="list-constellation" title="The mission this flight is part of">
@@ -352,7 +358,7 @@ export function ListView({
                 <MemberNotes flight={f} overlaps={overlaps.get(f.id)} nameOf={nameOf} />
               </td>
               <td>
-                {STATUS_LABEL[f.status]}
+                {STATUS_LABEL[shownStatus(f)]}
                 {f.muted && <span className="muted-tag">muted</span>}
                 {f.waking && <div className="summary">waking up</div>}
                 {f.wakeFailed && (
@@ -389,7 +395,7 @@ export function ListView({
               <td className="since">{relativeTime(f.statusSince, now)}</td>
               <ActivityCell flight={f} now={now} />
               <td className="folder" title={f.cwd}>
-                {f.cwd}
+                {pathTail(f.cwd)}
               </td>
               {/* The name opens the flight; Stop or Resume shows, and the rest is in its menu (#248). */}
               <td className="actions">

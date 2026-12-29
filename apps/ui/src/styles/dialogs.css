@@ -23,69 +23,46 @@
   outline: none;
 }
 
-/* Flights or Constellation: a two-way switch, so the mode is never a missed checkbox. */
+/* Flights or Mission: a switch, so the mode is never a missed checkbox. */
 .launch-mode {
-  display: inline-flex;
-  padding: 2px;
-  border: 1px solid var(--line-strong);
-  border-radius: 6px;
-  background: var(--surface-0);
-}
-
-.settings .launch-mode button {
-  padding: 4px 14px;
-  border: none;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--text-2);
-  font-size: 12px;
-}
-
-.settings .launch-mode button:hover {
-  color: var(--text);
-}
-
-.settings .launch-mode button.on {
-  background: var(--surface-3);
-  color: var(--text);
-  font-weight: 600;
+  width: max-content;
 }
 
 /* The Mission form's Advanced section: closed until asked for. */
 .launch-advanced > summary {
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--text-small);
   font-weight: 600;
   cursor: pointer;
 }
 
 .launch-advanced[open] > summary {
-  margin-bottom: 8px;
+  margin-bottom: var(--space-2);
 }
 
 .launch-check {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin-top: 8px;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--text-small);
 }
 
 .crew-rows {
-  margin: 6px 0 0;
+  margin: var(--space-2) 0 0;
   padding: 0;
   list-style: none;
 }
 
 .crew-rows li {
-  padding: 6px 0;
+  padding: var(--space-2) 0;
   border-top: 1px solid var(--line);
 }
 
 .crew-rows textarea {
   width: 100%;
-  margin-top: 4px;
+  margin-top: var(--space-1);
 }
 
 .crew-rows .crew-owns {
@@ -94,17 +71,17 @@
 }
 
 /* What to do next, for the mode and the rows so far (launchTip). */
-.launch-tip {
+.launch .launch-tip {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 2px 8px;
-  margin: 10px 0 12px;
-  padding: 7px 10px;
+  gap: 2px var(--space-2);
+  margin: var(--space-3) 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
   border-left: 2px solid var(--line-strong);
   background: var(--surface-0);
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--text-small);
   line-height: 1.45;
 }
 
@@ -131,7 +108,7 @@
 .launch .row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   flex-wrap: wrap;
 }
 
@@ -141,35 +118,62 @@
 
 .launch-rows {
   list-style: none;
-  margin: 10px 0 0;
+  margin: var(--space-3) 0 0;
   padding: 0;
 }
 
 .launch-rows li {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  padding: 3px 0;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+}
+
+/* One folder on one line, its path under its name, and Remove at the right end of every row,
+   whatever else it has (#745). What belongs to it opens below, lined up with its name. */
+.launch-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.launch-row > input[type="checkbox"],
+.launch-row > .swatch {
+  margin-top: 6px;
+}
+
+.launch-row > .launch-wt {
+  min-height: var(--control-h);
+}
+
+.launch-folder {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 90px;
+}
+
+.launch-folder .launch-path {
+  flex: none;
+  padding-left: var(--space-2);
 }
 
 .launch-chrome {
-  margin-top: 8px;
+  margin-top: var(--space-2);
 }
 
 .launch-wt {
   display: flex;
   flex: none;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--text-small);
 }
 
 .launch .launch-own {
   flex: none;
-  padding: 1px 8px;
-  font-size: 12px;
 }
 
 .launch .launch-own.on {
@@ -180,30 +184,28 @@
 .launch .launch-conversation {
   flex: none;
   max-width: 150px;
-  font-size: 12px;
+  font-size: var(--text-small);
 }
 
 .launch-conversation-note {
-  flex-basis: 100%;
   margin: 0;
-  padding: 2px 0 4px 44px;
-  font-size: 12px;
+  padding: 0 0 var(--space-1) calc(32px + 2 * var(--space-2));
+  font-size: var(--text-small);
 }
 
 .launch .launch-issue {
   flex: none;
-  max-width: 160px;
-  font-size: 12px;
+  width: 96px;
+  font-size: var(--text-small);
 }
 
 .launch-own-prompt {
   display: flex;
-  flex-basis: 100%;
   flex-direction: column;
-  gap: 4px;
-  padding: 2px 0 4px 44px;
+  gap: var(--space-1);
+  padding: 0 0 var(--space-1) calc(32px + 2 * var(--space-2));
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--text-small);
 }
 
 .launch-own-prompt textarea {
@@ -213,19 +215,18 @@
 
 .launch-wt-fields {
   display: flex;
-  flex-basis: 100%;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
-  padding: 2px 0 4px 44px;
+  gap: var(--space-2);
+  padding: 0 0 var(--space-1) calc(32px + 2 * var(--space-2));
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--text-small);
 }
 
 .launch-wt-fields label {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
 }
 
 .launch-wt-fields input {
@@ -234,8 +235,9 @@
 
 .launch .swatch {
   flex: none;
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
+  min-height: 0;
   padding: 0;
   border: 1px solid rgba(255, 255, 255, 0.25);
   border-radius: 3px;
@@ -243,8 +245,7 @@
 }
 
 .launch-name {
-  flex: none;
-  width: 160px;
+  width: 100%;
 }
 
 .launch-path {
@@ -252,37 +253,38 @@
   min-width: 0;
   overflow: hidden;
   color: var(--text-3);
-  font-size: 12px;
+  font-size: var(--text-small);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .launch .remove {
   flex: none;
-  min-height: var(--control-h-sm);
-  padding: 0 var(--control-pad-sm);
-  border-radius: var(--radius);
-  font-size: 12px;
+  width: var(--control-h-sm);
+  margin: 2px 0;
+  padding: 0;
+  font-size: var(--text-title);
+  line-height: 1;
 }
 
 /* "Saved launches" or "Saved missions", then the picker (#245). */
 .launch-pick {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--text-small);
 }
 
 .launch-field {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
   min-width: 160px;
-  margin-top: 8px;
+  margin-top: var(--space-2);
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--text-small);
 }
 
 .launch-field textarea {
@@ -295,7 +297,7 @@
 }
 
 .settings section {
-  padding: 12px 16px 14px;
+  padding: var(--space-3) var(--space-4) var(--space-3);
   border-bottom: 1px solid var(--line);
 }
 
@@ -314,31 +316,32 @@
 }
 
 .settings p {
-  margin: 4px 0;
+  margin: var(--space-1) 0;
 }
 
 .settings .muted {
-  color: var(--text-3);
+  color: var(--text-2);
 }
 
 .settings .source {
   overflow: hidden;
-  font-size: 11px;
+  font-size: var(--text-small);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .settings .row {
   display: flex;
-  gap: 6px;
-  margin-top: 6px;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
 }
 
 /* Buttons at the right of a dialog's heading: ? and Close. */
 .head-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
 }
 
 .settings .help-button {
@@ -374,7 +377,7 @@
   flex-direction: column;
   gap: 2px;
   width: 184px;
-  padding: 10px 8px;
+  padding: var(--space-2) var(--space-2);
   overflow-y: auto;
   border-right: 1px solid var(--line);
 }
@@ -396,7 +399,7 @@
 }
 
 .settings-search {
-  margin: 10px 8px 0;
+  margin: var(--space-3) var(--space-2) 0;
 }
 
 .settings-hits {
@@ -404,8 +407,8 @@
   list-style: none;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 10px 8px;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-2);
   overflow-y: auto;
 }
 
@@ -416,8 +419,8 @@
 }
 
 .settings-hits-page > .muted {
-  padding: 0 10px;
-  font-size: 11px;
+  padding: 0 var(--space-3);
+  font-size: var(--text-small);
 }
 
 /* The setting a search opened, shown for a moment. */
@@ -428,7 +431,7 @@
 }
 
 .page-tab {
-  padding: 7px 10px;
+  padding: var(--space-2) var(--space-3);
   background: none;
   color: var(--text-2);
   border: none;
@@ -487,19 +490,19 @@
 
 .settings.help ul {
   margin: 0;
-  padding-left: 18px;
+  padding-left: var(--space-4);
   color: var(--text-2);
-  font-size: 13px;
+  font-size: var(--text-base);
   line-height: 1.5;
 }
 
 .settings.help li + li {
-  margin-top: 4px;
+  margin-top: var(--space-1);
 }
 
 .settings.help p {
   color: var(--text-2);
-  font-size: 13px;
+  font-size: var(--text-base);
   line-height: 1.5;
 }
 
@@ -514,12 +517,12 @@
 }
 
 .settings.help code {
-  padding: 0 4px;
+  padding: 0 var(--space-1);
   border: 1px solid var(--line);
   border-radius: 3px;
   background: var(--surface-0);
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--text-small);
 }
 
 .settings.help ul.help-statuses {
@@ -537,34 +540,34 @@
   width: 100%;
   border-collapse: collapse;
   color: var(--text-2);
-  font-size: 13px;
+  font-size: var(--text-base);
 }
 
 .help-hotkeys td {
-  padding: 4px 0;
+  padding: var(--space-1) 0;
   border-bottom: 1px solid var(--line);
 }
 
 .help-hotkeys .binding {
-  padding-left: 12px;
+  padding-left: var(--space-3);
   color: var(--text);
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--text-small);
   text-align: right;
   white-space: nowrap;
 }
 
 .worktree-list {
   list-style: none;
-  margin: 8px 0 0;
+  margin: var(--space-2) 0 0;
   padding: 0;
 }
 
 .worktree-list li {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 3px 0;
+  gap: var(--space-2);
+  padding: var(--space-1) 0;
 }
 
 .worktree-list .source {
@@ -576,29 +579,29 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  margin: 6px 0;
-  padding: 8px;
+  gap: var(--space-2);
+  margin: var(--space-2) 0;
+  padding: var(--space-2);
   background: rgba(78, 148, 206, 0.12);
   border-radius: 4px;
 }
 
 /* The daemon's last errors in Settings, Logs (#524). */
 .daemon-errors ul {
-  margin: 0 0 8px;
+  margin: 0 0 var(--space-2);
   padding: 0;
   list-style: none;
 }
 
 .daemon-errors li {
-  padding: 6px 0;
+  padding: var(--space-2) 0;
   border-top: 1px solid var(--line);
 }
 
 .daemon-errors pre {
   margin: 2px 0 0;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--text-small);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -610,32 +613,32 @@
 
 .trace-lines {
   max-height: 360px;
-  margin: 6px 0;
-  padding: 6px 8px;
+  margin: var(--space-2) 0;
+  padding: var(--space-2) var(--space-2);
   overflow: auto;
   border: 1px solid var(--line);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: var(--text-small);
   white-space: pre;
 }
 
 /* Settings, Repos (#511): each repo used, and its defaults when a row is open. */
 .repo-defaults-list {
   list-style: none;
-  margin: 8px 0;
+  margin: var(--space-2) 0;
   padding: 0;
 }
 
 .repo-defaults-list > li {
-  padding: 3px 0;
+  padding: var(--space-1) 0;
   border-top: 1px solid var(--line);
 }
 
 .repo-defaults-row {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 12px;
+  gap: var(--space-2);
+  font-size: var(--text-small);
 }
 
 .repo-defaults-row .source {
@@ -654,6 +657,6 @@
 .repo-defaults-editor {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin: 6px 0 8px;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 var(--space-2);
 }

@@ -180,7 +180,7 @@ function PermissionItem({
           <button
             type="button"
             className="permission-flight"
-            title="Show this flight, where Claude Code asks too"
+            title={`Show ${card.member}, where Claude Code asks too`}
             onClick={() => onShow(card.flightId)}
           >
             {card.member}
@@ -190,109 +190,112 @@ function PermissionItem({
         )}{' '}
         wants to use {card.tool}
       </div>
-      {card.rule !== undefined && <p className="permission-agent">{card.rule}</p>}
-      {card.agent !== undefined && (
-        <p className="permission-agent">
-          Asked by {agentText(card.agent)}, which waits in the tile until you answer.
-        </p>
-      )}
-      {card.summary && (
-        <code className="permission-what" title={card.summary}>
-          {commandWords(card.summary)}
-        </code>
-      )}
-      {card.signals && <CardSignals signals={card.signals} />}
-      {card.change && <CardChange change={card.change} />}
-      {card.description && <p className="permission-why">{card.description}</p>}
-      {card.waitsUntil !== undefined && <WaitsUntil at={card.waitsUntil} />}
-      {denying ? (
-        <form
-          className="row"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void send({ decision: 'deny', ...(reason.trim() ? { reason: reason.trim() } : {}) });
-          }}
-        >
-          <input
-            value={reason}
-            aria-label="Why not (optional)"
-            title="Told to the flight, so it knows what to do instead"
-            placeholder="Why not (optional)"
-            // biome-ignore lint/a11y/noAutofocus: opened on request, ready to type
-            autoFocus
-            onChange={(e) => setReason(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key !== 'Escape') return;
-              setDenying(false);
-              self.current?.focus();
-            }}
-          />
-          <button type="submit" disabled={busy} title="Refuse this call">
-            Deny
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setDenying(false);
-              self.current?.focus();
+      <div className="card-body">
+        {card.rule !== undefined && <p className="permission-agent">{card.rule}</p>}
+        {card.agent !== undefined && (
+          <p className="permission-agent">
+            Asked by {agentText(card.agent)}, which waits in the tile until you answer.
+          </p>
+        )}
+        {/* Before the command: the buttons are always in sight, so what it warns of has to be too. */}
+        {card.signals && <CardSignals signals={card.signals} />}
+        {card.summary && (
+          <code className="permission-what" title={card.summary}>
+            {commandWords(card.summary)}
+          </code>
+        )}
+        {card.change && <CardChange change={card.change} />}
+        {card.description && <p className="permission-why">{card.description}</p>}
+        {card.waitsUntil !== undefined && <WaitsUntil at={card.waitsUntil} />}
+        {denying ? (
+          <form
+            className="row"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void send({ decision: 'deny', ...(reason.trim() ? { reason: reason.trim() } : {}) });
             }}
           >
-            Cancel
-          </button>
-        </form>
-      ) : (
-        <div className="row">
-          <button
-            type="button"
-            className="primary"
-            disabled={busy}
-            title="Let it make this one call (A, with the card focused)"
-            onClick={() => void send({ decision: 'allow' })}
-          >
-            Allow
-          </button>
-          {like && mission && (
+            <input
+              value={reason}
+              aria-label="Why not (optional)"
+              title="Told to the flight, so it knows what to do instead"
+              placeholder="Why not (optional)"
+              // biome-ignore lint/a11y/noAutofocus: opened on request, ready to type
+              autoFocus
+              onChange={(e) => setReason(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key !== 'Escape') return;
+                setDenying(false);
+                self.current?.focus();
+              }}
+            />
+            <button type="submit" disabled={busy} title="Refuse this call">
+              Deny
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setDenying(false);
+                self.current?.focus();
+              }}
+            >
+              Cancel
+            </button>
+          </form>
+        ) : (
+          <div className="row">
+            <button
+              type="button"
+              className="primary"
+              disabled={busy}
+              title="Let it make this one call (A, with the card focused)"
+              onClick={() => void send({ decision: 'allow' })}
+            >
+              Allow
+            </button>
+            {like && mission && (
+              <button
+                type="button"
+                disabled={busy}
+                title={`Allow this, and ${like} from this mission's flights, until the mission ends. Never saved to your Claude settings.`}
+                onClick={() => void send({ decision: 'allow-mission' })}
+              >
+                Allow like this
+              </button>
+            )}
             <button
               type="button"
               disabled={busy}
-              title={`Allow this, and ${like} from this mission's flights, until the mission ends. Never saved to your Claude settings.`}
-              onClick={() => void send({ decision: 'allow-mission' })}
+              title="Refuse it; you can say why (D, with the card focused)"
+              onClick={() => setDenying(true)}
             >
-              Allow like this
+              Deny...
             </button>
-          )}
-          <button
-            type="button"
-            disabled={busy}
-            title="Refuse it; you can say why (D, with the card focused)"
-            onClick={() => setDenying(true)}
-          >
-            Deny...
-          </button>
-          {like && !mission && (
-            <button
-              type="button"
-              className="permission-remember"
-              disabled={busy}
-              // Only the user has an answer remembered for a flight, never window control (#609).
-              {...PROTECTED_MARK}
-              title={`Allow this, and without asking ${like}, for this flight only, until it ends. Take it back from the flight's row. Never saved to your Claude settings.`}
-              onClick={() => void send({ decision: 'allow-flight' })}
-            >
-              Allow like this
-              {/* On the button itself, so it is read before the choice, however small the window. */}
-              <span>{like.replace(/ \(.*$/, '')}</span>
-            </button>
-          )}
-        </div>
-      )}
-      {like && !denying && (
-        <p className="permission-like">
-          Allow like this covers {like}
-          {mission ? '.' : '. It lasts until this flight ends.'}
-        </p>
-      )}
-      {error && <p className="error">{error}</p>}
+            {like && !mission && (
+              <button
+                type="button"
+                className="permission-remember"
+                disabled={busy}
+                // Only the user has an answer remembered for a flight, never window control (#609).
+                {...PROTECTED_MARK}
+                title={`Allow this, and without asking ${like}, for this flight only, until it ends. Take it back from the flight's row. Never saved to your Claude settings.`}
+                onClick={() => void send({ decision: 'allow-flight' })}
+              >
+                Allow like this
+                {/* On the button itself, so it is read before the choice, however small the window. */}
+                <span>{like.replace(/ \(.*$/, '')}</span>
+              </button>
+            )}
+          </div>
+        )}
+        {like && !denying && (
+          <p className="permission-like">
+            Allow like this covers {like}
+            {mission ? '.' : '. It lasts until this flight ends.'}
+          </p>
+        )}
+        {error && <p className="error">{error}</p>}
+      </div>
     </li>
   );
 }

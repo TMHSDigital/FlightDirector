@@ -231,9 +231,12 @@ export function MovedDialog({
       >
         <div className="hotkeys-head">
           <span>Open a moved project</span>
-          <button type="button" disabled={locked} onClick={dismiss}>
-            {done || back?.added ? 'Close' : 'Cancel'}
-          </button>
+          {/* Once something is set up or added there is nothing to cancel: Close, at the top. */}
+          {(done || back?.added) && (
+            <button type="button" disabled={locked} onClick={dismiss}>
+              Close
+            </button>
+          )}
         </div>
         {page === 'pick' && (
           <form
@@ -264,7 +267,10 @@ export function MovedDialog({
               </button>
             </div>
             {problem}
-            <div className="feedback-actions">
+            <div className="dialog-actions">
+              <button type="button" className="quiet" disabled={locked} onClick={dismiss}>
+                Cancel
+              </button>
               <button type="submit" className="primary" disabled={locked || !file.trim()}>
                 {busy ? 'Reading...' : 'Look inside'}
               </button>
@@ -449,7 +455,7 @@ export function MovedDialog({
               <p role="status">Stopped. The new folder was removed.</p>
             )}
             {problem}
-            <div className="feedback-actions">
+            <div className="dialog-actions">
               {running || backRunning ? (
                 <button
                   type="button"
@@ -473,6 +479,9 @@ export function MovedDialog({
                     }}
                   >
                     Another file
+                  </button>
+                  <button type="button" className="quiet" disabled={locked} onClick={dismiss}>
+                    Cancel
                   </button>
                   <button
                     type="submit"
@@ -544,7 +553,7 @@ export function MovedDialog({
               <p className="error">The text is too long for a first prompt. Shorten it.</p>
             )}
             {problem}
-            <div className="feedback-actions">
+            <div className="dialog-actions">
               <button
                 type="submit"
                 className="primary"

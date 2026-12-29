@@ -11,7 +11,7 @@ import {
   resolveHotkeys,
 } from '@fd/shared';
 import type { DockviewApi } from 'dockview-react';
-import type { Ref } from 'react';
+import { type Ref, type RefObject, useEffect, useRef, useState } from 'react';
 import markUrl from '../../../docs/brand/mark.svg';
 import { missionOver } from './constellation';
 import { waitingInTile } from './expiredCards';
@@ -51,6 +51,7 @@ export function SidebarPermissions({
   /** The user has read that a call was not run (#705). */
   onDismiss: (flightId: string) => void;
 }) {
+  const box = useRef<HTMLDivElement>(null);
   const flights = useBoard((s) => s.flights);
   const questions = useBoard((s) => s.questions);
   // A question card that timed out while its menu is still open in the tile (#665).
@@ -64,7 +65,9 @@ export function SidebarPermissions({
   if (waiting === 0) {
     return (
       <section className="flight-permissions">
-        <Lapsed flights={lapsed} onShow={onShow} onDismiss={onDismiss} />
+        <div className="flight-permissions-cards">
+          <Lapsed flights={lapsed} onShow={onShow} onDismiss={onDismiss} />
+        </div>
       </section>
     );
   }
@@ -72,49 +75,91 @@ export function SidebarPermissions({
     <section className="flight-permissions">
       <div className="section-label">
         Waiting on you <span className="count">{waiting}</span>
+        <CardsBelow box={box} cards={waiting + lapsed.length} />
       </div>
-      <QuestionCards cards={questions} onAnswer={onAnswerQuestion} onShow={onShow} />
-      <PermissionCards name="Flights" cards={cards} onAnswer={onAnswer} onShow={onShow} />
-      {askedInTile.length > 0 && (
-        <ul className="permission-expired">
-          {askedInTile.map((card) => {
-            const flight = flights.find((f) => f.id === card.flightId);
-            return (
-              <li key={card.id}>
-                <span>
-                  <strong>{flight ? flightLabel(flight) : 'A flight'}</strong> still asks you a
-                  question
-                  {card.questions[0] ? `: “${card.questions[0].question}”` : ''}. Its card timed
-                  out, so answer in its tile.
-                </span>
-                <button type="button" onClick={() => onShow(card.flightId)}>
-                  Go to tile
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      {inTile.length > 0 && (
-        <ul className="permission-expired">
-          {inTile.map((card) => {
-            const flight = flights.find((f) => f.id === card.flightId);
-            return (
-              <li key={card.id}>
-                <span>
-                  <strong>{flight ? flightLabel(flight) : 'A flight'}</strong> still asks to use{' '}
-                  {card.tool}. Its card timed out, so answer in its tile.
-                </span>
-                <button type="button" onClick={() => onShow(card.flightId)}>
-                  Go to tile
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      <Lapsed flights={lapsed} onShow={onShow} onDismiss={onDismiss} />
+      <div className="flight-permissions-cards" ref={box}>
+        <QuestionCards cards={questions} onAnswer={onAnswerQuestion} onShow={onShow} />
+        <PermissionCards name="Flights" cards={cards} onAnswer={onAnswer} onShow={onShow} />
+        {askedInTile.length > 0 && (
+          <ul className="permission-expired">
+            {askedInTile.map((card) => {
+              const flight = flights.find((f) => f.id === card.flightId);
+              return (
+                <li key={card.id}>
+                  <span>
+                    <strong>{flight ? flightLabel(flight) : 'A flight'}</strong> still asks you a
+                    question
+                    {card.questions[0] ? `: “${card.questions[0].question}”` : ''}. Its card timed
+                    out, so answer in its tile.
+                  </span>
+                  <button type="button" onClick={() => onShow(card.flightId)}>
+                    Go to tile
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {inTile.length > 0 && (
+          <ul className="permission-expired">
+            {inTile.map((card) => {
+              const flight = flights.find((f) => f.id === card.flightId);
+              return (
+                <li key={card.id}>
+                  <span>
+                    <strong>{flight ? flightLabel(flight) : 'A flight'}</strong> still asks to use{' '}
+                    {card.tool}. Its card timed out, so answer in its tile.
+                  </span>
+                  <button type="button" onClick={() => onShow(card.flightId)}>
+                    Go to tile
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        <Lapsed flights={lapsed} onShow={onShow} onDismiss={onDismiss} />
+      </div>
     </section>
+  );
+}
+
+/** How many waiting cards are below what shows, on a button that goes to the next one (#733). */
+function CardsBelow({ box, cards }: { box: RefObject<HTMLDivElement | null>; cards: number }) {
+  const [below, setBelow] = useState<HTMLElement[]>([]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a card that comes or goes is counted anew
+  useEffect(() => {
+    const el = box.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const count = () => {
+      const end = el.getBoundingClientRect().bottom;
+      const next = [...el.querySelectorAll<HTMLElement>(':scope > ul > li, .permission-lapsed li')]
+        // One of which only its top edge shows is still to be found.
+        .filter((card) => card.getBoundingClientRect().top > end - 24);
+      setBelow((old) =>
+        old.length === next.length && old.every((c, i) => c === next[i]) ? old : next,
+      );
+    };
+    count();
+    el.addEventListener('scroll', count, { passive: true });
+    const sizes = new ResizeObserver(count);
+    sizes.observe(el);
+    for (const list of el.children) sizes.observe(list);
+    return () => {
+      el.removeEventListener('scroll', count);
+      sizes.disconnect();
+    };
+  }, [box, cards]);
+  if (below.length === 0) return null;
+  return (
+    <button
+      type="button"
+      className="quiet small cards-more"
+      title="Go to the next card"
+      onClick={() => below[0]?.scrollIntoView({ block: 'start' })}
+    >
+      {below.length} more below
+    </button>
   );
 }
 
@@ -210,7 +255,7 @@ export function ListClear({
       {exited.length > 0 && (
         <button
           type="button"
-          className="sidebar-link clear-exited"
+          className="small"
           title={clearExitedTitle(
             exited,
             missions.filter(missionOver).map((m) => m.id),
@@ -234,7 +279,7 @@ export function ListClear({
         ) : (
           <button
             type="button"
-            className="sidebar-link clear-exited"
+            className="small"
             title="Stop every flight whose run is done or idle (in no mission) and remove it from the list, with one Undo. Asks once first."
             onClick={() => onAsk(true)}
           >
@@ -353,7 +398,7 @@ export function SidebarFoot({
       <div className="sidebar-footer">
         <button
           type="button"
-          className="sidebar-link"
+          className="quiet small"
           title="What happened across all flights and missions since FlightDirector started"
           onClick={onActivity}
         >
@@ -361,7 +406,7 @@ export function SidebarFoot({
         </button>
         <button
           type="button"
-          className="sidebar-link"
+          className="quiet small"
           title="Notifications, font size, hotkeys, worktrees, missions, the Assistant, device access, Claude Code, updates, logs, and about"
           onClick={() => onSettings('notifications')}
         >
@@ -371,7 +416,7 @@ export function SidebarFoot({
         {recording.active ? (
           <button
             type="button"
-            className="sidebar-link logging-on"
+            className="quiet small logging-on"
             title="Record a bug is logging at Debug. Settings, Logs stops it and copies the diagnostics."
             onClick={() => onSettings('logs')}
           >
@@ -381,7 +426,7 @@ export function SidebarFoot({
           logging && (
             <button
               type="button"
-              className="sidebar-link logging-on"
+              className="quiet small logging-on"
               title="Detailed logging is on: what the app does is written to the logs folder, up to 100 MB a run. Settings, Logs turns it off."
               onClick={() => onSettings('logs')}
             >
@@ -392,7 +437,7 @@ export function SidebarFoot({
         {recordedUncopied && (
           <button
             type="button"
-            className="sidebar-link logging-on"
+            className="quiet small logging-on"
             title="The recording has ended. Settings, Logs copies its diagnostics for your bug report."
             onClick={() => onSettings('logs')}
           >
@@ -402,7 +447,7 @@ export function SidebarFoot({
         {errors > 0 && (
           <button
             type="button"
-            className="sidebar-link logging-on"
+            className="quiet small logging-on"
             title="The daemon hit errors and carried on. Settings, Logs lists them, with Copy diagnostics for a bug report."
             onClick={() => onSettings('logs')}
           >
@@ -412,7 +457,7 @@ export function SidebarFoot({
         {update?.available && (
           <button
             type="button"
-            className="sidebar-link update-link"
+            className="quiet small update-link"
             title={`Version ${update.available.version} is built. Open Settings to restart into it.`}
             onClick={() => onSettings('updates')}
           >

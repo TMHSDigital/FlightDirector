@@ -5,14 +5,8 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  padding: 6px 0;
-}
-
-.repeat-form select,
-.repeat-form input {
-  height: var(--control-h-sm);
-  font-size: 12px;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
 }
 
 .repeat-form input {
@@ -29,10 +23,10 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   min-width: 0;
   color: var(--text-3);
-  font-size: 11px;
+  font-size: var(--text-small);
 }
 
 .repeat-line.paused .repeat-text {
@@ -45,45 +39,34 @@
   text-overflow: ellipsis;
 }
 
-.repeat-line button {
-  height: 20px;
-  padding: 0 6px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius);
-  background: transparent;
-  color: var(--text-2);
-  font-size: 11px;
-  cursor: pointer;
-}
-
 .assistant-row > .repeat-line {
-  padding: 0 10px 8px;
+  padding: 0 var(--space-3) var(--space-2);
 }
 
 .assistant-list > .repeat-line {
-  margin-top: 6px;
+  margin-top: var(--space-2);
 }
 
 /* Detailed logging is on: a quiet word in the flight list's foot, amber as a caution. */
-.sidebar-link.logging-on {
+.sidebar-footer .logging-on {
   color: var(--amber);
 }
 
 .logging-settings {
-  margin-bottom: 16px;
+  margin-bottom: var(--space-4);
 }
 
-.logging-settings label.row {
+/* Its labels are sentences: the box stands by the first line. */
+.logging-settings label.row:has(> input) {
   align-items: flex-start;
-  gap: 8px;
 }
 
 /* Find in files (#347), under Go to file in the Files view. */
 .find-in-files .find-row {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin: 4px 8px;
+  gap: var(--space-2);
+  margin: var(--space-1) var(--space-2);
 }
 
 .find-in-files .find-row input[type="search"] {
@@ -96,13 +79,13 @@
   align-items: center;
   gap: 2px;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--text-small);
 }
 
 .find-hits .find-file {
-  padding: 4px 8px 0;
+  padding: var(--space-1) var(--space-2) 0;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--text-small);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -111,7 +94,7 @@
 .find-hits .find-line {
   flex: none;
   min-width: 3ch;
-  margin-right: 6px;
+  margin-right: var(--space-2);
   color: var(--text-3);
   text-align: right;
 }
@@ -130,13 +113,13 @@
 .feedback-form {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 12px 16px 16px;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4) var(--space-4);
 }
 
 .feedback-kinds {
   display: flex;
-  gap: 12px;
+  gap: var(--space-3);
   margin: 0;
   padding: 0;
   border: none;
@@ -144,22 +127,24 @@
 
 .feedback-kinds legend {
   float: left;
-  margin-right: 8px;
+  margin-right: var(--space-2);
   color: var(--text-2);
+}
+
+.feedback-kinds label,
+.feedback-details {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
 }
 
 .feedback-preview {
   margin: 0;
-  padding: 6px 8px;
+  padding: var(--space-2) var(--space-2);
   background: var(--surface-2);
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--text-small);
   white-space: pre-wrap;
-}
-
-.feedback-actions {
-  display: flex;
-  justify-content: flex-end;
 }
 
 /* Activity (#506): what happened across the board, newest first. */
@@ -171,19 +156,20 @@
 
 .activity-filters {
   flex-wrap: wrap;
-  margin: 12px 16px 4px;
+  align-self: flex-start;
+  margin: var(--space-3) var(--space-4) var(--space-1);
 }
 
 .activity > p {
   margin: 0;
-  padding: 8px 16px 12px;
+  padding: var(--space-2) var(--space-4) var(--space-3);
 }
 
 .activity-lines {
   flex: 1 1 auto;
   min-height: 0;
   margin: 0;
-  padding: 4px 16px;
+  padding: var(--space-1) var(--space-4);
   overflow: auto;
   list-style: none;
 }
@@ -191,25 +177,32 @@
 .activity-lines li {
   display: flex;
   align-items: baseline;
-  gap: 10px;
-  padding: 3px 0;
+  gap: var(--space-2);
+  padding: var(--space-1) 0;
   color: var(--text-2);
 }
 
 .activity-lines time {
   flex: none;
   color: var(--text-3);
-  font-size: 12px;
+  font-size: var(--text-small);
 }
 
 .activity-lines li > button,
 .activity-lines li > span:not(.activity-new) {
+  flex: 0 1 auto;
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow: hidden;
   text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .activity-lines li > button {
+  display: block;
+  height: auto;
+  min-height: 0;
+  font-weight: 400;
   padding: 0;
   background: none;
   border: none;
@@ -221,20 +214,20 @@
 }
 
 /* Amber: red is for a flight that needs you now, and these lines are the past. */
-.activity-failed button,
-.activity-failed span,
-.activity-new {
+.activity-lines .activity-failed > button,
+.activity-lines .activity-failed > span:not(.activity-new) {
   color: var(--amber);
 }
 
 .activity-new {
   flex: none;
-  font-size: 12px;
+  color: var(--text-3);
+  font-size: var(--text-small);
 }
 
 .activity-older {
   align-self: flex-start;
-  margin: 4px 16px;
+  margin: var(--space-1) var(--space-4);
 }
 
 /* Hand off to a new flight (#508). */
@@ -245,7 +238,7 @@
 .handoff-field {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .handoff-field > span {
@@ -287,9 +280,9 @@
 }
 
 .move-list h3 {
-  margin: 10px 0 2px;
+  margin: var(--space-3) 0 2px;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--text-small);
   font-weight: 600;
 }
 
@@ -302,7 +295,7 @@
 .move-list li > label {
   display: flex;
   align-items: baseline;
-  gap: 8px;
+  gap: var(--space-2);
   padding: 2px 0;
 }
 
@@ -314,7 +307,7 @@
 .move-list li > label > .muted,
 .move-list li > label > .handoff-warning {
   flex: none;
-  font-size: 12px;
+  font-size: var(--text-small);
 }
 
 .move-name,
@@ -325,7 +318,7 @@
 }
 
 .move details {
-  margin-top: 8px;
+  margin-top: var(--space-2);
 }
 
 .move summary {
@@ -335,16 +328,16 @@
 
 .move .move-files {
   max-height: 180px;
-  padding: 4px 0 0 16px;
+  padding: var(--space-1) 0 0 var(--space-4);
   overflow-y: auto;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--text-small);
 }
 
 .move-text {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
   color: var(--text-2);
 }
 
@@ -354,16 +347,17 @@
   color: var(--text-2);
 }
 
-.move-actions {
-  align-items: center;
-  gap: 12px;
+/* How much was picked, at the left of the dialog's buttons. */
+.move-size {
+  flex: 1;
+  min-width: 0;
 }
 
 /* Open a moved project (#688). */
 .move h3 {
-  margin: 10px 0 2px;
+  margin: var(--space-3) 0 2px;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--text-small);
   font-weight: 600;
 }
 
@@ -377,28 +371,28 @@
 .move-where {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 18px;
+  gap: var(--space-2) var(--space-4);
   margin: 0;
   padding: 0;
   border: 0;
 }
 
 .move-where > legend {
-  margin-bottom: 6px;
+  margin-bottom: var(--space-2);
   padding: 0;
   font-weight: 600;
 }
 
 .move-where > label {
   display: flex;
-  gap: 6px;
+  gap: var(--space-2);
   align-items: center;
 }
 
 .move-origin {
   display: flex;
   align-items: baseline;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .move-origin > input {

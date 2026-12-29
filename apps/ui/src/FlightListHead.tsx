@@ -1,6 +1,7 @@
 import { type FlightInfo, FlightSort } from '@fd/shared';
 import { useEffect, useRef, useState } from 'react';
 import { type FlightBucket, holdBuckets, type ListChoice, statusChips } from './flightList';
+import { StatusDot } from './StatusDot';
 
 /**
  * The buckets the list places its flights by (holdBuckets). While `pointerIn`, the list's order
@@ -94,7 +95,7 @@ export function FlightListHead({
             <button
               ref={opener}
               type="button"
-              className="row-action flight-filter-open"
+              className="small flight-filter-open"
               aria-label="Filter flights"
               aria-expanded={boxOpen}
               title="Filter flights by name, folder, or branch (/)"
@@ -131,10 +132,13 @@ export function FlightListHead({
                 type="button"
                 className={`status-chip chip-${c.bucket}${on ? ' on' : ''}`}
                 aria-pressed={on}
-                title={on ? 'Show every flight again' : `Show only these flights: ${c.label}`}
+                aria-label={c.label}
+                title={on ? `${c.label}. Show every flight again` : `${c.label}. Show only these`}
                 onClick={() => onStatus(on ? null : c.bucket)}
               >
-                {c.label}
+                <StatusDot status={c.bucket === 'ended' ? 'exited' : c.bucket} />
+                {c.count}
+                <span className="chip-word">{c.label.slice(String(c.count).length)}</span>
               </button>
             );
           })}

@@ -179,7 +179,7 @@ export function ConstellationHead({
         {mission && !asking && (
           <button
             type="button"
-            className="row-action row-more"
+            className="small row-more"
             tabIndex={-1}
             aria-haspopup="menu"
             aria-expanded={menu.anchor !== null}

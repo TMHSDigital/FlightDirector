@@ -40,7 +40,7 @@ export function ListFoot({
       {error && (
         <p className="list-foot-line" role="alert">
           <span>{error}</span>
-          <button type="button" className="sidebar-link" onClick={onDismissError}>
+          <button type="button" className="quiet small" onClick={onDismissError}>
             Dismiss
           </button>
         </p>
@@ -79,7 +79,7 @@ function UndoLine({
       <span>{text}</span>
       <button
         type="button"
-        className="sidebar-link"
+        className="quiet small"
         title="Show it in the list again. Nothing was closed yet: the close is sent when this line goes. Ctrl+Z in the flight list does the same."
         onClick={onUndo}
       >

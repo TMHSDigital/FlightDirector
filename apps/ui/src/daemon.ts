@@ -25,6 +25,7 @@ import {
   FileHits,
   FileNames,
   FileRead,
+  FlightDid,
   FlightInfo,
   FlightList,
   type FlightRecord,
@@ -296,6 +297,8 @@ export interface FlightActions {
   }): Promise<AssistantLogEntry[]>;
   /** What happened across the board (#506), newest first. */
   activity(show: ActivityShow, limit: number): Promise<ActivityFeed>;
+  /** A flight's last commands and edits (#770). */
+  did(flightId: string): Promise<FlightDid>;
   /** Device access, for Settings, Devices. */
   phone: PhoneApi;
   /** Connected apps, for Settings. */
@@ -457,6 +460,7 @@ export function flightActions(conn: DaemonConnection): FlightActions {
     },
     activity: async (show, limit) =>
       ActivityFeed.parse(await request(conn, 'GET', `/activity?show=${show}&limit=${limit}`)),
+    did: async (id) => FlightDid.parse(await request(conn, 'GET', `${path(id)}/did`)),
     phone: phoneApi(conn),
     apps: appsApi(conn),
     repeat: repeatApi(conn),

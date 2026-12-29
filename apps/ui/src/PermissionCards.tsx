@@ -110,6 +110,37 @@ function WaitsUntil({ at }: { at: number }) {
   );
 }
 
+/** What a permission card says: who asked, what it may do, and the whole call. */
+export function PermissionBody({
+  card,
+  full = false,
+}: {
+  card: PermissionCard;
+  /** There is room for all of it: a change starts open, however long. */
+  full?: boolean;
+}) {
+  return (
+    <>
+      {card.rule !== undefined && <p className="permission-agent">{card.rule}</p>}
+      {card.agent !== undefined && (
+        <p className="permission-agent">
+          Asked by {agentText(card.agent)}, which waits in the tile until you answer.
+        </p>
+      )}
+      {/* Before the command: the buttons are always in sight, so what it warns of has to be too. */}
+      {card.signals && <CardSignals signals={card.signals} />}
+      {card.summary && (
+        <code className="permission-what" title={card.summary}>
+          {commandWords(card.summary)}
+        </code>
+      )}
+      {card.change && <CardChange change={card.change} open={full} />}
+      {card.description && <p className="permission-why">{card.description}</p>}
+      {card.waitsUntil !== undefined && <WaitsUntil at={card.waitsUntil} />}
+    </>
+  );
+}
+
 function PermissionItem({
   card,
   mission,
@@ -191,22 +222,7 @@ function PermissionItem({
         wants to use {card.tool}
       </div>
       <div className="card-body">
-        {card.rule !== undefined && <p className="permission-agent">{card.rule}</p>}
-        {card.agent !== undefined && (
-          <p className="permission-agent">
-            Asked by {agentText(card.agent)}, which waits in the tile until you answer.
-          </p>
-        )}
-        {/* Before the command: the buttons are always in sight, so what it warns of has to be too. */}
-        {card.signals && <CardSignals signals={card.signals} />}
-        {card.summary && (
-          <code className="permission-what" title={card.summary}>
-            {commandWords(card.summary)}
-          </code>
-        )}
-        {card.change && <CardChange change={card.change} />}
-        {card.description && <p className="permission-why">{card.description}</p>}
-        {card.waitsUntil !== undefined && <WaitsUntil at={card.waitsUntil} />}
+        <PermissionBody card={card} />
         {denying ? (
           <form
             className="row"
@@ -339,7 +355,14 @@ const OPEN_LINES = 12;
  * What an edit would change (#439), as a small diff: the text it replaces with a - before each
  * line, then the text it writes with a +. A new file's content has only + lines.
  */
-export function CardChange({ change }: { change: PermissionChange }) {
+export function CardChange({
+  change,
+  open = false,
+}: {
+  change: PermissionChange;
+  /** Open at once, however long. */
+  open?: boolean;
+}) {
   const out = change.before ? change.before.split('\n') : [];
   const into = change.after.split('\n');
   const lines = [...out.map((l) => `- ${l}`), ...into.map((l) => `+ ${l}`)];
@@ -347,7 +370,7 @@ export function CardChange({ change }: { change: PermissionChange }) {
     ? `${out.length} line${out.length === 1 ? '' : 's'} out, ${into.length} in`
     : `${into.length} line${into.length === 1 ? '' : 's'}`;
   return (
-    <details className="permission-change" open={lines.length <= OPEN_LINES}>
+    <details className="permission-change" open={open || lines.length <= OPEN_LINES}>
       <summary>The change: {size}</summary>
       <pre>{lines.join('\n')}</pre>
       {change.cut && (

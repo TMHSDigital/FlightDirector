@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { AssistantAsk, FlightInfo, PermissionCard } from '@fd/shared';
+import type { AssistantAsk, FlightInfo } from '@fd/shared';
 import { describe, expect, it, vi } from 'vitest';
 import { AssistantRow } from './AssistantRow';
 import type { AssistantRowState } from './assistant';
@@ -32,10 +32,8 @@ function show(
   state: AssistantRowState,
   at: {
     flight?: FlightInfo | null;
-    cards?: PermissionCard[];
     asks?: AssistantAsk[];
     full?: boolean;
-    cardsInList?: boolean;
   } = {},
 ) {
   const on = {
@@ -43,24 +41,19 @@ function show(
     start: vi.fn(),
     stop: vi.fn(),
     signIn: vi.fn(),
-    answerAsk: vi.fn(async () => {}),
   };
   const view = render(
     <AssistantRow
       state={state}
       flight={at.flight === undefined ? flight() : at.flight}
-      cards={at.cards ?? []}
       asks={at.asks ?? []}
       full={at.full ?? false}
-      onAnswerAsk={on.answerAsk}
       shown={false}
       hotkey="Ctrl+Alt+F11"
       onShow={on.show}
       onStart={on.start}
       onStop={on.stop}
       onSignIn={on.signIn}
-      onAnswer={async () => {}}
-      cardsInList={at.cardsInList ?? false}
     />,
   );
   const button = (text: string) =>
@@ -136,54 +129,16 @@ describe('AssistantRow', () => {
     expect(button('Start Assistant')).toBeUndefined();
   });
 
-  it('shows what it asks under its row, as needing you, and takes the answer', async () => {
-    const ask = {
-      id: 'a1',
-      what: 'Start 1 flight',
-      details: ['It asks because C:\\ is a whole drive.', 'Flight 1: mode auto, in C:\\'],
-      why: 'It finished.',
-      askedAt: 0,
-    };
-    const { host, on, button } = show('running', { asks: [ask] });
+  it('needs you while it asks something, which waits with the rest (#770)', () => {
+    const ask = { id: 'a1', what: 'Start 1 flight', why: 'It finished.', askedAt: 0 };
+    const { host } = show('running', { asks: [ask] });
     expect(host.querySelector('.assistant-open .status-dot')?.className).toContain('needs-you');
     expect(host.querySelector('.assistant-open')?.textContent).toContain('asks you');
-    const card = host.querySelector('.assistant-asks') as HTMLElement;
-    expect(card.textContent).toContain('Start 1 flight');
-    // What FlightDirector wrote about the request comes before the Assistant's own words.
-    const text = card.textContent ?? '';
-    expect(text.indexOf('Flight 1: mode auto, in C:\\')).toBeGreaterThan(-1);
-    expect(text.indexOf('Flight 1: mode auto')).toBeLessThan(text.indexOf('The Assistant says:'));
-    expect(text).toContain('It finished.');
-    click(button('Deny') as HTMLElement);
-    expect(on.answerAsk).toHaveBeenCalledWith('a1', false);
+    expect(host.textContent).not.toContain('Start 1 flight');
   });
 
-  it('leaves its asks and cards to the list view while that shows them, still needing you', () => {
-    const ask = { id: 'a1', what: 'Start 1 flight', why: 'y', askedAt: 0 };
-    const card: PermissionCard = {
-      id: 'c1',
-      flightId: 'helper',
-      member: 'Assistant',
-      tool: 'Bash',
-      summary: 'dir',
-      askedAt: 0,
-    };
-    const { host } = show('running', { asks: [ask], cards: [card], cardsInList: true });
-    expect(host.querySelector('.assistant-asks')).toBeNull();
-    expect(host.querySelector('.permission-card')).toBeNull();
-    expect(host.querySelector('.assistant-open')?.textContent).toContain('asks you');
-  });
-
-  it('is all protected from window control: its row, its buttons, its cards', () => {
+  it('is all protected from window control: its row and its buttons', () => {
     const ask = { id: 'a1', what: 'w', why: 'y', askedAt: 0 };
-    const card: PermissionCard = {
-      id: 'c',
-      flightId: 'helper',
-      member: 'Assistant',
-      tool: 'Bash',
-      summary: 'dir',
-      askedAt: 0,
-    };
     for (const state of ['running', 'stopped', 'signedOut'] as const) {
       const flightAt =
         state === 'running'
@@ -191,7 +146,7 @@ describe('AssistantRow', () => {
           : state === 'stopped'
             ? flight({ exit: { exitCode: 0 } })
             : null;
-      const { host } = show(state, { asks: [ask], cards: [card], flight: flightAt });
+      const { host } = show(state, { asks: [ask], flight: flightAt });
       const buttons = [...host.querySelectorAll('button')];
       expect(buttons.length).toBeGreaterThan(0);
       for (const b of buttons) {
@@ -212,9 +167,7 @@ describe('AssistantRow', () => {
         <AssistantRow
           state="running"
           flight={flight()}
-          cards={[]}
           asks={[]}
-          onAnswerAsk={async () => {}}
           full={false}
           shown={false}
           hotkey="Ctrl+Alt+F11"
@@ -223,7 +176,6 @@ describe('AssistantRow', () => {
           onStop={on.stop}
           onPopOut={onPopOut}
           onSignIn={on.signIn}
-          onAnswer={async () => {}}
         />,
       ).host;
     const find = (host: HTMLElement) =>
@@ -251,20 +203,5 @@ describe('AssistantRow', () => {
     expect(top.textContent).toBe('AssistantAssistant');
     expect(host.querySelector('.assistant-open .detail .status-dot')).not.toBeNull();
     expect(host.querySelector('.assistant-open .detail')?.textContent).toContain('idle');
-  });
-
-  it('keeps its own permission cards under its row', () => {
-    const card: PermissionCard = {
-      id: 'c1',
-      flightId: 'helper',
-      member: 'Assistant',
-      tool: 'Bash',
-      summary: 'dir',
-      askedAt: 0,
-    };
-    const { host } = show('running', { cards: [card] });
-    const cards = host.querySelector('.assistant-row .permission-cards');
-    expect(cards?.getAttribute('aria-label')).toBe('Assistant: permissions waiting on you');
-    expect(cards?.textContent).toContain('Bash');
   });
 });

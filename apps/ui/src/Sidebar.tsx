@@ -99,13 +99,13 @@ export function FlightRail({
   flights,
   onShow,
   permissions = 0,
-  onShowList,
+  onShowWaiting,
   assistant,
 }: {
   flights: readonly FlightInfo[];
   onShow: (flight: FlightInfo) => void;
   permissions?: number;
-  onShowList?: () => void;
+  onShowWaiting?: () => void;
   /**
    * The Assistant, when it runs: its dot is first on the rail, apart from the flights, and shows
    * red while it asks the user something. A click goes to its tile.
@@ -135,9 +135,9 @@ export function FlightRail({
         <button
           type="button"
           className="rail-permissions"
-          aria-label={`${permissionsWaiting(permissions)}. Show the flight list to answer.`}
-          title={`${permissionsWaiting(permissions)}. Show the flight list to answer.`}
-          onClick={onShowList}
+          aria-label={`${permissionsWaiting(permissions)}. Show them.`}
+          title={`${permissionsWaiting(permissions)}. Show them, one at a time, in the middle of the board.`}
+          onClick={onShowWaiting}
         >
           {permissions > 99 ? '99+' : permissions}
         </button>

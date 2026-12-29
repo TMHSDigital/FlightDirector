@@ -4,7 +4,13 @@ import path from 'node:path';
 import type { FlightInfo, HookPayload } from '@fd/shared';
 import { afterEach, describe, expect, it } from 'vitest';
 import { scrubSecrets } from './diagnostics.js';
-import { FlightRecords, MAX_RECORD_BYTES, RECORD_KEEP_MS, recordLine } from './flight-record.js';
+import {
+  FlightRecords,
+  lastDid,
+  MAX_RECORD_BYTES,
+  RECORD_KEEP_MS,
+  recordLine,
+} from './flight-record.js';
 
 let dir: string | null = null;
 afterEach(async () => {
@@ -174,6 +180,41 @@ describe("a flight's activity record (#517)", () => {
       [],
       [{}],
       [{}],
+    ]);
+  });
+});
+
+describe('what a flight did last (#770)', () => {
+  const run = (command: string, event = 'PostToolUse') =>
+    hook(event, { tool_name: 'Bash', tool_input: { command } } as Partial<HookPayload>);
+
+  it('is its last commands and edits, oldest first, with secrets out and turns left out', async () => {
+    const t = await setup();
+    for (let i = 1; i <= 6; i++) t.records.hook(flight, run(`step ${i} ${HOOK_TOKEN}`));
+    t.records.hook(flight, run('pnpm test', 'PostToolUseFailure'));
+    t.records.hook(flight, hook('Stop'));
+    const did = await t.records.last('f1');
+    expect(did.kept).toBe(true);
+    expect(did.lines.map((l) => [l.text, l.failed])).toEqual([
+      ['step 3 <token>', false],
+      ['step 4 <token>', false],
+      ['step 5 <token>', false],
+      ['step 6 <token>', false],
+      ['pnpm test', true],
+    ]);
+  });
+
+  it('is empty for a flight with no record, and says so when the user keeps none', async () => {
+    const t = await setup();
+    expect(await t.records.last('f1')).toEqual({ kept: true, lines: [] });
+    t.state.on = false;
+    expect(await t.records.last('f1')).toEqual({ kept: false, lines: [] });
+    expect(await t.records.last('../f1')).toEqual({ kept: false, lines: [] });
+  });
+
+  it('skips a line that was cut off', () => {
+    expect(lastDid('{"at":1,"kind":"edit","tool":"Edit","path":"a.ts"}\n{"at":2,"ki')).toEqual([
+      { at: 1, tool: 'Edit', text: 'a.ts', failed: false },
     ]);
   });
 });

@@ -272,12 +272,14 @@ html.phone .assistant-list .quick-actions {
 }
 
 /* The first screen scrolls as one page: its sections and flights do not each scroll in a strip. */
-html.phone .flight-list > .sidebar-middle {
+html.phone .flight-list > .sidebar-middle,
+html.phone .flight-list > .flight-permissions {
   flex: none;
   min-height: 0;
   max-height: none;
 }
 
+html.phone .flight-list > .flight-permissions .sidebar-scroll,
 html.phone .flight-list > .sidebar-middle > .sidebar-scroll {
   flex: none;
   overflow: visible;

@@ -67,7 +67,11 @@ const CURSOR = `(() => {
 const terminal = (name) =>
   `[...document.querySelectorAll('.dv-groupview')].find((g) => [...g.querySelectorAll('.dv-tab')].some((t) => t.textContent.includes(${JSON.stringify(name)})))?.querySelector('.xterm-screen')`;
 const finished = (name) => rowIs(name, 'done', 'idle');
+// The phone's own cards; on the PC they are in the waiting view (#770).
 const card = '.permission-card';
+/** A group in Settings by its name, which stands over what is in it. */
+const settingsGroup = (name) =>
+  `[...document.querySelectorAll('.settings-group')].find((b) => b.firstElementChild?.textContent === ${JSON.stringify(name)})`;
 // A landed mission folds to one line in the list, so look for the phase on either form.
 const landed = "!!document.querySelector('.phase-landed')";
 const blocked = "(document.querySelector('.mission-blocked')?.textContent ?? '')";
@@ -132,10 +136,22 @@ async function tour(cdp, demo) {
     await waitFor(`!(${ask})?.disabled`, 'Ask to be ready');
     await click(ask, 'Ask');
   }
+  /** Opens the waiting view on the first card, allows it, and goes back to the board. */
   async function allow(label, shot) {
-    await waitFor(`!!document.querySelector('${card}')`, `${label}: its permission card`, 60000);
+    await waitFor("!!document.querySelector('.waiting-line')", `${label}: its card`, 60000);
+    await click("document.querySelector('.waiting-line')", 'the first line under Waiting on you');
+    await waitFor("!!document.querySelector('.waiting-card')", 'the waiting view');
+    // The view takes no click for a moment after a card comes up.
+    await sleep(1000);
+    await beat(1200);
     if (shot) await still(shot);
-    await click(button('Allow', within(card)), 'Allow');
+    await click(
+      "[...document.querySelectorAll('.waiting-bar button')].find((b) => b.firstChild?.textContent.trim() === 'Allow')",
+      'Allow',
+    );
+    await sleep(600);
+    await beat(600);
+    await click("document.querySelector('.waiting-view-head button')", 'Back to the board');
   }
 
   const steps = {
@@ -175,7 +191,7 @@ async function tour(cdp, demo) {
 
       // Settings, Assistant: Limited and Full, the warning before Full, and the Assistant log.
       await click(button('Settings'), 'Settings');
-      await click(button('Assistant', within('.settings')), 'Settings, Assistant');
+      await click(settingsGroup('Assistant'), 'Settings, Assistant');
       await click(
         "[...document.querySelectorAll('.settings label')].find((l) => l.textContent.includes('Full: let the Assistant act as me'))",
         'Full',
@@ -189,11 +205,9 @@ async function tour(cdp, demo) {
       );
       await still('settings-assistant');
       await click(button('Cancel', within('.assistant-full-confirm')), 'Cancel');
+      await click(button('Assistant log', within('.page-tabs')), 'the Assistant log tab');
       await click(button('Show the log', within('.settings')), 'Show the log');
       await waitFor("!!document.querySelector('.assistant-log li')", 'the Assistant log');
-      await js(
-        "[...document.querySelectorAll('.settings h4')].find((h) => h.textContent === 'The Assistant log').scrollIntoView({ block: 'start' })",
-      );
       await still('assistant-log');
       await click(button('Close', within('.settings')), 'Close Settings');
     },
@@ -203,7 +217,7 @@ async function tour(cdp, demo) {
         throw new Error('The phone part needs pnpm demo:shots (a stand-in tailscale).');
       mark('Device access: Settings, Devices, a pairing code, and the phone page');
       await click(button('Settings'), 'Settings');
-      await click(button('Devices', within('.settings')), 'Settings, Devices');
+      await click(settingsGroup('Devices and apps'), 'Settings, Devices');
       await click(
         "[...document.querySelectorAll('.phone-settings label')].find((l) => l.textContent.includes('Turn on device access'))",
         'Turn on device access',
@@ -365,7 +379,7 @@ async function tour(cdp, demo) {
       while (!(await js(landed))) {
         const why = await js(blocked);
         if (why || Date.now() > end) throw new Error(`The mission did not land. ${why}`);
-        if (await js(`!!document.querySelector('${card}')`)) await allow('a member');
+        if (await js("!!document.querySelector('.waiting-line')")) await allow('a member');
         await sleep(300);
       }
       mark('Landed on main');

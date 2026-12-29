@@ -1950,6 +1950,8 @@ export const LayoutsState = z.object({
   diffHideUnchanged: z.boolean().optional(),
   /** The user has dismissed the board's note that the Assistant is on. */
   assistantNoted: z.boolean().optional(),
+  /** The page Settings was last on, so it opens there again (#769). One no longer there is ignored. */
+  settingsPage: z.string().max(40).optional(),
   /** Heights the user dragged sections to, in pixels; a section not listed takes its own. */
   sectionSizes: z
     .partialRecord(z.enum(SECTION_KEYS), z.number().int().min(40).max(4000))

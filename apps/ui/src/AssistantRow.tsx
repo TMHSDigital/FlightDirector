@@ -1,14 +1,6 @@
-import {
-  ASSISTANT_NAME,
-  type AssistantAsk,
-  type FlightInfo,
-  type PermissionAnswer,
-  type PermissionCard,
-} from '@fd/shared';
-import { AssistantAsks } from './AssistantAsks';
+import { ASSISTANT_NAME, type AssistantAsk, type FlightInfo } from '@fd/shared';
 import { ASSISTANT_TITLE, AssistantMark } from './AssistantMark';
 import { type AssistantRowState, inTurn, STOP_TITLE } from './assistant';
-import { PermissionCards } from './PermissionCards';
 import { RepeatLine } from './QuickActionStrip';
 import { RemoteMark } from './RemoteMark';
 import { rowDetail, rowStatus, workStep } from './rowText';
@@ -63,15 +55,13 @@ function StopIcon() {
  * of the app's frame, not a flight's row. While it runs, it shows its tile on a click, and while
  * it works it offers Stop, which ends only that work (#694); once it has exited, or before it has
  * started, it offers Start Assistant; and when it has not started because Claude Code is signed
- * out, the sign-in. Its own permission cards sit under it, unless the list view shows them.
- * Nothing while the Assistant is off.
+ * out, the sign-in. What it asks, and
+ * its own permission cards, are among what waits on the user (WaitingLines). Nothing while the Assistant is off.
  */
 export function AssistantRow({
   state,
   flight,
-  cards,
   asks,
-  onAnswerAsk,
   full,
   shown,
   hotkey,
@@ -80,16 +70,11 @@ export function AssistantRow({
   onStop,
   onPopOut,
   onSignIn,
-  onAnswer,
-  cardsInList = false,
 }: {
   state: AssistantRowState;
   flight: FlightInfo | null;
-  /** The permission cards its own flight waits on. */
-  cards: readonly PermissionCard[];
   /** What it is asking the user to allow; while any waits, it shows as needing you. */
   asks: readonly AssistantAsk[];
-  onAnswerAsk: (askId: string, allow: boolean) => Promise<void>;
   /** Its level is Full: it acts as the user, and its row always says so. */
   full: boolean;
   /** Its tile is the one in front. */
@@ -102,9 +87,6 @@ export function AssistantRow({
   /** Open its tile in its own window; absent when it is in one already. */
   onPopOut?: (() => void) | undefined;
   onSignIn: () => void;
-  /** The list view is open and its Assistant panel shows the asks and cards, so this row does not. */
-  cardsInList?: boolean;
-  onAnswer: (cardId: string, answer: PermissionAnswer) => Promise<void>;
 }) {
   // To the second while it works, so slow and stuck can be told apart (#693).
   const now = useNow(flight?.status === 'working' ? 1000 : 30_000);
@@ -213,17 +195,6 @@ export function AssistantRow({
         )}
       </div>
       <RepeatLine />
-      {!cardsInList && (
-        <>
-          <AssistantAsks asks={asks} onAnswer={onAnswerAsk} />
-          <PermissionCards
-            name={ASSISTANT_NAME}
-            cards={cards}
-            onAnswer={onAnswer}
-            onShow={onShow}
-          />
-        </>
-      )}
     </section>
   );
 }

@@ -91,8 +91,7 @@ export function AssistantLevelSettings({
             Anything the Assistant reads can steer it: a README, an issue, a flight's output, a web
             page. Text written by someone else could talk it into approving or deleting something
             you would not. It stays on until you choose Limited, and each time FlightDirector starts
-            it asks you once whether to keep it. Everything it does is in the Assistant log at the
-            end of this page.
+            it asks you once whether to keep it. Everything it does is in Settings, Assistant log.
           </p>
           <label className="row">
             <input

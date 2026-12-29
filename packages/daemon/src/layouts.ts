@@ -152,6 +152,9 @@ export function salvageLayouts(json: unknown): LayoutsState {
     ...(typeof o.diffSideBySide === 'boolean' ? { diffSideBySide: o.diffSideBySide } : {}),
     ...(typeof o.diffHideUnchanged === 'boolean' ? { diffHideUnchanged: o.diffHideUnchanged } : {}),
     ...(typeof o.assistantNoted === 'boolean' ? { assistantNoted: o.assistantNoted } : {}),
+    ...(typeof o.settingsPage === 'string' && o.settingsPage.length <= 40
+      ? { settingsPage: o.settingsPage }
+      : {}),
     ...(sizes.length ? { sectionSizes: Object.fromEntries(sizes) } : {}),
     saved,
   };

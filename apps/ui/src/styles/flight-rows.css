@@ -1190,3 +1190,94 @@
   align-self: flex-start;
   margin-top: 1px;
 }
+
+/* Waiting on you in the flight list (#770): a line for each, and the view that shows them. */
+.waiting-lines {
+  flex: none;
+  border-bottom: 1px solid var(--line);
+}
+
+.waiting-lines ul:not(.permission-expired) {
+  margin: 0;
+  padding: 0 0 var(--space-1);
+  list-style: none;
+}
+
+.waiting-lines .permission-lapsed .section-label {
+  color: var(--text-2);
+}
+
+.waiting-lines .permission-expired {
+  max-height: 30vh;
+  margin: 2px var(--space-3) var(--space-3);
+  overflow-y: auto;
+}
+
+.waiting-head,
+.waiting-line,
+.waiting-more {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-3);
+  border: none;
+  border-radius: 0;
+  background: none;
+  text-align: left;
+}
+
+.waiting-head {
+  height: 32px;
+  font-size: var(--text-small);
+  font-weight: 600;
+}
+
+.waiting-title {
+  color: var(--red-text);
+}
+
+.waiting-open {
+  margin-left: auto;
+  color: var(--text-2);
+  font-weight: 500;
+}
+
+.waiting-line {
+  height: 24px;
+  color: var(--text-2);
+  font-size: var(--text-small);
+  font-weight: 400;
+}
+
+.waiting-line .name {
+  overflow: hidden;
+  color: var(--text);
+  text-overflow: ellipsis;
+}
+
+.waiting-what {
+  flex: none;
+  margin-left: auto;
+  color: var(--text-3);
+}
+
+.waiting-more {
+  height: 24px;
+  margin-bottom: var(--space-1);
+  padding-left: calc(var(--space-3) + 16px);
+  color: var(--text-3);
+  font-size: var(--text-small);
+  font-weight: 400;
+}
+
+.waiting-head:hover,
+.waiting-line:hover,
+.waiting-more:hover {
+  background: var(--surface-2);
+}
+
+/* The list view, whole under the view or on its own. */
+.list-under {
+  display: contents;
+}

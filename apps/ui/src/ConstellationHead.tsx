@@ -23,6 +23,7 @@ import { InlineConfirm } from './InlineConfirm';
 import { Menu, useMenu } from './Menu';
 import { MissionControls } from './MissionControls';
 import { PermissionCards } from './PermissionCards';
+import { onPhone } from './phone';
 import { abandonConfirm, type MissionActionId, missionActionGroups } from './rowActions';
 import { useBoard } from './store';
 
@@ -209,7 +210,8 @@ export function ConstellationHead({
               {missionPhaseText(mission)}
             </div>
           )}
-          {mission && (
+          {/* At the PC they are among what waits on the user, at the top of the list (#770). */}
+          {onPhone && mission && (
             <PermissionCards
               mission
               name={mission.name}

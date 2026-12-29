@@ -17,14 +17,12 @@ const tagAt = (text: string, start: RegExp): string => {
 
 describe('protected controls', () => {
   it.each([
-    [
-      'AssistantRow.tsx',
-      /<section\s+className="assistant-row"/,
-      "the Assistant's row, cards, and asks",
-    ],
+    ['AssistantRow.tsx', /<section\s+className="assistant-row"/, "the Assistant's row"],
     ['panels.tsx', /<div className="assistant-tile"/, "the Assistant's tile and its terminal"],
     ['SettingsDialog.tsx', /<section\s+id="settings-hotkeys"/, 'Settings, Hotkeys'],
     ['SettingsDialog.tsx', /<section\s+id="settings-assistant"/, 'Settings, Assistant'],
+    ['SettingsDialog.tsx', /<section\s+id="settings-actions"/, 'Settings, Quick actions'],
+    ['SettingsDialog.tsx', /<section\s+id="settings-log"/, 'Settings, Assistant log'],
     ['SettingsDialog.tsx', /<section\s+id="settings-phone"/, 'Settings, Devices'],
     ['SettingsDialog.tsx', /<section\s+id="settings-updates"/, 'Settings, Updates'],
     ['SettingsDialog.tsx', /<section\s+id="settings-claude"/, 'Settings, Claude Code (#482)'],
@@ -104,6 +102,10 @@ describe('protected controls', () => {
     );
     expect(source('PageNav.tsx')).toMatch(
       /\{\.\.\.\(p\.protect \? \{ 'data-assistant-protected': '' \} : \{\}\)\}/,
+    );
+    // The group that opens on one of them (#769).
+    expect(source('SettingsGroups.tsx')).toMatch(
+      /\{\.\.\.\(alone\(group\) \? \{ 'data-assistant-protected': '' \} : \{\}\)\}/,
     );
     // And a search result on those pages (#526).
     expect(source('SettingsDialog.tsx')).toMatch(

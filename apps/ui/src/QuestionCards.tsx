@@ -21,7 +21,7 @@ interface Pick {
 }
 
 /** Each question card that comes under Waiting on you, and each that goes, in the trace (#680). */
-function useTraceShown(cards: readonly QuestionCard[]): void {
+export function useTraceShown(cards: readonly QuestionCard[]): void {
   const shown = useRef<ReadonlySet<string>>(new Set());
   const ids = cards.map((c) => c.id).join(' ');
   // biome-ignore lint/correctness/useExhaustiveDependencies: the ids say when the cards changed
@@ -92,6 +92,96 @@ export function questionAnswer(
   return { answers };
 }
 
+/** What the user has picked on a card so far, and the answer it makes. */
+export function useQuestionPicks(card: QuestionCard) {
+  const [picks, setPicks] = useState<Record<string, Pick>>({});
+  const of = (q: CardQuestion): Pick => picks[q.question] ?? { labels: [], other: null };
+  const set = (q: CardQuestion, pick: Pick) => setPicks((p) => ({ ...p, [q.question]: pick }));
+  /** An option picked, or for a question that takes several, ticked or not. */
+  const choose = (q: CardQuestion, label: string, on: boolean) => {
+    const pick = of(q);
+    const others = pick.other === null ? pick.labels.filter((l) => l !== label) : [];
+    set(q, { other: null, labels: q.multiSelect ? [...others, ...(on ? [label] : [])] : [label] });
+  };
+  return {
+    of,
+    choose,
+    other: (q: CardQuestion, text: string | null) => set(q, { labels: [], other: text }),
+    /** Pick by its number as the card shows it, "Other" last. False when there is no such choice. */
+    pickNumber: (q: CardQuestion, n: number): boolean => {
+      const option = q.options[n - 1];
+      if (option) choose(q, option.label, !of(q).labels.includes(option.label));
+      else if (n === q.options.length + 1) set(q, { labels: [], other: of(q).other ?? '' });
+      else return false;
+      return true;
+    },
+    answer: questionAnswer(card.questions, picks),
+  };
+}
+
+/** A card's questions with their choices. */
+export function QuestionFields({
+  card,
+  picks,
+  numbered = false,
+}: {
+  card: QuestionCard;
+  picks: ReturnType<typeof useQuestionPicks>;
+  /** Each choice has its number before it, the key that picks it. */
+  numbered?: boolean;
+}) {
+  return card.questions.map((q, qi) => {
+    const pick = picks.of(q);
+    const name = `${card.id}-${qi}`;
+    const type = q.multiSelect ? 'checkbox' : 'radio';
+    return (
+      <fieldset key={q.question} className="question">
+        <legend>
+          {q.header && <span className="question-header">{q.header}</span>}
+          {q.question}
+        </legend>
+        {q.options.map((o, n) => (
+          <label key={o.label} className="row" title={o.description}>
+            <input
+              type={type}
+              name={name}
+              checked={pick.other === null && pick.labels.includes(o.label)}
+              onChange={(e) => picks.choose(q, o.label, e.target.checked)}
+            />
+            {numbered && n < 9 && <kbd>{n + 1}</kbd>}
+            <span>
+              {o.label}
+              {o.description && (
+                <span className="muted question-option-about">{o.description}</span>
+              )}
+            </span>
+          </label>
+        ))}
+        <label className="row">
+          <input
+            type={type}
+            name={name}
+            checked={pick.other !== null}
+            onChange={(e) => picks.other(q, e.target.checked ? '' : null)}
+          />
+          {numbered && q.options.length < 9 && <kbd>{q.options.length + 1}</kbd>}
+          <span>Other</span>
+        </label>
+        {pick.other !== null && (
+          <input
+            className="question-other"
+            value={pick.other}
+            maxLength={MAX_OTHER_ANSWER}
+            aria-label={`Your answer to: ${q.question}`}
+            placeholder="Your answer"
+            onChange={(e) => picks.other(q, e.target.value)}
+          />
+        )}
+      </fieldset>
+    );
+  });
+}
+
 /** One question card, also shown in the ask window. */
 export function QuestionItem({
   card,
@@ -107,11 +197,10 @@ export function QuestionItem({
   const own = useBoard((s) =>
     s.flights.some((f) => f.id === card.flightId && f.role === 'assistant'),
   );
-  const [picks, setPicks] = useState<Record<string, Pick>>({});
+  const picks = useQuestionPicks(card);
+  const { answer } = picks;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const answer = questionAnswer(card.questions, picks);
-  const set = (question: string, pick: Pick) => setPicks((p) => ({ ...p, [question]: pick }));
 
   const send = async () => {
     if (!answer) return;
@@ -165,64 +254,7 @@ export function QuestionItem({
           void send();
         }}
       >
-        {card.questions.map((q, qi) => {
-          const pick = picks[q.question] ?? { labels: [], other: null };
-          const name = `${card.id}-${qi}`;
-          return (
-            <fieldset key={q.question} className="question">
-              <legend>
-                {q.header && <span className="question-header">{q.header}</span>}
-                {q.question}
-              </legend>
-              {q.options.map((o) => (
-                <label key={o.label} className="row" title={o.description}>
-                  <input
-                    type={q.multiSelect ? 'checkbox' : 'radio'}
-                    name={name}
-                    checked={pick.other === null && pick.labels.includes(o.label)}
-                    onChange={(e) =>
-                      set(q.question, {
-                        other: null,
-                        labels: q.multiSelect
-                          ? e.target.checked
-                            ? [...(pick.other === null ? pick.labels : []), o.label]
-                            : pick.labels.filter((l) => l !== o.label)
-                          : [o.label],
-                      })
-                    }
-                  />
-                  <span>
-                    {o.label}
-                    {o.description && (
-                      <span className="muted question-option-about">{o.description}</span>
-                    )}
-                  </span>
-                </label>
-              ))}
-              <label className="row">
-                <input
-                  type={q.multiSelect ? 'checkbox' : 'radio'}
-                  name={name}
-                  checked={pick.other !== null}
-                  onChange={(e) =>
-                    set(q.question, { labels: [], other: e.target.checked ? '' : null })
-                  }
-                />
-                <span>Other</span>
-              </label>
-              {pick.other !== null && (
-                <input
-                  className="question-other"
-                  value={pick.other}
-                  maxLength={MAX_OTHER_ANSWER}
-                  aria-label={`Your answer to: ${q.question}`}
-                  placeholder="Your answer"
-                  onChange={(e) => set(q.question, { labels: [], other: e.target.value })}
-                />
-              )}
-            </fieldset>
-          );
-        })}
+        <QuestionFields card={card} picks={picks} />
         <div className="row">
           <button
             type="submit"

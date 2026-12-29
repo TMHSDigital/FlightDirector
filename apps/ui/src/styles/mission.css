@@ -291,6 +291,10 @@
   margin-top: var(--space-3);
 }
 
+.settings-main .page > section > h3 + .mission-templates-settings {
+  margin-top: 0;
+}
+
 .mission-templates-settings h4 {
   margin: var(--space-3) 0 2px;
   font-size: var(--text-small);

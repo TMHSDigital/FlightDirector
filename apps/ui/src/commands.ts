@@ -9,6 +9,13 @@ import { inTurn } from './assistant';
 import { fuzzyScore } from './fuzzy';
 import { flightLabel } from './layout';
 import { type FlightActionId, flightActionGroups } from './rowActions';
+import {
+  pageInGroup,
+  SETTINGS_INDEX,
+  SETTINGS_SECTIONS,
+  type SettingsPage,
+  settingsSection,
+} from './settingsSearch';
 
 /** One thing the switcher's command mode can do (#251): an app action or a flight's own action. */
 export interface Command {
@@ -98,7 +105,8 @@ export interface PaletteInput {
     runQuickAction: (action: QuickAction) => void;
   };
   quickActions: readonly QuickAction[];
-  openSettings: (page: 'notifications' | 'hotkeys') => void;
+  /** Open Settings where it was last, or on a page, with one of its settings shown. */
+  openSettings: (page: SettingsPage | 'last', setting?: string) => void;
   openFeedback: () => void;
   openActivity: () => void;
   /** Pick a folder, then a past conversation in it (#645); absent on a phone. */
@@ -128,13 +136,32 @@ const PC_ONLY = new Set([
 ]);
 
 /**
+ * Settings' pages and every setting on them (#769), after all else: by name from anywhere. Those
+ * on a page that is the user's alone are marked so, as in Settings' own search.
+ */
+function settingsCommands(open: PaletteInput['openSettings']): Command[] {
+  const command = (page: SettingsPage, label: string, setting?: string): Command => ({
+    id: `settings:${page}${setting === undefined ? '' : `:${setting}`}`,
+    label,
+    ...(settingsSection(page).protect ? { protected: true } : {}),
+    run: () => open(page, setting),
+  });
+  return [
+    ...SETTINGS_SECTIONS.map((s) => command(s.id, `Settings: ${pageInGroup(s.id)}`)),
+    ...SETTINGS_INDEX.map((s) =>
+      command(s.page, `Settings: ${s.label} (${settingsSection(s.page).label})`, s.label),
+    ),
+  ];
+}
+
+/**
  * The command palette (">" in the switcher, #251): the app's hotkey actions with their keys, a
  * few more, and each listed flight's own actions. While the Assistant uses the window, Quit and
  * its own commands are not offered: they are the user's alone (#496). Pure.
  */
 export function paletteCommands(input: PaletteInput): Command[] {
   const { assistantDriving, onPhone } = input;
-  return allPaletteCommands(input)
+  return [...allPaletteCommands(input), ...(onPhone ? [] : settingsCommands(input.openSettings))]
     .map((c) => (c.id === 'app:quit' ? { ...c, protected: true } : c))
     .filter((c) => !(assistantDriving && c.protected) && !(onPhone && PC_ONLY.has(c.id)));
 }
@@ -214,7 +241,7 @@ function allPaletteCommands({
     ...(continuePast
       ? [{ id: 'app:continuePast', label: 'Continue a past conversation...', run: continuePast }]
       : []),
-    { id: 'app:settings', label: 'Settings', run: () => openSettings('notifications') },
+    { id: 'app:settings', label: 'Settings', run: () => openSettings('last') },
     { id: 'app:hotkeys', label: 'Change hotkeys', run: () => openSettings('hotkeys') },
     { id: 'app:activity', label: 'Activity', run: openActivity },
     { id: 'app:feedback', label: 'Send feedback', run: openFeedback },

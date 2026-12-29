@@ -96,9 +96,7 @@ import {
 import { useListKeys } from './listKeys';
 import { useListReorder } from './listReorder';
 import type { MissionActions } from './MissionPanel';
-import { MoveDialog } from './MoveDialog';
 import { MovedCutOff } from './MovedCutOff';
-import { MovedDialog } from './MovedDialog';
 import { confirmMoved } from './moved';
 import { focusFirstCard } from './PermissionCards';
 import { PhoneKeys, PhoneNav } from './PhoneNav';
@@ -126,6 +124,7 @@ import { useListClear } from './useListClear';
 import { type SelectHow, useSelection } from './useSelection';
 import { useSidebarSize } from './useSidebarSize';
 import { useSidePanel } from './useSidePanel';
+import { queueItems } from './waitingQueue';
 import { removeWorktreeAsked } from './worktreeRemoval';
 
 const SAVE_LAST_DELAY_MS = 500;
@@ -138,6 +137,9 @@ const LaunchDialog = lazy(() =>
 const SettingsDialog = lazy(() =>
   import('./SettingsDialog').then((m) => ({ default: m.SettingsDialog })),
 );
+const WaitingView = lazy(() => import('./WaitingView').then((m) => ({ default: m.WaitingView })));
+const MoveDialog = lazy(() => import('./MoveDialog').then((m) => ({ default: m.MoveDialog })));
+const MovedDialog = lazy(() => import('./MovedDialog').then((m) => ({ default: m.MovedDialog })));
 const HelpDialog = lazy(() => import('./HelpDialog').then((m) => ({ default: m.HelpDialog })));
 
 /** dockview's dark theme with gaps between tiles, matching --tile-gap in styles/base.css. */
@@ -257,7 +259,13 @@ export function Board({
 
   const [api, setApi] = useState<DockviewApi | null>(null);
   // Settings, open on a page (the palette's Change hotkeys opens it on Hotkeys), or closed.
-  const [settingsOpen, setSettingsOpen] = useState<SettingsPage | null>(null);
+  // 'last' is the page it was last on (#769); `setting` is one on that page the palette found.
+  const [settingsOpen, setSettings] = useState<{
+    page: SettingsPage | 'last';
+    setting?: string | undefined;
+  } | null>(null);
+  const openSettings = (page: SettingsPage | 'last', setting?: string) =>
+    setSettings({ page, setting });
   // Send feedback (#396): opened from the palette, Settings, or the guide's Support topic.
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   useEffect(() => {
@@ -288,7 +296,19 @@ export function Board({
     setLaunchOpen(true);
   };
   const [switcherOpen, setSwitcherOpen] = useState(false);
-  const [listView, setListView] = useState(false);
+  const [listView, setList] = useState(false);
+  // Waiting on you (#770): what waits, one at a time, over the tiles or the list view, which stay
+  // as they are under it. `key` is the one to start on. Only the user opens it.
+  const [waitingAt, setWaitingAt] = useState<{ key: string | null } | null>(null);
+  const waitingShown = useRef(false);
+  waitingShown.current = waitingAt !== null;
+  // Going to the tiles or to the list leaves it.
+  const setListView = useCallback((view: boolean | 'toggle') => {
+    // Over the list, List goes back to the list, not on to the tiles.
+    const over = waitingShown.current;
+    setList((v) => (view === 'toggle' ? over || !v : view));
+    setWaitingAt(null);
+  }, []);
   // Show in tile...: the flight waiting for the user to pick its tile (#260).
   const [placing, setPlacing] = useState<FlightInfo | null>(null);
   const startPlacing = (flight: FlightInfo) => {
@@ -340,7 +360,7 @@ export function Board({
   const heard = useHoustonSync(everyFlight);
   useUnsavedSync();
   // Every jump to a tile leaves the list view first, or the tile opens hidden behind it (#497).
-  const showTiles = useCallback(() => setListView(false), []);
+  const showTiles = useCallback(() => setListView(false), [setListView]);
   useFlightJumps(api, showTiles);
 
   const lastFlight = useRef<string | null>(null);
@@ -476,7 +496,40 @@ export function Board({
     activityOpen ||
     rememberedOf !== null ||
     handingOff !== null;
-  const askWindow = useAskWindow(waiting, askWindowOn, dialogOpen);
+  // The view shows the same, so the window stays away while it is open.
+  const askWindow = useAskWindow(waiting, askWindowOn, dialogOpen || waitingAt !== null);
+  // Everything that waits, for the list's lines and the view (waitingQueue.ts).
+  const expiredQuestions = useBoard((s) => s.expiredQuestions);
+  const queue = useMemo(
+    () =>
+      queueItems({
+        permissions,
+        missions,
+        questions,
+        asks: assistantAsks,
+        permissionsInTile: waitingInTile(expiredPermissions, everyFlight),
+        questionsInTile: waitingInTile(expiredQuestions, everyFlight),
+      }),
+    [
+      permissions,
+      missions,
+      questions,
+      assistantAsks,
+      expiredPermissions,
+      expiredQuestions,
+      everyFlight,
+    ],
+  );
+  const openWaiting = (key: string | null) => {
+    traceUi('cards', 'waiting view opened', {}, { waiting: queue.length });
+    setWaitingAt({ key });
+  };
+  const closeWaiting = () => {
+    traceUi('cards', 'waiting view closed', {}, { waiting: queue.length });
+    // What was seen here does not come up again in the ask window.
+    askWindow.collapse();
+    setWaitingAt(null);
+  };
 
   // Every in-app hotkey's action, for its key and for the command palette (#251).
   const appActions: Partial<Record<HotkeyAction, () => void>> = {
@@ -491,7 +544,7 @@ export function Board({
       showTiles();
       revealFlight(api, back);
     },
-    listView: () => setListView((v) => !v),
+    listView: () => setListView('toggle'),
     launch: () => openLaunch('flights'),
     mission: () => openLaunch('mission'),
     help: () => setHelp({}),
@@ -500,9 +553,10 @@ export function Board({
     filesPanel: () => showView('files'),
     sidebar: onPhone ? () => {} : () => toggleSidebar(),
     flightList: focusFlightList,
-    // With the ask window on and a question or ask waiting, the window; else the first card.
+    // Waiting on you, and back again. On a phone, the ask window or the first card.
     firstCard: () => {
-      if (!askWindow.reopen()) focusFirstWaiting();
+      if (!onPhone) waitingAt ? closeWaiting() : openWaiting(null);
+      else if (!askWindow.reopen()) focusFirstWaiting();
     },
     // The closes waiting on Undo are sent only once the quit is confirmed (onFlushCloses).
     quit: () => window.fd.quit(),
@@ -682,7 +736,7 @@ export function Board({
         );
       },
     }),
-    [actions, launches],
+    [actions, launches, setListView],
   );
   const openMissionView = (id: string, name: string) => {
     setListView(false);
@@ -779,7 +833,7 @@ export function Board({
           );
       },
     });
-  }, [actions]);
+  }, [actions, setListView]);
 
   // The Assistant (docs/SPEC.md, Assistant): its row, its panel, its dot on the rail, its hotkey,
   // and its quick actions, as one object (useAssistantBoard.ts, #424).
@@ -912,7 +966,7 @@ export function Board({
       hotkeys,
       assistant,
       quickActions: quickActions(state.settings),
-      openSettings: setSettingsOpen,
+      openSettings,
       openFeedback: () => setFeedbackOpen(true),
       openActivity: () => setActivityOpen(true),
       // Its folder comes from the PC's own picker, which a phone does not have.
@@ -1072,11 +1126,8 @@ export function Board({
                             setListView(false);
                             revealFlight(api, flight);
                           }}
-                          // Questions (#651) and what the Assistant asks wait on the user too.
-                          permissions={
-                            permissions.length + questions.length + assistant.asks.length
-                          }
-                          onShowList={() => toggleSidebar(true)}
+                          permissions={queue.length}
+                          onShowWaiting={() => openWaiting(null)}
                           assistant={assistant.rail}
                         />
                       </aside>
@@ -1117,15 +1168,21 @@ export function Board({
                         toggleMission,
                       }}
                       foot={{
-                        listView,
+                        listView: listView && !waitingAt,
                         setListView,
                         currentPreset,
                         preset,
                         side,
                         saveLayouts,
-                        setSettingsOpen,
+                        setSettingsOpen: openSettings,
                         setHelp,
                         openActivity: () => setActivityOpen(true),
+                      }}
+                      waiting={{
+                        items: queue,
+                        open: waitingAt !== null,
+                        onOpen: openWaiting,
+                        onClose: closeWaiting,
                       }}
                       inTile={inTile}
                       missionActions={missionActions}
@@ -1141,22 +1198,45 @@ export function Board({
                       <BoardNotices
                         onReconnect={onReconnect}
                         onAssistantNoted={() => patchLayouts({ assistantNoted: true })}
-                        onSettings={() => setSettingsOpen('assistant')}
+                        onSettings={() => openSettings('assistant')}
                         onAssistantLevel={assistant.setLevel}
                         onStopAssistant={assistant.onStop}
                       />
-                      {!onPhone && resumeCard}
+                      {!onPhone && !waitingAt && resumeCard}
+                      {waitingAt && (
+                        <Suspense fallback={null}>
+                          <WaitingView
+                            items={queue}
+                            start={waitingAt.key}
+                            back={listView ? 'the list' : 'the tiles'}
+                            hotkey={hotkeys.firstCard}
+                            answers={{
+                              permission: (missionId, cardId, answer) =>
+                                missionId === null
+                                  ? actions.answerFlightPermission(cardId, answer)
+                                  : actions.answerPermission(missionId, cardId, answer),
+                              question: actions.answerQuestion,
+                              ask: assistant.onAnswerAsk,
+                            }}
+                            readDid={actions.did}
+                            onShow={missionActions.showFlight}
+                            onClose={closeWaiting}
+                          />
+                        </Suspense>
+                      )}
                       {listView && (
-                        <ListView
-                          api={api}
-                          client={client}
-                          onPrompt={actions.prompt}
-                          assistant={assistant}
-                          onOpen={(flight) => {
-                            setListView(false);
-                            revealFlight(api, flight);
-                          }}
-                        />
+                        <div className={waitingAt ? 'dock-hidden' : 'list-under'}>
+                          <ListView
+                            api={api}
+                            client={client}
+                            onPrompt={actions.prompt}
+                            assistant={assistant}
+                            onOpen={(flight) => {
+                              setListView(false);
+                              revealFlight(api, flight);
+                            }}
+                          />
+                        </div>
                       )}
                       <StartContext.Provider
                         value={{
@@ -1168,9 +1248,9 @@ export function Board({
                         }}
                       >
                         <PromptContext.Provider value={actions.prompt}>
-                          <TilesCoveredContext.Provider value={listView}>
+                          <TilesCoveredContext.Provider value={listView || waitingAt !== null}>
                             {/* Dockview does not put className on its outer element, so a wrapper sizes and hides it. */}
-                            <div className={`dock ${listView ? 'dock-hidden' : ''}`}>
+                            <div className={`dock ${listView || waitingAt ? 'dock-hidden' : ''}`}>
                               <DockviewReact
                                 theme={TILE_THEME}
                                 components={components}
@@ -1257,16 +1337,22 @@ export function Board({
                     {settingsOpen !== null && (
                       <SettingsDialog
                         launches={launches}
-                        initialPage={settingsOpen}
+                        initialPage={settingsOpen.page}
+                        initialSetting={settingsOpen.setting}
+                        onPage={(settingsPage) => {
+                          if (useBoard.getState().layouts.settingsPage !== settingsPage) {
+                            patchLayouts({ settingsPage });
+                          }
+                        }}
                         onSaveSettings={saveSettings}
                         readAssistantLog={actions.assistantLog}
                         phone={actions.phone}
                         apps={actions.apps}
                         onAssistantLevel={assistant.setLevel}
                         onRestartAssistant={actions.restartAssistant}
-                        onClose={() => setSettingsOpen(null)}
+                        onClose={() => setSettings(null)}
                         onHelp={() => {
-                          setSettingsOpen(null);
+                          setSettings(null);
                           setHelp({});
                         }}
                       />
@@ -1297,22 +1383,24 @@ export function Board({
                       onClose={() => setHandingOff(null)}
                     />
                   )}
-                  {moving && (
-                    <MoveDialog flight={moving} api={actions} onClose={() => setMoving(null)} />
-                  )}
-                  {openingMoved && (
-                    <MovedDialog
-                      api={actions}
-                      recent={async () => (await launches.recent()).map((r) => r.path)}
-                      onStarted={(flight) => {
-                        setOpeningMoved(false);
-                        setLaunchOpen(false);
-                        setListView(false);
-                        revealFlight(api, flight);
-                      }}
-                      onClose={() => setOpeningMoved(false)}
-                    />
-                  )}
+                  <Suspense fallback={null}>
+                    {moving && (
+                      <MoveDialog flight={moving} api={actions} onClose={() => setMoving(null)} />
+                    )}
+                    {openingMoved && (
+                      <MovedDialog
+                        api={actions}
+                        recent={async () => (await launches.recent()).map((r) => r.path)}
+                        onStarted={(flight) => {
+                          setOpeningMoved(false);
+                          setLaunchOpen(false);
+                          setListView(false);
+                          revealFlight(api, flight);
+                        }}
+                        onClose={() => setOpeningMoved(false)}
+                      />
+                    )}
+                  </Suspense>
                   {activityOpen && (
                     <ActivityDialog
                       read={actions.activity}
@@ -1330,7 +1418,7 @@ export function Board({
                   )}
                   {feedbackOpen && (
                     <FeedbackDialog
-                      view={listView ? 'list view' : 'board'}
+                      view={waitingAt ? 'waiting on you' : listView ? 'list view' : 'board'}
                       onClose={() => setFeedbackOpen(false)}
                     />
                   )}

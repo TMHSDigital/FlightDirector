@@ -22,6 +22,26 @@ export function AssistantAsks({
   );
 }
 
+/** What the Assistant asks for, the facts of it, and why. */
+export function AskBody({ ask }: { ask: AssistantAsk }) {
+  return (
+    <>
+      <p className="assistant-ask-what">{ask.what}</p>
+      {/* The facts of the request, written by FlightDirector, before the Assistant's own words. */}
+      {ask.details && ask.details.length > 0 && (
+        <ul className="assistant-ask-details">
+          {ask.details.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+      )}
+      <p className="permission-why">
+        <span className="assistant-ask-says">The Assistant says:</span> {ask.why}
+      </p>
+    </>
+  );
+}
+
 /** One card of what the Assistant asks, also shown in the ask window. */
 export function AskItem({
   ask,
@@ -52,18 +72,7 @@ export function AskItem({
           <strong>The Assistant asks</strong>
         </div>
       )}
-      <p className="assistant-ask-what">{ask.what}</p>
-      {/* The facts of the request, written by FlightDirector, before the Assistant's own words. */}
-      {ask.details && ask.details.length > 0 && (
-        <ul className="assistant-ask-details">
-          {ask.details.map((line) => (
-            <li key={line}>{line}</li>
-          ))}
-        </ul>
-      )}
-      <p className="permission-why">
-        <span className="assistant-ask-says">The Assistant says:</span> {ask.why}
-      </p>
+      <AskBody ask={ask} />
       <div className="row">
         <button
           type="button"

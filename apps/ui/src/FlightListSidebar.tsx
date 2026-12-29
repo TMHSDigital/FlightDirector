@@ -31,7 +31,7 @@ import { UsageMeter } from './UsageMeter';
 import type { SidePanelState } from './useSidePanel';
 
 /**
- * Every flight's permission cards, above the part of the sidebar that scrolls, so each prompt is
+ * On a phone (at the PC the list has a line for each, WaitingLines): every flight's permission cards, above the part of the sidebar that scrolls, so each prompt is
  * answered in one place; and the cards that timed out, whose flight still asks in its tile (#249).
  */
 export function SidebarPermissions({
@@ -167,7 +167,7 @@ function CardsBelow({ box, cards }: { box: RefObject<HTMLDivElement | null>; car
  * Calls that asked the user and were not run (#705): which flight, what it was, and why, until
  * read. Not red, since nothing waits on the user any more.
  */
-function Lapsed({
+export function Lapsed({
   flights,
   onShow,
   onDismiss,
@@ -314,7 +314,7 @@ export function SidebarFoot({
   onPreset: (preset: Preset) => void;
   side: SidePanelState;
   saveLayouts: (state: LayoutsState) => void;
-  onSettings: (page: SettingsPage) => void;
+  onSettings: (page: SettingsPage | 'last') => void;
   onActivity: () => void;
   onHelp: () => void;
 }) {
@@ -408,7 +408,7 @@ export function SidebarFoot({
           type="button"
           className="quiet small"
           title="Notifications, font size, hotkeys, worktrees, missions, the Assistant, device access, Claude Code, updates, logs, and about"
-          onClick={() => onSettings('notifications')}
+          onClick={() => onSettings('last')}
         >
           Settings
         </button>

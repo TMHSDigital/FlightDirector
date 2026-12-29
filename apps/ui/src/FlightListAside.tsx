@@ -42,6 +42,8 @@ import type { FlightListView } from './useFlightListing';
 import type { ListClearing } from './useListClear';
 import type { SidebarSize } from './useSidebarSize';
 import type { SidePanelState } from './useSidePanel';
+import { WaitingLines } from './WaitingLines';
+import type { QueueItem } from './waitingQueue';
 
 /** Starting things from the list's top and its sections: Launch, + Flight, and what they start. */
 export interface AsideStarts {
@@ -80,14 +82,22 @@ export interface AsideMissions {
 /** The list's foot: the layout presets and list view, the side panel, saved layouts, Settings, help. */
 export interface AsideFoot {
   listView: boolean;
-  setListView: (update: (v: boolean) => boolean) => void;
+  setListView: (view: boolean | 'toggle') => void;
   currentPreset: Preset | null;
   preset: (p: Preset) => void;
   side: SidePanelState;
   saveLayouts: (state: LayoutsState) => void;
-  setSettingsOpen: (page: SettingsPage) => void;
+  setSettingsOpen: (page: SettingsPage | 'last') => void;
   setHelp: (help: { topic?: HelpTopic }) => void;
   openActivity: () => void;
+}
+
+/** What waits on the user, and the view that shows it one at a time (WaitingView, #770). */
+export interface AsideWaiting {
+  items: readonly QueueItem[];
+  open: boolean;
+  onOpen: (key: string | null) => void;
+  onClose: () => void;
 }
 
 /** The styles for a low window start here too (max-height in sidebar.css). */
@@ -131,6 +141,7 @@ export function FlightListAside({
   clear,
   poppedOut,
   foot,
+  waiting,
   resumeCard,
 }: {
   /** The flights to resume, on a phone: here on its first screen (#747). */
@@ -156,6 +167,7 @@ export function FlightListAside({
   clear: ListClearing;
   poppedOut: readonly string[];
   foot: AsideFoot;
+  waiting: AsideWaiting;
 }) {
   const client = useContext(ClientContext);
   const {
@@ -274,20 +286,28 @@ export function FlightListAside({
         // Its onPopOut is left out only on a phone, where this row is not shown.
         <AssistantRow
           {...assistant}
-          onAnswer={assistant.onAnswerCard}
           shown={assistant.flight !== null && api?.activePanel?.id === assistant.flight.id}
           hotkey={hotkeys.assistant}
-          cardsInList={listView}
         />
       )}
-      <SidebarPermissions
-        cards={assistant.flightCards}
-        inTile={inTile}
-        onAnswer={actions.answerFlightPermission}
-        onAnswerQuestion={actions.answerQuestion}
-        onShow={missionActions.showFlight}
-        onDismiss={(flightId) => client?.dismissLapsed(flightId)}
-      />
+      {onPhone ? (
+        <SidebarPermissions
+          cards={assistant.flightCards}
+          inTile={inTile}
+          onAnswer={actions.answerFlightPermission}
+          onAnswerQuestion={actions.answerQuestion}
+          onShow={missionActions.showFlight}
+          onDismiss={(flightId) => client?.dismissLapsed(flightId)}
+        />
+      ) : (
+        <WaitingLines
+          {...waiting}
+          max={low ? 2 : 5}
+          hotkey={hotkeys.firstCard}
+          onShow={missionActions.showFlight}
+          onDismiss={(flightId) => client?.dismissLapsed(flightId)}
+        />
+      )}
       {resumeCard}
       {/* Saved launches, Recent, Mission history, and the flights: one scroll area, never a list
           scrolled inside another (#666). */}
@@ -420,7 +440,7 @@ export function FlightListAside({
       <SidebarFoot
         api={api}
         listView={listView}
-        onListView={() => setListView((v) => !v)}
+        onListView={() => setListView('toggle')}
         currentPreset={currentPreset}
         onPreset={preset}
         side={side}

@@ -211,7 +211,7 @@ describe('FlightRail', () => {
     );
   });
 
-  it('counts the permissions waiting in the flight list, and opens it (#193)', () => {
+  it('counts what waits on the user, and shows it (#193, #770)', () => {
     let opened = 0;
     const { rerender } = render(<FlightRail flights={[flight]} onShow={() => {}} />);
     expect(document.querySelector('.rail-permissions')).toBeNull();
@@ -220,14 +220,12 @@ describe('FlightRail', () => {
         flights={[flight]}
         onShow={() => {}}
         permissions={3}
-        onShowList={() => opened++}
+        onShowWaiting={() => opened++}
       />,
     );
     const count = find('.rail-permissions');
     expect(count.textContent).toBe('3');
-    expect(count.getAttribute('aria-label')).toBe(
-      '3 cards are waiting on you. Show the flight list to answer.',
-    );
+    expect(count.getAttribute('aria-label')).toBe('3 cards are waiting on you. Show them.');
     click(count);
     expect(opened).toBe(1);
     expect(document.querySelectorAll('.rail-flight')).toHaveLength(1);

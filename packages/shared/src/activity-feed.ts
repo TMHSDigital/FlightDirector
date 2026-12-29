@@ -34,6 +34,18 @@ export const ActivityLine = z.object({
 });
 export type ActivityLine = z.infer<typeof ActivityLine>;
 
+/**
+ * The last commands and edits of one flight, oldest first, from its activity record (#517), for a
+ * card that waits (#770). `kept` is false while the user has turned the record off.
+ */
+export const FlightDid = z.object({
+  kept: z.boolean(),
+  lines: z.array(
+    z.object({ at: z.number(), tool: z.string(), text: z.string(), failed: z.boolean() }),
+  ),
+});
+export type FlightDid = z.infer<typeof FlightDid>;
+
 export const ActivityFeed = z.object({
   /** Newest first. */
   lines: z.array(ActivityLine),

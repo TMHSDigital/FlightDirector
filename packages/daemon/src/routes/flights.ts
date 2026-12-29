@@ -148,6 +148,16 @@ export const FLIGHT_ROUTES: Route[] = [
     },
   },
   {
+    // Its last commands and edits, beside a card of its that waits (#770). At the PC only
+    // (PHONE_ALLOWED).
+    pattern: /^\/flights\/([^/]+)\/did$/,
+    takes: (method) => method === 'GET',
+    handle: async ({ res, services }, match) => {
+      const flight = flightOr404(res, services.registry, decodeURIComponent(match[1] as string));
+      if (flight) sendJson(res, 200, await services.flightRecords.last(flight.id));
+    },
+  },
+  {
     // Forget one of a flight's "Allow like this" answers, or all of them (#609). At the PC only
     // (PHONE_ALLOWED).
     pattern: /^\/flights\/([^/]+)\/remembered(?:\/([^/]+))?$/,

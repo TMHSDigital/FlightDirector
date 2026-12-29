@@ -1,0 +1,328 @@
+/* The Waiting on you view (WaitingView.tsx, #770): the queue beside one card, whose buttons are in
+   a bar at the bottom that never moves. */
+.waiting-view {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  outline: none;
+  container-type: inline-size;
+}
+
+.waiting-view-head {
+  display: flex;
+  box-sizing: border-box;
+  flex: none;
+  align-items: center;
+  gap: var(--space-3);
+  height: 48px;
+  padding: 0 var(--space-4);
+  border-bottom: 1px solid var(--line);
+}
+
+.waiting-view-head h2 {
+  flex: none;
+  margin: 0;
+  color: var(--text);
+  font-size: var(--text-title);
+}
+
+.waiting-said {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-2);
+  font-size: var(--text-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.waiting-view-head button {
+  flex: none;
+}
+
+.waiting-view kbd {
+  margin-left: var(--space-1);
+  padding: 0 var(--space-1);
+  border: 1px solid currentcolor;
+  border-radius: 3px;
+  font-family: var(--font-mono);
+  font-size: var(--text-tiny);
+  opacity: 0.75;
+}
+
+.waiting-split {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.waiting-queue {
+  flex: none;
+  width: 264px;
+  margin: 0;
+  padding: var(--space-2);
+  box-sizing: border-box;
+  overflow-y: auto;
+  border-right: 1px solid var(--line);
+  list-style: none;
+}
+
+.waiting-queue-line {
+  display: block;
+  width: 100%;
+  height: auto;
+  padding: var(--space-2) var(--space-3);
+  border: none;
+  background: none;
+  color: var(--text-3);
+  font-size: var(--text-small);
+  font-weight: 400;
+  line-height: 18px;
+  text-align: left;
+}
+
+.waiting-queue-line:hover {
+  background: var(--surface-2);
+}
+
+.waiting-queue-line[aria-current="true"] {
+  background: var(--surface-3);
+  box-shadow: inset 2px 0 0 var(--fd-select);
+}
+
+.waiting-queue-top {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.waiting-queue-top strong {
+  overflow: hidden;
+  color: var(--text);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.waiting-queue-about {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* It has the keys while it is up, so its focus needs no ring of its own; the red edge says it
+   waits on the user. */
+.waiting-card {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  outline: none;
+  box-shadow: inset 3px 0 0 var(--red);
+}
+
+.waiting-card-text {
+  flex: 1;
+  min-height: 0;
+  padding: var(--space-4) var(--space-5);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.waiting-card-text > * {
+  max-width: 860px;
+}
+
+.waiting-card-text > p {
+  margin: var(--space-1) 0 0;
+}
+
+.waiting-who {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-2);
+}
+
+.waiting-who i {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--text-3);
+}
+
+.waiting-who strong {
+  overflow: hidden;
+  color: var(--text);
+  font-size: var(--text-title);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.waiting-who span {
+  flex: none;
+}
+
+.waiting-ago {
+  margin-left: auto;
+  color: var(--text-3);
+}
+
+/* The whole call and the whole change: the card scrolls, not a box in it. */
+.waiting-card .permission-what,
+.waiting-card .permission-change pre {
+  max-height: none;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font-size: var(--text-base);
+  line-height: 20px;
+}
+
+.waiting-card .permission-what {
+  margin: var(--space-3) 0;
+}
+
+.waiting-card .permission-signals {
+  margin-top: var(--space-3);
+}
+
+.waiting-card .permission-signals li {
+  font-size: var(--text-small);
+}
+
+.waiting-card .question-card {
+  padding: 0;
+  border: none;
+  background: none;
+  font-size: var(--text-base);
+}
+
+.waiting-card .assistant-ask-what {
+  margin: var(--space-3) 0 var(--space-2);
+}
+
+.waiting-did {
+  margin-top: var(--space-5);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+}
+
+.waiting-did-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.waiting-did h3 {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--text-small);
+  font-weight: 600;
+}
+
+.waiting-did ol {
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.waiting-did li {
+  padding: 2px 0;
+  overflow: hidden;
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: var(--text-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.waiting-did li strong {
+  color: var(--text-2);
+  font-weight: 400;
+}
+
+.waiting-failed {
+  color: var(--amber);
+}
+
+/* Always the same height, so what is above it never pushes a button. */
+.waiting-bar {
+  display: flex;
+  box-sizing: border-box;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  height: 56px;
+  padding: 0 var(--space-5);
+  border-top: 1px solid var(--line);
+  background: var(--surface-1);
+}
+
+.waiting-deny {
+  display: flex;
+  flex: 1;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.waiting-deny input {
+  flex: 1;
+  min-width: 0;
+  max-width: 420px;
+}
+
+.waiting-steps {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+/* While a reason is typed the bar is its. They come back in the same place. */
+.waiting-bar:has(.waiting-deny) .waiting-steps {
+  display: none;
+}
+
+.waiting-none {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+}
+
+.waiting-none h3,
+.waiting-none p {
+  margin: 0;
+}
+
+.waiting-none h3 {
+  color: var(--text);
+  font-size: var(--text-title);
+}
+
+/* 1024 wide, then with the side panel open as well: there Previous and Next are the queue. */
+@container (max-width: 860px) {
+  .waiting-queue {
+    width: 216px;
+  }
+
+  .waiting-card-text,
+  .waiting-bar {
+    padding-right: var(--space-4);
+    padding-left: var(--space-4);
+  }
+}
+
+@container (max-width: 640px) {
+  .waiting-queue {
+    display: none;
+  }
+}

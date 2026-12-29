@@ -1,27 +1,90 @@
 // Settings' pages and the search over every setting on them (#526). Pure, so it can be tested.
 
-/** Settings' sections, in order, for the list down its left. */
+/** Settings' pages, in the order of their groups below. */
 export const SETTINGS_SECTIONS = [
   { id: 'notifications', label: 'Notifications' },
   { id: 'font', label: 'Font size' },
   { id: 'hotkeys', label: 'Hotkeys' },
-  { id: 'worktrees', label: 'Worktrees' },
+  { id: 'claude', label: 'Claude Code' },
   { id: 'prompts', label: 'Prompts' },
-  { id: 'missions', label: 'Missions' },
-  { id: 'repos', label: 'Repos' },
   // What every flight is refused is the user's alone to say (#519).
   { id: 'rules', label: 'Rules', protect: true },
+  { id: 'worktrees', label: 'Worktrees' },
+  { id: 'repos', label: 'Repos' },
+  { id: 'missions', label: 'Missions' },
   { id: 'assistant', label: 'Assistant' },
+  { id: 'actions', label: 'Quick actions' },
+  { id: 'log', label: 'Assistant log' },
   // Device access and the logs are the user's alone: window control neither opens nor sees them.
   { id: 'phone', label: 'Devices', protect: true },
   { id: 'apps', label: 'Connected apps', protect: true },
-  { id: 'claude', label: 'Claude Code' },
   { id: 'updates', label: 'Updates' },
   { id: 'logs', label: 'Logs', protect: true },
   { id: 'about', label: 'About' },
 ] as const;
 
 export type SettingsPage = (typeof SETTINGS_SECTIONS)[number]['id'];
+
+/** The groups down Settings' left (#769), each with what is in it and its pages, shown as tabs. */
+export const SETTINGS_GROUPS: readonly {
+  label: string;
+  about: string;
+  pages: readonly [SettingsPage, ...SettingsPage[]];
+}[] = [
+  {
+    label: 'You',
+    about: 'Notifications, font size, hotkeys',
+    pages: ['notifications', 'font', 'hotkeys'],
+  },
+  {
+    label: 'Flights',
+    about: 'Claude Code, prompts, rules, worktrees, repos, missions',
+    pages: ['claude', 'prompts', 'rules', 'worktrees', 'repos', 'missions'],
+  },
+  {
+    label: 'Assistant',
+    about: 'What it may do, quick actions, its log',
+    pages: ['assistant', 'actions', 'log'],
+  },
+  {
+    label: 'Devices and apps',
+    about: 'Your phone, other programs',
+    pages: ['phone', 'apps'],
+  },
+  {
+    label: 'FlightDirector',
+    about: 'Updates, logs, about',
+    pages: ['updates', 'logs', 'about'],
+  },
+];
+
+/** The group a page is in. */
+export const settingsGroup = (page: SettingsPage) =>
+  SETTINGS_GROUPS.find((g) => g.pages.includes(page)) as (typeof SETTINGS_GROUPS)[number];
+
+/** A page as its tab shows it, and whether it is the user's alone to open. */
+export function settingsSection(page: SettingsPage): {
+  id: SettingsPage;
+  label: string;
+  protect?: boolean;
+} {
+  return SETTINGS_SECTIONS.find((s) => s.id === page) as (typeof SETTINGS_SECTIONS)[number];
+}
+
+/**
+ * The page Settings opens on: the one asked for, or the one last used ('last'), as the board keeps
+ * it. Never a page that is the user's alone while the Assistant uses the window.
+ */
+export function settingsStart(
+  asked: SettingsPage | 'last',
+  last: string | undefined,
+  assistant: boolean,
+): SettingsPage {
+  const id = asked === 'last' ? last : asked;
+  const section = SETTINGS_SECTIONS.find((s) => s.id === id);
+  if (!section || (assistant && 'protect' in section)) return 'notifications';
+  return section.id;
+}
 
 /**
  * One setting the search finds: its page, the label it has there (what is highlighted), and other
@@ -100,9 +163,9 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
     label: "In Full, let it answer cards from a flight's agents",
     words: 'permission background agent subagent hook confirm',
   },
-  { page: 'assistant', label: 'The Assistant log', words: 'history what it did' },
-  { page: 'assistant', label: 'Show', words: 'assistant log filter' },
-  { page: 'assistant', label: 'Quick actions', words: 'buttons repeat' },
+  { page: 'log', label: 'Assistant log', words: 'the assistant log history what it did' },
+  { page: 'log', label: 'Show', words: 'assistant log filter' },
+  { page: 'actions', label: 'Quick actions', words: 'assistant buttons repeat' },
   {
     page: 'phone',
     label: 'Devices',
@@ -164,9 +227,17 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { page: 'about', label: 'Support the project', words: 'donate sponsor coffee' },
 ];
 
+/** A page with its group before it, unless both have one name: "Flights, Rules". */
+export function pageInGroup(page: SettingsPage): string {
+  const group = settingsGroup(page).label;
+  const { label } = settingsSection(page);
+  return group === label ? label : `${group}, ${label}`;
+}
+
 /** One page's settings that match a search, in Settings' order. */
 export interface SettingsHits {
   page: SettingsPage;
+  /** The page with its group before it: "Flights, Rules". */
   label: string;
   protect: boolean;
   settings: string[];
@@ -174,7 +245,7 @@ export interface SettingsHits {
 
 /**
  * The settings that match `query`, by page: every word typed is found, in any case, in a setting's
- * label, its other words, or its page's name. An empty query finds nothing.
+ * label, its other words, or its page's or group's name. An empty query finds nothing.
  */
 export function searchSettings(query: string): SettingsHits[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
@@ -183,13 +254,13 @@ export function searchSettings(query: string): SettingsHits[] {
   for (const section of SETTINGS_SECTIONS) {
     const settings = SETTINGS_INDEX.filter((e) => {
       if (e.page !== section.id) return false;
-      const text = `${e.label} ${e.words ?? ''} ${section.label}`.toLowerCase();
+      const text = `${e.label} ${e.words ?? ''} ${pageInGroup(section.id)}`.toLowerCase();
       return words.every((w) => text.includes(w));
     }).map((e) => e.label);
     if (settings.length > 0) {
       hits.push({
         page: section.id,
-        label: section.label,
+        label: pageInGroup(section.id),
         protect: 'protect' in section && section.protect,
         settings,
       });

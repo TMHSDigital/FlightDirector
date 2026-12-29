@@ -29,6 +29,7 @@ import type { LogQuery } from './AssistantLogView';
 import { AssistantLogView } from './AssistantLogView';
 import { AssistantNotesSettings } from './AssistantNotesSettings';
 import { AssistantTalkSettings } from './AssistantTalkSettings';
+import { driving } from './assistantDrive';
 import { DaemonErrorsList } from './DaemonErrorsList';
 import type { AppsApi, LaunchApi, PhoneApi } from './daemon';
 import { useDialogFocus } from './dialogFocus';
@@ -45,8 +46,16 @@ import { RemoteControlSettings } from './RemoteControlSettings';
 import { RepoDefaultsSettings } from './RepoDefaultsSettings';
 import { RestartAssistant } from './RestartAssistant';
 import { RulesSettings } from './RulesSettings';
+import { SettingsGroups } from './SettingsGroups';
 import { signInTitle } from './SignInStatus';
-import { labelText, SETTINGS_SECTIONS, type SettingsPage, searchSettings } from './settingsSearch';
+import {
+  labelText,
+  type SettingsPage,
+  searchSettings,
+  settingsGroup,
+  settingsSection,
+  settingsStart,
+} from './settingsSearch';
 import { useBoard } from './store';
 import { TraceViewer } from './TraceViewer';
 import { relativeTime } from './time';
@@ -71,7 +80,9 @@ export function SettingsDialog({
   onRestartAssistant,
   phone,
   apps,
-  initialPage = 'notifications',
+  initialPage = 'last',
+  initialSetting,
+  onPage,
 }: {
   /** Stop the Assistant and start it again, so its start settings apply now (#637). */
   onRestartAssistant: () => Promise<unknown>;
@@ -81,8 +92,12 @@ export function SettingsDialog({
   apps: AppsApi;
   launches: LaunchApi;
   onClose: () => void;
-  /** The page shown first: Hotkeys for the palette's Change hotkeys. */
-  initialPage?: SettingsPage;
+  /** The page shown first: the one last used, or Hotkeys for the palette's Change hotkeys. */
+  initialPage?: SettingsPage | 'last';
+  /** A setting on that page to show, by its label: one the command palette found. */
+  initialSetting?: string | undefined;
+  /** Called with each page the user goes to, so Settings opens there the next time. */
+  onPage?: (page: SettingsPage) => void;
   /** Open the guide to the whole app (HelpDialog). */
   onHelp: () => void;
   onSaveSettings: (settings: Settings) => Promise<void>;
@@ -115,7 +130,7 @@ export function SettingsDialog({
   // Opened with no page asked for (the sidebar's Settings, the palette's), the search takes focus
   // after the dialog has (#526).
   const searchBox = useRef<HTMLInputElement>(null);
-  const searchFirst = useRef(initialPage === 'notifications');
+  const searchFirst = useRef(initialPage === 'last');
   useEffect(() => {
     if (searchFirst.current) searchBox.current?.focus();
   }, []);
@@ -146,27 +161,42 @@ export function SettingsDialog({
   };
   const [busy, setBusy] = useState(false);
   // Each section is a page of its own, picked from the list on the left.
-  const [page, setPage] = useState<SettingsPage>(initialPage);
+  const [page, setPage] = useState<SettingsPage>(() =>
+    settingsStart(initialPage, useBoard.getState().layouts.settingsPage, driving()),
+  );
+  const group = settingsGroup(page);
   const pageBox = usePageTop(page);
+  // Where the user was, for the next time: not where the Assistant looked.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: said once for each page
+  useEffect(() => {
+    if (!driving()) onPage?.(page);
+  }, [page]);
   // The search over every setting (#526), and the setting it last opened, to show it.
   const [search, setSearch] = useState('');
   const hits = useMemo(() => searchSettings(search), [search]);
-  const [found, setFound] = useState<{ page: SettingsPage; label: string } | null>(null);
+  const [found, setFound] = useState<{ page: SettingsPage; label: string } | null>(() =>
+    initialSetting === undefined ? null : { page, label: initialSetting },
+  );
   const openFound = (where: SettingsPage, label: string) => {
+    // Enter in the box opens the first result, which a click of window control's may not.
+    if (settingsSection(where).protect && driving()) return;
     setPage(where);
     setSearch('');
     setFound({ page: where, label });
   };
   useEffect(() => {
     if (!found) return;
-    const el = [
-      ...document.querySelectorAll<HTMLElement>(
-        `#settings-${found.page} :is(label, h3, h4, button, legend)`,
-      ),
-    ].find((c) => {
-      const own = c.matches('label') ? c.querySelector(':scope > span') : null;
-      return labelText((own ?? c).textContent).startsWith(found.label);
-    });
+    const el =
+      [
+        ...document.querySelectorAll<HTMLElement>(
+          `#settings-${found.page} :is(label, h4, button, legend)`,
+        ),
+      ].find((c) => {
+        const own = c.matches('label') ? c.querySelector(':scope > span') : null;
+        return labelText((own ?? c).textContent).startsWith(found.label);
+      }) ??
+      // A setting that is a page of its own: its tab is its heading.
+      document.querySelector<HTMLElement>(`.page-tabs [data-page="${found.page}"]`);
     if (!el) return;
     el.scrollIntoView?.({ block: 'center' });
     el.classList.add('settings-found');
@@ -374,643 +404,677 @@ export function SettingsDialog({
                 ))}
               </ul>
             ) : (
-              <PageNav
-                label="Settings sections"
-                idPrefix="settings-"
-                pages={SETTINGS_SECTIONS}
-                current={page}
-                onPick={setPage}
-              />
+              <SettingsGroups current={group} onPick={setPage} />
             )}
           </div>
-          <div className="page" ref={pageBox}>
-            <section id="settings-notifications" role="tabpanel" hidden={page !== 'notifications'}>
-              <h3>Notifications</h3>
-              <label className="row">
-                <input
-                  type="checkbox"
-                  checked={settings.toastOnDone === true}
-                  onChange={(e) => {
-                    const { toastOnDone: _old, ...rest } = settings;
-                    void save(e.target.checked ? { ...rest, toastOnDone: true } : rest);
-                  }}
-                />
-                Toast when a flight finishes while FlightDirector is not in front
-              </label>
-              <p className="muted">
-                A flight that needs you raises a toast while FlightDirector is not in front, unless
-                it is muted. This adds one for each finished run.
-              </p>
-              <label className="row">
-                <input
-                  type="checkbox"
-                  checked={settings.toastOnPrFail === true}
-                  onChange={(e) => {
-                    const { toastOnPrFail: _old, ...rest } = settings;
-                    void save(e.target.checked ? { ...rest, toastOnPrFail: true } : rest);
-                  }}
-                />
-                Toast when a flight's pull request checks fail
-              </label>
-              <p className="muted">
-                Once, when checks that were running end in a failure, while FlightDirector is not in
-                front. It needs the GitHub CLI (gh), signed in.
-              </p>
-              <label className="row" {...PROTECTED_MARK}>
-                <input
-                  type="checkbox"
-                  checked={settings.askWindow !== false}
-                  onChange={(e) => {
-                    const { askWindow: _old, ...rest } = settings;
-                    void save(e.target.checked ? rest : { ...rest, askWindow: false });
-                  }}
-                />
-                Open a window when a flight or the Assistant asks you something
-              </label>
-              <p className="muted">
-                A flight's question, or something the Assistant needs your OK for, opens over the
-                board, one at a time. Answer later puts it away until something new asks; the
-                sidebar keeps every card either way.
-              </p>
-            </section>
-
-            <section id="settings-font" role="tabpanel" hidden={page !== 'font'}>
-              <h3>Font size</h3>
-              <p className="muted">
-                Font size in every tile, pop-out, diff, and file editor: {fontSize} px
-              </p>
-              <div className="row">
-                <button
-                  type="button"
-                  disabled={fontSize <= TERMINAL_FONT_SIZE.min}
-                  onClick={() => setFontSize(fontSize - 1)}
-                >
-                  Smaller
-                </button>
-                <button
-                  type="button"
-                  disabled={fontSize >= TERMINAL_FONT_SIZE.max}
-                  onClick={() => setFontSize(fontSize + 1)}
-                >
-                  Larger
-                </button>
-                {fontSize !== TERMINAL_FONT_SIZE.default && (
-                  <button type="button" onClick={() => setFontSize(TERMINAL_FONT_SIZE.default)}>
-                    Default
-                  </button>
-                )}
-              </div>
-            </section>
-
-            <section
-              id="settings-hotkeys"
-              role="tabpanel"
-              hidden={page !== 'hotkeys'}
-              // The keys that reach or stop the Assistant are the user's alone (window control).
-              data-assistant-protected
-            >
-              <h3>Hotkeys</h3>
-              <HotkeysEditor saveSettings={onSaveSettings} />
-            </section>
-
-            <section id="settings-worktrees" role="tabpanel" hidden={page !== 'worktrees'}>
-              <h3>Worktrees</h3>
-              <p className="muted source" title={settings.worktreeRoot}>
-                {settings.worktreeRoot
-                  ? `Launch worktrees go in ${settings.worktreeRoot}`
-                  : 'Launch worktrees go in a .flights folder beside each repo.'}
-              </p>
-              <div className="row">
-                <button
-                  type="button"
-                  title="Put new launch worktrees under one folder of your choice"
-                  onClick={chooseWorktreeRoot}
-                >
-                  Choose folder...
-                </button>
-                {settings.worktreeRoot && (
-                  <button
-                    type="button"
-                    title="Put new launch worktrees in a .flights folder beside each repo again"
-                    onClick={() => setWorktreeRoot(undefined)}
-                  >
-                    Beside each repo
-                  </button>
-                )}
-              </div>
-              {!trees && !treeError && <p className="muted">Looking for launch worktrees...</p>}
-              {trees && trees.length === 0 && (
-                <p className="muted">
-                  No launch worktrees on disk in the repos of your flights and saved launches.
-                </p>
-              )}
-              {trees && cleanWorktrees(trees).length > 0 && (
-                <button
-                  type="button"
-                  title="Delete every worktree folder here that no running flight is in and that has no uncommitted changes, after one question. Their branches stay."
-                  onClick={() => void removeClean()}
-                >
-                  Remove clean worktrees ({cleanWorktrees(trees).length})
-                </button>
-              )}
-              {treeNote && <p className="muted">{treeNote}</p>}
-              {trees && trees.length > 0 && (
-                <ul className="worktree-list">
-                  {trees.map((tree) => (
-                    <li key={tree.path}>
-                      <span className="source" title={tree.path}>
-                        {tree.path}
-                      </span>
-                      <span className="muted">
-                        {tree.branch ?? 'detached'}
-                        {tree.changes ? `, ${tree.changes} uncommitted` : ''}
-                      </span>
-                      <button
-                        type="button"
-                        disabled={tree.inUse}
-                        title={
-                          tree.inUse
-                            ? 'A running flight is in this worktree'
-                            : `Delete the worktree folder ${tree.path} (the branch stays)`
-                        }
-                        onClick={() => removeTree(tree)}
-                      >
-                        Remove
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {treeError && <p className="error">{treeError}</p>}
-            </section>
-
-            <section id="settings-prompts" role="tabpanel" hidden={page !== 'prompts'}>
-              <h3>Prompts</h3>
-              <FlightPromptsSettings settings={settings} onSaveSettings={onSaveSettings} />
-            </section>
-
-            <section id="settings-missions" role="tabpanel" hidden={page !== 'missions'}>
-              <h3>Missions</h3>
-              <p className="muted">
-                What a new mission's Advanced settings start with. You can still change them per
-                mission.
-              </p>
-              <div className="row mission-defaults">
-                <label
-                  title={`The most members a Flight Director may run at once, from 1 to ${MAX_MEMBER_CAP}. Empty uses ${DEFAULT_MEMBER_CAP}.`}
-                >
-                  <span>Members at most</span>
-                  <input
-                    inputMode="numeric"
-                    value={capText}
-                    placeholder={String(DEFAULT_MEMBER_CAP)}
-                    aria-describedby={capError ? 'settings-cap-error' : undefined}
-                    onChange={(e) => {
-                      setCapText(e.target.value);
-                      setCapError(null);
-                    }}
-                    onBlur={() => {
-                      const n = Number(capText);
-                      if (capText.trim() === '') setMissionDefault({ cap: undefined });
-                      else if (Number.isInteger(n) && n >= 1 && n <= MAX_MEMBER_CAP) {
-                        setMissionDefault({ cap: n });
-                      } else {
-                        // Put back, and say why, instead of quietly (#654).
-                        setCapError(
-                          `${capText.trim()} is not a whole number from 1 to ${MAX_MEMBER_CAP}, so the cap stays as it was.`,
-                        );
-                        setCapText(defaults.cap !== undefined ? String(defaults.cap) : '');
-                      }
-                    }}
-                  />
-                </label>
-                <label title="How much a mission's Director and members may do without asking. Anything that still needs approval comes to you as a card in the mission.">
-                  <span>Permission mode</span>
-                  <select
-                    value={defaults.mode ?? ''}
-                    onChange={(e) =>
-                      setMissionDefault({
-                        mode: (e.target.value || undefined) as MissionDefaults['mode'],
-                      })
-                    }
-                  >
-                    {MODES.map((m) => (
-                      <option key={m.value} value={m.value}>
-                        {m.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label title="The model a mission's Director and members use. Empty uses your Claude Code default.">
-                  <span>Model</span>
-                  <input
-                    value={modelText}
-                    maxLength={100}
-                    placeholder="Your default"
-                    onChange={(e) => setModelText(e.target.value)}
-                    onBlur={() => setMissionDefault({ model: modelText.trim() || undefined })}
-                  />
-                </label>
-              </div>
-              {capError && (
-                <p className="error" id="settings-cap-error" role="alert">
-                  {capError}
-                </p>
-              )}
-              <MissionTemplatesSettings settings={settings} onSaveSettings={onSaveSettings} />
-            </section>
-
-            <section id="settings-repos" role="tabpanel" hidden={page !== 'repos'}>
-              <h3>Repos</h3>
-              <RepoDefaultsSettings launches={launches} shown={page === 'repos'} />
-            </section>
-
-            <section
-              id="settings-rules"
-              role="tabpanel"
-              hidden={page !== 'rules'}
-              // The user's own guard on every flight, the Assistant's included (#519).
-              data-assistant-protected
-            >
-              <h3>Rules</h3>
-              <RulesSettings settings={settings} onSaveSettings={onSaveSettings} />
-            </section>
-
-            <section
-              id="settings-assistant"
-              role="tabpanel"
-              hidden={page !== 'assistant'}
-              // Its own settings are the user's alone: window control refuses everything in here.
-              data-assistant-protected
-            >
-              <h3>Assistant</h3>
-              <RestartAssistant settings={settings} onRestart={restartAssistant} />
-              <label className="row">
-                <input
-                  type="checkbox"
-                  checked={assistantEnabled(settings)}
-                  // Only the switch changes: its level and quick actions stay as they are.
-                  onChange={(e) => saveAssistant({ enabled: e.target.checked ? undefined : false })}
-                  data-assistant-protected
-                />
-                Run the Assistant
-              </label>
-              <p className="muted">
-                The Assistant is one more Claude Code session, pinned at the top of the flight list,
-                that you can ask about everything running in FlightDirector: what needs you, what
-                each flight did, how a mission is going. It starts with the app and keeps its
-                conversation. It uses no tokens while it waits for you. Turning it off stops it and
-                takes its row away.
-              </p>
-              <p className="muted">
-                It can start launches and missions, type prompts into flights that are waiting for
-                one, and stop flights. A start with a looser permission mode than yours, in a whole
-                drive, or in your home folder, and every close or worktree removal, comes to you
-                first as a card under its row. It cannot answer a permission, approve a plan, or
-                change a setting, unless you turn on Full.
-              </p>
-              <AssistantLevelSettings
-                level={level}
-                onLevel={onAssistantLevel}
-                agentCards={settings.assistant?.agentCards === true}
-                onAgentCards={(on) => saveAssistant({ agentCards: on || undefined })}
-              />
-              <h4>Its session</h4>
-              <div className="row mission-defaults">
-                <label title="How much the Assistant's own Claude Code session may do without asking, in its own folder. It applies the next time the Assistant starts. Your usual setting uses your Claude Code settings.">
-                  <span>Its permission mode</span>
-                  <select
-                    value={settings.assistant?.permissionMode ?? ''}
-                    onChange={(e) =>
-                      saveAssistant({
-                        permissionMode: (e.target.value ||
-                          undefined) as AssistantSettings['permissionMode'],
-                      })
-                    }
-                  >
-                    {MODES.map((m) => (
-                      <option key={m.value} value={m.value}>
-                        {m.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label title="The model the Assistant uses. Empty uses your Claude Code default. It applies the next time the Assistant starts.">
-                  <span>Its model</span>
-                  <input
-                    value={assistantModel}
-                    maxLength={100}
-                    placeholder="Your default"
-                    onChange={(e) => setAssistantModel(e.target.value)}
-                    onBlur={() => saveAssistant({ model: assistantModel.trim() || undefined })}
-                  />
-                </label>
-              </div>
-              <label
-                className="row"
-                title="Lets the Assistant's own Claude Code session use your Chrome through the Claude in Chrome extension, with your sign-ins (claude --chrome). It applies the next time the Assistant starts. Only you can change this."
+          <div className="settings-main">
+            <PageNav
+              across
+              label={`${group.label}: pages`}
+              idPrefix="settings-"
+              pages={group.pages.map(settingsSection)}
+              current={page}
+              onPick={setPage}
+            />
+            <div className="page" ref={pageBox}>
+              <section
+                id="settings-notifications"
+                role="tabpanel"
+                hidden={page !== 'notifications'}
               >
-                <input
-                  type="checkbox"
-                  checked={settings.assistant?.chrome === true}
-                  onChange={(e) => saveAssistant({ chrome: e.target.checked || undefined })}
-                  data-assistant-protected
-                />
-                Let it use Claude in Chrome
-              </label>
-              <AssistantNotesSettings
-                notes={settings.assistant?.notes ?? ''}
-                onSave={(notes) => saveAssistant({ notes })}
-              />
-              <AssistantTalkSettings
-                settings={settings}
-                onSave={(voice) => saveAssistant({ voice: voice || undefined })}
-              />
-              <RemoteControlSettings
-                key={settings.assistant?.remoteName ?? ''}
-                settings={settings}
-                saveAssistant={saveAssistant}
-              />
-              <h4>Hands off</h4>
-              <p className="muted">
-                The Assistant reads the flights in these folders, and in folders inside them, but
-                never prompts, stops, closes, resumes, or starts one there, and never answers their
-                cards or moves their missions, in Full too. Keep a single flight to yourself from
-                its row menu.
-              </p>
-              {handsOff.length > 0 && (
-                <ul className="template-list">
-                  {handsOff.map((folder) => (
-                    <li key={folder}>
-                      <span className="template-goal" title={folder}>
-                        {folder}
-                      </span>
-                      <button
-                        type="button"
-                        title="Let the Assistant act on the flights in this folder again"
-                        onClick={() => setHandsOff(handsOff.filter((f) => f !== folder))}
-                      >
-                        Remove
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <div className="row">
-                <button
-                  type="button"
-                  title="Keep the flights in a folder to yourself: the Assistant reads them but acts on none"
-                  disabled={handsOff.length >= MAX_HANDS_OFF_FOLDERS}
-                  onClick={addHandsOff}
-                >
-                  Add folder...
-                </button>
-              </div>
-              <QuickActionsSettings settings={settings} onSaveSettings={onSaveSettings} />
-              <AssistantLogView readLog={readAssistantLog} />
-            </section>
+                <h3>Notifications</h3>
+                <label className="row">
+                  <input
+                    type="checkbox"
+                    checked={settings.toastOnDone === true}
+                    onChange={(e) => {
+                      const { toastOnDone: _old, ...rest } = settings;
+                      void save(e.target.checked ? { ...rest, toastOnDone: true } : rest);
+                    }}
+                  />
+                  Toast when a flight finishes while FlightDirector is not in front
+                </label>
+                <p className="muted">
+                  A flight that needs you raises a toast while FlightDirector is not in front,
+                  unless it is muted. This adds one for each finished run.
+                </p>
+                <label className="row">
+                  <input
+                    type="checkbox"
+                    checked={settings.toastOnPrFail === true}
+                    onChange={(e) => {
+                      const { toastOnPrFail: _old, ...rest } = settings;
+                      void save(e.target.checked ? { ...rest, toastOnPrFail: true } : rest);
+                    }}
+                  />
+                  Toast when a flight's pull request checks fail
+                </label>
+                <p className="muted">
+                  Once, when checks that were running end in a failure, while FlightDirector is not
+                  in front. It needs the GitHub CLI (gh), signed in.
+                </p>
+                <label className="row" {...PROTECTED_MARK}>
+                  <input
+                    type="checkbox"
+                    checked={settings.askWindow !== false}
+                    onChange={(e) => {
+                      const { askWindow: _old, ...rest } = settings;
+                      void save(e.target.checked ? rest : { ...rest, askWindow: false });
+                    }}
+                  />
+                  Open a window when a flight or the Assistant asks you something
+                </label>
+                <p className="muted">
+                  A flight's question, or something the Assistant needs your OK for, opens over the
+                  board, one at a time. Answer later puts it away until something new asks; the
+                  sidebar lists it under Waiting on you either way.
+                </p>
+              </section>
 
-            <section
-              id="settings-phone"
-              role="tabpanel"
-              hidden={page !== 'phone'}
-              // Who else controls the app is the user's alone to decide: window control refuses it.
-              data-assistant-protected
-            >
-              <h3>Devices</h3>
-              <PhoneSettings phone={phone} shown={page === 'phone'} />
-            </section>
-
-            <section
-              id="settings-apps"
-              role="tabpanel"
-              hidden={page !== 'apps'}
-              // Which programs may look in is the user's alone to decide.
-              data-assistant-protected
-            >
-              <h3>Connected apps</h3>
-              <AppsSettings api={apps} shown={page === 'apps'} />
-            </section>
-
-            <section
-              id="settings-claude"
-              role="tabpanel"
-              hidden={page !== 'claude'}
-              // Signing in is the user's alone (#482): window control refuses it.
-              data-assistant-protected
-            >
-              <h3>Claude Code</h3>
-              <SignInSettings onOpen={onClose} />
-              <label className="row">
-                <input
-                  type="checkbox"
-                  checked={settings.usageStatusLine !== false}
-                  onChange={(e) => {
-                    const { usageStatusLine: _old, ...rest } = settings;
-                    void save(e.target.checked ? rest : { ...rest, usageStatusLine: false });
-                  }}
-                />
-                <span>Show the plan's usage</span>
-              </label>
-              <p className="muted">
-                Each flight started from now on gets a status line that tells FlightDirector how
-                much of your Claude plan's usage windows are used (5-hour, weekly, and a spend limit
-                if your plan has one), shown at the foot of the flight list, with a toast at 90%. It
-                takes the place of your own status line inside flights. Claude Code reports this for
-                claude.ai plans only.
-              </p>
-              <label className="row">
-                <input
-                  type="checkbox"
-                  checked={settings.lowPriority !== false}
-                  onChange={(e) => {
-                    const { lowPriority: _old, ...rest } = settings;
-                    void save(e.target.checked ? rest : { ...rest, lowPriority: false });
-                  }}
-                />
-                <span>Run what flights start at low priority</span>
-              </label>
-              <p className="muted">
-                Tests, builds, and scripts that a flight's commands start give way to your own
-                programs, so the PC stays quick while flights work. They take longer only while
-                something else needs the CPU. Claude Code and the terminals keep their normal
-                priority. A change applies at once.
-              </p>
-              <label className="row">
-                <span>Put idle flights to sleep</span>
-                <select
-                  value={settings.sleepAfter ?? DEFAULT_SLEEP_AFTER}
-                  onChange={(e) => {
-                    const { sleepAfter: _old, ...rest } = settings;
-                    const sleepAfter = e.target.value as SleepAfter;
-                    void save(sleepAfter === DEFAULT_SLEEP_AFTER ? rest : { ...rest, sleepAfter });
-                  }}
-                >
-                  <option value="30">After 30 minutes</option>
-                  <option value="60">After 1 hour</option>
-                  <option value="120">After 2 hours</option>
-                  <option value="240">After 4 hours</option>
-                  <option value="480">After 8 hours</option>
-                  <option value="off">Never</option>
-                </select>
-              </label>
-              <p className="muted">
-                An idle flight keeps hundreds of megabytes of memory. After this long without use,
-                and in no tile on screen, its Claude Code ends and the flight stays in the list,
-                asleep. Open it, type to it, or prompt it, and it wakes with its conversation in a
-                few seconds. Flights that work, wait for you, or have something running never sleep.
-              </p>
-              <label className="row">
-                <input
-                  type="checkbox"
-                  checked={settings.sleepRemote === true}
-                  disabled={settings.sleepAfter === 'off'}
-                  onChange={(e) => {
-                    const { sleepRemote: _old, ...rest } = settings;
-                    void save(e.target.checked ? { ...rest, sleepRemote: true } : rest);
-                  }}
-                />
-                <span>Also flights with Remote Control</span>
-              </label>
-              <p className="muted">
-                Asleep, a flight cannot be reached from claude.ai or the Claude app until it wakes.
-              </p>
-              <label className="row">
-                <span>Keep a permission prompt waiting</span>
-                <select
-                  value={settings.promptWait ?? ''}
-                  onChange={(e) => {
-                    const { promptWait: _old, ...rest } = settings;
-                    const promptWait = e.target.value as PromptWait | '';
-                    void save(promptWait ? { ...rest, promptWait } : rest);
-                  }}
-                >
-                  <option value="">Until I answer</option>
-                  <option value="30">30 minutes</option>
-                  <option value="10">10 minutes</option>
-                  <option value="claude">Claude Code's own two minutes</option>
-                </select>
-              </label>
-              <p className="muted">
-                Claude Code blocks some calls by itself when nobody answers within two minutes: some
-                removals, and the call after three that auto mode blocked. FlightDirector stops that
-                countdown, so the prompt waits for you. With a time chosen, the call is blocked when
-                it is over. A change applies to the next prompt.
-              </p>
-            </section>
-
-            <div className="settings-brand" hidden={page !== 'updates' && page !== 'about'}>
-              <img src={markUrl} alt="" />
-              <div>
-                <div className="wordmark">FLIGHT DIRECTOR</div>
-                <div className="version">Version {update?.current ?? '...'}</div>
-              </div>
-            </div>
-
-            <section
-              id="settings-updates"
-              role="tabpanel"
-              hidden={page !== 'updates'}
-              // Restart to update quits the app and stops every flight: the user's alone, as Quit is.
-              data-assistant-protected
-            >
-              <h3>Updates</h3>
-              {update && !update.canInstall && (
-                <p className="muted">Running from the repo; updates apply to the installed app.</p>
-              )}
-              {update?.available ? (
-                <div className="update-ready">
-                  <span>
-                    Version <strong>{update.available.version}</strong> is ready, built{' '}
-                    {relativeTime(Date.parse(update.available.builtAt))}.
-                  </span>
+              <section id="settings-font" role="tabpanel" hidden={page !== 'font'}>
+                <h3>Font size</h3>
+                <p className="muted">
+                  Font size in every tile, pop-out, diff, and file editor: {fontSize} px
+                </p>
+                <div className="row">
                   <button
                     type="button"
-                    className="primary"
-                    disabled={busy || !update.canInstall}
-                    onClick={install}
+                    disabled={fontSize <= TERMINAL_FONT_SIZE.min}
+                    onClick={() => setFontSize(fontSize - 1)}
                   >
-                    Restart to update
+                    Smaller
+                  </button>
+                  <button
+                    type="button"
+                    disabled={fontSize >= TERMINAL_FONT_SIZE.max}
+                    onClick={() => setFontSize(fontSize + 1)}
+                  >
+                    Larger
+                  </button>
+                  {fontSize !== TERMINAL_FONT_SIZE.default && (
+                    <button type="button" onClick={() => setFontSize(TERMINAL_FONT_SIZE.default)}>
+                      Default
+                    </button>
+                  )}
+                </div>
+              </section>
+
+              <section
+                id="settings-hotkeys"
+                role="tabpanel"
+                hidden={page !== 'hotkeys'}
+                // The keys that reach or stop the Assistant are the user's alone (window control).
+                data-assistant-protected
+              >
+                <h3>Hotkeys</h3>
+                <HotkeysEditor saveSettings={onSaveSettings} />
+              </section>
+
+              <section id="settings-worktrees" role="tabpanel" hidden={page !== 'worktrees'}>
+                <h3>Worktrees</h3>
+                <p className="muted source" title={settings.worktreeRoot}>
+                  {settings.worktreeRoot
+                    ? `Launch worktrees go in ${settings.worktreeRoot}`
+                    : 'Launch worktrees go in a .flights folder beside each repo.'}
+                </p>
+                <div className="row">
+                  <button
+                    type="button"
+                    title="Put new launch worktrees under one folder of your choice"
+                    onClick={chooseWorktreeRoot}
+                  >
+                    Choose folder...
+                  </button>
+                  {settings.worktreeRoot && (
+                    <button
+                      type="button"
+                      title="Put new launch worktrees in a .flights folder beside each repo again"
+                      onClick={() => setWorktreeRoot(undefined)}
+                    >
+                      Beside each repo
+                    </button>
+                  )}
+                </div>
+                {!trees && !treeError && <p className="muted">Looking for launch worktrees...</p>}
+                {trees && trees.length === 0 && (
+                  <p className="muted">
+                    No launch worktrees on disk in the repos of your flights and saved launches.
+                  </p>
+                )}
+                {trees && cleanWorktrees(trees).length > 0 && (
+                  <button
+                    type="button"
+                    title="Delete every worktree folder here that no running flight is in and that has no uncommitted changes, after one question. Their branches stay."
+                    onClick={() => void removeClean()}
+                  >
+                    Remove clean worktrees ({cleanWorktrees(trees).length})
+                  </button>
+                )}
+                {treeNote && <p className="muted">{treeNote}</p>}
+                {trees && trees.length > 0 && (
+                  <ul className="worktree-list">
+                    {trees.map((tree) => (
+                      <li key={tree.path}>
+                        <span className="source" title={tree.path}>
+                          {tree.path}
+                        </span>
+                        <span className="muted">
+                          {tree.branch ?? 'detached'}
+                          {tree.changes ? `, ${tree.changes} uncommitted` : ''}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={tree.inUse}
+                          title={
+                            tree.inUse
+                              ? 'A running flight is in this worktree'
+                              : `Delete the worktree folder ${tree.path} (the branch stays)`
+                          }
+                          onClick={() => removeTree(tree)}
+                        >
+                          Remove
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {treeError && <p className="error">{treeError}</p>}
+              </section>
+
+              <section id="settings-prompts" role="tabpanel" hidden={page !== 'prompts'}>
+                <h3>Prompts</h3>
+                <FlightPromptsSettings settings={settings} onSaveSettings={onSaveSettings} />
+              </section>
+
+              <section id="settings-missions" role="tabpanel" hidden={page !== 'missions'}>
+                <h3>Missions</h3>
+                <p className="muted">
+                  What a new mission's Advanced settings start with. You can still change them per
+                  mission.
+                </p>
+                <div className="row mission-defaults">
+                  <label
+                    title={`The most members a Flight Director may run at once, from 1 to ${MAX_MEMBER_CAP}. Empty uses ${DEFAULT_MEMBER_CAP}.`}
+                  >
+                    <span>Members at most</span>
+                    <input
+                      inputMode="numeric"
+                      value={capText}
+                      placeholder={String(DEFAULT_MEMBER_CAP)}
+                      aria-describedby={capError ? 'settings-cap-error' : undefined}
+                      onChange={(e) => {
+                        setCapText(e.target.value);
+                        setCapError(null);
+                      }}
+                      onBlur={() => {
+                        const n = Number(capText);
+                        if (capText.trim() === '') setMissionDefault({ cap: undefined });
+                        else if (Number.isInteger(n) && n >= 1 && n <= MAX_MEMBER_CAP) {
+                          setMissionDefault({ cap: n });
+                        } else {
+                          // Put back, and say why, instead of quietly (#654).
+                          setCapError(
+                            `${capText.trim()} is not a whole number from 1 to ${MAX_MEMBER_CAP}, so the cap stays as it was.`,
+                          );
+                          setCapText(defaults.cap !== undefined ? String(defaults.cap) : '');
+                        }
+                      }}
+                    />
+                  </label>
+                  <label title="How much a mission's Director and members may do without asking. Anything that still needs approval comes to you as a card in the mission.">
+                    <span>Permission mode</span>
+                    <select
+                      value={defaults.mode ?? ''}
+                      onChange={(e) =>
+                        setMissionDefault({
+                          mode: (e.target.value || undefined) as MissionDefaults['mode'],
+                        })
+                      }
+                    >
+                      {MODES.map((m) => (
+                        <option key={m.value} value={m.value}>
+                          {m.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label title="The model a mission's Director and members use. Empty uses your Claude Code default.">
+                    <span>Model</span>
+                    <input
+                      value={modelText}
+                      maxLength={100}
+                      placeholder="Your default"
+                      onChange={(e) => setModelText(e.target.value)}
+                      onBlur={() => setMissionDefault({ model: modelText.trim() || undefined })}
+                    />
+                  </label>
+                </div>
+                {capError && (
+                  <p className="error" id="settings-cap-error" role="alert">
+                    {capError}
+                  </p>
+                )}
+                <MissionTemplatesSettings settings={settings} onSaveSettings={onSaveSettings} />
+              </section>
+
+              <section id="settings-repos" role="tabpanel" hidden={page !== 'repos'}>
+                <h3>Repos</h3>
+                <RepoDefaultsSettings launches={launches} shown={page === 'repos'} />
+              </section>
+
+              <section
+                id="settings-rules"
+                role="tabpanel"
+                hidden={page !== 'rules'}
+                // The user's own guard on every flight, the Assistant's included (#519).
+                data-assistant-protected
+              >
+                <h3>Rules</h3>
+                <RulesSettings settings={settings} onSaveSettings={onSaveSettings} />
+              </section>
+
+              <section
+                id="settings-assistant"
+                role="tabpanel"
+                hidden={page !== 'assistant'}
+                // Its own settings are the user's alone: window control refuses everything in here.
+                data-assistant-protected
+              >
+                <h3>Assistant</h3>
+                <RestartAssistant settings={settings} onRestart={restartAssistant} />
+                <label className="row">
+                  <input
+                    type="checkbox"
+                    checked={assistantEnabled(settings)}
+                    // Only the switch changes: its level and quick actions stay as they are.
+                    onChange={(e) =>
+                      saveAssistant({ enabled: e.target.checked ? undefined : false })
+                    }
+                    data-assistant-protected
+                  />
+                  Run the Assistant
+                </label>
+                <p className="muted">
+                  The Assistant is one more Claude Code session, pinned at the top of the flight
+                  list, that you can ask about everything running in FlightDirector: what needs you,
+                  what each flight did, how a mission is going. It starts with the app and keeps its
+                  conversation. It uses no tokens while it waits for you. Turning it off stops it
+                  and takes its row away.
+                </p>
+                <p className="muted">
+                  It can start launches and missions, type prompts into flights that are waiting for
+                  one, and stop flights. A start with a looser permission mode than yours, in a
+                  whole drive, or in your home folder, and every close or worktree removal, comes to
+                  you first, under Waiting on you. It cannot answer a permission, approve a plan, or
+                  change a setting, unless you turn on Full.
+                </p>
+                <AssistantLevelSettings
+                  level={level}
+                  onLevel={onAssistantLevel}
+                  agentCards={settings.assistant?.agentCards === true}
+                  onAgentCards={(on) => saveAssistant({ agentCards: on || undefined })}
+                />
+                <h4>Its session</h4>
+                <div className="row mission-defaults">
+                  <label title="How much the Assistant's own Claude Code session may do without asking, in its own folder. It applies the next time the Assistant starts. Your usual setting uses your Claude Code settings.">
+                    <span>Its permission mode</span>
+                    <select
+                      value={settings.assistant?.permissionMode ?? ''}
+                      onChange={(e) =>
+                        saveAssistant({
+                          permissionMode: (e.target.value ||
+                            undefined) as AssistantSettings['permissionMode'],
+                        })
+                      }
+                    >
+                      {MODES.map((m) => (
+                        <option key={m.value} value={m.value}>
+                          {m.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label title="The model the Assistant uses. Empty uses your Claude Code default. It applies the next time the Assistant starts.">
+                    <span>Its model</span>
+                    <input
+                      value={assistantModel}
+                      maxLength={100}
+                      placeholder="Your default"
+                      onChange={(e) => setAssistantModel(e.target.value)}
+                      onBlur={() => saveAssistant({ model: assistantModel.trim() || undefined })}
+                    />
+                  </label>
+                </div>
+                <label
+                  className="row"
+                  title="Lets the Assistant's own Claude Code session use your Chrome through the Claude in Chrome extension, with your sign-ins (claude --chrome). It applies the next time the Assistant starts. Only you can change this."
+                >
+                  <input
+                    type="checkbox"
+                    checked={settings.assistant?.chrome === true}
+                    onChange={(e) => saveAssistant({ chrome: e.target.checked || undefined })}
+                    data-assistant-protected
+                  />
+                  Let it use Claude in Chrome
+                </label>
+                <AssistantNotesSettings
+                  notes={settings.assistant?.notes ?? ''}
+                  onSave={(notes) => saveAssistant({ notes })}
+                />
+                <AssistantTalkSettings
+                  settings={settings}
+                  onSave={(voice) => saveAssistant({ voice: voice || undefined })}
+                />
+                <RemoteControlSettings
+                  key={settings.assistant?.remoteName ?? ''}
+                  settings={settings}
+                  saveAssistant={saveAssistant}
+                />
+                <h4>Hands off</h4>
+                <p className="muted">
+                  The Assistant reads the flights in these folders, and in folders inside them, but
+                  never prompts, stops, closes, resumes, or starts one there, and never answers
+                  their cards or moves their missions, in Full too. Keep a single flight to yourself
+                  from its row menu.
+                </p>
+                {handsOff.length > 0 && (
+                  <ul className="template-list">
+                    {handsOff.map((folder) => (
+                      <li key={folder}>
+                        <span className="template-goal" title={folder}>
+                          {folder}
+                        </span>
+                        <button
+                          type="button"
+                          title="Let the Assistant act on the flights in this folder again"
+                          onClick={() => setHandsOff(handsOff.filter((f) => f !== folder))}
+                        >
+                          Remove
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <div className="row">
+                  <button
+                    type="button"
+                    title="Keep the flights in a folder to yourself: the Assistant reads them but acts on none"
+                    disabled={handsOff.length >= MAX_HANDS_OFF_FOLDERS}
+                    onClick={addHandsOff}
+                  >
+                    Add folder...
                   </button>
                 </div>
-              ) : (
-                // Up to date only once main has said so; before that it is still asking (#654).
+              </section>
+
+              <section
+                id="settings-actions"
+                role="tabpanel"
+                hidden={page !== 'actions'}
+                data-assistant-protected
+              >
+                <h3>Quick actions</h3>
+                <QuickActionsSettings settings={settings} onSaveSettings={onSaveSettings} />
+              </section>
+
+              <section
+                id="settings-log"
+                role="tabpanel"
+                hidden={page !== 'log'}
+                data-assistant-protected
+              >
+                <h3>Assistant log</h3>
+                <AssistantLogView readLog={readAssistantLog} />
+              </section>
+
+              <section
+                id="settings-phone"
+                role="tabpanel"
+                hidden={page !== 'phone'}
+                // Who else controls the app is the user's alone to decide: window control refuses it.
+                data-assistant-protected
+              >
+                <h3>Devices</h3>
+                <PhoneSettings phone={phone} shown={page === 'phone'} />
+              </section>
+
+              <section
+                id="settings-apps"
+                role="tabpanel"
+                hidden={page !== 'apps'}
+                // Which programs may look in is the user's alone to decide.
+                data-assistant-protected
+              >
+                <h3>Connected apps</h3>
+                <AppsSettings api={apps} shown={page === 'apps'} />
+              </section>
+
+              <section
+                id="settings-claude"
+                role="tabpanel"
+                hidden={page !== 'claude'}
+                // Signing in is the user's alone (#482): window control refuses it.
+                data-assistant-protected
+              >
+                <h3>Claude Code</h3>
+                <SignInSettings onOpen={onClose} />
+                <label className="row">
+                  <input
+                    type="checkbox"
+                    checked={settings.usageStatusLine !== false}
+                    onChange={(e) => {
+                      const { usageStatusLine: _old, ...rest } = settings;
+                      void save(e.target.checked ? rest : { ...rest, usageStatusLine: false });
+                    }}
+                  />
+                  <span>Show the plan's usage</span>
+                </label>
                 <p className="muted">
-                  {update ? (update.error ?? 'Up to date.') : 'Checking for updates...'}
+                  Each flight started from now on gets a status line that tells FlightDirector how
+                  much of your Claude plan's usage windows are used (5-hour, weekly, and a spend
+                  limit if your plan has one), shown at the foot of the flight list, with a toast at
+                  90%. It takes the place of your own status line inside flights. Claude Code
+                  reports this for claude.ai plans only.
                 </p>
-              )}
-              <p className="muted source">From {update?.source ?? 'GitHub Releases'}.</p>
-              <div className="row">
-                <button
-                  type="button"
-                  disabled={busy}
-                  title="Look for a newer release on GitHub"
-                  onClick={() => refresh(window.fd.getUpdateStatus)}
-                >
-                  Check now
-                </button>
-              </div>
-              {message && <p className="error">{message}</p>}
-            </section>
+                <label className="row">
+                  <input
+                    type="checkbox"
+                    checked={settings.lowPriority !== false}
+                    onChange={(e) => {
+                      const { lowPriority: _old, ...rest } = settings;
+                      void save(e.target.checked ? rest : { ...rest, lowPriority: false });
+                    }}
+                  />
+                  <span>Run what flights start at low priority</span>
+                </label>
+                <p className="muted">
+                  Tests, builds, and scripts that a flight's commands start give way to your own
+                  programs, so the PC stays quick while flights work. They take longer only while
+                  something else needs the CPU. Claude Code and the terminals keep their normal
+                  priority. A change applies at once.
+                </p>
+                <label className="row">
+                  <span>Put idle flights to sleep</span>
+                  <select
+                    value={settings.sleepAfter ?? DEFAULT_SLEEP_AFTER}
+                    onChange={(e) => {
+                      const { sleepAfter: _old, ...rest } = settings;
+                      const sleepAfter = e.target.value as SleepAfter;
+                      void save(
+                        sleepAfter === DEFAULT_SLEEP_AFTER ? rest : { ...rest, sleepAfter },
+                      );
+                    }}
+                  >
+                    <option value="30">After 30 minutes</option>
+                    <option value="60">After 1 hour</option>
+                    <option value="120">After 2 hours</option>
+                    <option value="240">After 4 hours</option>
+                    <option value="480">After 8 hours</option>
+                    <option value="off">Never</option>
+                  </select>
+                </label>
+                <p className="muted">
+                  An idle flight keeps hundreds of megabytes of memory. After this long without use,
+                  and in no tile on screen, its Claude Code ends and the flight stays in the list,
+                  asleep. Open it, type to it, or prompt it, and it wakes with its conversation in a
+                  few seconds. Flights that work, wait for you, or have something running never
+                  sleep.
+                </p>
+                <label className="row">
+                  <input
+                    type="checkbox"
+                    checked={settings.sleepRemote === true}
+                    disabled={settings.sleepAfter === 'off'}
+                    onChange={(e) => {
+                      const { sleepRemote: _old, ...rest } = settings;
+                      void save(e.target.checked ? { ...rest, sleepRemote: true } : rest);
+                    }}
+                  />
+                  <span>Also flights with Remote Control</span>
+                </label>
+                <p className="muted">
+                  Asleep, a flight cannot be reached from claude.ai or the Claude app until it
+                  wakes.
+                </p>
+                <label className="row">
+                  <span>Keep a permission prompt waiting</span>
+                  <select
+                    value={settings.promptWait ?? ''}
+                    onChange={(e) => {
+                      const { promptWait: _old, ...rest } = settings;
+                      const promptWait = e.target.value as PromptWait | '';
+                      void save(promptWait ? { ...rest, promptWait } : rest);
+                    }}
+                  >
+                    <option value="">Until I answer</option>
+                    <option value="30">30 minutes</option>
+                    <option value="10">10 minutes</option>
+                    <option value="claude">Claude Code's own two minutes</option>
+                  </select>
+                </label>
+                <p className="muted">
+                  Claude Code blocks some calls by itself when nobody answers within two minutes:
+                  some removals, and the call after three that auto mode blocked. FlightDirector
+                  stops that countdown, so the prompt waits for you. With a time chosen, the call is
+                  blocked when it is over. A change applies to the next prompt.
+                </p>
+              </section>
 
-            <section id="settings-logs" role="tabpanel" hidden={page !== 'logs'}>
-              <h3>Logs</h3>
-              <LoggingSettings
-                settings={settings}
-                onSaveSettings={onSaveSettings}
-                recording={recording}
-                onRecord={record}
-                onStopRecording={stopRecording}
-                onCopyRecording={() => copyDiagnostics(true)}
-                onDeleteTraces={launches.deleteTraces}
-              />
-              <DaemonErrorsList shown={page === 'logs'} read={launches.seenDaemonErrors} />
-              <TraceViewer readTrace={launches.trace} readDaemonLog={launches.daemonLog} />
-              <p className="muted">
-                The daemon's messages and errors are kept in daemon.log. For a bug report, copy the
-                diagnostics instead: versions, counts, and the last daemon errors, with folder
-                paths, names, and tokens removed.
-              </p>
-              <div className="row">
-                <button
-                  type="button"
-                  title="Open the folder with daemon.log, useful when something goes wrong"
-                  onClick={() => window.fd.openLogs()}
-                >
-                  Open logs folder
-                </button>
-                <button
-                  type="button"
-                  title="Put a short report on the clipboard to paste into a bug report. Paths, repo, branch, flight, and mission names, and tokens are replaced by placeholders."
-                  onClick={() => copyDiagnostics()}
-                >
-                  Copy diagnostics
-                </button>
-                <button
-                  type="button"
-                  title="Open SUPPORT.md on GitHub in your browser: where to ask a question or report a bug, and what to include. Support is best effort."
-                  onClick={() => window.fd.openExternal(SUPPORT_URL)}
-                >
-                  Support page
-                </button>
-                <button
-                  type="button"
-                  title="Write a bug report or an idea here, then open it on GitHub's new-issue page to submit it"
-                  onClick={() => useBoard.getState().openFeedback()}
-                >
-                  Send feedback...
-                </button>
-                {copied && (
-                  <span className={copied.ok ? 'muted' : 'error'} role="status">
-                    {copied.text}
-                  </span>
+              <div className="settings-brand" hidden={page !== 'updates' && page !== 'about'}>
+                <img src={markUrl} alt="" />
+                <div>
+                  <div className="wordmark">FLIGHT DIRECTOR</div>
+                  <div className="version">Version {update?.current ?? '...'}</div>
+                </div>
+              </div>
+
+              <section
+                id="settings-updates"
+                role="tabpanel"
+                hidden={page !== 'updates'}
+                // Restart to update quits the app and stops every flight: the user's alone, as Quit is.
+                data-assistant-protected
+              >
+                <h3>Updates</h3>
+                {update && !update.canInstall && (
+                  <p className="muted">
+                    Running from the repo; updates apply to the installed app.
+                  </p>
                 )}
-              </div>
-            </section>
+                {update?.available ? (
+                  <div className="update-ready">
+                    <span>
+                      Version <strong>{update.available.version}</strong> is ready, built{' '}
+                      {relativeTime(Date.parse(update.available.builtAt))}.
+                    </span>
+                    <button
+                      type="button"
+                      className="primary"
+                      disabled={busy || !update.canInstall}
+                      onClick={install}
+                    >
+                      Restart to update
+                    </button>
+                  </div>
+                ) : (
+                  // Up to date only once main has said so; before that it is still asking (#654).
+                  <p className="muted">
+                    {update ? (update.error ?? 'Up to date.') : 'Checking for updates...'}
+                  </p>
+                )}
+                <p className="muted source">From {update?.source ?? 'GitHub Releases'}.</p>
+                <div className="row">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    title="Look for a newer release on GitHub"
+                    onClick={() => refresh(window.fd.getUpdateStatus)}
+                  >
+                    Check now
+                  </button>
+                </div>
+                {message && <p className="error">{message}</p>}
+              </section>
 
-            <section id="settings-about" role="tabpanel" hidden={page !== 'about'}>
-              <AboutPage />
-            </section>
+              <section id="settings-logs" role="tabpanel" hidden={page !== 'logs'}>
+                <h3>Logs</h3>
+                <LoggingSettings
+                  settings={settings}
+                  onSaveSettings={onSaveSettings}
+                  recording={recording}
+                  onRecord={record}
+                  onStopRecording={stopRecording}
+                  onCopyRecording={() => copyDiagnostics(true)}
+                  onDeleteTraces={launches.deleteTraces}
+                />
+                <DaemonErrorsList shown={page === 'logs'} read={launches.seenDaemonErrors} />
+                <TraceViewer readTrace={launches.trace} readDaemonLog={launches.daemonLog} />
+                <p className="muted">
+                  The daemon's messages and errors are kept in daemon.log. For a bug report, copy
+                  the diagnostics instead: versions, counts, and the last daemon errors, with folder
+                  paths, names, and tokens removed.
+                </p>
+                <div className="row">
+                  <button
+                    type="button"
+                    title="Open the folder with daemon.log, useful when something goes wrong"
+                    onClick={() => window.fd.openLogs()}
+                  >
+                    Open logs folder
+                  </button>
+                  <button
+                    type="button"
+                    title="Put a short report on the clipboard to paste into a bug report. Paths, repo, branch, flight, and mission names, and tokens are replaced by placeholders."
+                    onClick={() => copyDiagnostics()}
+                  >
+                    Copy diagnostics
+                  </button>
+                  <button
+                    type="button"
+                    title="Open SUPPORT.md on GitHub in your browser: where to ask a question or report a bug, and what to include. Support is best effort."
+                    onClick={() => window.fd.openExternal(SUPPORT_URL)}
+                  >
+                    Support page
+                  </button>
+                  <button
+                    type="button"
+                    title="Write a bug report or an idea here, then open it on GitHub's new-issue page to submit it"
+                    onClick={() => useBoard.getState().openFeedback()}
+                  >
+                    Send feedback...
+                  </button>
+                  {copied && (
+                    <span className={copied.ok ? 'muted' : 'error'} role="status">
+                      {copied.text}
+                    </span>
+                  )}
+                </div>
+              </section>
+
+              <section id="settings-about" role="tabpanel" hidden={page !== 'about'}>
+                <AboutPage />
+              </section>
+            </div>
           </div>
         </div>
       </div>

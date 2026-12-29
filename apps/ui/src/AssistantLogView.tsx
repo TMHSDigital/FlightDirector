@@ -128,7 +128,6 @@ export function AssistantLogView({
   );
   return (
     <>
-      <h4>The Assistant log</h4>
       <p className="muted">
         Everything the Assistant did in the app, with the prompts it typed, newest first and by the
         turn it was in. It is kept on this machine (assistant-log.jsonl in FlightDirector's data
@@ -139,7 +138,7 @@ export function AssistantLogView({
           {log ? 'Read again' : 'Show the log'}
         </button>
         <label title="Show only some of what it did">
-          <span>Show</span>
+          <span>Show</span>{' '}
           <select value={filter} onChange={(e) => show(e.target.value as Filter)}>
             {Object.entries(FILTERS).map(([id, f]) => (
               <option key={id} value={id}>

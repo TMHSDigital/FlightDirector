@@ -64,9 +64,16 @@ const WATCH = `(() => {
 })()`;
 const saw = (name, status) =>
   `(window.__seen[${JSON.stringify(name)}] ?? []).includes(${JSON.stringify(status)})`;
-// The permission card of one flight, by the name it shows.
+// The line of one flight under Waiting on you, and its card in the waiting view (#770).
+const lineOf = (name) =>
+  `[...document.querySelectorAll('.waiting-line, .waiting-queue-line')].find((c) => c.textContent.includes(${JSON.stringify(name)}))`;
 const cardOf = (name) =>
-  `([...document.querySelectorAll('.permission-card')].find((c) => c.textContent.includes(${JSON.stringify(name)})) ?? document.createElement('i'))`;
+  `[...document.querySelectorAll('.waiting-card')].find((c) => c.querySelector('.waiting-who')?.textContent.includes(${JSON.stringify(name)}))`;
+// The view takes no click for a moment after a card comes up, so none lands on the wrong one.
+const SETTLE_MS = 1000;
+// A button of that card, by the start of its label: the key that does the same stands after it.
+const barButton = (label, name) =>
+  `[...(${cardOf(name)}?.querySelectorAll('.waiting-bar button') ?? [])].find((b) => b.firstChild?.textContent.trim() === ${JSON.stringify(label)})`;
 // Whether the terminal in this flight's tile (the group whose tab names it) has shown this.
 const tileSays = (name, text) =>
   `Object.entries(window.__tileText).some(([tab, lines]) => tab.includes(${JSON.stringify(name)}) && [...lines].some((l) => l.includes(${JSON.stringify(text)})))`;
@@ -118,14 +125,27 @@ try {
     for (const name of FLIGHTS) await step(`${name} is working`, saw(name, 'working'));
     for (const name of [ALLOWED, DENIED]) {
       await step(`${name} needs you`, saw(name, 'needs-you'));
-      await step(`${name}'s card shows`, `!!${cardOf(name)}.closest('.permission-card')`);
+      await step(`${name} is under Waiting on you`, `!!${lineOf(name)}`);
     }
-    await cdp.click(button('Allow', cardOf(ALLOWED)), `Allow on ${ALLOWED}'s card`);
-    // Its card goes once answered, which moves the next one up: wait for that before clicking.
-    await step(`${ALLOWED}'s card is answered`, `!${cardOf(ALLOWED)}.closest('.permission-card')`);
+    await cdp.click(lineOf(ALLOWED), `${ALLOWED} under Waiting on you`);
+    await step(`${ALLOWED}'s card shows`, `!!${cardOf(ALLOWED)}`);
+    await sleep(SETTLE_MS);
+    await cdp.click(barButton('Allow', ALLOWED), `Allow on ${ALLOWED}'s card`);
+    // Its card goes once answered, and the next one comes up by itself.
+    await step(`${DENIED}'s card comes up next`, `!${cardOf(ALLOWED)} && !!${cardOf(DENIED)}`);
+    await sleep(SETTLE_MS);
     // Deny... opens the reason box; its Deny sends the answer.
-    await cdp.click(button('Deny...', cardOf(DENIED)), `Deny... on ${DENIED}'s card`);
-    await cdp.click(button('Deny', cardOf(DENIED)), `Deny on ${DENIED}'s card`);
+    await cdp.click(barButton('Deny...', DENIED), `Deny... on ${DENIED}'s card`);
+    await cdp.click(barButton('Deny', DENIED), `Deny on ${DENIED}'s card`);
+    await step('nothing waits any more', "!!document.querySelector('.waiting-none')");
+    await cdp.click(
+      "document.querySelector('.waiting-view-head button')",
+      'Back to the tiles, from the waiting view',
+    );
+    await step(
+      'the tiles are back',
+      "!document.querySelector('.waiting-view') && !document.querySelector('.dock-hidden')",
+    );
     // Each answer reached the flight it was meant for, as that answer.
     await step(
       `${ALLOWED}'s tile says it was allowed on its card`,
@@ -244,10 +264,19 @@ try {
     while (!(await cdp.js(LANDED))) {
       const why = await cdp.js(BLOCKED);
       if (why || Date.now() > end) throw new Error(`The mission did not land. ${why}`);
-      // Clicked in the page, so a card answered or gone since the check is not waited on.
-      await cdp.js(`${button('Allow', within('.permission-card'))}?.click()`);
-      await sleep(300);
+      // Clicked in the page, so a card answered or gone since the check is not waited on. The
+      // view opens on the first card and stays; each click waits out its pause for a new card.
+      await cdp.js(`(() => {
+        const line = document.querySelector('.waiting-line');
+        if (line) return line.click();
+        const allow = [...document.querySelectorAll('.waiting-bar button')].find(
+          (b) => b.firstChild?.textContent.trim() === 'Allow',
+        );
+        allow?.click();
+      })()`);
+      await sleep(SETTLE_MS);
     }
+    await cdp.js("document.querySelector('.waiting-view-head button')?.click()");
     console.log('ok  the mission landed');
     const baseAfter = git(ordersApi, 'rev-parse', 'main');
     if (baseAfter === baseBefore) throw new Error('The mission landed but main did not move.');

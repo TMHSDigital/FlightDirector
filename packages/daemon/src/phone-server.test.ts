@@ -91,6 +91,7 @@ describe('what a phone may ask', () => {
       ['POST', '/missions/m1/pause'],
       ['POST', '/missions/m1/resume'],
       // A flight's remembered answers: given and taken back only at the PC (#609).
+      ['GET', '/flights/abc/did'],
       ['DELETE', '/flights/abc/remembered'],
       ['DELETE', '/flights/abc/remembered/r1'],
       ['POST', '/hooks/abc'],

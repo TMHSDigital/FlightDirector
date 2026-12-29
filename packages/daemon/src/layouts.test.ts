@@ -256,6 +256,7 @@ describe('salvage', () => {
       diffSideBySide: false,
       diffHideUnchanged: true,
       assistantNoted: true,
+      settingsPage: 'rules',
       sectionSizes: { gitChanges: 200, sidebarSections: 120 },
       saved: [{ name: 'Work', layout }],
     };

@@ -89,7 +89,6 @@ export function QuickActionsSettings({
 
   return (
     <div className="mission-templates-settings">
-      <h4>Quick actions</h4>
       <p className="muted">
         A pick from its group in the Assistant's tile types the prompt to it, and Repeat... runs one
         every few minutes. End a prompt with ... to finish it yourself before it is sent.{' '}

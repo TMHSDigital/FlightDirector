@@ -3,11 +3,12 @@
 // Lines file per flight in the app's data (`activity\<flight id>.jsonl`), appended as hooks
 // arrive, with secrets scrubbed before anything is written. Never a prompt, a message of
 // Claude's, or a file's contents. Capped per flight, gone when the flight is closed, and off when
-// the user turns it off. No agent reads it: no tool serves it, and the Assistant's guard keeps
-// its edits, shell, and reads out of the app's data.
+// the user turns it off. The app's own page shows a flight's last few lines beside a card that
+// waits (#770); no agent reads it: no tool serves it, and the Assistant's guard keeps its edits,
+// shell, and reads out of the app's data.
 import { appendFile, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import type { FlightInfo, HookPayload } from '@fd/shared';
+import type { FlightDid, FlightInfo, HookPayload } from '@fd/shared';
 import { scrubSecrets } from './diagnostics.js';
 import { automatedTurn } from './status.js';
 
@@ -17,6 +18,9 @@ export const MAX_RECORD_BYTES = 2 * 1024 * 1024;
 export const RECORD_KEEP_MS = 14 * 24 * 3600_000;
 /** The most of a command, or of what a permission was for, one line keeps. */
 const MAX_TEXT = 2000;
+
+/** How many of a flight's last commands and edits a waiting card shows (#770). */
+export const DID_LINES = 5;
 
 const SHELLS: ReadonlySet<string> = new Set(['Bash', 'PowerShell']);
 const EDITS: ReadonlySet<string> = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
@@ -86,6 +90,27 @@ export function recordLine(
   if (event === 'StopFailure') return { at, kind: 'turn', event: 'error' };
   if (event === 'Interrupt') return { at, kind: 'turn', event: 'interrupted' };
   return null;
+}
+
+/** The last commands and edits in a record's text, oldest first. Pure. */
+export function lastDid(text: string, max = DID_LINES): FlightDid['lines'] {
+  const did: FlightDid['lines'] = [];
+  const lines = text.split('\n');
+  for (let i = lines.length - 1; i >= 0 && did.length < max; i--) {
+    let line: RecordLine;
+    try {
+      line = JSON.parse(lines[i] as string) as RecordLine;
+    } catch {
+      // The end of the file, or a line cut off by a crash.
+      continue;
+    }
+    if (line.kind === 'command') {
+      did.push({ at: line.at, tool: line.tool, text: line.command, failed: !line.ok });
+    } else if (line.kind === 'edit') {
+      did.push({ at: line.at, tool: line.tool, text: line.path, failed: false });
+    }
+  }
+  return did.reverse();
 }
 
 export class FlightRecords {
@@ -186,6 +211,14 @@ export class FlightRecords {
       );
     this.#queues.set(to, next);
     return next;
+  }
+
+  /** What a flight did last, for the app's own page. */
+  async last(flightId: string): Promise<FlightDid> {
+    const file = this.#file(flightId);
+    if (!file || !(await this.#on())) return { kept: false, lines: [] };
+    await (this.#queues.get(flightId) ?? Promise.resolve());
+    return { kept: true, lines: lastDid(await readFile(file, 'utf8').catch(() => '')) };
   }
 
   /** The flight was closed: its record goes with it. */

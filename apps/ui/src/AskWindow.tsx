@@ -97,7 +97,7 @@ export function AskWindow({
           <button
             type="button"
             className="ask-window-later"
-            title="Put this away until something new asks. It stays in the sidebar, and the next card hotkey opens it again."
+            title="Put this away until something new asks. It stays under Waiting on you, in the sidebar."
             onClick={onCollapse}
           >
             Answer later

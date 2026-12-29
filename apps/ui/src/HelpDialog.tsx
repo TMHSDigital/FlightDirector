@@ -156,28 +156,30 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                   ))}
                 </ul>
                 <p>
-                  When a flight asks for a permission, a card under <strong>Waiting on you</strong>{' '}
-                  at the top of the flight list shows the whole command, with <strong>Allow</strong>{' '}
-                  and <strong>Deny</strong>, so you can answer every flight in one place. Each is
-                  for that one call. <strong>Allow like this</strong> also allows calls like it from
-                  that flight until it ends: the card says how much that covers, and calls that
-                  should always ask do not offer it. The flight's row counts them; click the count
-                  to take them back. Claude's own prompt stays in the flight's tile, and answering
-                  there works too. With the flight list collapsed, a red count on the rail says how
-                  many wait. Only you can answer (here or from a paired phone), or the Assistant
-                  once you turn on Full; a mission's flights ask under their mission.
+                  When a flight asks for a permission, it gets a line under{' '}
+                  <strong>Waiting on you</strong> at the top of the flight list. Click it, and its
+                  card takes the place of the tiles: one at a time, the rest in a list beside it,
+                  with the whole command, <strong>Allow</strong>, and <strong>Deny</strong>. After
+                  an answer the next one comes up, and Esc brings the board back as it was. Each
+                  answer is for that one call. <strong>Allow like this</strong> also allows calls
+                  like it from that flight until it ends: the card says how much that covers, and
+                  calls that should always ask do not offer it. The flight's row counts them; click
+                  the count to take them back. Claude's own prompt stays in the flight's tile, and
+                  answering there works too. With the flight list collapsed, a red count on the rail
+                  says how many wait. Only you can answer (here or from a paired phone), or the
+                  Assistant once you turn on Full; a mission's flights ask under their mission.
                 </p>
                 <p>
-                  When Claude asks a question with options, a <strong>question card</strong> shows
-                  there too: pick an option for each question, or <strong>Other</strong> to write
-                  your own, then <strong>Answer</strong>. The menu in the flight's tile still works,
-                  and the first answer wins.
+                  When Claude asks a question with options, it waits there too: pick an option for
+                  each question, or <strong>Other</strong> to write your own, then{' '}
+                  <strong>Answer</strong>. The menu in the flight's tile still works, and the first
+                  answer wins.
                 </p>
                 <p>
                   A question, or something the Assistant needs your OK for, also opens in a window
                   over the board once you stop typing. <strong>Answer later</strong> puts it away
-                  until something new asks; the cards stay here, and the next card hotkey opens it
-                  again. Settings, Notifications turns the window off.
+                  until something new asks; it stays under <strong>Waiting on you</strong>.
+                  Settings, Notifications turns the window off.
                 </p>
               </Topic>
 
@@ -289,7 +291,7 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                   It starts in Limited. It reads the app through tools FlightDirector gives it and
                   acts through them: it starts launches and missions, types a prompt into a flight
                   waiting for its next prompt, and stops flights. Anything past its limits waits on
-                  a <strong>The Assistant asks</strong> card under its row, with{' '}
+                  a <strong>The Assistant asks</strong> card under Waiting on you, with{' '}
                   <strong>Allow</strong> and <strong>Deny</strong>: a start with a looser permission
                   mode than yours, with Claude in Chrome, or in a whole drive, your home folder, or
                   the app's data, a stop of a flight that waits on you, and every close of a flight
@@ -326,8 +328,8 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                   is left for you to finish. <strong>Repeat...</strong> runs one every few minutes
                   on its own, always at Limited, with a line showing when it runs next and{' '}
                   <strong>Stop</strong>; after a restart the board asks before it repeats again.
-                  Settings, Assistant holds your own quick actions and the Assistant log: everything
-                  it did in the app.
+                  Settings, Quick actions holds your own, and Settings, Assistant log everything it
+                  did in the app.
                 </p>
                 <p>
                   A finished reply raises no toast and is not counted in the tray; when the

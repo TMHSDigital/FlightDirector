@@ -387,15 +387,95 @@
   display: flex;
   flex: none;
   flex-direction: column;
-  width: 184px;
+  width: 224px;
   min-height: 0;
   border-right: 1px solid var(--line);
 }
 
-.settings-side .page-nav {
+/* Settings' groups, each with what is in it (#769); the group's pages are tabs above the page. */
+.settings-groups {
+  display: flex;
   flex: 1;
-  width: auto;
-  border-right: none;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2);
+  overflow-y: auto;
+}
+
+.settings-group {
+  display: block;
+  flex: none;
+  height: auto;
+  padding: var(--space-2) var(--space-3);
+  border: none;
+  background: none;
+  color: var(--text-3);
+  font-size: var(--text-small);
+  font-weight: 400;
+  line-height: 16px;
+  text-align: left;
+  white-space: normal;
+}
+
+.settings-group strong {
+  display: block;
+  color: var(--text);
+  font-size: var(--text-base);
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.settings-group span {
+  display: block;
+}
+
+.settings-group:hover {
+  background: var(--surface-2);
+}
+
+.settings-group[aria-current="true"] {
+  background: var(--surface-3);
+  box-shadow: inset 2px 0 0 var(--fd-select);
+  color: var(--text-2);
+}
+
+.settings-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.page-tabs {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 0 var(--space-1);
+  padding: var(--space-2) var(--space-3) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.page-tabs .page-tab {
+  height: 32px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius) var(--radius) 0 0;
+}
+
+.page-tabs .page-tab[aria-selected="true"] {
+  background: none;
+  box-shadow: inset 0 -2px 0 var(--fd-select);
+  font-weight: 600;
+}
+
+/* The tab is the page's heading; a screen reader still gets one. */
+.settings-main .page > section > h3 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .settings-search {

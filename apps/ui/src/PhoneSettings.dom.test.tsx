@@ -87,6 +87,22 @@ describe('Settings, Devices', () => {
     expect(button('Pair a device')).toBeDefined();
   });
 
+  it('says it is starting until the listener is up, and only then that a page is missing (#744)', async () => {
+    const missing = 'The page for devices was not found';
+    state = { ...ON, port: null, page: false };
+    const starting = await show();
+    expect(starting.host.textContent).toContain('Starting...');
+    expect(starting.host.textContent).not.toContain(missing);
+    state = { ...ON, page: false };
+    const up = await show();
+    expect(up.host.textContent).toContain(missing);
+    expect(up.host.textContent).not.toContain('Starting...');
+    state = { ...ON, port: null, page: false, error: 'EACCES' };
+    const failed = await show();
+    expect(failed.host.textContent).toContain('The listener for devices is not up: EACCES');
+    expect(failed.host.textContent).not.toContain('Starting...');
+  });
+
   it('shows the one command, and runs it only on Set up for me', async () => {
     state = ON;
     serve = NOT_SERVING;

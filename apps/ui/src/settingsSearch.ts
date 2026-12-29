@@ -71,6 +71,7 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
     words: 'rule deny refuse never always ask block permission guard command git push env',
   },
   { page: 'assistant', label: 'Run the Assistant', words: 'on off enable start' },
+  { page: 'assistant', label: 'Its session', words: 'assistant' },
   { page: 'assistant', label: 'Its permission mode', words: 'assistant mode' },
   { page: 'assistant', label: 'Its model', words: 'assistant' },
   { page: 'assistant', label: 'Let it use Claude in Chrome', words: 'chrome browser' },
@@ -84,6 +85,8 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
     label: 'Talk to the Assistant',
     words: 'voice speak dictation microphone speech',
   },
+  { page: 'assistant', label: 'Your notes', words: 'assistant instructions' },
+  { page: 'assistant', label: 'Dictation', words: 'assistant voice' },
   { page: 'assistant', label: 'Remote Control', words: 'duet claude.ai claude app away' },
   { page: 'assistant', label: 'Reachable from Claude Duet', words: 'remote control' },
   { page: 'assistant', label: 'Session name', words: 'remote control duet' },
@@ -154,9 +157,10 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { page: 'logs', label: 'Open logs folder', words: 'logs' },
   { page: 'logs', label: 'Copy diagnostics', words: 'bug report' },
   { page: 'logs', label: 'Send feedback', words: 'bug idea issue' },
-  { page: 'about', label: 'Licence', words: 'license polyform' },
+  { page: 'about', label: 'License', words: 'licence polyform' },
   { page: 'about', label: 'Third-party notices', words: 'licence license' },
   { page: 'about', label: 'Changelog', words: 'release notes' },
+  { page: 'about', label: 'Help and security', words: 'support report vulnerability' },
   { page: 'about', label: 'Support the project', words: 'donate sponsor coffee' },
 ];
 

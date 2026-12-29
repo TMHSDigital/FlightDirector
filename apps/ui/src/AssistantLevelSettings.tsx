@@ -1,6 +1,4 @@
-import type { AssistantLogEntry } from '@fd/shared';
 import { useState } from 'react';
-import { AssistantLogView, type LogQuery } from './AssistantLogView';
 
 /**
  * Settings, Assistant: its level (docs/SPEC.md, Assistant). Limited is the default. Full lets it
@@ -11,7 +9,6 @@ import { AssistantLogView, type LogQuery } from './AssistantLogView';
 export function AssistantLevelSettings({
   level,
   onLevel,
-  readLog,
   agentCards = false,
   onAgentCards,
 }: {
@@ -19,8 +16,6 @@ export function AssistantLevelSettings({
   level: 'limited' | 'full';
   /** Set the level; `full` only ever from the confirm below. */
   onLevel: (level: 'limited' | 'full') => void;
-  /** The newest lines of the Assistant log that match, oldest first. */
-  readLog: (query?: LogQuery) => Promise<AssistantLogEntry[]>;
   /** Whether, in Full, it may answer cards one of a flight's agents asked for (#681). */
   agentCards?: boolean;
   onAgentCards?: (on: boolean) => void;
@@ -96,7 +91,8 @@ export function AssistantLevelSettings({
             Anything the Assistant reads can steer it: a README, an issue, a flight's output, a web
             page. Text written by someone else could talk it into approving or deleting something
             you would not. It stays on until you choose Limited, and each time FlightDirector starts
-            it asks you once whether to keep it. Everything it does is in the Assistant log below.
+            it asks you once whether to keep it. Everything it does is in the Assistant log at the
+            end of this page.
           </p>
           <label className="row">
             <input
@@ -146,7 +142,6 @@ export function AssistantLevelSettings({
           </p>
         </>
       )}
-      <AssistantLogView readLog={readLog} />
     </div>
   );
 }

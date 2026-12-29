@@ -11,19 +11,12 @@ afterEach(() => useBoard.setState(initial, true));
 
 function show(settings = {}) {
   const saveAssistant = vi.fn();
-  const onRestart = vi.fn(async () => ({}));
-  const view = render(
-    <RemoteControlSettings
-      settings={settings}
-      saveAssistant={saveAssistant}
-      onRestart={onRestart}
-    />,
-  );
+  const view = render(<RemoteControlSettings settings={settings} saveAssistant={saveAssistant} />);
   const box = (text: string) =>
     [...view.host.querySelectorAll('label')]
       .find((l) => l.textContent?.includes(text))
       ?.querySelector('input') as HTMLInputElement;
-  return { ...view, saveAssistant, onRestart, box };
+  return { ...view, saveAssistant, box };
 }
 
 describe('RemoteControlSettings (#637)', () => {

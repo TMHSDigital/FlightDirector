@@ -1,20 +1,17 @@
 // @vitest-environment jsdom
-import type { FlightInfo } from '@fd/shared';
+
 import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AssistantNotesSettings } from './AssistantNotesSettings';
 import { useBoard } from './store';
-import { click, find, render } from './testDom';
+import { find, render } from './testDom';
 
 const initial = useBoard.getState();
 afterEach(() => useBoard.setState(initial, true));
 
 function show(notes = '') {
   const onSave = vi.fn();
-  const onRestart = vi.fn(async () => ({}));
-  const ui = (saved: string) => (
-    <AssistantNotesSettings notes={saved} onSave={onSave} onRestart={onRestart} />
-  );
+  const ui = (saved: string) => <AssistantNotesSettings notes={saved} onSave={onSave} />;
   const view = render(ui(notes));
   const box = find<HTMLTextAreaElement>('textarea', view.host);
   const write = (text: string) =>
@@ -28,7 +25,6 @@ function show(notes = '') {
     ...view,
     box,
     onSave,
-    onRestart,
     write,
     leave,
     saved: (s: string) => view.rerender(ui(s)),
@@ -49,7 +45,6 @@ describe('AssistantNotesSettings (#697)', () => {
     leave();
     expect(onSave).toHaveBeenLastCalledWith('acme means D:\\work\\acme-api');
     saved('acme means D:\\work\\acme-api');
-    expect(host.textContent).toContain('Saved. Restart it to use them now.');
     write(' ');
     leave();
     expect(onSave).toHaveBeenLastCalledWith(undefined);
@@ -60,16 +55,5 @@ describe('AssistantNotesSettings (#697)', () => {
     write('new');
     rerender(<p />);
     expect(onSave).toHaveBeenCalledExactlyOnceWith('new');
-  });
-
-  it('restarts the Assistant only while it runs', () => {
-    const { host, onRestart } = show();
-    const button = find<HTMLButtonElement>('button', host);
-    expect(button.disabled).toBe(true);
-    act(() =>
-      useBoard.setState({ flights: [{ id: 'a', role: 'assistant', exit: null } as FlightInfo] }),
-    );
-    click(button);
-    expect(onRestart).toHaveBeenCalledOnce();
   });
 });

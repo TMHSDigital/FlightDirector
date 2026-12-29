@@ -237,7 +237,7 @@ export function RepoDefaultsSettings({ launches, shown }: { launches: LaunchApi;
               title="Put this repo's launch and mission worktrees under a folder of your choice"
               onClick={() => void chooseRoot()}
             >
-              Choose folder
+              Choose folder...
             </button>
             {f.worktreeRoot && (
               <button
@@ -363,7 +363,7 @@ export function RepoDefaultsSettings({ launches, shown }: { launches: LaunchApi;
         title="Pick a repo's folder to give it defaults"
         onClick={() => void addRepo()}
       >
-        Add repo
+        Add repo...
       </button>
       {error && <p className="error">{error}</p>}
     </div>

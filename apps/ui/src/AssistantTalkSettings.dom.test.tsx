@@ -15,9 +15,7 @@ const API_KEY = { ...SIGN_IN_UNKNOWN, known: true, loggedIn: true, method: 'api_
 
 function show(settings = {}) {
   const onSave = vi.fn();
-  const view = render(
-    <AssistantTalkSettings settings={settings} onSave={onSave} onRestart={async () => {}} />,
-  );
+  const view = render(<AssistantTalkSettings settings={settings} onSave={onSave} />);
   return { ...view, onSave };
 }
 
@@ -44,13 +42,10 @@ describe('AssistantTalkSettings (#698)', () => {
     expect(find('.talk-problem', host).textContent).toContain('is not signed in');
   });
 
-  it('says when the running Assistant has yet to follow the switch', () => {
-    useBoard.setState({ flights: [assistant()] });
+  it('says where to look when it does not hear you, once it is on', () => {
+    expect(show().host.textContent).not.toContain('Microphone');
     const { host } = show({ assistant: { voice: true } });
     expect(host.textContent).toContain('Privacy & security, Microphone');
-    expect(host.textContent).toContain('Restart it to talk to it now.');
-    act(() => useBoard.setState({ flights: [assistant({ voice: true })] }));
-    expect(host.textContent).toContain('Running with dictation on.');
   });
 });
 

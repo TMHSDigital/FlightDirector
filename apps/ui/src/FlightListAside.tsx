@@ -10,7 +10,7 @@ import type {
   PermissionCard,
 } from '@fd/shared';
 import type { DockviewApi } from 'dockview-react';
-import { type ReactNode, useContext } from 'react';
+import { type ReactNode, useContext, useEffect, useState } from 'react';
 import { AssistantListPanel } from './AssistantListPanel';
 import { AssistantRow } from './AssistantRow';
 import { BulkBar } from './BulkBar';
@@ -90,6 +90,28 @@ export interface AsideFoot {
   openActivity: () => void;
 }
 
+/** The styles for a low window start here too (max-height in sidebar.css). */
+const LOW_WINDOW = '(max-height: 800px)';
+
+/**
+ * Whether the window is too low for everything in the list. The flights then come before Saved
+ * launches, Recent, and Mission history, so waiting cards never leave only those in sight (#730).
+ */
+function useLowWindow(): boolean {
+  const [low, setLow] = useState(
+    () => !onPhone && (window.matchMedia?.(LOW_WINDOW).matches ?? false),
+  );
+  useEffect(() => {
+    if (onPhone || !window.matchMedia) return;
+    const query = window.matchMedia(LOW_WINDOW);
+    const read = () => setLow(query.matches);
+    read();
+    query.addEventListener('change', read);
+    return () => query.removeEventListener('change', read);
+  }, []);
+  return low;
+}
+
 export function FlightListAside({
   api,
   actions,
@@ -109,7 +131,10 @@ export function FlightListAside({
   clear,
   poppedOut,
   foot,
+  resumeCard,
 }: {
+  /** The flights to resume, on a phone: here on its first screen (#747). */
+  resumeCard: ReactNode;
   api: DockviewApi | null;
   actions: FlightActions;
   launches: LaunchApi;
@@ -191,6 +216,35 @@ export function FlightListAside({
   const missionHistoryOpen = useBoard((s) => s.layouts.missionHistoryOpen ?? false);
   // The Undo line after a Close (ListFoot, #207).
   const undo = useBoard((s) => s.undo);
+  const low = useLowWindow();
+  const past = (
+    <>
+      <SavedLaunches
+        launches={launches}
+        reload={launchOpen}
+        open={savedLaunchesOpen}
+        onToggle={() => patchLayouts({ savedLaunchesOpen: !savedLaunchesOpen })}
+        onLaunched={onLaunched}
+      />
+      <RecentFolders
+        launches={launches}
+        reload={`${launchOpen} ${flights.map((f) => f.id).join(' ')}`}
+        open={recentOpen}
+        onToggle={() => patchLayouts({ recentOpen: !recentOpen })}
+        onStarted={onFlightStarted}
+        onLaunchIn={(folder) => {
+          setLaunchFolder(folder);
+          openLaunch('flights');
+        }}
+      />
+      <MissionHistory
+        missions={pastMissions(missions, flights)}
+        open={missionHistoryOpen}
+        onToggle={() => patchLayouts({ missionHistoryOpen: !missionHistoryOpen })}
+        onOpen={openMissionView}
+      />
+    </>
+  );
   return (
     <aside
       className="flight-list"
@@ -234,33 +288,11 @@ export function FlightListAside({
         onShow={missionActions.showFlight}
         onDismiss={(flightId) => client?.dismissLapsed(flightId)}
       />
+      {resumeCard}
       {/* Saved launches, Recent, Mission history, and the flights: one scroll area, never a list
           scrolled inside another (#666). */}
       <SidebarScroll className="sidebar-flights">
-        <SavedLaunches
-          launches={launches}
-          reload={launchOpen}
-          open={savedLaunchesOpen}
-          onToggle={() => patchLayouts({ savedLaunchesOpen: !savedLaunchesOpen })}
-          onLaunched={onLaunched}
-        />
-        <RecentFolders
-          launches={launches}
-          reload={`${launchOpen} ${flights.map((f) => f.id).join(' ')}`}
-          open={recentOpen}
-          onToggle={() => patchLayouts({ recentOpen: !recentOpen })}
-          onStarted={onFlightStarted}
-          onLaunchIn={(folder) => {
-            setLaunchFolder(folder);
-            openLaunch('flights');
-          }}
-        />
-        <MissionHistory
-          missions={pastMissions(missions, flights)}
-          open={missionHistoryOpen}
-          onToggle={() => patchLayouts({ missionHistoryOpen: !missionHistoryOpen })}
-          onOpen={openMissionView}
-        />
+        {!low && past}
         <FlightListHead
           flights={flights}
           choice={listChoice}
@@ -344,12 +376,13 @@ export function FlightListAside({
             </li>
           )}
         </ul>
+        {flights.length === 0 && <p className="flights-none">No flights yet</p>}
         {listFiltered && listing.entries.length + listing.ended.length === 0 && (
           <p className="flights-none">
             No flight matches.
             <button
               type="button"
-              className="sidebar-link"
+              className="quiet small"
               onClick={() => {
                 setStatusFilter(null);
                 setFlightQuery('');
@@ -359,6 +392,7 @@ export function FlightListAside({
             </button>
           </p>
         )}
+        {low && past}
       </SidebarScroll>
       <ListClear
         exited={exited}

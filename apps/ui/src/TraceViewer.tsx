@@ -75,8 +75,8 @@ export function TraceViewer({
     >
       <h4>Read the logs</h4>
       <p className="muted">
-        The detailed trace as a timeline in this PC's time, newest first, with the filters of pnpm
-        logs, and the end of daemon.log. They stay on this PC.
+        The detailed trace as a timeline in this PC's time, newest first, by run, id, part, or
+        level, and the end of daemon.log. They stay on this PC.
       </p>
       <div className="row">
         <button type="button" title="Read the detailed trace of a run" onClick={showTrace}>

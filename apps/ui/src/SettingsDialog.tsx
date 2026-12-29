@@ -26,6 +26,7 @@ import markUrl from '../../../docs/brand/mark.svg';
 import { AppsSettings } from './AppsSettings';
 import { AssistantLevelSettings } from './AssistantLevelSettings';
 import type { LogQuery } from './AssistantLogView';
+import { AssistantLogView } from './AssistantLogView';
 import { AssistantNotesSettings } from './AssistantNotesSettings';
 import { AssistantTalkSettings } from './AssistantTalkSettings';
 import { DaemonErrorsList } from './DaemonErrorsList';
@@ -42,6 +43,7 @@ import { PhoneSettings } from './PhoneSettings';
 import { QuickActionsSettings } from './QuickActionsSettings';
 import { RemoteControlSettings } from './RemoteControlSettings';
 import { RepoDefaultsSettings } from './RepoDefaultsSettings';
+import { RestartAssistant } from './RestartAssistant';
 import { RulesSettings } from './RulesSettings';
 import { signInTitle } from './SignInStatus';
 import { labelText, SETTINGS_SECTIONS, type SettingsPage, searchSettings } from './settingsSearch';
@@ -484,7 +486,7 @@ export function SettingsDialog({
                   title="Put new launch worktrees under one folder of your choice"
                   onClick={chooseWorktreeRoot}
                 >
-                  Choose folder
+                  Choose folder...
                 </button>
                 {settings.worktreeRoot && (
                   <button
@@ -642,6 +644,7 @@ export function SettingsDialog({
               data-assistant-protected
             >
               <h3>Assistant</h3>
+              <RestartAssistant settings={settings} onRestart={restartAssistant} />
               <label className="row">
                 <input
                   type="checkbox"
@@ -664,8 +667,15 @@ export function SettingsDialog({
                 one, and stop flights. A start with a looser permission mode than yours, in a whole
                 drive, or in your home folder, and every close or worktree removal, comes to you
                 first as a card under its row. It cannot answer a permission, approve a plan, or
-                change a setting, unless you turn on Full below.
+                change a setting, unless you turn on Full.
               </p>
+              <AssistantLevelSettings
+                level={level}
+                onLevel={onAssistantLevel}
+                agentCards={settings.assistant?.agentCards === true}
+                onAgentCards={(on) => saveAssistant({ agentCards: on || undefined })}
+              />
+              <h4>Its session</h4>
               <div className="row mission-defaults">
                 <label title="How much the Assistant's own Claude Code session may do without asking, in its own folder. It applies the next time the Assistant starts. Your usual setting uses your Claude Code settings.">
                   <span>Its permission mode</span>
@@ -711,18 +721,15 @@ export function SettingsDialog({
               <AssistantNotesSettings
                 notes={settings.assistant?.notes ?? ''}
                 onSave={(notes) => saveAssistant({ notes })}
-                onRestart={restartAssistant}
               />
               <AssistantTalkSettings
                 settings={settings}
                 onSave={(voice) => saveAssistant({ voice: voice || undefined })}
-                onRestart={restartAssistant}
               />
               <RemoteControlSettings
                 key={settings.assistant?.remoteName ?? ''}
                 settings={settings}
                 saveAssistant={saveAssistant}
-                onRestart={restartAssistant}
               />
               <h4>Hands off</h4>
               <p className="muted">
@@ -756,17 +763,11 @@ export function SettingsDialog({
                   disabled={handsOff.length >= MAX_HANDS_OFF_FOLDERS}
                   onClick={addHandsOff}
                 >
-                  Add folder
+                  Add folder...
                 </button>
               </div>
-              <AssistantLevelSettings
-                level={level}
-                onLevel={onAssistantLevel}
-                readLog={readAssistantLog}
-                agentCards={settings.assistant?.agentCards === true}
-                onAgentCards={(on) => saveAssistant({ agentCards: on || undefined })}
-              />
               <QuickActionsSettings settings={settings} onSaveSettings={onSaveSettings} />
+              <AssistantLogView readLog={readAssistantLog} />
             </section>
 
             <section
@@ -1041,11 +1042,11 @@ export function AboutPage() {
           title="Open LICENSE.md from the install folder"
           onClick={() => void open('licence')}
         >
-          Licence
+          License
         </button>
         <button
           type="button"
-          title="Open THIRD-PARTY-NOTICES.txt: the licences of the software FlightDirector ships with"
+          title="Open THIRD-PARTY-NOTICES.txt: the licenses of the software FlightDirector ships with"
           onClick={() => void open('notices')}
         >
           Third-party notices
@@ -1063,7 +1064,7 @@ export function AboutPage() {
           {note}
         </p>
       )}
-      <h3>Help and security</h3>
+      <h4>Help and security</h4>
       <div className="row">
         <button
           type="button"
@@ -1080,7 +1081,7 @@ export function AboutPage() {
           Report a security problem
         </button>
       </div>
-      <h3>Support the project</h3>
+      <h4>Support the project</h4>
       <p className="muted">FlightDirector is free and funded by donations.</p>
       <div className="row">
         <button

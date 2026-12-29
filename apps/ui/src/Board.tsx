@@ -105,6 +105,7 @@ import { PhoneKeys, PhoneNav } from './PhoneNav';
 import { acceptsFlight, components, FlightTab, TileStatus, Watermark } from './panels';
 import { onPhone } from './phone';
 import { RememberedDialog } from './RememberedDialog';
+import { useAssistantStart } from './RestartAssistant';
 import { ResumeBanner } from './ResumeBanner';
 import { restoreBoard, saveLayout } from './restore';
 import { layOutApprovedPlan, onBoardOnly, revealFlight, showPhoneTerminal } from './reveal';
@@ -1025,6 +1026,16 @@ export function Board({
   );
 
   const phoneView = useBoard((s) => s.phoneView);
+  useAssistantStart();
+  const resumeCard = (
+    <ResumeBanner
+      onResumeAll={resumeAll}
+      onResume={resumeOne}
+      onDismiss={resume.dismiss}
+      onDismissOne={resume.dismissOne}
+    />
+  );
+
   return (
     <ClientContext.Provider value={client}>
       <SaveSectionSizeContext.Provider value={saveSectionSize}>
@@ -1072,6 +1083,7 @@ export function Board({
                     )}
                     {/* Collapsed, the list is only hidden, so a rename or an open section is kept. */}
                     <FlightListAside
+                      resumeCard={onPhone ? resumeCard : null}
                       api={api}
                       actions={actions}
                       launches={launches}
@@ -1133,12 +1145,7 @@ export function Board({
                         onAssistantLevel={assistant.setLevel}
                         onStopAssistant={assistant.onStop}
                       />
-                      <ResumeBanner
-                        onResumeAll={resumeAll}
-                        onResume={resumeOne}
-                        onDismiss={resume.dismiss}
-                        onDismissOne={resume.dismissOne}
-                      />
+                      {!onPhone && resumeCard}
                       {listView && (
                         <ListView
                           api={api}

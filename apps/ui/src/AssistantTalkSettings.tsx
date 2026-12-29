@@ -3,7 +3,6 @@
 // whole page: every control is data-assistant-protected.
 import { remoteEligible, resolveHotkeys, type Settings, type SignInState } from '@fd/shared';
 import { onPhone } from './phone';
-import { RestartAssistant } from './RestartAssistant';
 import { useBoard } from './store';
 
 /** Why dictation does not work with this sign-in, and what to do; null when it does, or may. */
@@ -18,18 +17,15 @@ export function talkProblem(signIn: SignInState): string | null {
 export function AssistantTalkSettings({
   settings,
   onSave,
-  onRestart,
 }: {
   settings: Settings;
   onSave: (on: boolean) => void;
-  onRestart: () => Promise<unknown>;
 }) {
   const problem = useBoard((s) => talkProblem(s.signIn));
-  const running = useBoard((s) => s.flights.find((f) => f.role === 'assistant' && !f.exit));
   const on = settings.assistant?.voice === true;
-  const live = running?.voice === true;
   return (
     <div className="assistant-talk-settings" data-assistant-protected>
+      <h4>Dictation</h4>
       <label
         className="row"
         title="Turns on Claude Code's own dictation for the Assistant's session, from its next start. Your other flights and your own Claude Code settings stay as they are."
@@ -57,20 +53,6 @@ export function AssistantTalkSettings({
           If it does not hear you, look in Windows Settings: Privacy & security, Microphone, where
           desktop apps must be allowed, and System, Sound, for the input it uses.
         </p>
-      )}
-      {(on || live) && (
-        <RestartAssistant
-          onRestart={onRestart}
-          idle={
-            !running
-              ? ''
-              : live === on
-                ? 'Running with dictation on.'
-                : on
-                  ? 'Restart it to talk to it now.'
-                  : 'Dictation is still on until it restarts.'
-          }
-        />
       )}
     </div>
   );

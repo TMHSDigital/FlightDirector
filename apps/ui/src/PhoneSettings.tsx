@@ -164,7 +164,13 @@ export function PhoneSettings({ phone, shown }: { phone: PhoneApi; shown: boolea
         public internet, and it is off until you turn it on.
       </p>
       {state.error && <p className="error">The listener for devices is not up: {state.error}</p>}
-      {state.enabled && !state.page && (
+      {/* The page is only looked for once the listener starts, so nothing is wrong before (#744). */}
+      {state.enabled && !state.error && state.port === null && (
+        <p className="muted" role="status">
+          Starting...
+        </p>
+      )}
+      {state.enabled && state.port !== null && !state.page && (
         <p className="error">
           The page for devices was not found in this FlightDirector, so there is nothing to open.
         </p>

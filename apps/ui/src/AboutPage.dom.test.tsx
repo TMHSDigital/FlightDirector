@@ -47,7 +47,7 @@ describe('Settings, About', () => {
     expect(document.body.textContent).toContain('installed app only');
 
     openLegal.mockResolvedValue(true);
-    await act(async () => click(button('Licence')));
+    await act(async () => click(button('License')));
     expect(openLegal).toHaveBeenLastCalledWith('licence');
     expect(document.body.textContent).not.toContain('installed app only');
   });

@@ -4,7 +4,6 @@
 // the Assistant's reads or changes these settings.
 import { REMOTE_NAME_MAX, RemoteName, remoteEligible, type Settings } from '@fd/shared';
 import { useState } from 'react';
-import { RestartAssistant } from './RestartAssistant';
 import { useBoard } from './store';
 
 type AssistantSettings = NonNullable<Settings['assistant']>;
@@ -12,12 +11,9 @@ type AssistantSettings = NonNullable<Settings['assistant']>;
 export function RemoteControlSettings({
   settings,
   saveAssistant,
-  onRestart,
 }: {
   settings: Settings;
   saveAssistant: (change: Partial<AssistantSettings>) => void;
-  /** Stop the Assistant and start it again on its conversation, so the change applies now. */
-  onRestart: () => Promise<unknown>;
 }) {
   const signIn = useBoard((s) => s.signIn);
   const running = useBoard((s) => s.flights.some((f) => f.role === 'assistant' && !f.exit));
@@ -110,16 +106,11 @@ export function RemoteControlSettings({
         when the Assistant has told you what it asks, but that is a request to Duet, not something
         the app can enforce.
       </p>
-      <RestartAssistant
-        onRestart={onRestart}
-        idle={
-          running
-            ? live
-              ? `Running with Remote Control as "${live}".`
-              : 'Running without Remote Control.'
-            : ''
-        }
-      />
+      {running && (
+        <p className="muted" role="status">
+          {live ? `Running with Remote Control as "${live}".` : 'Running without Remote Control.'}
+        </p>
+      )}
     </div>
   );
 }

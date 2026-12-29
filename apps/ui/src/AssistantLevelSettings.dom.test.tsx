@@ -1,15 +1,11 @@
 // @vitest-environment jsdom
-import type { AssistantLogEntry } from '@fd/shared';
-import { act } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { AssistantLevelSettings } from './AssistantLevelSettings';
 import { click, render } from './testDom';
 
-function show(level: 'limited' | 'full' = 'limited', log: AssistantLogEntry[] = []) {
+function show(level: 'limited' | 'full' = 'limited') {
   const onLevel = vi.fn();
-  const view = render(
-    <AssistantLevelSettings level={level} onLevel={onLevel} readLog={async () => log} />,
-  );
+  const view = render(<AssistantLevelSettings level={level} onLevel={onLevel} />);
   const radios = () => [...view.host.querySelectorAll<HTMLInputElement>('input[type=radio]')];
   const button = (text: string) =>
     [...view.host.querySelectorAll('button')].find((b) => b.textContent?.trim() === text);
@@ -57,12 +53,7 @@ describe('AssistantLevelSettings', () => {
   it("offers the switch for an agent's cards, protected, and off unless saved on (#681)", () => {
     const onAgentCards = vi.fn();
     const { host } = render(
-      <AssistantLevelSettings
-        level="full"
-        onLevel={() => {}}
-        readLog={async () => []}
-        onAgentCards={onAgentCards}
-      />,
+      <AssistantLevelSettings level="full" onLevel={() => {}} onAgentCards={onAgentCards} />,
     );
     const box = [...host.querySelectorAll<HTMLInputElement>('input[type=checkbox]')].find((b) =>
       b.closest('label')?.textContent?.includes("answer cards from a flight's agents"),
@@ -84,20 +75,10 @@ describe('AssistantLevelSettings', () => {
     expect(onLevel).toHaveBeenCalledExactlyOnceWith('limited');
   });
 
-  it("marks its controls as not the Assistant's to use, and shows the log newest first", async () => {
-    const { host, button } = show('limited', [
-      { at: 1, by: 'Assistant', tool: 'stop_flight', text: 'Stopped api' },
-      { at: 2, by: 'Assistant', tool: 'close_flight', text: 'Close api', outcome: 'deny' },
-    ]);
+  it("marks its controls as not the Assistant's to use", () => {
+    const { host } = show();
     expect(host.querySelector('.assistant-level')?.hasAttribute('data-assistant-protected')).toBe(
       true,
     );
-    await act(async () => {
-      (button('Show the log') as HTMLElement).click();
-    });
-    const lines = [...host.querySelectorAll('.assistant-log li')].map((li) => li.textContent);
-    expect(lines).toHaveLength(2);
-    expect(lines[0]).toContain('close_flight Close api (deny)');
-    expect(lines[1]).toContain('stop_flight Stopped api');
   });
 });

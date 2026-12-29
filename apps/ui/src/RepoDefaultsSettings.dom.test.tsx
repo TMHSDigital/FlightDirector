@@ -119,7 +119,7 @@ describe('Settings, Repos (#511)', () => {
   it('adds a repo picked with the folder picker', async () => {
     const { button, field, launches } = await show({ repos: [], used: [] }, SHOP);
     await act(async () => {
-      (button('Add repo')[0] as HTMLElement).click();
+      (button('Add repo...')[0] as HTMLElement).click();
     });
     type(field('Base branch'), 'develop');
     click(button('Save')[0] as HTMLElement);

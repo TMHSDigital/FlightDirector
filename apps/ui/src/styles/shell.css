@@ -794,13 +794,13 @@
 
 .status-working {
   background: var(--blue);
-  animation: status-pulse 1.6s ease-in-out infinite;
+  animation: status-pulse 1.6s steps(4) infinite;
 }
 
 .status-background {
   background: transparent;
   box-shadow: inset 0 0 0 2px var(--blue);
-  animation: status-pulse 3.2s ease-in-out infinite;
+  animation: status-pulse 3.2s steps(4) infinite;
 }
 
 .status-scheduled {
@@ -855,6 +855,8 @@
   background: var(--amber);
 }
 
+/* In a few steps, not smoothly: a smooth one makes the whole window draw 60 times a second for as
+   long as a flight works, which cost more than everything else on a quiet board (#778). */
 @keyframes status-pulse {
   50% {
     opacity: 0.35;

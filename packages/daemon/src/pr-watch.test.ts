@@ -4,6 +4,7 @@ import type { PrAnswer } from './pr.js';
 import {
   flightPr,
   PR_AT_ONCE,
+  PR_HEAD_MS,
   PR_LIMITED_MS,
   PR_NO_GH_MS,
   PR_OVER_MS,
@@ -79,6 +80,8 @@ describe('PrWatch (#643)', () => {
       head: { branch: 'feat/x', commit: 'a', isDefault: false } as Omit<PrBranch, 'root'> | null,
       answer: { pr: pr(['pass']) } as { pr: PrInfo | null } | { failed: 'gh' | 'limit' | 'other' },
       asked: [] as string[],
+      /** How often git was asked for a branch. */
+      heads: 0,
       published: 0,
       pr: (id: string) => w.flights.find((f) => f.id === id)?.pr,
       pass: async (ms: number) => {
@@ -88,7 +91,10 @@ describe('PrWatch (#643)', () => {
     };
     const watch = new PrWatch({
       flights: () => w.flights,
-      head: async (root) => w.head && { root, ...w.head },
+      head: async (root) => {
+        w.heads++;
+        return w.head && { root, ...w.head };
+      },
       ask: async (root) => {
         w.asked.push(root);
         return { ...w.answer, at: w.now } as PrAnswer;
@@ -125,6 +131,7 @@ describe('PrWatch (#643)', () => {
     expect(w.asked).toHaveLength(2);
     // The branch moves: seen at the next look, then watched closely.
     w.head = { branch: 'feat/x', commit: 'b', isDefault: false };
+    watch.repoChanged('a');
     await w.pass(PR_STILL_MS);
     await w.pass(PR_SOON_MS);
     expect(w.asked).toHaveLength(4);
@@ -163,6 +170,7 @@ describe('PrWatch (#643)', () => {
     w.head = { branch: 'main', commit: 'a', isDefault: true };
     await watch.tick();
     w.head = null;
+    watch.repoChanged('a');
     await w.pass(PR_STILL_MS);
     expect(w.asked).toEqual([]);
     expect(w.pr('a')).toBeUndefined();
@@ -172,9 +180,44 @@ describe('PrWatch (#643)', () => {
     const { w, watch } = world(['a']);
     await watch.tick();
     w.head = { branch: 'feat/y', commit: 'c', isDefault: false };
+    watch.repoChanged('a');
     w.answer = { failed: 'other' };
     await w.pass(PR_STILL_MS);
     expect(w.pr('a')).toBeUndefined();
+  });
+
+  it('asks git for the branch only after a change, a turn, or an hour (#780)', async () => {
+    const { w, watch } = world(['a']);
+    for (let i = 0; i < 10; i++) await w.pass(PR_STILL_MS);
+    expect(w.asked).toHaveLength(10);
+    expect(w.heads).toBe(1);
+    watch.repoChanged('a');
+    await w.pass(PR_STILL_MS);
+    expect(w.heads).toBe(2);
+    watch.turnEnded('a');
+    await w.pass(1);
+    expect(w.heads).toBe(3);
+    // A folder nobody watches: its slow check.
+    await w.pass(PR_HEAD_MS);
+    expect(w.heads).toBe(4);
+  });
+
+  it('keeps no answer without a branch, which may be a git that failed', async () => {
+    const { w } = world(['a']);
+    w.head = null;
+    await w.pass(1);
+    const once = w.heads;
+    for (let i = 0; i < 3; i++) await w.pass(PR_STILL_MS * 5);
+    expect(w.heads).toBe(once + 3);
+  });
+
+  it('asks again when the repo changed while git was answering', async () => {
+    const { w, watch } = world(['a']);
+    const looking = watch.tick();
+    watch.repoChanged('a');
+    await looking;
+    await w.pass(PR_STILL_MS);
+    expect(w.heads).toBe(2);
   });
 
   it('stops asking for a while without gh, or at a rate limit', async () => {

@@ -117,7 +117,11 @@ const git = new GitService(undefined, undefined, undefined, (cwd) =>
 // Git panel refreshes: when a flight's repo changes on disk, and whenever Claude finishes a turn.
 const gitWatch = new GitWatch(
   (cwd) => git.root(cwd),
-  (flightId) => registry.announce({ type: 'git-changed', flightId }),
+  (flightId) => {
+    // Its branch may be another one now, so git is asked again for its pull request (#780).
+    prWatch.repoChanged(flightId);
+    registry.announce({ type: 'git-changed', flightId });
+  },
   {
     // A repo can hold these (when the home folder is a repo); they change all the time.
     skip: [

@@ -14,6 +14,8 @@ export const PR_SOON_MS = 30_000;
 export const PR_STILL_MS = 2 * 60_000;
 /** A merged or closed pull request, which seldom changes, and a branch with none to look for. */
 export const PR_OVER_MS = 10 * 60_000;
+/** A folder whose branch nothing said has changed: git is asked again only this often (#780). */
+export const PR_HEAD_MS = 60 * 60_000;
 /** How long a branch that moved is looked at often, and one whose flight just ended a turn. */
 const MOVED_MS = 10 * 60_000;
 const TURN_MS = 2 * 60_000;
@@ -65,6 +67,8 @@ export function flightPr(pr: PrInfo, before: FlightPr | null | undefined, now: n
 const isOver = (state: FlightPr['state']) => state === 'merged' || state === 'closed';
 
 interface Look {
+  /** What git last said of the folder, and when; undefined to ask it again (#780). */
+  head: { value: PrBranch | null; folder: string; at: number } | undefined;
   /** When to look next. */
   due: number;
   branch: string | null;
@@ -117,10 +121,17 @@ export class PrWatch {
   turnEnded(flightId: string): void {
     const look = this.#looks.get(flightId);
     // One that fails keeps its wait: a repo that is not on GitHub is not asked every turn.
+    if (look) look.head = undefined;
     if (!look || look.failed > 0) return;
     const now = this.#now();
     look.due = Math.min(look.due, now);
     look.soonUntil = Math.max(look.soonUntil, now + TURN_MS);
+  }
+
+  /** Something in a flight's repo changed, its branch perhaps: git is asked at the next look. */
+  repoChanged(flightId: string): void {
+    const look = this.#looks.get(flightId);
+    if (look) look.head = undefined;
   }
 
   /** Look at the flights that are due, the longest waiting first, as many as there is room for. */
@@ -150,7 +161,15 @@ export class PrWatch {
   #lookOf(id: string): Look {
     let look = this.#looks.get(id);
     if (!look) {
-      look = { due: 0, branch: null, commit: null, soonUntil: 0, failed: 0, running: false };
+      look = {
+        head: undefined,
+        due: 0,
+        branch: null,
+        commit: null,
+        soonUntil: 0,
+        failed: 0,
+        running: false,
+      };
       this.#looks.set(id, look);
     }
     return look;
@@ -180,9 +199,28 @@ export class PrWatch {
     return Math.min(PR_SOON_MS * 2 ** look.failed, FAILED_MAX_MS);
   }
 
+  /** The branch a flight is on: git's last answer while nothing in its repo has changed. */
+  async #headOf(flight: FlightInfo, look: Look): Promise<PrBranch | null> {
+    const folder = flightRoot(flight);
+    const known = look.head;
+    if (known?.folder === folder && this.#now() - known.at < PR_HEAD_MS) return known.value;
+    const kept: NonNullable<Look['head']> = { value: null, folder, at: this.#now() };
+    // Set first: a change while git runs clears it again, so that answer is not kept.
+    look.head = kept;
+    try {
+      kept.value = await this.#head(folder);
+      // No repo, no branch, or git did not answer: which of them is not known, so ask again.
+      if (!kept.value && look.head === kept) look.head = undefined;
+    } catch (err) {
+      look.head = undefined;
+      throw err;
+    }
+    return kept.value;
+  }
+
   /** Look at one flight, and say when to look again. */
   async #look(flight: FlightInfo, look: Look): Promise<number> {
-    const head = await this.#head(flightRoot(flight));
+    const head = await this.#headOf(flight, look);
     const now = this.#now();
     const branch = head && !head.isDefault ? `${head.root}\0${head.branch}` : null;
     // Another branch: what the row showed was the last one's.

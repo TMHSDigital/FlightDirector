@@ -29,6 +29,7 @@ import {
   summarize,
 } from './flights.js';
 import { restartOptions, resumableRecords } from './resume.js';
+import { trace } from './trace.js';
 
 class FakePty implements PtyLike {
   pid = 1234;
@@ -486,6 +487,12 @@ describe('FlightRegistry', () => {
     const pty = new FakePty();
     pty.pid = 0;
     const late = new FlightRegistry(() => pty, { isDirectory: () => true, soon: (fn) => fn() });
+    // The detailed log has it once, and never a 0 (#784).
+    const logged: [string, unknown][] = [];
+    const info = vi.spyOn(trace, 'info').mockImplementation((_c, e, _ids, data) => {
+      const d = (typeof data === 'function' ? data() : data) as { pid?: number } | undefined;
+      logged.push([e, d?.pid]);
+    });
     late.create(CWD);
     expect(late.list()[0]?.pid).toBe(0);
     pty.pid = 4321;
@@ -494,6 +501,12 @@ describe('FlightRegistry', () => {
     registry.create(CWD);
     ptys[0]?.emitData('x');
     expect(registry.list()[0]?.pid).toBe(1234);
+    expect(logged.filter(([e]) => e === 'started' || e === 'process')).toEqual([
+      ['started', undefined],
+      ['process', 4321],
+      ['started', 1234],
+    ]);
+    info.mockRestore();
   });
 
   it('keeps flights that Windows ends at sign-out for Resume, and no crash (#713)', async () => {

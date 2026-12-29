@@ -810,7 +810,8 @@ export class FlightRegistry {
     trace.info('flights', 'started', { flightId: id }, () => ({
       cwd,
       args,
-      pid: pty.pid,
+      // On Windows known only later: 'process', below.
+      ...(pty.pid ? { pid: pty.pid } : {}),
       name: options.name ?? null,
       role: options.role ?? null,
       worktree: options.worktree?.branch ?? null,
@@ -953,6 +954,7 @@ export class FlightRegistry {
         this.#pushList(flight);
       }
       const parsed = loopTime.terminalWrite(id, data.length);
+        trace.info('flights', 'process', { flightId: id }, () => ({ pid: pty.pid }));
       loopTime.time('terminal output', () =>
         term.write(data, () => {
           parsed();
@@ -1228,7 +1230,7 @@ export class FlightRegistry {
       info.remote = remote;
       this.#sayRemote(flight, remote);
     }
-    trace.info('flights', 'waking', { flightId: info.id }, () => ({ pid: pty.pid }));
+    trace.info('flights', 'waking', { flightId: info.id }, () => (pty.pid ? { pid: pty.pid } : {}));
     this.#wire(flight, pty);
     this.#later(() => this.#lookAwake(flight, pty), LOOK_MS);
     this.#pushList(flight);

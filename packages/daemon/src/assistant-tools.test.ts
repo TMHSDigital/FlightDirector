@@ -1,4 +1,4 @@
-import type { FlightInfo, MissionInfo, PermissionCard } from '@fd/shared';
+import type { FlightInfo, GitSummary, MissionInfo, PermissionCard } from '@fd/shared';
 import { SIGN_IN_UNKNOWN } from '@fd/shared';
 import { describe, expect, it } from 'vitest';
 import {
@@ -219,6 +219,34 @@ describe('the Assistant tools', () => {
     expect((await run('flight_detail', { flight: 'a' })).json).not.toHaveProperty('gitNote');
     expect((await run('flight_detail', { flight: 'a' })).json.output).toHaveLength(3);
     expect(DETAIL_LINES.default).toBe(40);
+  });
+
+  it('flight_detail gives three commits where none are ahead, and little of each (#785)', async () => {
+    const commits = Array.from({ length: 20 }, (_, i) => ({
+      sha: `${i}`.padStart(40, 'a'),
+      short: `a${i}`,
+      author: 'Jane Doe',
+      time: i,
+      subject: `change ${i}`,
+    }));
+    const detail = async (ahead: boolean) => {
+      const git = { root: 'C:\\work\\shop', base: 'origin/main', ahead, commits };
+      const s = services({ gitGlance: async () => ({ git: git as unknown as GitSummary }) });
+      return (await run('flight_detail', { flight: 'a' }, s)).json.git;
+    };
+    expect(await detail(false)).toMatchObject({
+      base: 'origin/main',
+      commits: [
+        { short: 'a0', subject: 'change 0' },
+        { short: 'a1', subject: 'change 1' },
+        { short: 'a2', subject: 'change 2' },
+      ],
+    });
+    const ahead = await detail(true);
+    expect(ahead.commits).toHaveLength(20);
+    expect(Object.keys(ahead.commits[0])).toEqual(['short', 'subject']);
+    // The panel's own summary is left as it is.
+    expect(commits[0]).toHaveProperty('sha');
   });
 
   it('refuses wrong arguments and unknown ids as errors the model can read', async () => {

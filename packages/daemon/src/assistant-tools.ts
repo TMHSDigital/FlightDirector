@@ -8,6 +8,7 @@ import {
   FlightId,
   type FlightInfo,
   FlightStatus,
+  type GitSummary,
   type IssueList,
   type LaunchesState,
   MISSION_OVER_PHASES,
@@ -41,6 +42,18 @@ import { isInside } from './path-list.js';
 export function planDigest(plan: MissionPlan): string {
   return createHash('sha256').update(JSON.stringify(plan)).digest('hex');
 }
+
+/** How many commits flight_detail gives of a branch that has none of its own (#785). */
+const RECENT = 3;
+
+/** The panel's summary with less of each commit, and few where none are the branch's own. */
+const shortCommits = (git: GitSummary) => ({
+  ...git,
+  commits: (git.ahead ? git.commits : git.commits.slice(0, RECENT)).map(({ short, subject }) => ({
+    short,
+    subject,
+  })),
+});
 
 /** How many lines of a flight's output flight_detail gives: by default, and at most. */
 export const DETAIL_LINES = { default: 40, max: 200 } as const;
@@ -87,7 +100,7 @@ export const ASSISTANT_TOOLS = [
   },
   {
     name: 'flight_detail',
-    description: `One flight in full: its status, what it waits on, the files it edited, the last lines of its terminal (lines, ${DETAIL_LINES.default} by default, at most ${DETAIL_LINES.max}), and its repo's git summary (branch, changed files, commits ahead of the base). flight is an id from app_status.`,
+    description: `One flight in full: its status, what it waits on, the files it edited, the last lines of its terminal (lines, ${DETAIL_LINES.default} by default, at most ${DETAIL_LINES.max}), and its repo's git summary (branch, changed files, and commits: those ahead of the base, or with ahead false the newest ${RECENT} of the branch). flight is an id from app_status.`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -390,7 +403,7 @@ export async function callAssistantTool(
         task: flight.task ?? null,
         filesEdited: flight.touched ?? [],
         output,
-        git,
+        git: git && shortCommits(git),
         ...(note ? { gitNote: note } : {}),
       });
     }

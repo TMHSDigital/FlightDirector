@@ -34,12 +34,12 @@ Eight sessions today means eight windows, each costing memory and screen space, 
 
 1. **Say what you want.** Pick a repo and write the goal, or start from one of twelve templates (a full audit, the open issues, a new feature, more tests, the docs, a security review, and more).
 2. **Approve the plan.** The Flight Director reads the repo and proposes a crew: each member with its task and the files it owns. Nothing starts until you approve, and only the plan you read is approved.
-3. **Answer only what needs you.** Each member works in its own git worktree on its own branch and cannot edit a file another member owns. When one needs a permission, a card shows you the whole command.
+3. **Answer only what needs you.** Each member works in its own git worktree on its own branch and cannot edit a file another member owns. When one needs a permission, a card in the middle of the board shows you the whole command.
 4. **It lands.** The Director merges the crew's work, runs the tests, and moves your branch forward: fast-forward only, never pushed. Then it removes the crew's worktrees and branches, and every step stays in the mission's log.
 
 ## Flights: your own sessions side by side
 
-![The board: four flights in tiles. billing-service needs you (red), with its permission card under Waiting on you at the top of the flight list, and the other three are working. The side panel shows the focused flight's Git view.](docs/images/board.png)
+![The board: four flights in tiles. billing-service needs you (red), with a line under Waiting on you at the top of the flight list, and the other three are working. The side panel shows the focused flight's Git view.](docs/images/board.png)
 
 - **You always know who needs you.** A flight that stops to ask turns red and raises a Windows toast. `Ctrl+Alt+F12` jumps to it from any app, and `Ctrl+Alt+F10` takes you back to the flight you were on.
 - **Tiles your way.** 1, 2, 4, or 8 tiles, or your own layout. Drag, split, and tab them, or pop one out to another monitor.
@@ -57,15 +57,15 @@ Eight sessions today means eight windows, each costing memory and screen space, 
 - **Full is yours to turn on.** Off by default, behind a warning you must tick, it lets the Assistant act as you, except that stopping or closing a flight that waits on you still asks. It is dangerous, since anything it reads could steer it, and each run starts Limited again until you keep Full.
 - **Reach it from Claude Duet.** Turn on **Reachable from Claude Duet** in Settings, Assistant, and ask it what needs you from Claude Duet, claude.ai, or the Claude app while you are away. It tells you what each waiting flight asks and passes on your answers. Off by default; anyone signed in to your claude.ai account can reach it.
 - **Questions get cards too.** When Claude asks a question with options, you answer it on a card in the app or on your phone, as well as in its tile. A question, or something the Assistant needs your OK for, also opens in a window over the board once you stop typing; put it away and answer later from the sidebar.
-- **Everything it does is logged**, with the prompts it typed, in Settings, Assistant.
+- **Everything it does is logged**, with the prompts it typed, in Settings, Assistant log.
 
 <details>
 <summary><b>More screenshots</b></summary>
 
 | | |
 | --- | --- |
-| ![A permission card: the member api wants to run npm install refunds-kit, with Allow, Allow like this, and Deny, while its tile shows Claude's own prompt](docs/images/mission-permission.png) | ![The mission view after landing: the goal, the crew with each member's task and the files it owns, and the log, newest first](docs/images/mission-view.png) |
-| **A permission card.** Who wants to run what. Only you can answer. | **The mission view.** The goal, the crew, and a log of every step. |
+| ![Waiting on you, in the middle of the board: the member api wants to run npm install refunds-kit, what it did before, and Allow, Deny, and Allow like this](docs/images/mission-permission.png) | ![The mission view after landing: the goal, the crew with each member's task and the files it owns, and the log, newest first](docs/images/mission-view.png) |
+| **Waiting on you.** One card at a time: who wants to run what. Only you can answer. | **The mission view.** The goal, the crew, and a log of every step. |
 | ![Files view: the flight's folder as a tree with git colors, and a changed file open in the editor in a tile](docs/images/files.png) | ![Git panel: the worktree flight's branch, changes, and commits, with the diff of a changed file open beside the flight's terminal](docs/images/git.png) |
 | **Files.** The flight's folder with git colors, and a simple editor. | **Git.** Branch, changes, and commits, with a read-only diff. |
 | ![The same diff shown inline with Hide unchanged on: 27 unchanged lines folded away, leaving the dark theme the flight added](docs/images/diff-inline.png) | ![List view beside the side panel: every flight with its status, the start of its last message, its turns, and its actions](docs/images/list.png) |

@@ -6,9 +6,11 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ### Changed
 
+- **Waiting on you, one at a time.** What waits on you now opens in the middle of the board: one card with room to read it, what the flight did before, and the others in a list beside it. After an answer the next one comes up, and the buttons never move, so you can go through many without moving the mouse. A double click never answers two. Open it from **Waiting on you** in the flight list or with `Ctrl+Alt+P`; Esc brings the tiles back as they were (#770).
+- **Settings in five groups.** You, Flights, Assistant, Devices and apps, and FlightDirector, each with its pages as tabs. Settings opens where you left it, and the command palette now finds every setting too. Quick actions and the Assistant log have pages of their own (#769).
 - **One set of sizes for the whole app.** Buttons, text boxes, menus, tick boxes, headings, and the space between them now come from one scale, so things in one row line up and the same kind of button looks the same everywhere (#741, #742, #752, #753, #754, #755, #763, #772).
 - **Flights that matter come first, in the same order everywhere.** The list sorted by status, the list view, the switcher, missions, and "next flight" go by: needs you, crashed or stopped, done, working, then the rest (#739).
-- **Room for your flights in a low window.** The list always keeps about three flights in sight. Waiting cards give way first, their buttons stay in sight while the text scrolls, and "1 more below" goes to the next card. What a command may do ("deletes or overwrites") now stands above it (#730, #733).
+- **Room for your flights in a low window.** The list always keeps about three flights in sight. What waits on you takes one short line each. What a command may do ("deletes or overwrites") now stands above it (#730, #733).
 - **Status chips are a dot and a number,** so they all fit in the flight list. Hover for the name (#749).
 - **Start notices come one at a time,** with Previous and Next, and a long list of flights to resume scrolls by itself, so the window never does. On a phone that list is on Flights, the first screen (#736, #747).
 - **Settings, Assistant** starts with what it may do. There is one Restart button, at the top, only while a change waits for it (#743).

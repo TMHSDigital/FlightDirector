@@ -61,6 +61,7 @@ import { surviveStrayErrors } from './stray-errors.js';
 import { trace } from './trace.js';
 import { TranscriptTokens } from './transcript-tokens.js';
 import { treeKills } from './tree-kill.js';
+import { USAGE_LINE_FILE, UsageStore } from './usage.js';
 import { WindowBridge } from './window-bridge.js';
 import { WorktreeRepoStore, WorktreeService } from './worktrees.js';
 
@@ -84,10 +85,11 @@ const token = generateToken();
 let daemonUrl = '';
 // Looked up once: the daemon's PATH does not change while it runs.
 const preflight = runPreflight();
+const hooksDir = path.join(dataDir ?? path.join(os.tmpdir(), 'FlightDirector'), 'hooks');
 const registry = new FlightRegistry(
   createClaudeSpawner({
     daemonUrl: () => daemonUrl,
-    hooksDir: path.join(dataDir ?? path.join(os.tmpdir(), 'FlightDirector'), 'hooks'),
+    hooksDir,
     // The plan's usage (#640): on unless the user turned it off, as the daemon holds the settings.
     statusLine: () => settings.held()?.usageStatusLine !== false,
   }),
@@ -330,6 +332,7 @@ const server = createDaemonServer(token, {
   window: windowBridge,
   phone,
   apps,
+  usage: new UsageStore(path.join(hooksDir, USAGE_LINE_FILE)),
   // Electron main says where the built UI is; the phone listener serves it as the phone page.
   phoneUiDir: process.env.FD_UI_DIR ?? null,
   assistantLog,

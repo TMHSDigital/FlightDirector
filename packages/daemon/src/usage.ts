@@ -1,5 +1,6 @@
 // The plan's usage windows as flights' status lines report them (docs/SPEC.md, Plan usage; #640).
 // Only the newest reading is kept, in memory: the windows are the account's, whichever flight said.
+import { writeFile } from 'node:fs/promises';
 import type http from 'node:http';
 import { type PlanUsage, usageFromStatusLine, usageLine } from '@fd/shared';
 import { readBody } from './http-body.js';
@@ -8,9 +9,31 @@ import type { Services } from './routes/types.js';
 /** A status line's input is a few kilobytes: its session, folders, model, and the windows. */
 export const MAX_STATUS_LINE_BODY = 64 * 1024;
 
+/** In the hooks folder: when the last answer was given, in seconds, and the answer (#779). */
+export const USAGE_LINE_FILE = 'usage-line.txt';
+
 export class UsageStore {
+  /** The file flights' status lines read before they post; null keeps none. */
+  readonly #file: string | null;
+  #writing = false;
   #usage: PlanUsage | null = null;
   readonly #listeners = new Set<(usage: PlanUsage | null) => void>();
+
+  constructor(file: string | null = null) {
+    this.#file = file;
+  }
+
+  /**
+   * Leave the line just answered for the other flights' status lines (#779). None is left before
+   * a flight has reported the windows, so the first report is not held up by a minute. A write
+   * that fails changes nothing: the next status line posts again.
+   */
+  async keepLine(line: string, now: number): Promise<void> {
+    if (this.#file === null || line === '' || this.#writing) return;
+    this.#writing = true;
+    await writeFile(this.#file, `${Math.floor(now / 1000)}\n${line}\n`).catch(() => {});
+    this.#writing = false;
+  }
 
   /** The newest reading, or null before any flight has reported one. */
   usage(): PlanUsage | null {
@@ -59,5 +82,8 @@ export async function handleStatusLine(
   const reading = usageFromStatusLine(input, now);
   if (reading) services.usage.record(reading);
   res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
-  res.end(usageLine(services.usage.usage(), now));
+  const line = usageLine(services.usage.usage(), now);
+  // Only an answer to new numbers, or a flight with none could keep the others from telling theirs.
+  if (reading) void services.usage.keepLine(line, now);
+  res.end(line);
 }

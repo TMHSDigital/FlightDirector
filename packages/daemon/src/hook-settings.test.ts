@@ -1,9 +1,18 @@
-import { describe, expect, it } from 'vitest';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterAll, describe, expect, it } from 'vitest';
 import { HTTP_HOOK_EVENTS, hookSettings } from './hook-settings.js';
+import { USAGE_LINE_FILE, UsageStore } from './usage.js';
+
+/** Git Bash, which Claude Code runs a status line's command with. */
+const BASH = 'C:\\Program Files\\Git\\bin\\bash.exe';
 
 describe('hookSettings', () => {
   const url = 'http://127.0.0.1:51234/hooks/0b0e-flight';
   const settings = hookSettings(url);
+  const USAGE = "C:\\it's here\\usage-line.txt";
 
   it('sends every status event to the flight URL over http, token from the environment', () => {
     for (const event of HTTP_HOOK_EVENTS.filter((e) => e !== 'PermissionRequest')) {
@@ -95,24 +104,47 @@ describe('hookSettings', () => {
 
   it("turns Claude Code's dictation on only when asked, and says nothing of it otherwise (#698)", () => {
     expect(settings).not.toHaveProperty('voice');
-    expect(hookSettings(url, true, true)).not.toHaveProperty('voice');
-    const { voice, ...rest } = hookSettings(url, true, true, true);
+    expect(hookSettings(url, true, USAGE)).not.toHaveProperty('voice');
+    const { voice, ...rest } = hookSettings(url, true, USAGE, true);
     expect(voice).toEqual({ enabled: true, mode: 'tap' });
-    expect(rest).toEqual(hookSettings(url, true, true));
+    expect(rest).toEqual(hookSettings(url, true, USAGE));
   });
 
   it("adds the status line that reports the plan's usage only when asked (#640)", () => {
     expect(settings.statusLine).toBeUndefined();
-    const line = hookSettings(url, false, true).statusLine;
+    const line = hookSettings(url, false, USAGE).statusLine;
     expect(line?.type).toBe('command');
     expect(line?.command).toContain('"$FD_DAEMON_URL/status-line/$FD_FLIGHT_ID"');
     expect(line?.command).toContain('--data-binary @-');
     expect(line?.command).toMatch(/; exit 0$/);
   });
 
+  describe.runIf(existsSync(BASH))('a status line of the last minute (#779)', () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "it's a "));
+    afterAll(() => rmSync(dir, { recursive: true, force: true }));
+    const file = path.join(dir, USAGE_LINE_FILE);
+    const command = hookSettings(url, false, file).statusLine?.command ?? '';
+    /** What the command prints when no daemon answers, so only what it finds in the file. */
+    const printed = () => {
+      const env = { ...process.env, FD_DAEMON_URL: 'http://127.0.0.1:9', FD_FLIGHT_ID: 'x' };
+      return spawnSync(BASH, ['-c', command], { input: '{}', env, encoding: 'utf8' }).stdout;
+    };
+    const LINE = 'Plan usage: Weekly 41%, 5-hour 24%';
+
+    it('is printed from the file, and an older, missing, or broken one is not', async () => {
+      expect(printed()).toBe('');
+      await new UsageStore(file).keepLine(LINE, Date.now());
+      expect(printed()).toBe(`${LINE}\n`);
+      await new UsageStore(file).keepLine(LINE, Date.now() - 61_000);
+      expect(printed()).toBe('');
+      writeFileSync(file, 'not a time\nand a line\n');
+      expect(printed()).toBe('');
+    });
+  });
+
   it('never writes the token into the file', () => {
     expect(JSON.stringify(settings)).not.toMatch(/Bearer [^$]/);
     expect(JSON.stringify(hookSettings(url, true))).not.toMatch(/Bearer [^$]/);
-    expect(JSON.stringify(hookSettings(url, true, true))).not.toMatch(/Bearer [^$]/);
+    expect(JSON.stringify(hookSettings(url, true, USAGE))).not.toMatch(/Bearer [^$]/);
   });
 });

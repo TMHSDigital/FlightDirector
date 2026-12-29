@@ -103,7 +103,7 @@ export function createDaemonServer(token: string, withoutDefaults: DaemonService
       }),
     asks: given.asks ?? new AssistantAsks(),
     questions: given.questions ?? new QuestionDesk(),
-    usage: new UsageStore(),
+    usage: given.usage ?? new UsageStore(),
     assistantLog: given.assistantLog ?? new AssistantLog(null),
     work: new AssistantWork({
       flights: () => given.registry.list(),

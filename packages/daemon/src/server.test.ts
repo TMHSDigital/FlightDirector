@@ -57,6 +57,7 @@ import {
 import { answerFailure, createDaemonServer, FIXED_ROUTE_METHODS, traceRequest } from './server.js';
 import { SignInWatch } from './sign-in.js';
 import { trace } from './trace.js';
+import { UsageStore } from './usage.js';
 import { WorktreeRepoStore, WorktreeService } from './worktrees.js';
 import { WS_OPTIONS } from './ws-server.js';
 
@@ -329,6 +330,19 @@ describe('POST /status-line/<flight> (#640)', () => {
     // Input with no windows (an API key, the first reply not in yet) keeps the last reading.
     const plain = await call('POST', `/status-line/${flight.id}`, { model: {} }, own);
     expect(await plain.text()).toBe('Plan usage: Weekly 81%, 5-hour 24%');
+  });
+
+  it('leaves its answer to new numbers for the other flights, and to nothing else (#779)', async () => {
+    const flight = registry.create(previous.cwd);
+    const own = hookTokens.get(flight.id) ?? '';
+    const kept = vi.spyOn(UsageStore.prototype, 'keepLine');
+    const soon = Math.floor(Date.now() / 1000) + 3600;
+    const windows = { five_hour: { used_percentage: 24, resets_at: soon } };
+    await call('POST', `/status-line/${flight.id}`, { model: {} }, own);
+    expect(kept).not.toHaveBeenCalled();
+    await call('POST', `/status-line/${flight.id}`, { rate_limits: windows }, own);
+    expect(kept).toHaveBeenCalledWith(expect.stringMatching(/5-hour 24%/), expect.any(Number));
+    kept.mockRestore();
   });
 });
 

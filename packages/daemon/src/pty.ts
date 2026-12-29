@@ -7,6 +7,7 @@ import { assistantNotes, boardMcpConfig, hookSettings } from './hook-settings.js
 import { resolveClaudeSpawn } from './resolve-claude.js';
 import { AUTH_LOGIN_ARGS } from './sign-in.js';
 import { withTreeKill } from './tree-kill.js';
+import { USAGE_LINE_FILE } from './usage.js';
 
 export interface ClaudeSpawnerOptions {
   /** The daemon's base URL, e.g. http://127.0.0.1:51234. Known once the server listens. */
@@ -80,7 +81,12 @@ export function createClaudeSpawner({
     writeFileSync(
       settingsFile,
       JSON.stringify(
-        hookSettings(`${base}/hooks/${flightId}`, board, statusLine(), voice),
+        hookSettings(
+          `${base}/hooks/${flightId}`,
+          board,
+          statusLine() ? path.join(hooksDir, USAGE_LINE_FILE) : null,
+          voice,
+        ),
         null,
         2,
       ),

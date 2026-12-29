@@ -26,6 +26,7 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ### Fixed
 
+- The plan's usage is reported about once a minute for all flights together, not after every message of each one, so fewer programs start while flights work. What is shown can be up to a minute old (#779).
 - The pulsing dot of a working flight no longer makes the window draw 60 times a second; it costs less than half the CPU it did (#778).
 - **Browsers and tests that flights start stay at low priority.** Some programs raise their own priority, browsers above all, and so took the CPU from your programs. With **Run what flights start at low priority** on, Windows now keeps them low (#771).
 - A flight's CPU, and the check for programs still running before it goes to sleep, now count what its commands start through Git Bash (#771).

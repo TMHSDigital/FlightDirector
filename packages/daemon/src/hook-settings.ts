@@ -97,11 +97,29 @@ const SESSION_START_COMMAND =
 // The plan's usage windows (#640): Claude Code gives a status line command its session's
 // rate_limits on stdin, so this posts that to the daemon the same way, and prints the daemon's
 // answer (one line of usage) as the status line. It prints nothing when the daemon does not answer.
-const STATUS_LINE_COMMAND =
+const STATUS_LINE_POST =
   "curl -s -m 2 --noproxy '*' -X POST -H " +
   '"Authorization: Bearer $FD_TOKEN" ' +
   '-H "Content-Type: application/json" --data-binary @- ' +
   '"$FD_DAEMON_URL/status-line/$FD_FLIGHT_ID" 2>/dev/null; exit 0';
+
+/** How old the daemon's last answer may be before a status line posts again, in seconds (#779). */
+export const USAGE_LINE_AGE_S = 60;
+
+/**
+ * Claude Code runs the status line after nearly every message, and the windows are the account's,
+ * the same in every flight. So the daemon leaves its answer in `file` with the time (usage.ts), and
+ * while that is under a minute old the shell prints it by itself, with no program started. A shell
+ * without EPOCHSECONDS (bash before 5), or no readable file, posts as ever.
+ */
+function statusLineCommand(file: string): string {
+  const quoted = `'${file.replaceAll('\\', '/').replaceAll("'", "'\\''")}'`;
+  return (
+    `{ read -r at; read -r line; } 2>/dev/null <${quoted}; ` +
+    `if [ "\${at:-0}" -gt "$((\${EPOCHSECONDS:-9999999999} - ${USAGE_LINE_AGE_S}))" ] 2>/dev/null; ` +
+    `then printf '%s\\n' "$line"; exit 0; fi; ${STATUS_LINE_POST}`
+  );
+}
 
 /**
  * Hook settings for one flight. `url` is the flight's hook endpoint. The token is not in it:
@@ -110,7 +128,8 @@ const STATUS_LINE_COMMAND =
 export function hookSettings(
   url: string,
   board = false,
-  statusLine = false,
+  /** Where the daemon keeps its last answer, when the flight has the status line. */
+  usageFile: string | null = null,
   voice = false,
 ): HookSettings {
   const http: HookHandler = {
@@ -137,8 +156,8 @@ export function hookSettings(
     hooks,
     // A member reads and posts to its own constellation's board without a prompt each time.
     ...(board ? { permissions: { allow: [`mcp__${BOARD_SERVER}`] } } : {}),
-    ...(statusLine
-      ? { statusLine: { type: 'command' as const, command: STATUS_LINE_COMMAND } }
+    ...(usageFile !== null
+      ? { statusLine: { type: 'command' as const, command: statusLineCommand(usageFile) } }
       : {}),
     // Claude Code's own dictation for the Assistant (#698): a tap of Space starts it, the next
     // sends. Nothing is written when it is off, so the user's own /voice holds as ever.

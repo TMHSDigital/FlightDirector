@@ -80,6 +80,7 @@ export interface DaemonServices extends MissionBase {
   assistantLog?: AssistantLog;
   /** Question cards (questions.ts, #637); a fresh desk when omitted. */
   questions?: QuestionDesk;
+  usage?: UsageStore | undefined;
   /** Where each flight's activity record goes (flight-record.ts, #517); none kept when omitted. */
   activityDir?: string | null;
   /** Asks Electron main to look at or use the window (window-bridge.ts); none above when omitted. */

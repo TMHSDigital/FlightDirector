@@ -866,10 +866,20 @@ describe('startMission', () => {
     });
     await startMission({ ...s, repoDefaults }, { repo, goal: 'x', name: 'Briefed' }, create);
     const director = created.at(-1);
+    expect(director?.options.args ?? []).toEqual([]);
     expect(director?.options.prompt).toContain(
       'From the user, for every mission in this repo: Run the checkout tests before landing.',
     );
     expect(isInside(director?.cwd as string, path.join(trees, 'My Shop'))).toBe(true);
+    // Without the user's MCP servers (#777): the Director, and through the record its members.
+    await repoDefaults.set(key, { worktreeRoot: trees, noMcp: true });
+    const args = ['--model', 'opus'];
+    await startMission({ ...s, repoDefaults }, { repo, goal: 'x', name: 'Lean', args }, create);
+    expect(created.at(-1)?.options.args).toEqual([...args, '--strict-mcp-config']);
+    expect(s.missions.list().find((m) => m.name === 'Lean')?.args).toEqual([
+      ...args,
+      '--strict-mcp-config',
+    ]);
     // A repo with none: the brief and the worktree folder as before.
     const other = services();
     await startMission(other.s, { repo, goal: 'x', name: 'Plain' }, other.create);

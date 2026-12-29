@@ -18,13 +18,16 @@ import { sayWords, spokenName } from './card-speech.js';
 import { scrubSecrets } from './diagnostics.js';
 import { startFlight } from './flight-start.js';
 import { missionList } from './mission-start.js';
+import { newFlightArgs } from './repo-defaults.js';
 import type { Services } from './routes/types.js';
 
 /** Requests kept, over all apps, to tell one sent again from a new one. */
 const KEPT = 200;
 
 type Needs = Parameters<typeof missionList>[0] &
-  Pick<Services, 'registry' | 'recent' | 'assistant'> & { apps: Pick<Services['apps'], 'secret'> };
+  Pick<Services, 'registry' | 'recent' | 'assistant' | 'git' | 'repoDefaults'> & {
+    apps: Pick<Services['apps'], 'secret'>;
+  };
 type Ask<Do extends AppSteer['do']> = Extract<AppSteer, { do: Do }>;
 
 interface Outcome {
@@ -179,7 +182,8 @@ export class AppSteering {
     };
     try {
       // What + Flight does with a folder: the user's own defaults, and no worktree.
-      const options = text === undefined ? {} : { prompt: text };
+      const args = await newFlightArgs(this.#services, folder.path);
+      const options = { ...(args.length ? { args } : {}), ...(text ? { prompt: text } : {}) };
       const flight = await startFlight({ registry, recent }, folder.path, options, {
         still,
         take: () => {},

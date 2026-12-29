@@ -4,6 +4,10 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+### Added
+
+- **Start flights without your MCP servers.** A choice in the Launch dialog, and in Settings, Repos for every flight in a repo. Claude Code starts all your MCP servers for each flight; without them a flight has a few programs instead of about 20, takes less memory, and can't use their tools. Off unless you turn it on (#777).
+
 ### Changed
 
 - **Terminals take much less of the CPU while flights work.** They are drawn with the graphics card: five working flights on screen took about a third of what they did. Letters sit a little closer together. Settings, Font size has a switch for it (#774).

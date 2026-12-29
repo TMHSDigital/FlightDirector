@@ -136,6 +136,8 @@ describe('repoDefaultsFrom', () => {
       mode: 'auto',
       base: 'develop',
     });
+    expect(repoDefaultsFrom({ ...empty, noMcp: true })).toEqual({ noMcp: true });
+    expect(repoSummary({ noMcp: true })).toBe('without your MCP servers');
     expect(repoDefaultsFrom({ ...empty, base: '-x' })).toMatch(/not a valid branch name/);
     expect(repoDefaultsFrom({ ...empty, cap: '0' })).toMatch(/whole number/);
     expect(repoDefaultsFrom({ ...empty, instructions: 'x'.repeat(4001) })).toMatch(/at most 4000/);

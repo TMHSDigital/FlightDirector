@@ -167,7 +167,8 @@ describe('worktreeRootFor', () => {
   });
 
   it('counts a store that cannot be read as none', async () => {
-    const broken = { forRepo: async () => Promise.reject(new Error('busy')) };
+    const busy = async () => Promise.reject(new Error('busy'));
+    const broken = { forRepo: busy, list: busy };
     const errors: unknown[] = [];
     const log = console.error;
     console.error = (...args: unknown[]) => void errors.push(args);

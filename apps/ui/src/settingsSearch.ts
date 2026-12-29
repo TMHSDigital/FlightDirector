@@ -131,7 +131,7 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
     page: 'repos',
     label: 'Repos',
     words:
-      'repo defaults base branch test command worktree folder instructions copy files env setup step install',
+      'repo defaults base branch test command worktree folder instructions copy files env setup step install mcp servers memory',
   },
   {
     page: 'rules',

@@ -20,6 +20,7 @@ import { recentFolder } from './recent.js';
 import {
   copyFilesFor,
   defaultsFor,
+  newFlightArgs,
   type RepoDefaultsSource,
   worktreeRootFor,
 } from './repo-defaults.js';
@@ -237,14 +238,18 @@ export function worktreeGone(flight: FlightInfo): string {
  * FlightError (or a RequestError) when it cannot.
  */
 export async function createFlight(
-  services: Pick<Services, 'registry' | 'recent' | 'settings' | 'worktrees' | 'worktreeRepos'> &
+  services: Pick<
+    Services,
+    'registry' | 'recent' | 'settings' | 'worktrees' | 'worktreeRepos' | 'git'
+  > &
     RepoDefaultsSource,
   body: CreateFlightRequest,
   /** What a request cannot say of itself: that the Assistant started it. */
   more: Pick<CreateOptions, 'startedBy'> = {},
 ): Promise<FlightInfo> {
   const { cwd, worktree: spec, ...asked } = body;
-  const options = { ...asked, ...more };
+  const args = await newFlightArgs(services, cwd, asked.args);
+  const options = { ...asked, ...more, ...(args.length ? { args } : {}) };
   if (!spec) return startFlight(services, cwd, options);
   // A worktree made for a flight that did not start is taken back out; the branch stays.
   return startInWorktree(

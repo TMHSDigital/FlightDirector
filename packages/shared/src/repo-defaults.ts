@@ -31,6 +31,8 @@ const repoDefaultsShape = {
   copyFiles: z.array(WorktreeFile).min(1).max(MAX_WORKTREE_FILES).optional(),
   /** What Claude runs first in each new worktree, such as `pnpm install` (#639). */
   setup: z.string().trim().min(1).max(MAX_REPO_SETUP).optional(),
+  /** New flights and missions here start without the user's own MCP servers (#777). */
+  noMcp: z.literal(true).optional(),
 };
 
 /**

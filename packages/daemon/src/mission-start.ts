@@ -10,9 +10,11 @@ import {
   type FlightInfo,
   type FlightRecord,
   landingBranch,
+  leavesOutMcp,
   MISSION_OVER_PHASES,
   type MissionInfo,
   missionName,
+  NO_MCP_FLAG,
   planOwners,
   planProblem,
   type Settings,
@@ -199,7 +201,9 @@ async function startNamed(
   };
   const worktreeRoot = await worktreeRootFor(s, repo);
   // The user's standing instructions for every mission in this repo (#511), whoever starts it.
-  const { instructions: repoStanding, setup } = await defaultsFor(s, repo);
+  const { instructions: repoStanding, setup, noMcp } = await defaultsFor(s, repo);
+  // Its Director and every member, as their other flags (#777).
+  if (noMcp && !leavesOutMcp(record.args)) record.args = [...record.args, NO_MCP_FLAG];
   // Nothing owns a worktree made for a Director that did not start, so it is taken back out, and
   // the landing branch made with it: left behind, it would turn a retry into "Name 2". The name
   // was free of branches before this start, so the branch is this start's own, with no work on

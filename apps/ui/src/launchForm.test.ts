@@ -131,6 +131,11 @@ describe('launch form helpers', () => {
       flights: [{ name: 'a', repoPath: 'C:\\a', claudeArgs: chrome }],
     };
     expect(rowsFromLaunch(saved, () => 1).shared.chrome).toBe(true);
+    expect(rowsFromLaunch(saved, () => 1).shared.noMcp).toBeUndefined();
+    const alone = argsFor('', '', [], false, true);
+    expect(alone).toEqual(['--strict-mcp-config']);
+    const without = { name: 'web', flights: [{ name: 'a', repoPath: 'C:\\a', claudeArgs: alone }] };
+    expect(rowsFromLaunch(without, () => 1).shared.noMcp).toBe(true);
     expect(flagValue(args, '--model')).toBe('opus');
     expect(flagValue(undefined, '--model')).toBe('');
   });

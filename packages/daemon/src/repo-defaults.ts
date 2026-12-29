@@ -2,7 +2,9 @@
 // folder, never in the repo. Keyed by the repo's root as git names it (8.3 short names written
 // long), compared the way Windows compares paths (any case).
 import {
+  leavesOutMcp,
   MAX_REPO_DEFAULTS,
+  NO_MCP_FLAG,
   noRepoDefaults,
   type RepoDefaults,
   RepoDefaultsEntry,
@@ -113,7 +115,7 @@ export class RepoDefaultsStore extends HeldJsonStore<RepoDefaultsState> {
 
 /** What finding a repo's defaults needs: the store, when the daemon has one. */
 export interface RepoDefaultsSource {
-  repoDefaults?: Pick<RepoDefaultsStore, 'forRepo'> | undefined;
+  repoDefaults?: Pick<RepoDefaultsStore, 'forRepo' | 'list'> | undefined;
 }
 
 /**
@@ -141,6 +143,23 @@ export async function worktreeRootFor(
   const own = (await defaultsFor(s, repo)).worktreeRoot;
   if (own) return own;
   return (await s.settings.get()).worktreeRoot;
+}
+
+/**
+ * The claude flags of a new flight in `folder`: those asked for, without the user's MCP servers
+ * when its repo's defaults say so (#777). Git is asked for the repo only when some repo's do.
+ */
+export async function newFlightArgs(
+  s: RepoDefaultsSource & { git: Pick<GitService, 'root'> },
+  folder: string,
+  asked: readonly string[] = [],
+): Promise<string[]> {
+  const args = [...asked];
+  if (leavesOutMcp(args)) return args;
+  const some = await s.repoDefaults?.list().catch(() => []);
+  if (!some?.some((r) => r.noMcp)) return args;
+  const repo = await canonicalRepo(s.git, folder);
+  return repo && (await defaultsFor(s, repo)).noMcp ? [...args, NO_MCP_FLAG] : args;
 }
 
 /** The files the repo whose root is `repo` lists for its new worktrees (#639). */

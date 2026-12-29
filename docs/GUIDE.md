@@ -349,6 +349,7 @@ Defaults for one repo. Launches and missions there start from them.
 - **Worktree folder.** Where this repo's worktrees go, if not where Settings, Worktrees says.
 - **Files to copy into new worktrees.** Files that git ignores, such as `.env`, one path a line. They are copied into each new worktree.
 - **Setup step for new worktrees.** Such as `pnpm install`. It goes first in the flight's first prompt, so Claude runs it. FlightDirector never does.
+- **Start without your MCP servers.** New flights and missions in this repo start none of your own MCP servers, nor those of plugins or your claude.ai connectors, which saves their memory and start time. The flights can't use those tools. A mission's own tools still work. Off unless you turn it on; the Launch dialog has it for one launch.
 - **Instructions for this repo's Director.** Added after the ones for every Director.
 
 ### Rules

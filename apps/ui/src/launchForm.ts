@@ -9,6 +9,7 @@ import {
   FlightTemplate,
   flagValue,
   flagValues,
+  leavesOutMcp,
   type PastConversation,
   PERMISSION_MODES,
   type SavedLaunch,
@@ -130,6 +131,8 @@ export interface Shared {
   addDirs?: readonly string[];
   /** Every flight may use Claude in Chrome (--chrome). */
   chrome?: boolean;
+  /** Every flight starts without the user's MCP servers (--strict-mcp-config, #777). */
+  noMcp?: boolean;
 }
 
 /** A default branch for a flight's worktree: flight/<name as a branch-safe slug>. */
@@ -169,8 +172,9 @@ export function argsFor(
   model: string,
   addDirs: readonly string[] = [],
   chrome = false,
+  noMcp = false,
 ): string[] {
-  return claudeFlags({ mode, model: model.trim(), addDirs, chrome });
+  return claudeFlags({ mode, model: model.trim(), addDirs, chrome, noMcp });
 }
 
 export { flagValue, flagValues };
@@ -206,6 +210,7 @@ export function rowsFromLaunch(
       model: flagValue(first?.claudeArgs, '--model'),
       addDirs: flagValues(first?.claudeArgs, '--add-dir'),
       ...(usesChrome(first?.claudeArgs) ? { chrome: true } : {}),
+      ...(leavesOutMcp(first?.claudeArgs) ? { noMcp: true } : {}),
     },
   };
 }
@@ -284,6 +289,7 @@ export function rowsFromFlights(
       model: flagValue(first?.args, '--model'),
       addDirs: flagValues(first?.args, '--add-dir'),
       ...(usesChrome(first?.args) ? { chrome: true } : {}),
+      ...(leavesOutMcp(first?.args) ? { noMcp: true } : {}),
     },
   };
 }
@@ -292,7 +298,7 @@ export function rowsFromFlights(
 export function templatesFrom(rows: readonly Row[], shared: Shared): FlightTemplate[] | string {
   const names = rows.map((r) => r.name.trim().toLowerCase());
   if (new Set(names).size !== names.length) return 'Each flight needs its own name.';
-  const args = argsFor(shared.mode, shared.model, shared.addDirs, shared.chrome);
+  const args = argsFor(shared.mode, shared.model, shared.addDirs, shared.chrome, shared.noMcp);
   const out: FlightTemplate[] = [];
   for (const r of rows) {
     const prompt = r.prompt ?? shared.prompt;

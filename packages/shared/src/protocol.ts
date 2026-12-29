@@ -57,10 +57,23 @@ const ALLOWED_CLAUDE_FLAGS = new Set(['--permission-mode', '--model', '--add-dir
 
 /**
  * Claude in Chrome for a flight (`claude --chrome`): it may drive the user's own Chrome through
- * the Claude in Chrome extension, with their sign-ins. The one allowed flag that takes no value;
- * the forms write it last. Never for a mission's flights.
+ * the Claude in Chrome extension, with their sign-ins. It takes no value; the forms write it
+ * after the others that do. Never for a mission's flights.
  */
 export const CHROME_FLAG = '--chrome';
+
+/**
+ * A flight without the user's own MCP servers (#777): Claude Code then uses only those of an
+ * --mcp-config, which only the daemon passes (a member's board). It takes no value, and loads
+ * nothing, so it is allowed though it is about config.
+ */
+export const NO_MCP_FLAG = '--strict-mcp-config';
+
+/** Whether a flight with these flags starts without the user's MCP servers. */
+export const leavesOutMcp = (args: readonly string[] | undefined): boolean =>
+  args?.includes(NO_MCP_FLAG) ?? false;
+
+const FLAGS_WITH_NO_VALUE: ReadonlySet<string> = new Set([CHROME_FLAG, NO_MCP_FLAG]);
 
 /** Whether a flight with these flags may use Claude in Chrome. */
 export const usesChrome = (args: readonly string[] | undefined): boolean =>
@@ -68,12 +81,12 @@ export const usesChrome = (args: readonly string[] | undefined): boolean =>
 
 /** Why `args` may not be passed to `claude`, or null if every flag is allowlisted. */
 export function claudeArgsError(args: readonly string[]): string | null {
-  let chrome = false;
+  const given = new Set<string>();
   for (let i = 0; i < args.length; i += 2) {
     const flag = args[i] as string;
-    if (flag === CHROME_FLAG) {
-      if (chrome) return `${CHROME_FLAG} is given twice`;
-      chrome = true;
+    if (FLAGS_WITH_NO_VALUE.has(flag)) {
+      if (given.has(flag)) return `${flag} is given twice`;
+      given.add(flag);
       // It takes no value: the next argument is the next flag.
       i -= 1;
       continue;
@@ -100,19 +113,21 @@ export function claudeArgsError(args: readonly string[]): string | null {
 
 /**
  * A flight's options as claude flags, the one way every form and tool writes them (#632): a
- * permission mode, a model, extra folders, and Claude in Chrome last, the one flag with no value.
+ * permission mode, a model, extra folders, and last the flags with no value.
  */
 export function claudeFlags(o: {
   mode?: string | undefined;
   model?: string | undefined;
   addDirs?: readonly string[] | undefined;
   chrome?: boolean | undefined;
+  noMcp?: boolean | undefined;
 }): string[] {
   return [
     ...(o.mode ? ['--permission-mode', o.mode] : []),
     ...(o.model ? ['--model', o.model] : []),
     ...(o.addDirs ?? []).flatMap((dir) => ['--add-dir', dir]),
     ...(o.chrome ? [CHROME_FLAG] : []),
+    ...(o.noMcp ? [NO_MCP_FLAG] : []),
   ];
 }
 

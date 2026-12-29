@@ -115,6 +115,12 @@ describe('claudeArgsError', () => {
     expect(claudeArgsError(['--chrome', '--mcp-config', 'x'])).toMatch(/not allowed/);
   });
 
+  it('takes --strict-mcp-config the same way (#777)', () => {
+    expect(claudeArgsError(['--strict-mcp-config', '--chrome', '--model', 'opus'])).toBeNull();
+    expect(claudeArgsError(['--strict-mcp-config', '--strict-mcp-config'])).toMatch(/twice/);
+    expect(claudeArgsError(['--strict-mcp-config', '--mcp-config', 'x'])).toMatch(/not allowed/);
+  });
+
   it('allows only the permission modes the dialogs offer (#172)', () => {
     for (const mode of ['manual', 'acceptEdits', 'auto', 'plan']) {
       expect(claudeArgsError(['--permission-mode', mode])).toBeNull();

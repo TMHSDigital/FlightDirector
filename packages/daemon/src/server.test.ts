@@ -3663,6 +3663,24 @@ describe('worktree launch and removal', () => {
     expect(plain).not.toHaveProperty('notCopied');
   });
 
+  it("starts a repo's flights without the user's MCP servers when its defaults say so (#777)", async () => {
+    const start = async (more: object = {}) =>
+      (await (await call('POST', '/flights', { cwd: repo, ...more })).json()).args;
+    expect(await start()).toEqual([]);
+    const defaults = { noMcp: true };
+    expect((await call('PUT', '/repo-defaults', { repo, defaults })).status).toBe(200);
+    expect(await start({ args: ['--model', 'opus'] })).toEqual([
+      '--model',
+      'opus',
+      '--strict-mcp-config',
+    ]);
+    expect(await start({ args: ['--strict-mcp-config'] })).toEqual(['--strict-mcp-config']);
+    const worktree = { branch: 'flight/no-mcp' };
+    expect(await start({ name: 'no-mcp', worktree })).toEqual(['--strict-mcp-config']);
+    expect((await call('PUT', '/repo-defaults', { repo, defaults: {} })).status).toBe(200);
+    expect(await start()).toEqual([]);
+  });
+
   it('refuses a listed file outside the repo or in .git when defaults are saved (#639)', async () => {
     for (const bad of [
       '../x',

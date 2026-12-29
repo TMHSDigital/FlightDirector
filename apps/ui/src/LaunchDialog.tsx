@@ -96,6 +96,7 @@ export function LaunchDialog({
   const [model, setModel] = useState('');
   const [addDirs, setAddDirs] = useState<string[]>([]);
   const [chrome, setChrome] = useState(false);
+  const [noMcp, setNoMcp] = useState(false);
   const [saveName, setSaveName] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -220,6 +221,7 @@ export function LaunchDialog({
     setModel(loaded.shared.model);
     setAddDirs([...(loaded.shared.addDirs ?? [])]);
     setChrome(loaded.shared.chrome ?? false);
+    setNoMcp(loaded.shared.noMcp ?? false);
   }, [initialFlights]);
 
   // Opened from the Mission button: start on a new mission. Only on open.
@@ -261,6 +263,7 @@ export function LaunchDialog({
       setModel('');
       setAddDirs([]);
       setChrome(false);
+      setNoMcp(false);
       setSaveName('');
       // On Mission, "New launch" is a new mission.
       if (kind === 'mission') openMission(newMission(null));
@@ -285,6 +288,7 @@ export function LaunchDialog({
     setModel(loaded.shared.model);
     setAddDirs([...(loaded.shared.addDirs ?? [])]);
     setChrome(loaded.shared.chrome ?? false);
+    setNoMcp(loaded.shared.noMcp ?? false);
     setSaveName(launch.name);
   };
 
@@ -309,7 +313,7 @@ export function LaunchDialog({
     setRows((old) => old.map((r) => (r.key === key ? { ...r, ...change } : r)));
 
   const templates = (which: readonly Row[]) =>
-    templatesFrom(which, { prompt, mode, model, addDirs, chrome });
+    templatesFrom(which, { prompt, mode, model, addDirs, chrome, noMcp });
 
   // Extra folders every flight may use (--add-dir), picked so the paths are absolute.
   const addExtraFolders = async () => {
@@ -864,6 +868,17 @@ export function LaunchDialog({
                   onChange={(e) => setChrome(e.target.checked)}
                 />
                 <span>Claude in Chrome</span>
+              </label>
+              <label
+                className="launch-wt launch-chrome"
+                title="Starts none of your own MCP servers for these flights, nor those of plugins or your claude.ai connectors (claude --strict-mcp-config), which saves their memory and start time. The flights cannot use those servers' tools. FlightDirector's own tools still work. Settings, Repos has the same choice for every flight in a repo."
+              >
+                <input
+                  type="checkbox"
+                  checked={noMcp}
+                  onChange={(e) => setNoMcp(e.target.checked)}
+                />
+                <span>Start without your MCP servers (their tools can't be used)</span>
               </label>
             </section>
 

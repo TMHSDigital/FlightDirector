@@ -26,6 +26,7 @@ export interface RepoForm {
   /** One path a line. */
   copyFiles: string;
   setup: string;
+  noMcp: boolean;
 }
 
 /** The form for a repo's saved defaults. */
@@ -39,6 +40,7 @@ export function repoForm(d: RepoDefaults): RepoForm {
     instructions: d.instructions ?? '',
     copyFiles: d.copyFiles?.join('\n') ?? '',
     setup: d.setup ?? '',
+    noMcp: d.noMcp ?? false,
   };
 }
 
@@ -92,6 +94,7 @@ export function repoDefaultsFrom(f: RepoForm): RepoDefaults | string {
     ...(instructions ? { instructions } : {}),
     ...(copyFiles.length ? { copyFiles } : {}),
     ...(setup ? { setup } : {}),
+    ...(f.noMcp ? { noMcp: true as const } : {}),
   };
 }
 
@@ -105,6 +108,7 @@ export function repoSummary(d: RepoDefaults): string {
     d.worktreeRoot ? `worktrees in ${d.worktreeRoot}` : null,
     d.copyFiles ? `copies ${d.copyFiles.length} path${d.copyFiles.length === 1 ? '' : 's'}` : null,
     d.setup ? `setup: ${d.setup}` : null,
+    d.noMcp ? 'without your MCP servers' : null,
     d.instructions ? 'Director instructions' : null,
   ].filter(Boolean);
   return parts.length ? parts.join(', ') : 'No defaults';
@@ -274,6 +278,17 @@ export function RepoDefaultsSettings({ launches, shown }: { launches: LaunchApi;
             placeholder="For example: pnpm install"
             onChange={(e) => set({ setup: e.target.value })}
           />
+        </label>
+        <label
+          className="row"
+          title="New flights and missions in this repo start none of your own MCP servers, nor those of plugins or your claude.ai connectors (claude --strict-mcp-config), which saves their memory and start time. They cannot use those servers' tools. FlightDirector's own tools, such as a mission's board, still work."
+        >
+          <input
+            type="checkbox"
+            checked={f.noMcp}
+            onChange={(e) => set({ noMcp: e.target.checked })}
+          />
+          <span>Start without your MCP servers (their tools can't be used)</span>
         </label>
         <label
           className="settings-field"

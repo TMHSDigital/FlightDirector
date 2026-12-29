@@ -4,6 +4,12 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+- **Permission prompts now really wait for you.** In a flight that otherwise asks nothing, Claude Code gives you two minutes for some permissions, such as a removal its safety check stops, and then blocks the call. FlightDirector was meant to stop that countdown since 1.33.0, but in the installed app it never did: Claude Code draws its prompts slightly differently there, and FlightDirector did not recognize them. Now it does, and it stops the countdown of such a removal even when it cannot read the prompt. The prompt waits until you answer, or for the time you chose in **Settings**, Claude Code (#718).
+- **A flight keeps its pull request on its row when git is slow.** On a very busy disk the pull request could vanish for a few minutes, and if its checks failed just then, you were not told (#782).
+- **The Assistant is told which prompt a report is about.** Its reports now quote the first words of the prompt, and say whether a prompt that was never sent was cancelled, or the turn it waited for was stopped or failed (#783).
+- **The Assistant reads less.** Looking at a flight no longer hands it the project's last 20 commits each time, only the newest three (#785).
+- The detailed log has each flight's real process id, where it said 0 (#784).
+
 ## 1.36.0 (2026-12-28)
 
 A new look for Settings and for what waits on you, many visual fixes, and much less load on your PC while flights work.

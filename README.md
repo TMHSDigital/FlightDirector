@@ -18,7 +18,7 @@
 
 <p align="center"><img src="docs/images/mission.gif" width="860" alt="A mission from start to finish: a goal is typed, the Flight Director proposes a crew of three, the plan is approved, the members work in their own tiles, one permission is allowed on its card, and the work lands on main."></p>
 
-<p align="center"><i>A whole mission in under 40 seconds, with demo projects and a stand-in for Claude so the wait is short. The <a href="docs/images/trailer.mp4">one-minute trailer</a> shows the flights and the Assistant too.</i></p>
+<p align="center"><i>A whole mission in under a minute, with demo projects and a stand-in for Claude so the wait is short. The <a href="docs/images/trailer.mp4">one-minute trailer</a> shows the flights and the Assistant too.</i></p>
 
 ## Why
 

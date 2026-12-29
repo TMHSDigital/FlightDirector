@@ -497,6 +497,22 @@ export function SettingsDialog({
                     </button>
                   )}
                 </div>
+                <label className="row">
+                  <input
+                    type="checkbox"
+                    checked={settings.gpuTerminals !== false}
+                    onChange={(e) => {
+                      const { gpuTerminals: _old, ...rest } = settings;
+                      void save(e.target.checked ? rest : { ...rest, gpuTerminals: false });
+                    }}
+                  />
+                  <span>Draw terminals with the graphics card</span>
+                </label>
+                <p className="muted">
+                  Takes much less of the CPU while flights work. Letters sit a little closer
+                  together than without it. If the graphics card cannot do it, or stops, terminals
+                  are drawn without it. A change applies at once.
+                </p>
               </section>
 
               <section

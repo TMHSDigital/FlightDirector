@@ -204,6 +204,8 @@ export const Settings = z.object({
   usageStatusLine: z.boolean().optional(),
   /** Programs that flights' commands start run at Below Normal priority (#714). On unless false. */
   lowPriority: z.boolean().optional(),
+  /** Tiles draw their terminals with the graphics card where it can (#774). On unless false. */
+  gpuTerminals: z.boolean().optional(),
   /** How long a permission prompt with a countdown waits (#718). Until answered unless set. */
   promptWait: PromptWait.optional(),
   /** When flights that have long been idle are put to sleep (#641). After an hour unless set. */

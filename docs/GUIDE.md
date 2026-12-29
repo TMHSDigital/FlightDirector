@@ -315,6 +315,8 @@ FlightDirector always raises a toast when a flight needs you while the app is no
 
 One size for every tile, pop-out, diff, and the file editor.
 
+- **Draw terminals with the graphics card** (on by default) takes much less of the CPU while flights work. Letters sit a little closer together than without it. A PC without a graphics card for it, or one whose driver just restarted, draws them the way it does with this off.
+
 ### Hotkeys
 
 Change any hotkey. The defaults are in [Hotkeys and controls](#hotkeys-and-controls).

@@ -101,172 +101,175 @@ try {
       ],
     },
   ];
-  await withDemo(DEMO_PORT + 1, { launches: smoke, assistant: true }, async (cdp, demo) => {
-    const step = async (label, expression) => {
-      try {
-        await cdp.waitFor(expression, label, 60000);
-      } catch (err) {
-        const seen = JSON.stringify(await cdp.js('window.__seen').catch(() => null));
-        // What each tile showed, last lines first, so a failed tile check says what was there.
-        const tiles = JSON.stringify(
-          await cdp
-            .js(
-              `Object.fromEntries(Object.entries(window.__tileText).map(([tab, lines]) => [tab, [...lines].filter((l) => l.trim()).slice(-12)]))`,
-            )
-            .catch(() => null),
-        );
-        throw new Error(`${err.message} Statuses seen: ${seen} Tiles: ${tiles}`);
+  await withDemo(
+    DEMO_PORT + 1,
+    { launches: smoke, assistant: true, pageText: true },
+    async (cdp, demo) => {
+      const step = async (label, expression) => {
+        try {
+          await cdp.waitFor(expression, label, 60000);
+        } catch (err) {
+          const seen = JSON.stringify(await cdp.js('window.__seen').catch(() => null));
+          // What each tile showed, last lines first, so a failed tile check says what was there.
+          const tiles = JSON.stringify(
+            await cdp
+              .js(
+                `Object.fromEntries(Object.entries(window.__tileText).map(([tab, lines]) => [tab, [...lines].filter((l) => l.trim()).slice(-12)]))`,
+              )
+              .catch(() => null),
+          );
+          throw new Error(`${err.message} Statuses seen: ${seen} Tiles: ${tiles}`);
+        }
+        console.log(`ok  ${label}`);
+      };
+      await cdp.js(WATCH);
+      await cdp.waitFor(openSection('Saved launches'), 'Saved launches to open');
+      await cdp.click(button('Smoke'), 'the Smoke saved launch');
+      for (const name of FLIGHTS) await step(`${name} is working`, saw(name, 'working'));
+      for (const name of [ALLOWED, DENIED]) {
+        await step(`${name} needs you`, saw(name, 'needs-you'));
+        await step(`${name} is under Waiting on you`, `!!${lineOf(name)}`);
       }
-      console.log(`ok  ${label}`);
-    };
-    await cdp.js(WATCH);
-    await cdp.waitFor(openSection('Saved launches'), 'Saved launches to open');
-    await cdp.click(button('Smoke'), 'the Smoke saved launch');
-    for (const name of FLIGHTS) await step(`${name} is working`, saw(name, 'working'));
-    for (const name of [ALLOWED, DENIED]) {
-      await step(`${name} needs you`, saw(name, 'needs-you'));
-      await step(`${name} is under Waiting on you`, `!!${lineOf(name)}`);
-    }
-    await cdp.click(lineOf(ALLOWED), `${ALLOWED} under Waiting on you`);
-    await step(`${ALLOWED}'s card shows`, `!!${cardOf(ALLOWED)}`);
-    await sleep(SETTLE_MS);
-    await cdp.click(barButton('Allow', ALLOWED), `Allow on ${ALLOWED}'s card`);
-    // Its card goes once answered, and the next one comes up by itself.
-    await step(`${DENIED}'s card comes up next`, `!${cardOf(ALLOWED)} && !!${cardOf(DENIED)}`);
-    await sleep(SETTLE_MS);
-    // Deny... opens the reason box; its Deny sends the answer.
-    await cdp.click(barButton('Deny...', DENIED), `Deny... on ${DENIED}'s card`);
-    await cdp.click(barButton('Deny', DENIED), `Deny on ${DENIED}'s card`);
-    await step('nothing waits any more', "!!document.querySelector('.waiting-none')");
-    await cdp.click(
-      "document.querySelector('.waiting-view-head button')",
-      'Back to the tiles, from the waiting view',
-    );
-    await step(
-      'the tiles are back',
-      "!document.querySelector('.waiting-view') && !document.querySelector('.dock-hidden')",
-    );
-    // Each answer reached the flight it was meant for, as that answer.
-    await step(
-      `${ALLOWED}'s tile says it was allowed on its card`,
-      `${tileSays(ALLOWED, 'Allowed (on its card)')} && !${tileSays(ALLOWED, 'Denied')}`,
-    );
-    await step(
-      `${DENIED}'s tile says it was denied`,
-      `${tileSays(DENIED, 'Denied')} && !${tileSays(DENIED, 'Allowed')}`,
-    );
-    for (const name of FLIGHTS) await step(`${name} is done`, saw(name, 'done'));
-
-    // A question menu (#637): held as a question card, which also opens the ask window over the
-    // board; answered there with the option picked, which closes it.
-    await cdp.waitFor(openSection('Saved launches'), 'Saved launches to open');
-    await cdp.click(button('Question'), 'the Question saved launch');
-    await step(`${ASKER} needs you`, saw(ASKER, 'needs-you'));
-    const questionCard = `([...document.querySelectorAll('.ask-window .question-card')].find((c) => c.textContent.includes(${JSON.stringify(ASKER)})) ?? document.createElement('i'))`;
-    await step(`${ASKER}'s question card shows`, `!!${questionCard}.closest('.question-card')`);
-    await cdp.js(
-      `[...${questionCard}.querySelectorAll('label')].find((l) => l.textContent.startsWith('SQLite'))?.querySelector('input')?.click()`,
-    );
-    await cdp.click(button('Answer', questionCard), `Answer on ${ASKER}'s question card`);
-    await step(
-      `${ASKER}'s question card is answered, and the ask window closed`,
-      `!${questionCard}.closest('.question-card') && !document.querySelector('.ask-window')`,
-    );
-    // Nothing typed in its tile, so only the card's answer let its turn go on to the end.
-    await step(`${ASKER} is done`, saw(ASKER, 'done'));
-
-    // The PC's sleep closes the board's connection (#720): closed here the same way, from the page's
-    // own socket. The board says so, connects again by itself, and everything below works on it.
-    const { result: proto } = await cdp.send('Runtime.evaluate', {
-      expression: 'WebSocket.prototype',
-    });
-    const { objects } = await cdp.send('Runtime.queryObjects', {
-      prototypeObjectId: proto.objectId,
-    });
-    await cdp.js('window.__sameBoard = true');
-    const { result: closed } = await cdp.send('Runtime.callFunctionOn', {
-      objectId: objects.objectId,
-      functionDeclaration:
-        'function () { const open = this.filter((s) => s.readyState === 1); for (const s of open) s.close(); return open.length; }',
-      returnByValue: true,
-    });
-    if (closed.value !== 1) throw new Error(`The board has ${closed.value} open connections.`);
-    await step(
-      'the board says it is disconnected',
-      "!!document.querySelector('.board-disconnected')",
-    );
-    await step(
-      'the board connected again by itself',
-      "!document.querySelector('.board-disconnected') && window.__sameBoard === true",
-    );
-
-    // Asleep (#641): its claude ends, its row stays; a prompt wakes it with --resume and is typed
-    // once, which its count of turns says.
-    const claudes = () =>
-      Number(
-        execFileSync(
-          'powershell.exe',
-          [
-            '-NoProfile',
-            '-Command',
-            `@(Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.CommandLine -like '*fake-claude.mjs*' -and $_.CommandLine -like '*${path.basename(demo.root)}*' }).Count`,
-          ],
-          { encoding: 'utf8', windowsHide: true },
-        ).trim(),
+      await cdp.click(lineOf(ALLOWED), `${ALLOWED} under Waiting on you`);
+      await step(`${ALLOWED}'s card shows`, `!!${cardOf(ALLOWED)}`);
+      await sleep(SETTLE_MS);
+      await cdp.click(barButton('Allow', ALLOWED), `Allow on ${ALLOWED}'s card`);
+      // Its card goes once answered, and the next one comes up by itself.
+      await step(`${DENIED}'s card comes up next`, `!${cardOf(ALLOWED)} && !!${cardOf(DENIED)}`);
+      await sleep(SETTLE_MS);
+      // Deny... opens the reason box; its Deny sends the answer.
+      await cdp.click(barButton('Deny...', DENIED), `Deny... on ${DENIED}'s card`);
+      await cdp.click(barButton('Deny', DENIED), `Deny on ${DENIED}'s card`);
+      await step('nothing waits any more', "!!document.querySelector('.waiting-none')");
+      await cdp.click(
+        "document.querySelector('.waiting-view-head button')",
+        'Back to the tiles, from the waiting view',
       );
-    const before = claudes();
-    await cdp.js(
-      `${row(ASKER)}.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 60, clientY: 200 }))`,
-    );
-    const item =
-      "[...document.querySelectorAll('[role=menuitem]')].find((i) => i.textContent === 'Sleep')";
-    await cdp.waitFor(`!!${item}`, "Sleep in the flight's menu");
-    await cdp.js(`${item}.click()`);
-    await step(`${ASKER} is asleep`, rowIs(ASKER, 'asleep'));
-    await sleep(1500);
-    const asleep = claudes();
-    if (before > 0 && asleep !== before - 1) {
-      throw new Error(`Asleep, but ${asleep} of ${before} stand-in claudes still run.`);
-    }
-    console.log(`ok  its claude ended (${before} ran, ${asleep} run now)`);
-    await cdp.click(button('List'), 'the list view');
-    await cdp.js(`document.querySelector('[aria-label="Send the prompt to ${ASKER}"]').click()`);
-    await cdp.click("document.querySelector('.prompt-box textarea')", 'the prompt box');
-    await cdp.send('Input.insertText', { text: 'And now the next step' });
-    await cdp.click(button('Send to 1'), 'Send to 1');
-    await cdp.js('window.__seen = {}');
-    await step(`${ASKER} woke and works on the prompt`, saw(ASKER, 'working'));
-    await step(`${ASKER} is done again`, saw(ASKER, 'done'));
-    await cdp.click(button('List'), 'the list view');
-    await cdp.waitFor("!document.querySelector('.list-view')", 'the tiles');
-    await step(`${ASKER} has its conversation`, tileSays(ASKER, 'Conversation resumed'));
-    await step(
-      `${ASKER} got the prompt once`,
-      `[...document.querySelectorAll('.dv-groupview')].some((g) => g.querySelector('.dv-tab')?.textContent.includes(${JSON.stringify(ASKER)}) && [...(g.querySelector('.xterm-rows')?.children ?? [])].filter((l) => l.textContent.includes('And now the next step')).length === 1)`,
-    );
+      await step(
+        'the tiles are back',
+        "!document.querySelector('.waiting-view') && !document.querySelector('.dock-hidden')",
+      );
+      // Each answer reached the flight it was meant for, as that answer.
+      await step(
+        `${ALLOWED}'s tile says it was allowed on its card`,
+        `${tileSays(ALLOWED, 'Allowed (on its card)')} && !${tileSays(ALLOWED, 'Denied')}`,
+      );
+      await step(
+        `${DENIED}'s tile says it was denied`,
+        `${tileSays(DENIED, 'Denied')} && !${tileSays(DENIED, 'Allowed')}`,
+      );
+      for (const name of FLIGHTS) await step(`${name} is done`, saw(name, 'done'));
 
-    // A mission (#599): started from the Launch dialog, its plan approved on the board, its
-    // members' cards allowed, and landed, with the base moved forward fast-forward.
-    const ordersApi = path.join(demo.repos, 'orders-api');
-    const baseBefore = git(ordersApi, 'rev-parse', 'main');
-    await cdp.click(button('Launch'), 'Launch');
-    await cdp.click(button('Mission', within('.launch-mode')), 'Mission');
-    await cdp.click(
-      button('orders-api', within('.mission-form')),
-      'orders-api in the mission form',
-    );
-    await cdp.click("document.querySelector('.mission-form textarea')", 'the goal box');
-    await cdp.send('Input.insertText', { text: GOAL });
-    await cdp.click(button('Start mission', within('.mission-form')), 'Start mission');
-    await step('the Director proposes a plan', "!!document.querySelector('.plan-card')");
-    await cdp.click(button('Approve', within('.plan-card')), 'Approve');
-    const end = Date.now() + 180000;
-    while (!(await cdp.js(LANDED))) {
-      const why = await cdp.js(BLOCKED);
-      if (why || Date.now() > end) throw new Error(`The mission did not land. ${why}`);
-      // Clicked in the page, so a card answered or gone since the check is not waited on. The
-      // view opens on the first card and stays; each click waits out its pause for a new card.
-      await cdp.js(`(() => {
+      // A question menu (#637): held as a question card, which also opens the ask window over the
+      // board; answered there with the option picked, which closes it.
+      await cdp.waitFor(openSection('Saved launches'), 'Saved launches to open');
+      await cdp.click(button('Question'), 'the Question saved launch');
+      await step(`${ASKER} needs you`, saw(ASKER, 'needs-you'));
+      const questionCard = `([...document.querySelectorAll('.ask-window .question-card')].find((c) => c.textContent.includes(${JSON.stringify(ASKER)})) ?? document.createElement('i'))`;
+      await step(`${ASKER}'s question card shows`, `!!${questionCard}.closest('.question-card')`);
+      await cdp.js(
+        `[...${questionCard}.querySelectorAll('label')].find((l) => l.textContent.startsWith('SQLite'))?.querySelector('input')?.click()`,
+      );
+      await cdp.click(button('Answer', questionCard), `Answer on ${ASKER}'s question card`);
+      await step(
+        `${ASKER}'s question card is answered, and the ask window closed`,
+        `!${questionCard}.closest('.question-card') && !document.querySelector('.ask-window')`,
+      );
+      // Nothing typed in its tile, so only the card's answer let its turn go on to the end.
+      await step(`${ASKER} is done`, saw(ASKER, 'done'));
+
+      // The PC's sleep closes the board's connection (#720): closed here the same way, from the page's
+      // own socket. The board says so, connects again by itself, and everything below works on it.
+      const { result: proto } = await cdp.send('Runtime.evaluate', {
+        expression: 'WebSocket.prototype',
+      });
+      const { objects } = await cdp.send('Runtime.queryObjects', {
+        prototypeObjectId: proto.objectId,
+      });
+      await cdp.js('window.__sameBoard = true');
+      const { result: closed } = await cdp.send('Runtime.callFunctionOn', {
+        objectId: objects.objectId,
+        functionDeclaration:
+          'function () { const open = this.filter((s) => s.readyState === 1); for (const s of open) s.close(); return open.length; }',
+        returnByValue: true,
+      });
+      if (closed.value !== 1) throw new Error(`The board has ${closed.value} open connections.`);
+      await step(
+        'the board says it is disconnected',
+        "!!document.querySelector('.board-disconnected')",
+      );
+      await step(
+        'the board connected again by itself',
+        "!document.querySelector('.board-disconnected') && window.__sameBoard === true",
+      );
+
+      // Asleep (#641): its claude ends, its row stays; a prompt wakes it with --resume and is typed
+      // once, which its count of turns says.
+      const claudes = () =>
+        Number(
+          execFileSync(
+            'powershell.exe',
+            [
+              '-NoProfile',
+              '-Command',
+              `@(Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.CommandLine -like '*fake-claude.mjs*' -and $_.CommandLine -like '*${path.basename(demo.root)}*' }).Count`,
+            ],
+            { encoding: 'utf8', windowsHide: true },
+          ).trim(),
+        );
+      const before = claudes();
+      await cdp.js(
+        `${row(ASKER)}.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 60, clientY: 200 }))`,
+      );
+      const item =
+        "[...document.querySelectorAll('[role=menuitem]')].find((i) => i.textContent === 'Sleep')";
+      await cdp.waitFor(`!!${item}`, "Sleep in the flight's menu");
+      await cdp.js(`${item}.click()`);
+      await step(`${ASKER} is asleep`, rowIs(ASKER, 'asleep'));
+      await sleep(1500);
+      const asleep = claudes();
+      if (before > 0 && asleep !== before - 1) {
+        throw new Error(`Asleep, but ${asleep} of ${before} stand-in claudes still run.`);
+      }
+      console.log(`ok  its claude ended (${before} ran, ${asleep} run now)`);
+      await cdp.click(button('List'), 'the list view');
+      await cdp.js(`document.querySelector('[aria-label="Send the prompt to ${ASKER}"]').click()`);
+      await cdp.click("document.querySelector('.prompt-box textarea')", 'the prompt box');
+      await cdp.send('Input.insertText', { text: 'And now the next step' });
+      await cdp.click(button('Send to 1'), 'Send to 1');
+      await cdp.js('window.__seen = {}');
+      await step(`${ASKER} woke and works on the prompt`, saw(ASKER, 'working'));
+      await step(`${ASKER} is done again`, saw(ASKER, 'done'));
+      await cdp.click(button('List'), 'the list view');
+      await cdp.waitFor("!document.querySelector('.list-view')", 'the tiles');
+      await step(`${ASKER} has its conversation`, tileSays(ASKER, 'Conversation resumed'));
+      await step(
+        `${ASKER} got the prompt once`,
+        `[...document.querySelectorAll('.dv-groupview')].some((g) => g.querySelector('.dv-tab')?.textContent.includes(${JSON.stringify(ASKER)}) && [...(g.querySelector('.xterm-rows')?.children ?? [])].filter((l) => l.textContent.includes('And now the next step')).length === 1)`,
+      );
+
+      // A mission (#599): started from the Launch dialog, its plan approved on the board, its
+      // members' cards allowed, and landed, with the base moved forward fast-forward.
+      const ordersApi = path.join(demo.repos, 'orders-api');
+      const baseBefore = git(ordersApi, 'rev-parse', 'main');
+      await cdp.click(button('Launch'), 'Launch');
+      await cdp.click(button('Mission', within('.launch-mode')), 'Mission');
+      await cdp.click(
+        button('orders-api', within('.mission-form')),
+        'orders-api in the mission form',
+      );
+      await cdp.click("document.querySelector('.mission-form textarea')", 'the goal box');
+      await cdp.send('Input.insertText', { text: GOAL });
+      await cdp.click(button('Start mission', within('.mission-form')), 'Start mission');
+      await step('the Director proposes a plan', "!!document.querySelector('.plan-card')");
+      await cdp.click(button('Approve', within('.plan-card')), 'Approve');
+      const end = Date.now() + 180000;
+      while (!(await cdp.js(LANDED))) {
+        const why = await cdp.js(BLOCKED);
+        if (why || Date.now() > end) throw new Error(`The mission did not land. ${why}`);
+        // Clicked in the page, so a card answered or gone since the check is not waited on. The
+        // view opens on the first card and stays; each click waits out its pause for a new card.
+        await cdp.js(`(() => {
         const line = document.querySelector('.waiting-line');
         if (line) return line.click();
         const allow = [...document.querySelectorAll('.waiting-bar button')].find(
@@ -274,35 +277,36 @@ try {
         );
         allow?.click();
       })()`);
-      await sleep(SETTLE_MS);
-    }
-    await cdp.js("document.querySelector('.waiting-view-head button')?.click()");
-    console.log('ok  the mission landed');
-    const baseAfter = git(ordersApi, 'rev-parse', 'main');
-    if (baseAfter === baseBefore) throw new Error('The mission landed but main did not move.');
-    // Fast-forward only: the old base is an ancestor of the new one (exit 0).
-    git(ordersApi, 'merge-base', '--is-ancestor', baseBefore, baseAfter);
-    console.log('ok  main moved forward, fast-forward');
+        await sleep(SETTLE_MS);
+      }
+      await cdp.js("document.querySelector('.waiting-view-head button')?.click()");
+      console.log('ok  the mission landed');
+      const baseAfter = git(ordersApi, 'rev-parse', 'main');
+      if (baseAfter === baseBefore) throw new Error('The mission landed but main did not move.');
+      // Fast-forward only: the old base is an ancestor of the new one (exit 0).
+      git(ordersApi, 'merge-base', '--is-ancestor', baseBefore, baseAfter);
+      console.log('ok  main moved forward, fast-forward');
 
-    // The Assistant at Limited (#599): its place in the list view opens, and it answers from the
-    // board (the stand-in reads it with app_status).
-    if (!(await cdp.js("!!document.querySelector('.list-view')"))) {
-      await cdp.click(button('List'), 'the list view');
-    }
-    await step('the Assistant is ready', ASSISTANT_IDLE);
-    await cdp.click(
-      "document.querySelector('.assistant-ask input')",
-      'the box to ask the Assistant',
-    );
-    await cdp.send('Input.insertText', { text: 'What needs me?' });
-    const ask = button('Ask', within('.assistant-ask'));
-    await step('Ask is ready', `!(${ask})?.disabled`);
-    await cdp.click(ask, 'Ask');
-    await step(
-      'the Assistant answers from the board',
-      "(document.querySelector('.assistant-list .assistant-reply')?.textContent ?? '').includes('are on the board')",
-    );
-  });
+      // The Assistant at Limited (#599): its place in the list view opens, and it answers from the
+      // board (the stand-in reads it with app_status).
+      if (!(await cdp.js("!!document.querySelector('.list-view')"))) {
+        await cdp.click(button('List'), 'the list view');
+      }
+      await step('the Assistant is ready', ASSISTANT_IDLE);
+      await cdp.click(
+        "document.querySelector('.assistant-ask input')",
+        'the box to ask the Assistant',
+      );
+      await cdp.send('Input.insertText', { text: 'What needs me?' });
+      const ask = button('Ask', within('.assistant-ask'));
+      await step('Ask is ready', `!(${ask})?.disabled`);
+      await cdp.click(ask, 'Ask');
+      await step(
+        'the Assistant answers from the board',
+        "(document.querySelector('.assistant-list .assistant-reply')?.textContent ?? '').includes('are on the board')",
+      );
+    },
+  );
   console.log('e2e passed');
 } catch (err) {
   console.error(`e2e failed: ${err.message}`);

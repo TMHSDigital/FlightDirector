@@ -119,11 +119,17 @@ function writeAll(dir, files) {
  * Makes a fresh temp folder with the demo repos (`repos`, each with two commits on main) and an
  * app data folder (`data`) holding Recent and one saved launch. The folder is under the OS temp
  * folder, or under FD_DEMO_TMP when set (a short path reads better in a recording). The
- * Assistant is turned off in its settings unless `assistant` is set. With `tailscale`, a stand-in
+ * Assistant is turned off in its settings unless `assistant` is set. With `pageText` the terminals'
+ * text is in the page, for a script to read, and not drawn with the graphics card (#774). With `tailscale`, a stand-in
  * tailscale.exe (tailscale.cs) is compiled into the demo's `tools` folder and put first on its
  * PATH, so device access can be shown without a real tailnet.
  */
-export function createDemo({ launches = morning, assistant = false, tailscale = false } = {}) {
+export function createDemo({
+  launches = morning,
+  assistant = false,
+  tailscale = false,
+  pageText = false,
+} = {}) {
   const root = mkdtempSync(path.join(process.env.FD_DEMO_TMP ?? os.tmpdir(), 'fd-demo-'));
   const repos = path.join(root, 'repos');
   const data = path.join(root, 'data');
@@ -147,9 +153,13 @@ export function createDemo({ launches = morning, assistant = false, tailscale = 
   json('launches.json', { launches: launches(repo) });
   // The Assistant would start with the app (docs/SPEC.md, Assistant). The tour, the screenshots,
   // the smoke test, and the load test are about the user's flights, so it is off unless asked for.
-  if (!assistant) json('settings.json', { assistant: { enabled: false } });
+  const settings = {
+    ...(assistant ? {} : { assistant: { enabled: false } }),
+    ...(pageText ? { gpuTerminals: false } : {}),
+  };
+  if (Object.keys(settings).length > 0) json('settings.json', settings);
   // The note that introduces the Assistant on a first run is not part of the shots.
-  else json('layouts.json', { last: null, saved: [], assistantNoted: true });
+  if (assistant) json('layouts.json', { last: null, saved: [], assistantNoted: true });
   const tools = tailscale ? standInTailscale(root) : null;
   return { root, repos, data, tools };
 }

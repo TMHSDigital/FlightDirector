@@ -114,6 +114,11 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
     words: 'popup pop-up dialog question ask asks modal blur',
   },
   { page: 'font', label: 'Font size', words: 'text terminal zoom bigger smaller larger' },
+  {
+    page: 'font',
+    label: 'Draw terminals with the graphics card',
+    words: 'gpu webgl cpu slow text letters spacing blurry renderer',
+  },
   { page: 'hotkeys', label: 'Hotkeys', words: 'keys shortcuts keyboard bindings' },
   { page: 'worktrees', label: 'Worktrees', words: 'worktree folder root remove clean disk' },
   { page: 'prompts', label: 'Prompts', words: 'reusable saved follow-up chips' },

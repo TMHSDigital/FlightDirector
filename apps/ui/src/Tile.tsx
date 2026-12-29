@@ -22,6 +22,7 @@ import {
   pathMentions,
 } from './terminalKeys';
 import { onTileFocusRequest } from './tileFocus';
+import { drawWithGpu } from './tileRenderer';
 
 /** How many flights' last screens are kept for remounting tiles. */
 const MAX_LAST_SCREENS = 32;
@@ -44,6 +45,16 @@ function rememberScreen(flightId: string, screen: string): void {
 const lastDrawn = new Map<string, HTMLElement>();
 /** A cover that got no snapshot (the daemon is away) is taken off after this long. */
 const COVER_MAX_MS = 1500;
+
+/** A copy of what a terminal shows. Cloning a canvas leaves it empty, so its picture is copied. */
+function copyDrawn(element: HTMLElement): HTMLElement {
+  const copy = element.cloneNode(true) as HTMLElement;
+  const canvases = copy.querySelectorAll('canvas');
+  element.querySelectorAll('canvas').forEach((canvas, i) => {
+    if (canvas.width && canvas.height) canvases[i]?.getContext('2d')?.drawImage(canvas, 0, 0);
+  });
+  return copy;
+}
 
 function rememberDrawn(flightId: string, drawn: HTMLElement): void {
   lastDrawn.delete(flightId);
@@ -68,6 +79,7 @@ export function Tile({
   /** Whether this tile shows the size a tile at the PC set (a phone only). */
   const isFollowing = useRef<() => boolean>(() => false);
   const fontSize = useBoard((s) => terminalFontSize(s.settings));
+  const gpu = useBoard((s) => s.settings.gpuTerminals !== false);
   const [finding, setFinding] = useState(false);
   /** The last keys typed here were not sent: the board is not connected (#572). */
   const [unsent, setUnsent] = useState(false);
@@ -288,7 +300,7 @@ export function Tile({
       el.removeEventListener('drop', onDrop);
       rememberScreen(flightId, serializer.serialize({ scrollback: TILE_SCROLLBACK }));
       uncover();
-      if (t.element) rememberDrawn(flightId, t.element.cloneNode(true) as HTMLElement);
+      if (t.element) rememberDrawn(flightId, copyDrawn(t.element));
       observer.disconnect();
       input.dispose();
       resize.dispose();
@@ -300,6 +312,21 @@ export function Tile({
       t.dispose();
     };
   }, [client, flightId]);
+
+  // After the effect above, so its cleanup runs first and can still copy what is drawn.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new terminal for another flight or client
+  useEffect(() => {
+    const t = term.current;
+    if (!t || !gpu) return;
+    const refit = () => {
+      if (!isFollowing.current()) fitter.current?.fit();
+    };
+    const stop = drawWithGpu(t, refit);
+    return () => {
+      stop();
+      if (term.current === t) refit();
+    };
+  }, [gpu, client, flightId]);
 
   // A new font size refits the tile; the new size reaches the daemon through onResize.
   useEffect(() => {

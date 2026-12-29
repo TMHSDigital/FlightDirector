@@ -173,6 +173,29 @@ describe('a prompt with a countdown, kept waiting (#718)', () => {
     expect(u.keys).toHaveLength(1);
   });
 
+  it('presses it unseen for a removal when the screen shows no countdown it can read', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const t = setup(undefined);
+    const { id, watch } = t.ask(asks('rm -rf logs/*/*'), false);
+    await later(4_000);
+    expect(t.keys).toEqual([]);
+    await later(2_000);
+    expect(t.keys).toEqual(['f1']);
+    expect(watch.held()).toBe(true);
+    expect(warn.mock.calls[0]?.[0]).toMatch(/shows no countdown on a prompt that has one/);
+    // A countdown it can read after all is still stopped, and nothing ends the card.
+    await later(300 * MIN);
+    expect(t.keys).toHaveLength(1);
+    expect(t.desk.waits(id)).toBe(true);
+    // Not once the user has pressed a key there: that stopped it.
+    const u = setup(undefined);
+    u.ask(asks('rm -rf logs/*/*'), false);
+    u.type();
+    await later(3 * MIN);
+    expect(u.keys).toEqual([]);
+    warn.mockRestore();
+  });
+
   it('says how long is really left when the key is not taken, and that it ran out', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const t = setup(undefined, { takesKey: false });

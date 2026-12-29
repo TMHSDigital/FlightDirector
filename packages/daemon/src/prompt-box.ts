@@ -22,6 +22,33 @@ export interface PromptLook {
   text: string;
 }
 
+/** A numbered choice: what stands before its number, and the number. */
+const CHOICE = /^(\s*(?:[^\s\w]\s+)?)(\d+)\.\s/;
+
+/**
+ * The line of a menu's highlighted choice, or -1. Claude Code marks it with `❯`, or with `>` where
+ * it takes the terminal for one without that sign: on Windows, wherever `TERM` is not set, as in
+ * the installed app (#718). So a menu is known by its shape: one choice with a mark before its
+ * number, the one before or after it with none, and both numbers in the same column. Either of the
+ * two known marks will do where the tile shows a single choice.
+ */
+function highlighted(lines: readonly string[]): number {
+  const rows = lines.flatMap((line, at) => {
+    const [, before, number] = CHOICE.exec(line) ?? [];
+    if (before === undefined) return [];
+    return [{ at, column: before.length, number: Number(number), mark: before.trim() }];
+  });
+  const row = rows.find(
+    (r) =>
+      r.mark !== '' &&
+      rows.some(
+        (o) => o.mark === '' && o.column === r.column && Math.abs(o.number - r.number) === 1,
+      ),
+  );
+  const alone = rows.length === 1 && /[❯>]/.test(rows[0]?.mark ?? '') ? rows[0] : undefined;
+  return (row ?? alone)?.at ?? -1;
+}
+
 /**
  * What Claude Code asks before a session starts, when it has sent no hook yet (#706): whether the
  * user trusts the folder, or another choice of its own; null when the screen shows none. Only for
@@ -30,7 +57,7 @@ export interface PromptLook {
 export function startupQuestion(lines: readonly string[]): 'trust' | 'choice' | null {
   // A narrow tile wraps the question, so it is read as one line.
   const text = lines.join(' ').replace(/[\s│]+/g, ' ');
-  if (!/❯ ?\d\. |\benter to confirm\b/i.test(text)) return null;
+  if (highlighted(lines) < 0 && !/❯ ?\d\. |\benter to confirm\b/i.test(text)) return null;
   return /\btrust (?:this folder|the files in this folder)\b/i.test(text) ? 'trust' : 'choice';
 }
 
@@ -52,8 +79,10 @@ function dialog(lines: readonly string[]): readonly string[] {
 
 /** Whether a permission prompt, or another choice of Claude Code's, is open on the screen. Pure. */
 export function promptOpen(lines: readonly string[]): boolean {
-  const text = dialog(lines).join('\n');
-  return /^\s*❯ \d+\. /m.test(text) && /\besc to cancel\b/i.test(text);
+  const open = dialog(lines);
+  const at = highlighted(open);
+  // Its last line, which a narrow tile wraps.
+  return at >= 0 && /\besc to cancel\b/i.test(open.slice(at).join(' ').replace(/\s+/g, ' '));
 }
 
 /**
@@ -66,7 +95,7 @@ export function countdownShown(lines: readonly string[]): number | 'cut' | null 
   const open = dialog(lines);
   // A narrow tile wraps the sentence, within a word too when it was just resized.
   const text = open.join('').replace(/\s+/g, '');
-  const left = /⚠ClaudeCodewillautomaticallyblockthisrequestin(\d+):(\d\d)/.exec(text);
+  const left = /ClaudeCodewillautomaticallyblockthisrequestin(\d+):(\d\d)/.exec(text);
   if (left) return (Number(left[1]) * 60 + Number(left[2])) * 1000;
   return open.some((l) => /^\s*↑ \d+ more lines?\s*$/.test(l)) ? 'cut' : null;
 }

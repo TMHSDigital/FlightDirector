@@ -10,6 +10,8 @@ import { COUNTDOWN_MS, countsDown, type PermissionDesk } from './permissions.js'
 const LOOK_MS = 500;
 /** Looks for a countdown once the card's prompt is the one shown: past them it would be over. */
 const FIRST_LOOKS = (COUNTDOWN_MS + 10_000) / LOOK_MS;
+/** Looks at a removal's prompt, which is known to count down, before the key is pressed unseen. */
+const UNSEEN_LOOKS = 10;
 /** How often the key is pressed, with some looks after each, before it counts as not taken. */
 const MAX_KEYS = 4;
 const LOOKS_PER_KEY = 3;
@@ -132,8 +134,17 @@ export function watchCountdown(
       return next(hold);
     }
     if (keys === 0) {
-      if (++looks < FIRST_LOOKS) next(hold);
-      return;
+      if (++looks === UNSEEN_LOOKS && removal && !registry.typedSince(flightId, askedAt)) {
+        // The countdown runs whether or not this version's screen can be read (#718).
+        console.warn(
+          `daemon: flight ${flightId} shows no countdown on a prompt that has one; the key that stops it was pressed unseen`,
+        );
+        keys++;
+        shownAt = Date.now();
+        permissions.setHeld(cardId, true);
+        registry.stopCountdown(flightId);
+      } else if (looks >= FIRST_LOOKS) return;
+      return next(hold);
     }
     // Gone in two looks, so a screen caught half drawn is not taken for it.
     if (++quiet < 2) return next(hold);

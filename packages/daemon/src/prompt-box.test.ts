@@ -155,6 +155,113 @@ describe('the countdown on a permission prompt (#718, Claude Code 2.1.358)', () 
   });
 });
 
+// As Claude Code 2.1.358 draws them where `TERM` is not set, as for the installed app: read from
+// real sessions, with other paths.
+describe('the same prompts in a terminal that Claude Code draws `>` in (#718)', () => {
+  const FOOTER = ' tab to amend · ctrl+x r to report unwanted prompt · esc to cancel';
+  const removal = [
+    '> Run exactly this one shell command: rm -rf logs/*/*',
+    '',
+    '● Bash(rm -rf logs/*/*)',
+    '  ⎿  Waiting…',
+    '',
+    RULE,
+    ' Bash command',
+    ' rm -rf logs/*/*',
+    ' │ Dangerous rm operation on statically-unresolvable target:',
+    ' ⚠ Claude Code will automatically block this request in 1:39, to avoid holding up an unattended session',
+    '',
+    ' Do you want to proceed?',
+    ' > 1. Yes',
+    '   2. No',
+    '',
+    FOOTER,
+  ];
+
+  it('reads the countdown, with the highlight on either choice', () => {
+    expect(promptOpen(removal)).toBe(true);
+    expect(countdownShown(removal)).toBe(99_000);
+    const moved = removal.map((l) =>
+      l === ' > 1. Yes' ? '   1. Yes' : l === '   2. No' ? ' > 2. No' : l,
+    );
+    expect(countdownShown(moved)).toBe(99_000);
+  });
+
+  it('reads it in a narrow, short tile, and knows where it is cut off', () => {
+    const small = [
+      ' ⚠ Claude Code will automatically block',
+      ' this request in 1:39, to avoid holding up',
+      ' an unattended session',
+      '',
+      ' Do you want to proceed?',
+      ' > 1. Yes',
+      '   2. No',
+      ' ↑ 11 more lines',
+      ' tab to amend · esc to cancel',
+    ];
+    expect(countdownShown(small)).toBe(99_000);
+    expect(countdownShown(small.slice(4))).toBe('cut');
+  });
+
+  it('reads it whatever sign marks the choice, and without the warning sign', () => {
+    for (const mark of ['❯', '>', '→', '▸']) {
+      const other = removal.map((l) => l.replace(' > 1.', ` ${mark} 1.`).replace('⚠ ', '! '));
+      expect([mark, countdownShown(other)]).toEqual([mark, 99_000]);
+    }
+  });
+
+  it('finds no countdown on a prompt without one, or on a question menu', () => {
+    const plain = [
+      ...removal.filter((l) => !l.includes('automatically block')).slice(0, -3),
+      '   2. Yes, and always allow access to logs',
+      '      from this project',
+      '   3. No',
+      '',
+      FOOTER,
+    ];
+    expect(promptOpen(plain)).toBe(true);
+    expect(countdownShown(plain)).toBeNull();
+    const question = [
+      '> Ask me which color I like. The question must say: > 1. first',
+      RULE,
+      '  Ask · Color',
+      '',
+      '  > 1. first: Which color do you like, Red or Blue?',
+      '',
+      '  > 1. Red',
+      '       Choose red as your favorite color.',
+      '    2. Blue',
+      '       Choose blue as your favorite color.',
+      '    3. Type something else',
+      '',
+      '  ↑/↓ to navigate · enter to select · esc to cancel',
+    ];
+    expect(countdownShown(question)).toBeNull();
+  });
+
+  it('is not taken in by text that looks like a prompt', () => {
+    const said = ['● > 1. Yes', '    2. No', '  esc to cancel'];
+    const block = ' ⚠ Claude Code will automatically block this request in 1:39, to avoid';
+    // Said by Claude, with its prompt box below.
+    for (const text of [said, [block, ...said], [block, ' > 1. Yes', '   2. No', FOOTER]]) {
+      const screen = [...text, '', RULE, '> ', RULE, FOOT];
+      expect(promptOpen(screen)).toBe(false);
+      expect(countdownShown(screen)).toBeNull();
+    }
+    // A quoted list has the sign before every line, and a plain one before none.
+    expect(promptOpen([RULE, '> 1. one', '> 2. two', 'esc to cancel'])).toBe(false);
+    expect(promptOpen([RULE, '  1. one', '  2. two', 'esc to cancel'])).toBe(false);
+    // Another menu, with nothing that cancels it.
+    expect(promptOpen([RULE, ' > 1. Yes', '   2. No'])).toBe(false);
+  });
+
+  it('knows the folder question before a session starts', () => {
+    const trust = [' Is this a project you trust?', ' > 1. Yes, I trust this', '      folder'];
+    expect(startupQuestion([...trust, '   2. No, exit'])).toBe('trust');
+    expect(startupQuestion(['> 1. one', '> 2. two'])).toBeNull();
+  });
+});
+
 describe('the permission mode below the prompt box (#641)', () => {
   const rule = '─'.repeat(60);
   const at = (foot: string) => ['● plan mode on, it said', '', rule, '❯ ', rule, foot, ''];

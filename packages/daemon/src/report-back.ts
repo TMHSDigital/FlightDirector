@@ -7,6 +7,7 @@
 // not the user's word. Held in memory only: nothing is kept across a restart.
 import path from 'node:path';
 import { type FlightInfo, type FlightStatus, takesPrompt } from '@fd/shared';
+import type { QueueEnd } from './flights.js';
 
 /** How long a report waits for its flights before it says what it has, once. */
 export const REPORT_WAIT_MS = 30 * 60_000;
@@ -44,7 +45,7 @@ interface Prompted {
   /** When it was prompted. */
   since: number;
   /** Its prompt is held for the end of its turn (#707), or was dropped before it was typed. */
-  held?: 'waits' | 'dropped';
+  held?: 'waits' | Exclude<QueueEnd, 'typed'>;
   /** How it finished, and its turns then: kept for when it is prompted again before the note. */
   finished?: { turns: number; text: string };
   /** The Assistant knows that the flight had not taken the prompt yet: said once (#728). */
@@ -85,6 +86,22 @@ interface Sent {
 const clip = (text: string) => {
   const one = text.replace(/\s+/g, ' ').trim();
   return one.length > MAX_LINE ? `${one.slice(0, MAX_LINE - 3)}...` : one;
+};
+
+/** How much of a prompt a report quotes, to say which one it is about (#783). */
+const MAX_QUOTE = 60;
+
+/** The first words of a prompt, in quotes. */
+export const quoted = (prompt: string): string => {
+  const one = prompt.replace(/\s+/g, ' ').trim();
+  return `"${one.length > MAX_QUOTE ? `${one.slice(0, MAX_QUOTE).trimEnd()}...` : one}"`;
+};
+
+/** Why a prompt that was held for the end of a turn was never typed. */
+const NOT_TYPED: Record<Exclude<QueueEnd, 'typed'>, string> = {
+  cancelled: 'never got this prompt: it was cancelled while it waited for the turn to end',
+  stopped: 'never got this prompt: the turn it waited for was stopped',
+  failed: 'never got this prompt: the turn it waited for ended on an error',
 };
 
 const nameOf = (f: FlightInfo) => f.name ?? f.worktree?.branch ?? path.basename(f.cwd);
@@ -222,14 +239,14 @@ export class ReportBack {
   }
 
   /** A prompt held for the end of a flight's turn was typed now, or dropped (#707). */
-  heldEnded(flightId: string, end: 'typed' | 'dropped'): void {
+  heldEnded(flightId: string, end: QueueEnd): void {
     const turns = this.#deps.flights().find((f) => f.id === flightId)?.turns ?? 0;
     for (const p of this.#pending) {
       if (p.flights.get(flightId)?.held !== 'waits') continue;
       p.flights.set(flightId, {
         turns,
         since: this.#now(),
-        ...(end === 'dropped' ? { held: 'dropped' } : {}),
+        ...(end === 'typed' ? {} : { held: end }),
       });
     }
   }
@@ -244,8 +261,7 @@ export class ReportBack {
     const { turns, since, held } = prompted;
     if (held && f && !f.exit) {
       if (held === 'waits') return null;
-      const text = 'never got the prompt: it was cancelled, or its turn ended on an error';
-      return { text, final: true };
+      return { text: NOT_TYPED[held], final: true };
     }
     if (f && !f.exit && f.notTaken && f.notTaken.at >= since && !prompted.doubtTold) {
       return { text: flightOutcome(f, turns, since) ?? '', final: false, doubt: true };
@@ -263,7 +279,9 @@ export class ReportBack {
     if (!f || p.noted || waited < REPORT_WAIT_MS) return null;
     const minutes = Math.round(waited / 60_000);
     const stands = took(f, turns)
-      ? `still ${f.status} after ${minutes} minutes`
+      ? f.status === 'background'
+        ? `its turn is over, but something it started still runs in the background after ${minutes} minutes`
+        : `still ${f.status} after ${minutes} minutes`
       : `had not taken the prompt after ${minutes} minutes`;
     return { text: `${stands}. Another note comes when it has finished`, final: false };
   }

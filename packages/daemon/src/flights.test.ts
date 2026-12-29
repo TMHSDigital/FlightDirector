@@ -497,16 +497,17 @@ describe('FlightRegistry', () => {
     expect(late.list()[0]?.pid).toBe(0);
     pty.pid = 4321;
     pty.emitData('x');
+    pty.emitData('y');
     expect(late.list()[0]?.pid).toBe(4321);
     registry.create(CWD);
     ptys[0]?.emitData('x');
-    expect(registry.list()[0]?.pid).toBe(1234);
     expect(logged.filter(([e]) => e === 'started' || e === 'process')).toEqual([
       ['started', undefined],
       ['process', 4321],
       ['started', 1234],
     ]);
     info.mockRestore();
+    expect(registry.list()[0]?.pid).toBe(1234);
   });
 
   it('keeps flights that Windows ends at sign-out for Resume, and no crash (#713)', async () => {
@@ -1788,9 +1789,16 @@ describe('launch options', () => {
     expect(registry.info(id).queued).toBe(true);
     expect(ends).toEqual([
       [id, 'typed'],
-      [id, 'dropped'],
-      [id, 'dropped'],
+      [id, 'cancelled'],
+      [id, 'cancelled'],
     ]);
+    // A turn that ends on an error takes the prompt with it (#783).
+    registry.setHandsOff(id, false);
+    registry.cancelQueued(id);
+    ends.length = 0;
+    registry.queueFor(id, 'last');
+    registry.hook(id, { hook_event_name: 'StopFailure', error: 'server_error' });
+    expect(ends).toEqual([[id, 'failed']]);
   });
 
   it('keeps a call that was not run until the user has read it (#705)', () => {

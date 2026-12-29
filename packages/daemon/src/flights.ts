@@ -668,6 +668,9 @@ const STOP_NEXT_MS = 400;
 /** Two Esc closer than this are one double Esc to Claude Code, which clears what is typed. */
 const DOUBLE_ESC_MS = 1000;
 
+/** How a prompt held for the end of a turn ended: typed, or why it never will be. */
+export type QueueEnd = 'typed' | 'cancelled' | 'stopped' | 'failed';
+
 export class FlightRegistry {
   readonly #flights = new Map<string, Flight>();
   readonly #listSubscribers = new Set<Subscriber>();
@@ -675,7 +678,7 @@ export class FlightRegistry {
   readonly #hookListeners = new Set<(flightId: string, payload: HookPayload) => void>();
   readonly #spokenListeners = new Set<(flightId: string) => void>();
   readonly #lateListeners = new Set<(flightId: string, text: string, taken: boolean) => void>();
-  readonly #queueListeners = new Set<(flightId: string, end: 'typed' | 'dropped') => void>();
+  readonly #queueListeners = new Set<(flightId: string, end: QueueEnd) => void>();
   readonly #spawn: SpawnPty;
   readonly #isDirectory: (p: string) => boolean | Promise<boolean>;
   readonly #now: () => number;
@@ -951,10 +954,10 @@ export class FlightRegistry {
       // node-pty on Windows knows it only once its terminal has connected, just before this.
       if (!flight.info.pid && pty.pid) {
         flight.info.pid = pty.pid;
+        trace.info('flights', 'process', { flightId: id }, () => ({ pid: pty.pid }));
         this.#pushList(flight);
       }
       const parsed = loopTime.terminalWrite(id, data.length);
-        trace.info('flights', 'process', { flightId: id }, () => ({ pid: pty.pid }));
       loopTime.time('terminal output', () =>
         term.write(data, () => {
           parsed();
@@ -1959,7 +1962,7 @@ export class FlightRegistry {
   }
 
   /** Called when a queue that held a prompt of the Assistant's was typed, or dropped. */
-  onAssistantQueue(listener: (flightId: string, end: 'typed' | 'dropped') => void): void {
+  onAssistantQueue(listener: (flightId: string, end: QueueEnd) => void): void {
     this.#queueListeners.add(listener);
   }
 
@@ -2041,12 +2044,12 @@ export class FlightRegistry {
     if (this.#dropQueued(flight)) this.#pushList(flight);
   }
 
-  #dropQueued(flight: Flight, end: 'typed' | 'dropped' = 'dropped'): boolean {
+  #dropQueued(flight: Flight, end: QueueEnd = 'cancelled'): boolean {
     if (flight.queued === undefined) return false;
     delete flight.queued;
     delete flight.queuedAsleep;
     flight.info.queued = undefined;
-    if (end === 'dropped') this.#tellWakers(flight, 'it was cancelled');
+    if (end !== 'typed') this.#tellWakers(flight, 'it was cancelled');
     if (flight.queuedByAssistant) {
       delete flight.queuedByAssistant;
       for (const listener of this.#queueListeners) {
@@ -2067,7 +2070,7 @@ export class FlightRegistry {
     // Not up yet: it goes in once it is.
     if (flight.asleep) return false;
     if (flight.info.exit || (flight.info.turnError && !flight.queuedAsleep)) {
-      return this.#dropQueued(flight);
+      return this.#dropQueued(flight, 'failed');
     }
     const ready = this.#readiness(flight, true);
     if (ready === 'never') return false;
@@ -2107,7 +2110,7 @@ export class FlightRegistry {
     if (flight.stopping || flight.info.exit || !turnRuns(flight.info.status)) return true;
     flight.stopping = true;
     try {
-      this.#dropQueued(flight);
+      this.#dropQueued(flight, 'stopped');
       const { typing } = flight;
       const pasting = typing !== undefined && !typing.entered;
       this.#settle(flight, 'it was stopped');

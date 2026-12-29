@@ -770,7 +770,7 @@ describe('the Assistant act tools', () => {
     });
     expect(held.isError).toBeUndefined();
     expect(held.text).toMatch(/Not typed yet.*when its turn ends.*A note comes/);
-    expect(reportBack).toHaveBeenCalledWith(['busy'], 'your prompt to busy', ['busy']);
+    expect(reportBack).toHaveBeenCalledWith(['busy'], 'your prompt "go" to busy', ['busy']);
     expect(done.log.at(-1)).toEqual({ tool: 'prompt_flight', text: 'Queued for busy: go' });
     expect([done.queued, done.typed]).toEqual([[['busy', 'go']], []]);
     // The same limits as for typing.
@@ -2163,7 +2163,7 @@ describe('hearing back from the flights it prompted (#534)', () => {
     });
     expect(JSON.parse(started.text).report).toMatch(/a note comes/);
     expect(t.done.reports.map(([ids]) => ids.length)).toEqual([1, 2, 1]);
-    expect(t.done.reports[0]?.[1]).toBe('your prompt to api');
+    expect(t.done.reports[0]?.[1]).toMatch(/^your prompt ".+" to api$/);
   });
 
   it('asks for none without report, nor for a launch given no prompt', async () => {

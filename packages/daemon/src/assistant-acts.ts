@@ -68,6 +68,7 @@ import { RequestError } from './errors.js';
 import { FlightError, STILL_WAKING } from './flights.js';
 import { badArguments, type ToolResult } from './mcp-tools.js';
 import { pathKey, samePath } from './path-list.js';
+import { quoted } from './report-back.js';
 import { ASK_TOOL } from './status.js';
 import type { WindowTool } from './window-bridge.js';
 
@@ -1626,7 +1627,9 @@ const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
       moved(flight.id, input.issue);
       await s.log({ tool, text: `Queued for ${label(flight)}: ${input.text}` });
       const noReport = input.report
-        ? reportOn(s, [flight.id], `your prompt to ${label(flight)}`, [flight.id])
+        ? reportOn(s, [flight.id], `your prompt ${quoted(input.text)} to ${label(flight)}`, [
+            flight.id,
+          ])
         : null;
       return ok(
         `Not typed yet: ${label(flight)} is ${flight.status}. The prompt is held, and typed once when its turn ends.${
@@ -1651,7 +1654,7 @@ const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
     moved(flight.id, input.issue);
     await s.log({ tool, text: `Typed to ${label(flight)}: ${input.text}` });
     const noReport = input.report
-      ? reportOn(s, [flight.id], `your prompt to ${label(flight)}`)
+      ? reportOn(s, [flight.id], `your prompt ${quoted(input.text)} to ${label(flight)}`)
       : null;
     const lost = await s.promptSettled?.(flight.id);
     if (lost) {
@@ -1735,7 +1738,7 @@ const ACT_HANDLERS: { [K in keyof typeof ACT_INPUTS]: ActHandler<K> } = {
         ? reportOn(
             s,
             given.map((f) => f.id),
-            `your prompt to ${given.length} flight${given.length === 1 ? '' : 's'} (${input.why})`,
+            `your prompt ${quoted(input.text)} to ${given.length} flight${given.length === 1 ? '' : 's'} (${input.why})`,
             queued.map((f) => f.id),
           )
         : null;

@@ -141,7 +141,7 @@ export function createDaemonServer(token: string, withoutDefaults: DaemonService
     void services.assistantLog.add({
       tool: 'prompt_flight',
       text: `The prompt held for ${flight ? memberLabel(flight) : 'a flight'}`,
-      outcome: end === 'typed' ? 'typed, its turn ended' : 'dropped, never typed',
+      outcome: end === 'typed' ? 'typed, its turn ended' : `never typed: ${end}`,
     });
   });
   // Dictated to the Assistant and sent with a tap (#698): the user's own, as Enter in its tile is.

@@ -1,6 +1,6 @@
 import type { FlightInfo } from '@fd/shared';
 import { describe, expect, it, vi } from 'vitest';
-import { flightOutcome, MAX_REPORTS, REPORT_WAIT_MS, ReportBack } from './report-back.js';
+import { flightOutcome, MAX_REPORTS, quoted, REPORT_WAIT_MS, ReportBack } from './report-back.js';
 
 const flight = (id: string, more: Partial<FlightInfo> = {}): FlightInfo => ({
   id,
@@ -79,13 +79,44 @@ describe('a prompt held for the end of a turn (#707)', () => {
     expect(typed[0]?.[1]).toContain('finished; its last message: "Tests pass."');
   });
 
-  it('is reported when it was dropped', () => {
+  it('is reported when it was dropped, with which prompt it was and why (#783)', () => {
+    for (const [end, why] of [
+      ['cancelled', 'it was cancelled while it waited'],
+      ['stopped', 'the turn it waited for was stopped'],
+      ['failed', 'the turn it waited for ended on an error'],
+    ] as const) {
+      const { reports, typed, set } = setup();
+      set('a', { status: 'working' });
+      reports.add(['a'], `your prompt ${quoted('Fix the login test')} to a`, ['a']);
+      reports.heldEnded('a', end);
+      reports.check();
+      expect(typed[0]?.[1]).toContain('About your prompt "Fix the login test" to a:');
+      expect(typed[0]?.[1]).toContain(`never got this prompt: ${why}`);
+    }
+  });
+
+  it('is quoted by its first words, on one line', () => {
+    expect(quoted(' Fix\n the   tests ')).toBe('"Fix the tests"');
+    expect(quoted('word '.repeat(40))).toMatch(/^"(word ){11}word\.\.\."$/);
+  });
+
+  it('is not reported once the Assistant has replaced it: only the new one is (#783)', () => {
     const { reports, typed, set } = setup();
     set('a', { status: 'working' });
-    reports.add(['a'], 'your prompt to a', ['a']);
-    reports.heldEnded('a', 'dropped');
+    reports.add(['a'], 'your prompt "one" to a', ['a']);
+    set('me', { status: 'working' });
+    reports.heldEnded('a', 'cancelled');
     reports.check();
-    expect(typed[0]?.[1]).toContain('never got the prompt');
+    reports.forget('a');
+    reports.add(['a'], 'your prompt "two" to a', ['a']);
+    set('me', { status: 'idle' });
+    reports.check();
+    expect(typed).toEqual([]);
+    set('a', { exit: { exitCode: 0 }, status: 'done' });
+    reports.check();
+    expect(typed).toHaveLength(1);
+    expect(typed[0]?.[1]).not.toContain('"one"');
+    expect(typed[0]?.[1]?.match(/: ended/g)).toHaveLength(1);
   });
 });
 
@@ -323,6 +354,17 @@ describe('reporting back to the Assistant (#534)', () => {
     t.reports.check();
     expect(t.typed[0]?.[1]).toContain('- a (a): still working after 30 minutes.');
     expect(t.typed[0]?.[1]).toContain('- b (b): had not taken the prompt after 30 minutes.');
+  });
+
+  it('says in words that something still runs in the background (#783)', () => {
+    const t = setup();
+    t.reports.add(['a'], 'your prompt "go" to a');
+    t.set('a', { status: 'background', turns: 3 });
+    t.wait(REPORT_WAIT_MS);
+    t.reports.check();
+    expect(t.typed[0]?.[1]).toContain(
+      'its turn is over, but something it started still runs in the background after 30 minutes. Another note',
+    );
   });
 
   it('says how a flight stands when the note is typed, not when its time was up (#722)', () => {

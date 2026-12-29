@@ -43,7 +43,27 @@ Rules:
 
 - Flat color only: no gradients, glows, or shadows in brand artwork.
 - Red appears once, for one thing. If something else wants to be red, it is a different signal and needs a different treatment.
-- In the app, primary actions are Live on dark, selection is neutral, and the status colors (working blue, done green, needs-you red) keep their meaning. Amber is for a crashed flight and for warnings such as overlaps and predicted conflicts, never red.
+- In the app, primary actions are Live on dark, selection is neutral, and the status colors (working blue, done green, needs-you red) keep their meaning. Amber is for a crashed flight, for one whose turn stopped on an error (a square, so it differs by shape too), and for warnings such as overlaps and predicted conflicts, never red.
+
+## Sizes and buttons in the app
+
+One scale, defined in `apps/ui/src/styles/base.css` and `controls.css`. Use the tokens, not new numbers.
+
+| What | Values |
+| --- | --- |
+| Space | 4, 8, 12, 16, 24 px (`--space-1` to `--space-5`) |
+| Text | 16 px titles, 13 px text, 12 px small text, 11 px counts and letters (`--text-title`, `--text-base`, `--text-small`, `--text-tiny`) |
+| Buttons, text boxes, menus | 28 px high; 24 px with `small`, for rows and bars. Tick boxes are 16 px |
+
+| Button | Class | Use |
+| --- | --- | --- |
+| Main | `primary` | The one action a dialog or card is for |
+| Plain | none | Every other action |
+| Quiet | `quiet` | An action that should not stand out, such as Cancel in a row |
+| Link | `link-button` | An action inside a line of text |
+| Either-or | `fieldset.seg` | A choice of one: joined, with a line under the current part |
+
+A dialog's main action is at the bottom right with Cancel beside it (`dialog-actions`). Close at the top right is for a dialog with nothing to confirm.
 
 ## Files
 

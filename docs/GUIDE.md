@@ -56,6 +56,7 @@ Closing the window hides FlightDirector in the tray, and your flights go on. **Q
 - **Hollow ring**: idle.
 - **Gray**: starting.
 - **Ring with a slash through it**: it has exited.
+- **Amber square**: its last turn ended on an error, such as the usage limit or Claude being overloaded, so the work is not finished (stopped). Its row says why; prompt it to go on.
 - **Amber**: the flight's `claude` process crashed. It raises one toast.
 
 ### Permission cards
@@ -175,11 +176,11 @@ Its row says what it is doing and for how long. You can write to it while it wor
 - Always suggest plan mode first.
 - Keep summaries to three lines.
 
-It reads them when it starts, also when it goes on with its last conversation. Press **Restart the Assistant** under the box to use a change now. Notes are wishes: one that says "never ask me" changes nothing about what it may do.
+It reads them when it starts, also when it goes on with its last conversation. Press **Restart the Assistant**, at the top of the page while a change waits, to use it now. Notes are wishes: one that says "never ask me" changes nothing about what it may do.
 
 ### Talk to it
 
-Turn on **Talk to the Assistant** in Settings, Assistant, and press **Restart the Assistant** under it. Then, in the Assistant's tile:
+Turn on **Talk to the Assistant** in Settings, Assistant, and press **Restart the Assistant** at the top of the page. Then, in the Assistant's tile:
 
 1. Tap **Space** in the empty box and speak. The words appear as you say them.
 2. Tap **Space** again to send. One or two words stay in the box: press **Enter** to send them.
@@ -221,7 +222,7 @@ To reach it while you are away, see [Remote Control](#remote-control-the-assista
 
 ## Remote Control: the Assistant from Claude Duet
 
-Turn on **Reachable from Claude Duet** in Settings, Assistant, then **Restart the Assistant**. Its Claude Code session then runs with Remote Control, so you can reach it from Claude Duet, claude.ai, or the Claude app while you are away from the PC. Its row shows **Remote**.
+Turn on **Reachable from Claude Duet** in Settings, Assistant, then press **Restart the Assistant** at the top of the page. Its Claude Code session then runs with Remote Control, so you can reach it from Claude Duet, claude.ai, or the Claude app while you are away from the PC. Its row shows **Remote**.
 
 - **Ask it what needs you.** It tells you what each waiting flight asks, in the flight's own words, and passes on what you answer: your picks for a question menu, or your reply to a flight whose turn ended on a question. It passes on only your words, and only for a flight whose question it showed you.
 - **Its level is yours.** A message you send that way runs at the level you set in the app, Full included. A turn the repeating quick action started stays at Limited until you write to it in the app, a tile, or a paired phone.
@@ -403,7 +404,7 @@ The version you run. **Check now** looks for a newer one, and **Restart to updat
 
 ### About
 
-What the license allows, the license and third-party notices, the changelog, support, and donations.
+What the license allows, the license and third-party notices, the changelog, and donations. **Help and security** opens the support page and says how to report a security problem privately.
 
 ## Hotkeys and controls
 
@@ -417,7 +418,7 @@ Every hotkey can be changed under **Settings**, at the bottom of the sidebar. Ke
 | **Mission** (at the top of the sidebar, `Ctrl+Shift+M`, or the switch in the Launch dialog) | Give a **Flight Director** a repo and a goal. It plans a crew of members (one or several, each with a task and the files it owns) and shows you the plan; nothing starts until you click **Approve**. Then it starts each member in its own worktree on its own branch. Members cannot edit each other's files, and every permission they need comes to you as a card in the app. When the crew is done, the Director merges their work, runs the tests, and lands it on your base branch, fast-forward only and never pushed, then cleans up the worktrees and branches. Click the mission's name in the sidebar for its view: plan, crew, permissions, and a log of every step. **Mission history** in the sidebar lists past missions and opens one read-only after its flights are closed, with **Start a mission like this...** to run it again with its goal and options filled in. Each past mission shows its repo and how it ended; the magnifier filters them, and **Remove from history...** in a past mission's view forgets it and deletes its log after you confirm. **Advanced** sets the base branch, permission mode, model, crew size, test command, and lets you write the crew yourself; **Save mission** keeps it for one click. |
 | **Remove worktree** on an exited flight | Deletes that flight's worktree folder once you answer Yes on its row, and asks again in a dialog if it has uncommitted changes. The branch is kept. |
 | Click or drag a flight in the list | Show it in the active tile, or drop it on any tile or edge: while you drag, every tile is outlined and the one under the pointer shows where the flight would go. With the list sorted by start, drop a flight on another row to move it there (a line shows where), or press `Alt+Up` or `Alt+Down` on its row; the order is remembered. A mission's flights stay together under its heading. Its row says how long it has been in its status ("needs you 12m"), the start of what it asks or of its last message, its worktree's branch, and, as a small icon, whether it is shown in a tile, in a tab, in no tile, or in its own window. |
-| The sort, the chips, and the magnifier in the flight list's heading | Sort the list by start or by status (flights that need you first). Click a chip such as "2 need you" to show only those flights, and again to show all. The magnifier or `/` opens a box that filters by name, folder, or branch; Esc closes it. Ended flights gather under **Ended**, which collapses. A row never moves while the pointer is over the list. |
+| The sort, the chips, and the magnifier in the flight list's heading | Sort the list by start or by status (flights that need you first, then crashed or stopped ones, then finished ones). Each chip is a status dot and how many flights have it; hover for its name, click it to show only those flights, and again to show all. The magnifier or `/` opens a box that filters by name, folder, or branch; Esc closes it. Ended flights gather under **Ended**, which collapses. A row never moves while the pointer is over the list. |
 | Right-click a flight in the list | Its menu: every action for that flight, with the ones that end or remove something last. The Menu key, `Shift+F10`, and the button at the row's right edge open the same menu. **Stop** (or **Resume** on an exited flight) is also a button on the row when you point at it. A mission's heading has a menu too: open its view, collapse it, abandon it, or close it once it is over. |
 | **Pop out** on a flight in the list | Open it in its own window, for example on another monitor. Close that window to bring it back. |
 | **Stop**, **Resume**, **Start again**, **Close** on a flight in the list | Stop ends a running flight (it stays resumable). Resume restarts an exited flight with its conversation, in the same tile. Start again starts an exited flight that had no conversation to resume (for example one that exited at sign-in), with the same folder and options. Close removes an exited flight; **Clear exited** at the foot of the list removes them all. A flight whose run is done or idle has **Stop and close** in its menu (and `Delete`), and **Clear finished** stops and closes every such flight in no mission, after one question and with one Undo. Stop asks on the row itself ("Stop? Yes No"; Esc is No). Close does not ask: a line at the foot of the list offers **Undo** for a few seconds (`Ctrl+Z` in the list too), and the flight is only closed for good once that line goes. |
@@ -436,7 +437,7 @@ Every hotkey can be changed under **Settings**, at the bottom of the sidebar. Ke
 | Resume banner after a restart | **Resume** or **Dismiss** each previous flight, or **Resume all** and **Dismiss all**. Nothing restarts without asking. |
 | `Ctrl+Alt+1/2/4/8` | Switch to a 1, 2, 4, or 8 tile layout: `Ctrl+Alt+2` shows two tiles, `Ctrl+Alt+4` four, and `Ctrl+Alt+8` eight. |
 | `Ctrl+Alt+K` | Go to a flight by typing part of its name or folder. Type `>` first for a command: an app action (with its hotkey) or a flight's own, such as "Stop: api". Type `?` first to search every flight's terminal text: pick a line to open that flight with Find on it. |
-| `Ctrl+Alt+F12` (from any app) | Jump to the next flight that needs you, then to finished runs you have not seen. |
+| `Ctrl+Alt+F12` (from any app) | Jump to the next flight that needs you, then to crashed or stopped ones, then to finished runs you have not seen. |
 | `Ctrl+Alt+F10` | Back to the flight you were on before. Press it again to go back and forth between the two. The switcher also lists the flights you were last on first, after those that need you. |
 | `Ctrl+Alt+F11` (from any app) | Go to the Assistant: show its tile, starting it first if it has stopped. |
 | `Ctrl+Alt+B` | Show or hide the side panel (Files and Git). |

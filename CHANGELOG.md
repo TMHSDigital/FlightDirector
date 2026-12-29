@@ -2,6 +2,32 @@
 
 What changed in each FlightDirector release, newest first. Versions match the installer and the version under **Settings**, and each has a git tag (`v0.1.6` and so on). The design behind all of it is in [`docs/SPEC.md`](docs/SPEC.md).
 
+## Unreleased
+
+### Changed
+
+- **One set of sizes for the whole app.** Buttons, text boxes, menus, tick boxes, headings, and the space between them now come from one scale, so things in one row line up and the same kind of button looks the same everywhere (#741, #742, #752, #753, #754, #755, #763, #772).
+- **Flights that matter come first, in the same order everywhere.** The list sorted by status, the list view, the switcher, missions, and "next flight" go by: needs you, crashed or stopped, done, working, then the rest (#739).
+- **Room for your flights in a low window.** The list always keeps about three flights in sight. Waiting cards give way first, their buttons stay in sight while the text scrolls, and "1 more below" goes to the next card. What a command may do ("deletes or overwrites") now stands above it (#730, #733).
+- **Status chips are a dot and a number,** so they all fit in the flight list. Hover for the name (#749).
+- **Start notices come one at a time,** with Previous and Next, and a long list of flights to resume scrolls by itself, so the window never does. On a phone that list is on Flights, the first screen (#736, #747).
+- **Settings, Assistant** starts with what it may do. There is one Restart button, at the top, only while a change waits for it (#743).
+- **Launch dialog.** Each folder is one line with its path under its name and a small x to remove it, and the title says whether you start flights or a mission (#745, #759, #760).
+- **Cancel is beside the main button** at the bottom right of every dialog that does something (#758).
+- **Files and Git.** A changed file takes one line. Go to file and Find in files are the same size, and Edit, Split, and Preview are one switch (#746, #766, #767).
+
+### Fixed
+
+- **A flight stopped by the usage limit or an overloaded Claude no longer looks done.** It says "stopped" in amber, in the list, on its tile, and everywhere else (#731).
+- A flight's buttons no longer show through the heading of the flight list, and asking "Stop?" no longer hides the flight's name (#732, #751).
+- Tab names stay readable beside each other, and terminals in quiet tiles are easier to read (#734, #735).
+- The list view no longer needs sideways scrolling: long names and folders are cut, a folder at its start (#737, #738).
+- The diff of a new file no longer starts with a deleted line, nor that of a deleted file with an added one (#764).
+- Clearing Find in files clears its results (#765).
+- Turning on device access no longer says for a moment that its page was not found (#744).
+- The keys in Settings, Hotkeys stay in place while you press new ones (#756).
+- Smaller fixes: long names on cards and in Activity, the empty board in a small window, hotkeys at the right edge in the command palette, the phone page's "?" button, and wording (#748, #750, #757, #761, #762, #768).
+
 ## 1.35.0 (2026-12-27)
 
 ### Added

@@ -33,15 +33,24 @@ export interface Processes {
   /** Every program on the PC with the one that started it. */
   all(): { pid: number; parent: number }[];
   open(pid: number): OpenProgram | null;
-  /** From normal to Below Normal; false, and nothing changed, at any other priority. */
+  /**
+   * From normal to Below Normal, and its disk work from normal to low (#773); false when its
+   * priority was another one, which stays.
+   */
   lower(program: Handle): boolean;
-  /** From Below Normal back to normal. */
+  /** From Below Normal back to normal, and its disk work from low. */
   raise(program: Handle): void;
+  /** The priority of its disk work: 2 is normal, 1 low; null when Windows does not say. */
+  ioPriority(program: Handle): number | null;
   close(handle: Handle): void;
 }
 
 const NORMAL = 0x20;
 const BELOW_NORMAL = 0x4000;
+/** ProcessIoPriority of ntdll, which Microsoft does not document: a call that fails is left. */
+const IO_PRIORITY = 33;
+const IO_LOW = 1;
+const IO_NORMAL = 2;
 const PROCESS_TERMINATE = 0x1;
 const PROCESS_SET_QUOTA = 0x100;
 const PROCESS_SET_INFORMATION = 0x200;
@@ -93,11 +102,22 @@ export function windowsProcesses(): Processes {
   const first = kernel32.func('bool __stdcall Process32FirstW(intptr snapshot, void *entry)');
   const next = kernel32.func('bool __stdcall Process32NextW(intptr snapshot, void *entry)');
   const closeSnapshot = kernel32.func('CloseHandle', 'bool', ['intptr']);
-  const queryProcess = koffi
-    .load('ntdll.dll')
-    .func(
-      'int32 __stdcall NtQueryInformationProcess(void *process, int kind, void *info, uint32 size, void *got)',
-    );
+  const ntdll = koffi.load('ntdll.dll');
+  const queryProcess = ntdll.func(
+    'int32 __stdcall NtQueryInformationProcess(void *process, int kind, void *info, uint32 size, void *got)',
+  );
+  const setProcess = ntdll.func(
+    'int32 __stdcall NtSetInformationProcess(void *process, int kind, void *info, uint32 size)',
+  );
+  const io = Buffer.alloc(4);
+  const ioPriority = (program: Handle): number | null =>
+    queryProcess(program, IO_PRIORITY, io, io.length, null) === 0 ? io.readInt32LE(0) : null;
+  /** Never from or to any other: a program that chose very low for itself keeps it. */
+  const setIo = (program: Handle, from: number, to: number) => {
+    if (ioPriority(program) !== from) return;
+    io.writeInt32LE(to, 0);
+    setProcess(program, IO_PRIORITY, io, io.length);
+  };
 
   /** Sets all of a job's limits: these flags, and the priority class HOLD_PRIORITY means. */
   const limit = (job: Handle, flags: number) => {
@@ -182,9 +202,13 @@ export function windowsProcesses(): Processes {
         parent: Number(basic.readBigUInt64LE(40)),
       };
     },
-    lower: (program) =>
-      getPriority(program) === NORMAL && (setPriority(program, BELOW_NORMAL) as boolean),
+    lower(program) {
+      setIo(program, IO_NORMAL, IO_LOW);
+      return getPriority(program) === NORMAL && (setPriority(program, BELOW_NORMAL) as boolean);
+    },
+    ioPriority,
     raise(program) {
+      setIo(program, IO_LOW, IO_NORMAL);
       if (getPriority(program) === BELOW_NORMAL) setPriority(program, NORMAL);
     },
     close(handle) {

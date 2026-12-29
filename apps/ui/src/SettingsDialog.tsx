@@ -889,9 +889,9 @@ export function SettingsDialog({
                 </label>
                 <p className="muted">
                   Tests, builds, and scripts that a flight's commands start give way to your own
-                  programs, so the PC stays quick while flights work. They take longer only while
-                  something else needs the CPU. Claude Code and the terminals keep their normal
-                  priority. A change applies at once.
+                  programs, on the CPU and on the disk, so the PC stays quick while flights work.
+                  They take longer only while something else needs these. Claude Code and the
+                  terminals keep their normal priority. A change applies at once.
                 </p>
                 <label className="row">
                   <span>Put idle flights to sleep</span>

@@ -385,7 +385,7 @@ Let another app on this PC show your flights. See [Connected apps](#connected-ap
 
 - **Sign in to Claude Code.** Runs Claude Code's own sign-in in a tile. FlightDirector never sees a token.
 - **Show the plan's usage.** Shows how much of your Claude plan is used at the foot of the flight list. It takes the place of your own status line inside flights.
-- **Run what flights start at low priority.** Tests, builds, and scripts that flights start give way to your own programs.
+- **Run what flights start at low priority.** Tests, builds, and scripts that flights start give way to your own programs, on the CPU and on the disk.
 - **Put idle flights to sleep.** After an hour without use, an idle flight that no tile shows gives its memory back: Claude Code ends and the flight stays in the list, asleep. Open it, type to it, or prompt it, and it wakes with its conversation in a few seconds. Pick 30 minutes to 8 hours, or **Never**. A flight that works, waits for you, or has something running (a dev server, a background task) never sleeps.
 - **Also flights with Remote Control.** Off, since a sleeping flight cannot be reached from claude.ai or the Claude app.
 - **Keep a permission prompt waiting.** How long a prompt waits that Claude Code would block after two minutes: until you answer, 30 minutes, 10 minutes, or Claude Code's own two.

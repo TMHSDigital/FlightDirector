@@ -62,6 +62,7 @@ function fakeWindows() {
     raise(p) {
       (p as { low: boolean }).low = false;
     },
+    ioPriority: () => null,
     close: (handle) => void open.delete(handle),
   };
   return {
@@ -414,6 +415,15 @@ describe.runIf(process.platform === 'win32')('on real programs', () => {
       // Below Normal when a flight runs these tests: it holds them there.
       const normal = os.getPriority(root.pid as number);
       const above = normal === PRIORITY_BELOW_NORMAL ? normal : PRIORITY_ABOVE_NORMAL;
+      /** Its disk work's: 2 is normal, 1 low (#773). */
+      const io = (who: string) => {
+        const program = native.open(pids.get(who) as number);
+        if (!program) throw new Error(`${who} is gone`);
+        const found = native.ioPriority(program.handle);
+        native.close(program.handle);
+        return found;
+      };
+      const normalIo = io('server');
       expect(priority('child')).toBe(normal);
       await vi.waitFor(() => expect(priority('grandchild')).toBe(above), { timeout: 5000 });
       watch.receive({ type: 'low', on: true });
@@ -425,7 +435,9 @@ describe.runIf(process.platform === 'win32')('on real programs', () => {
       await new Promise((r) => setTimeout(r, 200));
       expect(priority('grandchild')).toBe(PRIORITY_BELOW_NORMAL);
       expect([priority('server'), os.getPriority(root.pid as number)]).toEqual([normal, normal]);
+      expect([io('child'), io('grandchild'), io('server')]).toEqual([1, 1, normalIo]);
       watch.receive({ type: 'low', on: false });
+      expect([io('child'), io('grandchild')]).toEqual([2, 2]);
       expect(priority('child')).toBe(normal);
       await vi.waitFor(() => expect(priority('grandchild')).toBe(above), { timeout: 5000 });
     } finally {

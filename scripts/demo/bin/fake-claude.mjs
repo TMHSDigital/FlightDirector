@@ -164,7 +164,7 @@ let above = 0;
  * text: FlightDirector looks for it before it types (#682).
  */
 function promptLine(shown = '') {
-  out(`${c.gray('─'.repeat(48))}\r\n`);
+  out(`${rule()}\r\n`);
   above = 0;
   drawInput(shown);
 }
@@ -172,12 +172,19 @@ function promptLine(shown = '') {
 /** Under the box while it listens, as Claude Code's own footer says it. */
 let footer = '';
 
+/** A line over and under the box, on one row in a narrow tile too: the daemon finds the box by it. */
+let ruled = 0;
+const rule = () => {
+  ruled = Math.min(48, (process.stdout.columns || 80) - 1);
+  return c.gray('─'.repeat(ruled));
+};
+
 function drawInput(shown) {
   const cols = process.stdout.columns || 80;
   const at = 2 + shown.length;
   out(`${above ? `\x1b[${above}A` : ''}\r\x1b[J${c.bold('>')} ${shown}\r\n`);
   const under = footer ? `\r\n${c.orange('●')} ${footer}` : '';
-  out(`${c.gray('─'.repeat(Math.min(48, cols - 1)))}${under}`);
+  out(`${rule()}${under}`);
   out(`\x1b[${footer ? 2 : 1}A\x1b[${(at % cols) + 1}G`);
   above = Math.floor(at / cols);
 }
@@ -622,8 +629,15 @@ banner();
 promptLine();
 // Claude Code draws its box again when its tile changes size, as each one does when it opens.
 process.stdout.on('resize', () => {
-  if (busy || runs > (resumes ? 1 : 0)) return;
-  banner();
+  if (busy) return;
+  if (runs > (resumes ? 1 : 0)) {
+    // Over the old one, whose lines wrapped if the tile got narrower.
+    const cols = process.stdout.columns || 80;
+    const up = Math.ceil(ruled / cols) + Math.floor((2 + shownLine().length) / cols);
+    out(`\x1b[${up}A\r\x1b[J`);
+  } else {
+    banner();
+  }
   promptLine(shownLine());
 });
 await sleep(400);

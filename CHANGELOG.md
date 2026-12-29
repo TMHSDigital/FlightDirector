@@ -4,6 +4,9 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+- **The Assistant is no longer refused harmless commands.** Its guard keeps it away from FlightDirector's own files, but it also refused any command that named AppData, such as one reading its own temporary files, and any `..`, even in another project. Now it follows where such a command leads, links included, and refuses it only when it reaches FlightDirector's files or cannot be followed for certain. The refusal says which of the two it was (#684, #724).
+- The guard also catches a few ways around it that it missed before, such as a `..` further on in a path.
+
 ## 1.36.1 (2026-12-29)
 
 Permission prompts really wait for you now, and four small fixes.

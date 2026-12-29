@@ -5,11 +5,14 @@
 // wall: a shell has more spellings than a check can know. The level itself is held in the
 // daemon's memory (assistant.ts), so a write that got through still changes nothing while the
 // app runs.
+import { stat } from 'node:fs/promises';
 import path from 'node:path';
 import type { HookPayload } from '@fd/shared';
 import { plainPath } from './assistant-limits.js';
+import { checkOnDisk, flat, judgeShell, SHELL_REFUSALS, shortName } from './assistant-shell.js';
 import { isInside, relativeBelow } from './path-list.js';
-import { RealPathTimeout, realPathWithin } from './touched.js';
+import type { Shell } from './shell-parts.js';
+import { REAL_PATH_MS, RealPathTimeout, realPathWithin } from './touched.js';
 
 /** The tools that write a file, by the input field that names it. */
 const FILE_TOOLS: Readonly<Record<string, string>> = {
@@ -26,8 +29,22 @@ const READ_TOOLS: Readonly<Record<string, string>> = {
   Glob: 'path',
 };
 
-/** A path or a command with one kind of slash and in one case, for looking a folder up in it. */
-const flat = (text: string) => text.replace(/\//g, '\\').replace(/\\+/g, '\\').toLowerCase();
+/** A command whose paths did not answer in time (a slow or unreachable drive). */
+const TOO_SLOW =
+  'The paths in this command could not be checked in time, so the Assistant may not use them. Try again, or use a local path.';
+/** A command the check itself failed on: refused, since the hook lets a call go ahead on an error. */
+const NOT_CHECKED = 'This command could not be checked, so it was refused. Try a simpler one.';
+
+/** What the Assistant's log says of a refusal: what is known of it, never the command. */
+export function refusalLog(reason: string): string {
+  if (reason === SHELL_REFUSALS.appdata) {
+    return 'A command that names AppData in a way that could not be checked';
+  }
+  if (reason === SHELL_REFUSALS.up) return 'A command with .. that could not be followed';
+  if (reason === TOO_SLOW) return 'A command whose paths could not be checked in time';
+  if (reason === NOT_CHECKED) return 'A command that could not be checked';
+  return "Tried to reach FlightDirector's own files from its own session";
+}
 
 /** A path as the tool would read it, from its own folder, without a `\\?\` or `\\.\` prefix. */
 const fullPath = (own: string, p: string) => path.resolve(own, plainPath(p));
@@ -90,37 +107,16 @@ export function guardedCall(
       : null;
   }
   if (SHELL_TOOLS.has(tool)) {
-    const raw = typeof input.command === 'string' ? flat(input.command) : '';
-    const short = shortName(at.dataDir);
-    // Its own folder, by its full name, is its own: taken out before anything else is looked for.
-    // Only the folder itself: assistant.json and assistant-log.jsonl beside it start the same way
-    // and are the app's.
-    const own = flat(at.own).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const command = raw.replace(new RegExp(`${own}(?=$|[\\\\\\s"'\`;|&)<>,])`, 'g'), '<own>');
-    const names =
-      command.includes(flat(at.dataDir)) ||
-      // Nothing else of the Assistant's is under AppData, by any spelling of the way there:
-      // the folder's name, .NET's name for it (GetFolderPath('ApplicationData')), its short name.
-      command.includes('appdata') ||
-      command.includes('applicationdata') ||
-      command.includes(short) ||
-      // From its own folder, the folder above is the app's data.
-      /(^|[\s"'=;|&(])\.\.(\\|$|[\s"';|&)])/.test(command) ||
-      command.includes('<own>\\..');
-    return names
-      ? "A shell command that reaches FlightDirector's own files is not the Assistant's to run. Use your tools for the app, or tell the user what to change in Settings."
-      : null;
+    const command = typeof input.command === 'string' ? input.command : '';
+    try {
+      const { refused } = judgeShell(command, tool === 'Bash' ? 'bash' : 'powershell', at);
+      return refused ? SHELL_REFUSALS[refused] : null;
+    } catch (err) {
+      console.error('daemon: the Assistant guard could not judge a command (refused):', err);
+      return NOT_CHECKED;
+    }
   }
   return null;
-}
-
-/** The data folder's 8.3 short name starts with the first six letters of its name (FLIGHT~1). */
-function shortName(dataDir: string): string {
-  return `${path
-    .basename(dataDir)
-    .replace(/[^A-Za-z0-9]/g, '')
-    .slice(0, 6)
-    .toLowerCase()}~`;
 }
 
 /** A Glob pattern's words before its first wildcard (where it starts), and the rest. */
@@ -141,11 +137,19 @@ export async function guardedCallReal(
   payload: Pick<HookPayload, 'tool_name' | 'tool_input'>,
   at: { dataDir: string; own: string },
   real: (p: string) => Promise<string | null> = (p) => realPathWithin(p),
+  isFolder: (p: string) => Promise<boolean> = (p) =>
+    stat(p).then(
+      (s) => s.isDirectory(),
+      () => false,
+    ),
 ): Promise<string | null> {
   const said = guardedCall(payload, at);
   if (said) return said;
   const tool = payload.tool_name ?? '';
   const input = (payload.tool_input ?? {}) as Record<string, unknown>;
+  if (SHELL_TOOLS.has(tool) && typeof input.command === 'string') {
+    return shellOnDisk(input.command, tool === 'Bash' ? 'bash' : 'powershell', at, real, isFolder);
+  }
   const field = Object.hasOwn(FILE_TOOLS, tool)
     ? FILE_TOOLS[tool]
     : Object.hasOwn(READ_TOOLS, tool)
@@ -192,5 +196,31 @@ export async function guardedCallReal(
   } catch (err) {
     if (!(err instanceof RealPathTimeout)) throw err;
     return `${named} could not be checked in time, so the Assistant may not use it. Try a local path.`;
+  }
+}
+
+/** What the disk says of a command that leads elsewhere as written: links, and missing folders. */
+async function shellOnDisk(
+  command: string,
+  shell: Shell,
+  at: { dataDir: string; own: string },
+  real: (p: string) => Promise<string | null>,
+  isFolder: (p: string) => Promise<boolean>,
+): Promise<string | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  // One limit for all of it: a path through several links is read step by step.
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new RealPathTimeout('too slow')), REAL_PATH_MS);
+  });
+  try {
+    const judged = judgeShell(command, shell, at);
+    const refused = await Promise.race([checkOnDisk(judged, shell, at, real, isFolder), late]);
+    return refused ? SHELL_REFUSALS[refused] : null;
+  } catch (err) {
+    if (err instanceof RealPathTimeout) return TOO_SLOW;
+    console.error('daemon: the Assistant guard could not check a command (refused):', err);
+    return NOT_CHECKED;
+  } finally {
+    clearTimeout(timer);
   }
 }

@@ -13,7 +13,7 @@ import {
   newActState,
   noteCardsRead,
 } from '../assistant-acts.js';
-import { guardedCallReal } from '../assistant-guard.js';
+import { guardedCallReal, refusalLog } from '../assistant-guard.js';
 import {
   ASSISTANT_INSTRUCTIONS,
   ASSISTANT_TOOLS,
@@ -572,7 +572,7 @@ export async function assistantHookAnswer(
     if (!reason) return null;
     void services.assistantLog.add({
       tool: payload.tool_name ?? 'tool',
-      text: "Tried to reach FlightDirector's own files from its own session",
+      text: refusalLog(reason),
       outcome: 'refused',
     });
     return denyAnswer(reason);

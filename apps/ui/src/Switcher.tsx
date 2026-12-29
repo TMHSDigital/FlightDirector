@@ -6,6 +6,7 @@ import { useDialogFocus } from './dialogFocus';
 import { RECENT_IN_SWITCHER, rankFlights } from './fuzzy';
 import { flightLabel, pathTail } from './layout';
 import { STATUS_LABEL, StatusDot } from './StatusDot';
+import { shownStatus } from './shownStatus';
 import { useBoard } from './store';
 
 /** How long the search waits for typing to pause before asking the daemon. */
@@ -195,7 +196,7 @@ export function Switcher({
                   onMouseEnter={() => setIndex(i)}
                   onClick={() => findIn({ hit, flight })}
                 >
-                  <StatusDot status={flight.status} />
+                  <StatusDot status={shownStatus(flight)} />
                   <span className="name">{flightLabel(flight)}</span>
                   <span className="path">{hit.text}</span>
                 </button>
@@ -220,13 +221,13 @@ export function Switcher({
                   onMouseEnter={() => setIndex(i)}
                   onClick={() => pick(f)}
                 >
-                  <StatusDot status={f.status} />
+                  <StatusDot status={shownStatus(f)} />
                   <span className="name">{flightLabel(f)}</span>
                   {/* The end of the path, so the repo and worktree folders always show (#250). */}
                   <span className="path" title={f.cwd}>
                     {f.worktree ? `${f.worktree.branch} · ${pathTail(f.cwd)}` : pathTail(f.cwd)}
                   </span>
-                  <span className="status">{STATUS_LABEL[f.status]}</span>
+                  <span className="status">{STATUS_LABEL[shownStatus(f)]}</span>
                 </button>
               </li>
             ))}

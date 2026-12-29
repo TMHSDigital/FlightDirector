@@ -19,6 +19,7 @@ import {
 } from '@fd/shared';
 import { isAssistant } from './assistant';
 import { flightLabel } from './layout';
+import { shownStatus } from './shownStatus';
 
 /**
  * Whether the flight has news the user has not looked at: a finished run, or a crash. Focusing it
@@ -28,18 +29,23 @@ export function unseen(flight: FlightInfo): boolean {
   return flight.status === 'done' || (flight.status === 'error' && !flight.crashSeen);
 }
 
-/** What "next flight" visits, most urgent first: blocked, then finished runs, then crashes. */
+/**
+ * What "next flight" visits, in the lists' order (fuzzy.ts): blocked, then crashed or stopped on
+ * an error, then finished runs.
+ */
 const VISIT: readonly ((f: FlightInfo) => boolean)[] = [
   (f) => f.status === 'needs-you',
+  (f) =>
+    (f.status === 'error' && !f.crashSeen) ||
+    (f.status === 'done' && shownStatus(f) === 'stopped' && !isAssistant(f)),
   // The Assistant is done after every reply: that is not news to go and look at.
   (f) => f.status === 'done' && !isAssistant(f),
-  (f) => f.status === 'error' && !f.crashSeen,
 ];
 
 /**
- * The flight the next-flight hotkey should jump to: blocked flights first, then finished runs not
- * yet seen, then crashes not yet seen, oldest first within each, never the focused flight. Null
- * when nothing wants the user.
+ * The flight the next-flight hotkey should jump to: blocked flights first, then crashes and runs
+ * stopped on an error not yet seen, then finished runs not yet seen, oldest first within each,
+ * never the focused flight. Null when nothing wants the user.
  */
 export function nextFlight(
   flights: readonly FlightInfo[],

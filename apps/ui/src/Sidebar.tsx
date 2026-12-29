@@ -10,6 +10,7 @@ import {
   sidebarWidth,
 } from './layout';
 import { STATUS_LABEL } from './StatusDot';
+import { type ShownStatus, shownStatus } from './shownStatus';
 
 export const SIDEBAR_DEFAULT: SidebarState = { width: SIDEBAR_DEFAULT_WIDTH, collapsed: false };
 
@@ -109,7 +110,7 @@ export function FlightRail({
    * The Assistant, when it runs: its dot is first on the rail, apart from the flights, and shows
    * red while it asks the user something. A click goes to its tile.
    */
-  assistant?: { status: FlightInfo['status']; asking: boolean; onShow: () => void } | undefined;
+  assistant?: { status: ShownStatus; asking: boolean; onShow: () => void } | undefined;
 }) {
   return (
     <>
@@ -156,7 +157,7 @@ function FlightDots({
   return (
     <ul className="rail">
       {railOrder(flights).map((f) => {
-        const label = `${flightLabel(f)}: ${STATUS_LABEL[f.status]}`;
+        const label = `${flightLabel(f)}: ${STATUS_LABEL[shownStatus(f)]}`;
         return (
           <li key={f.id}>
             <button
@@ -166,7 +167,7 @@ function FlightDots({
               title={label}
               onClick={() => onShow(f)}
             >
-              <span className={`status-dot status-${f.status}`} aria-hidden="true" />
+              <span className={`status-dot status-${shownStatus(f)}`} aria-hidden="true" />
             </button>
           </li>
         );

@@ -16,6 +16,7 @@ import { type KeptConnection, keepConnected } from './keepConnected';
 import { flightLabel } from './layout';
 import { setPageErrorSender } from './pageErrors';
 import { STATUS_LABEL, StatusDot } from './StatusDot';
+import { shownStatus } from './shownStatus';
 import { useBoard } from './store';
 import { Tile } from './Tile';
 import { setUiTraceSender } from './uiTrace';
@@ -94,7 +95,7 @@ export function Popout({ flightId }: { flightId: string }) {
 
   // The window title carries the status, so it reads in the taskbar too.
   useEffect(() => {
-    if (flight) document.title = `${flightLabel(flight)} (${STATUS_LABEL[flight.status]})`;
+    if (flight) document.title = `${flightLabel(flight)} (${STATUS_LABEL[shownStatus(flight)]})`;
   }, [flight]);
 
   // Looking at a done or crashed flight marks it seen, as on the board.
@@ -140,9 +141,9 @@ export function Popout({ flightId }: { flightId: string }) {
         </p>
       )}
       <div className={`popout-head row-${flight.status}`}>
-        <StatusDot status={flight.status} />
+        <StatusDot status={shownStatus(flight)} />
         <span className="name">{flightLabel(flight)}</span>
-        <span className="meta">{STATUS_LABEL[flight.status]}</span>
+        <span className="meta">{STATUS_LABEL[shownStatus(flight)]}</span>
         {flight.status === 'needs-you' && flight.notice && (
           <span className="notice">{flight.notice}</span>
         )}

@@ -57,8 +57,39 @@ describe('flightBucket', () => {
   it('is the status of a running flight, and ended for one that exited or crashed', () => {
     expect(flightBucket(flight('a', { status: 'needs-you' }))).toBe('needs-you');
     expect(flightBucket(flight('a', { status: 'starting' }))).toBe('starting');
+    const failed = { turnError: 'Usage limit reached' };
+    expect(flightBucket(flight('a', { status: 'done', ...failed }))).toBe('stopped');
+    expect(flightBucket(flight('a', { status: 'idle', ...failed }))).toBe('stopped');
+    expect(flightBucket(flight('a', { status: 'working', ...failed }))).toBe('working');
     expect(flightBucket(ended('a'))).toBe('ended');
     expect(flightBucket(flight('a', { status: 'error', exit: { exitCode: 1 } }))).toBe('ended');
+  });
+});
+
+describe('stopped and crashed flights (#731, #739)', () => {
+  const failed = { turnError: 'Usage limit reached' };
+  it('count apart from done, and filter apart', () => {
+    const flights = [flight('a', { status: 'done' }), flight('b', { status: 'done', ...failed })];
+    expect(statusChips(flights, null).map((c) => c.label)).toEqual(['1 stopped', '1 done']);
+    expect(ids(arrangeFlights(flights, { ...BY_START, status: 'done' })).entries).toEqual(['a']);
+    expect(ids(arrangeFlights(flights, { ...BY_START, status: 'stopped' })).entries).toEqual(['b']);
+  });
+
+  it('sort after needs you and before done, a crashed member of a mission too', () => {
+    const flights = [
+      flight('done', { status: 'done' }),
+      flight('stopped', { status: 'done', ...failed }),
+      flight('needs', { status: 'needs-you' }),
+      flight('m-done', { status: 'done', constellation: mission }),
+      flight('m-crash', { status: 'error', exit: { exitCode: 1 }, constellation: mission }),
+      ended('m-ended', { constellation: mission }),
+    ];
+    expect(ids(arrangeFlights(flights, BY_STATUS)).entries).toEqual([
+      'needs',
+      'm1[m-crash,m-done,m-ended]',
+      'stopped',
+      'done',
+    ]);
   });
 });
 

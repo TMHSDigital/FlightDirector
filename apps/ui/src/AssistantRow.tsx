@@ -13,6 +13,7 @@ import { RepeatLine } from './QuickActionStrip';
 import { RemoteMark } from './RemoteMark';
 import { rowDetail, rowStatus, workStep } from './rowText';
 import { StatusDot } from './StatusDot';
+import { shownStatus } from './shownStatus';
 import { useNow } from './time';
 
 /**
@@ -136,7 +137,7 @@ export function AssistantRow({
             </span>
             {/* Under its name, with its dot: the top line is the name's and the buttons'. */}
             <span className="detail" title={step?.doing ?? detail ?? undefined}>
-              <StatusDot status={asks.length > 0 ? 'needs-you' : flight.status} />
+              <StatusDot status={asks.length > 0 ? 'needs-you' : shownStatus(flight)} />
               <span className="detail-text">
                 <span className="status-text">
                   {asks.length > 0 ? 'asks you' : (step?.doing ?? rowStatus(flight, now))}

@@ -17,6 +17,7 @@ import { QuickActionStrip, RepeatLine } from './QuickActionStrip';
 import { workLine } from './rowText';
 import { SectionResize, useSectionSize } from './SectionResize';
 import { STATUS_LABEL, StatusDot } from './StatusDot';
+import { shownStatus } from './shownStatus';
 import { relativeTime, useNow } from './time';
 
 /** What the list view needs of the Assistant; the board gives it. */
@@ -147,7 +148,7 @@ export function AssistantListPanel({ assistant }: { assistant: AssistantInList }
               title="Show the Assistant's tile, with its whole conversation"
               onClick={assistant.onShow}
             >
-              <StatusDot status={asking ? 'needs-you' : flight.status} />
+              <StatusDot status={asking ? 'needs-you' : shownStatus(flight)} />
               <AssistantMark title={ASSISTANT_TITLE} />
               {ASSISTANT_NAME}
             </button>
@@ -167,7 +168,7 @@ export function AssistantListPanel({ assistant }: { assistant: AssistantInList }
           )}
           <span className="assistant-list-status">
             {running
-              ? `${asking ? 'asks you' : STATUS_LABEL[flight.status]}, ${relativeTime(flight.statusSince, now)}`
+              ? `${asking ? 'asks you' : STATUS_LABEL[shownStatus(flight)]}, ${relativeTime(flight.statusSince, now)}`
               : state === 'signedOut'
                 ? 'Sign in to Claude Code to start it'
                 : state === 'stopped'

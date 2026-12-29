@@ -1,5 +1,6 @@
-import type { FlightInfo, FlightStatus } from '@fd/shared';
+import type { FlightInfo } from '@fd/shared';
 import { flightLabel } from './layout';
+import { type ShownStatus, shownStatus } from './shownStatus';
 
 /**
  * How well `query` matches `text` as letters in order (case-insensitive), or null if it does
@@ -24,17 +25,24 @@ export function fuzzyScore(query: string, text: string): number | null {
 }
 
 /** Order with no query: what wants the user first. */
-const URGENCY: Partial<Record<FlightStatus, number>> = {
+const URGENCY: Partial<Record<ShownStatus, number>> = {
   'needs-you': 0,
-  done: 1,
-  working: 2,
-  background: 3,
-  paused: 3,
-  asleep: 5,
+  error: 1,
+  stopped: 1,
+  done: 2,
+  working: 3,
+  background: 4,
+  paused: 4,
+  asleep: 6,
+  exited: 7,
 };
 
-/** Where a status comes in that order: needs you, done, working, background and paused, then the rest, and those asleep last. Lower is first. */
-export const urgency = (status: FlightStatus): number => URGENCY[status] ?? 4;
+/**
+ * Where a status comes in that order, the same in every list (#739): needs you, crashed or
+ * stopped on an error, done, working, background and paused, then the rest, those asleep, and
+ * those that exited. Lower is first.
+ */
+export const urgency = (status: ShownStatus): number => URGENCY[status] ?? 5;
 
 /** How many flights the board remembers having been focused (#606). */
 export const MAX_RECENT_FLIGHTS = 10;
@@ -67,8 +75,8 @@ export function previousFlight(
 
 /**
  * Flights for the switcher. With a query, those whose folder name (preferred) or path matches,
- * best first; without one, blocked, then the `recent` ones in that order (#606), then finished,
- * then the rest by name.
+ * best first; without one, blocked, then the `recent` ones in that order (#606), then the rest by
+ * urgency and name.
  */
 export function rankFlights(
   flights: readonly FlightInfo[],
@@ -80,7 +88,7 @@ export function rankFlights(
     const place = (f: FlightInfo) => {
       if (f.status === 'needs-you') return 0;
       const at = recent.indexOf(f.id);
-      return at >= 0 ? 1 + at / recent.length : 2 + urgency(f.status);
+      return at >= 0 ? 1 + at / recent.length : 2 + urgency(shownStatus(f));
     };
     return [...flights].sort(
       (a, b) => place(a) - place(b) || flightLabel(a).localeCompare(flightLabel(b)),

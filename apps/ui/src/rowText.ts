@@ -3,6 +3,7 @@
 import { asksInBackground, type FlightInfo } from '@fd/shared';
 import { flightLabel } from './layout';
 import { STATUS_LABEL } from './StatusDot';
+import { shownStatus } from './shownStatus';
 import { elapsed, shortElapsed, stepTime } from './time';
 
 /** The most of a notice or a last message a row carries; the row cuts it to its width. */
@@ -13,14 +14,17 @@ const DETAIL_MAX = 140;
  * "stopped 2h", "error 5m (code 1)".
  */
 export function rowStatus(
-  flight: Pick<FlightInfo, 'status' | 'statusSince' | 'exit' | 'stopped' | 'signIn' | 'waking'>,
+  flight: Pick<
+    FlightInfo,
+    'status' | 'statusSince' | 'exit' | 'stopped' | 'signIn' | 'waking' | 'turnError'
+  >,
   now: number,
 ): string {
   const time = shortElapsed(now - flight.statusSince);
   // The sign-in flight has no hooks, so it is never more than started: say what it is doing.
   if (!flight.exit && flight.signIn) return `signing in ${time}`;
   if (!flight.exit && flight.waking && flight.status === 'asleep') return 'waking up';
-  if (!flight.exit) return `${STATUS_LABEL[flight.status]} ${time}`;
+  if (!flight.exit) return `${STATUS_LABEL[shownStatus(flight)]} ${time}`;
   if (flight.stopped) return `stopped ${time}`;
   return `${STATUS_LABEL[flight.status]} ${time} (code ${flight.exit.exitCode})`;
 }
@@ -110,6 +114,7 @@ export function rowName(
     | 'worktree'
     | 'asked'
     | 'waking'
+    | 'turnError'
   >,
   at: { now: number; placement: Placement; notes?: readonly string[] },
 ): string {
@@ -117,7 +122,7 @@ export function rowName(
   const status = !flight.exit
     ? flight.waking && flight.status === 'asleep'
       ? 'waking up'
-      : STATUS_LABEL[flight.status]
+      : STATUS_LABEL[shownStatus(flight)]
     : flight.stopped
       ? 'stopped'
       : `${STATUS_LABEL[flight.status]} (code ${flight.exit.exitCode})`;

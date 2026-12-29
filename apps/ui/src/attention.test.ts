@@ -100,11 +100,20 @@ describe('nextFlight', () => {
     expect(nextFlight([flight('only', 'needs-you', 1)], 'only')).toBeNull();
   });
 
-  it('visits crashed flights after done ones until they are seen', () => {
-    const crashed = { ...flight('crash', 'error', 1), exit: { exitCode: 1 } };
-    expect(nextFlight([crashed, flight('done', 'done', 9)], null)?.id).toBe('done');
+  it('visits crashed flights before done ones until they are seen (#739)', () => {
+    const crashed = { ...flight('crash', 'error', 9), exit: { exitCode: 1 } };
+    expect(nextFlight([flight('done', 'done', 1), crashed], null)?.id).toBe('crash');
+    expect(nextFlight([crashed, flight('needs', 'needs-you', 10)], null)?.id).toBe('needs');
     expect(nextFlight([crashed, flight('idle', 'idle', 9)], null)?.id).toBe('crash');
     expect(nextFlight([{ ...crashed, crashSeen: true }], null)).toBeNull();
+  });
+
+  it('visits a run stopped on an error with the crashes, until it is looked at (#731)', () => {
+    const stopped = { ...flight('stopped', 'done', 9), turnError: 'Usage limit reached' };
+    expect(nextFlight([flight('done', 'done', 1), stopped], null)?.id).toBe('stopped');
+    expect(nextFlight([{ ...stopped, status: 'idle' }], null)).toBeNull();
+    const reply = { ...stopped, role: 'assistant' as const };
+    expect(nextFlight([reply], null)).toBeNull();
   });
 });
 

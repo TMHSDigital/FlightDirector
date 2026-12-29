@@ -6,10 +6,12 @@ import { type FlightGroup, groupByConstellation } from './constellation';
 import { orderFlights } from './flightOrder';
 import { urgency } from './fuzzy';
 import { flightLabel } from './layout';
+import { shownStatus } from './shownStatus';
 
 /** What the list counts and filters a flight as: its status while it runs, or ended. */
 export type FlightBucket =
   | 'needs-you'
+  | 'stopped'
   | 'done'
   | 'working'
   | 'background'
@@ -23,6 +25,7 @@ export type FlightBucket =
 /** The buckets in the order their chips show, which is also the order of the status sort. */
 export const BUCKETS: readonly FlightBucket[] = [
   'needs-you',
+  'stopped',
   'done',
   'working',
   'background',
@@ -34,13 +37,14 @@ export const BUCKETS: readonly FlightBucket[] = [
   'ended',
 ];
 
-export function flightBucket(f: Pick<FlightInfo, 'status' | 'exit'>): FlightBucket {
-  if (f.exit || f.status === 'exited' || f.status === 'error') return 'ended';
-  return f.status;
+export function flightBucket(f: Pick<FlightInfo, 'status' | 'exit' | 'turnError'>): FlightBucket {
+  const status = shownStatus(f);
+  if (f.exit || status === 'exited' || status === 'error') return 'ended';
+  return status;
 }
 
 /** Where a bucket comes in the status sort: the list view's order (fuzzy.ts), with ended last. */
-const bucketRank = (b: FlightBucket): number => (b === 'ended' ? 6 : urgency(b));
+const bucketRank = (b: FlightBucket): number => urgency(b === 'ended' ? 'exited' : b);
 
 export interface StatusChip {
   bucket: FlightBucket;
@@ -134,7 +138,9 @@ export function arrangeFlights(
   waiting?: ReadonlySet<string>,
 ): FlightListing {
   const bucketOf = (f: FlightInfo) => held?.get(f.id) ?? flightBucket(f);
-  const rank = (f: FlightInfo) => bucketRank(bucketOf(f));
+  // A crashed one is ended, but in a mission it comes where every list has crashes (#739).
+  const rank = (f: FlightInfo) =>
+    f.status === 'error' ? urgency('error') : bucketRank(bucketOf(f));
   const byStatus = choice.sort === 'status';
   const matches = (f: FlightInfo) =>
     (choice.status === null || bucketOf(f) === choice.status) && matchesFilter(f, choice.query);

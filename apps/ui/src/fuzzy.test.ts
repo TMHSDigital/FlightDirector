@@ -59,6 +59,35 @@ describe('rankFlights', () => {
     expect(rankFlights(flights, '').map((f) => f.id)).toEqual(['c', 'b', 'd', 'a']);
   });
 
+  it('has one order: needs you, crashed or stopped, done, working, background, the rest (#739)', () => {
+    const list = [
+      flight('exited', 'D:\\w\\a', 'exited'),
+      flight('asleep', 'D:\\w\\b', 'asleep'),
+      flight('idle', 'D:\\w\\c', 'idle'),
+      flight('scheduled', 'D:\\w\\d', 'scheduled'),
+      flight('background', 'D:\\w\\e', 'background'),
+      flight('working', 'D:\\w\\f', 'working'),
+      flight('done', 'D:\\w\\g', 'done'),
+      { ...flight('stopped', 'D:\\w\\h', 'done'), turnError: 'Usage limit reached' },
+      { ...flight('seen', 'D:\\w\\i', 'idle'), turnError: 'Overloaded' },
+      flight('crashed', 'D:\\w\\j', 'error'),
+      flight('needs', 'D:\\w\\k', 'needs-you'),
+    ];
+    expect(rankFlights(list, '').map((f) => f.id)).toEqual([
+      'needs',
+      'stopped',
+      'seen',
+      'crashed',
+      'done',
+      'working',
+      'background',
+      'idle',
+      'scheduled',
+      'asleep',
+      'exited',
+    ]);
+  });
+
   it('filters by folder name and path, best match first', () => {
     expect(rankFlights(flights, 'api').map((f) => f.id)).toEqual(['b', 'd']);
     expect(rankFlights(flights, 'jane').map((f) => f.id)).toEqual(['c']);

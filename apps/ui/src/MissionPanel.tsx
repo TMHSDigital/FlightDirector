@@ -23,6 +23,7 @@ import { canForgetMission, MissionForget } from './MissionForget';
 import { PermissionCards } from './PermissionCards';
 import { PlanCard } from './PlanCard';
 import { StatusDot } from './StatusDot';
+import { shownStatus } from './shownStatus';
 import { useBoard } from './store';
 import { tokensText, tokensTitle } from './time';
 
@@ -269,7 +270,7 @@ export function MissionPanel({
                   }
                   onClick={() => m.flight && actions.showFlight(m.flight.id)}
                 >
-                  {m.flight && <StatusDot status={m.flight.status} />}
+                  {m.flight && <StatusDot status={shownStatus(m.flight)} />}
                   <strong>{m.name}</strong>
                   {/* With its flights closed, whether a member ever started is no longer known. */}
                   {!closed && (

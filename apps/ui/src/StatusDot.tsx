@@ -1,6 +1,7 @@
-import type { FlightInfo, FlightStatus } from '@fd/shared';
+import type { FlightInfo } from '@fd/shared';
+import type { ShownStatus } from './shownStatus';
 
-export const STATUS_LABEL: Record<FlightStatus, string> = {
+export const STATUS_LABEL: Record<ShownStatus, string> = {
   starting: 'starting',
   working: 'working',
   'needs-you': 'needs you',
@@ -8,6 +9,7 @@ export const STATUS_LABEL: Record<FlightStatus, string> = {
   scheduled: 'scheduled',
   paused: 'paused',
   done: 'done',
+  stopped: 'stopped',
   idle: 'idle',
   asleep: 'asleep',
   exited: 'exited',
@@ -44,7 +46,7 @@ export const WAKE_FAILED_HELP =
   'Its conversation and any prompt kept for it are still here. Wake tries again; Start again puts a new session in its place, with the kept prompt but without the conversation.';
 
 /** A colored dot for a flight's status; the label is its accessible name. */
-export function StatusDot({ status }: { status: FlightStatus }) {
+export function StatusDot({ status }: { status: ShownStatus }) {
   return (
     <span
       className={`status-dot status-${status}`}

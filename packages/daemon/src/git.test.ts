@@ -13,6 +13,7 @@ import {
   Coalescer,
   checkRelative,
   execGit,
+  failedRun,
   GitError,
   GitService,
   gitEnv,
@@ -750,6 +751,31 @@ describe('branches (#246)', () => {
 });
 
 describe('GitService.prBranch (#643)', () => {
+  it('throws when git was ended at its time limit, not when it answered no (#782)', async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'fd pr late '));
+    const late = failedRun(['rev-parse'], { message: 'killed', code: null, signal: 'SIGTERM' }, '');
+    const no = failedRun(
+      ['rev-parse'],
+      { message: 'no', code: 128 },
+      'fatal: not a git repository',
+    );
+    try {
+      execFileSync('git', ['init', '-q', dir]);
+      const answer = (fail: (args: string[]) => Error | null) =>
+        new GitService(async (_cwd, args) => {
+          const err = fail(args);
+          if (err) throw err;
+          return `${dir}\nabc\nmain\n`;
+        }).prBranch(dir);
+      await expect(answer(() => late)).rejects.toBe(late);
+      expect(await answer(() => no)).toBeNull();
+      // Nor is a default branch git was too slow to name taken for one with a pull request.
+      await expect(answer((a) => (a.includes('origin/HEAD') ? late : null))).rejects.toBe(late);
+    } finally {
+      await rm(dir, { recursive: true, force: true, maxRetries: 5 });
+    }
+  });
+
   it('says which branch and commit a folder is on, and whether it is the default one', async () => {
     const dir = await mkdtemp(path.join(os.tmpdir(), 'fd pr branch '));
     const run = (...args: string[]) =>

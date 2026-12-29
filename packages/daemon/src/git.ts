@@ -46,6 +46,13 @@ export function failedRun(
 }
 
 /**
+ * Whether git was ended before it answered, at its time limit: that says nothing of the repo,
+ * while an exit code is an answer, "no repo here" among them (#782).
+ */
+const unanswered = (err: unknown): boolean =>
+  err instanceof GitError && typeof err.run?.code === 'string' && /^SIG/.test(err.run.code);
+
+/**
  * Whether a git command is one of the daemon's own writes (CLAUDE.md, Architecture rules): adding
  * or removing a worktree, the landing's fast-forward or ref move, deleting a mission's branch.
  * Their failures are logged; a read's are answered and not (#462).
@@ -353,7 +360,10 @@ export class GitService {
     return this.#prs.get(root, branch);
   }
 
-  /** The branch and commit a folder is on, or null outside a repo, on no branch, or with no commit. */
+  /**
+   * The branch and commit a folder is on, or null outside a repo, on no branch, or with no commit.
+   * Throws when git did not answer in time, so that nobody takes it for no branch (#782).
+   */
   async prBranch(cwd: string): Promise<PrBranch | null> {
     if (this.#noRepo(cwd)) return null;
     const out = await this.#run(cwd, [
@@ -362,11 +372,14 @@ export class GitService {
       'HEAD',
       '--abbrev-ref',
       'HEAD',
-    ]).catch(() => '');
+    ]).catch((err) => {
+      if (unanswered(err)) throw err;
+      return '';
+    });
     const [top, commit, branch] = out.trim().split(/\r?\n/);
     if (!top || !commit || !branch || branch === 'HEAD') return null;
     const root = path.normalize(top);
-    const base = await this.#baseRef(root);
+    const base = await this.#baseRef(root, true);
     return { root, branch, commit, isDefault: base?.replace(/^origin\//, '') === branch };
   }
 
@@ -624,19 +637,21 @@ export class GitService {
     return toText(Buffer.from(await this.#run(root, ['cat-file', '-p', object]), 'utf8'));
   }
 
-  /** origin's default branch, else a local main or master, else none. */
-  async #baseRef(root: string): Promise<string | null> {
+  /** origin's default branch, else a local main or master, else none. `sure`: throws with no answer. */
+  async #baseRef(root: string, sure = false): Promise<string | null> {
     try {
       const ref = (await this.#run(root, ['rev-parse', '--abbrev-ref', 'origin/HEAD'])).trim();
       if (ref && ref !== 'origin/HEAD') return ref;
-    } catch {
+    } catch (err) {
+      if (sure && unanswered(err)) throw err;
       // No origin/HEAD.
     }
     for (const name of ['main', 'master']) {
       try {
         await this.#run(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${name}`]);
         return name;
-      } catch {
+      } catch (err) {
+        if (sure && unanswered(err)) throw err;
         // Not there.
       }
     }

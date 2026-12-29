@@ -82,6 +82,8 @@ describe('PrWatch (#643)', () => {
       asked: [] as string[],
       /** How often git was asked for a branch. */
       heads: 0,
+      /** git runs into its time limit. */
+      late: false,
       published: 0,
       pr: (id: string) => w.flights.find((f) => f.id === id)?.pr,
       pass: async (ms: number) => {
@@ -93,6 +95,7 @@ describe('PrWatch (#643)', () => {
       flights: () => w.flights,
       head: async (root) => {
         w.heads++;
+        if (w.late) throw new Error('git did not answer');
         return w.head && { root, ...w.head };
       },
       ask: async (root) => {
@@ -209,6 +212,27 @@ describe('PrWatch (#643)', () => {
     const once = w.heads;
     for (let i = 0; i < 3; i++) await w.pass(PR_STILL_MS * 5);
     expect(w.heads).toBe(once + 3);
+  });
+
+  it('keeps the row when git does not answer in time, and still tells of failed checks (#782)', async () => {
+    const { w, watch } = world(['a']);
+    w.answer = { pr: pr(['pending']) };
+    await watch.tick();
+    const { head } = w;
+    w.late = true;
+    watch.repoChanged('a');
+    await w.pass(PR_SOON_MS);
+    expect(w.heads).toBe(2);
+    expect(w.pr('a')?.checks).toBe('pending');
+    w.late = false;
+    w.answer = { pr: pr(['fail']) };
+    await w.pass(PR_SOON_MS * 2);
+    expect(w.pr('a')).toMatchObject({ checks: 'failing', failedAt: w.now });
+    // A folder that left its branch clears it.
+    w.head = head && { ...head, isDefault: true };
+    watch.repoChanged('a');
+    await w.pass(PR_STILL_MS);
+    expect(w.pr('a')).toBeUndefined();
   });
 
   it('asks again when the repo changed while git was answering', async () => {

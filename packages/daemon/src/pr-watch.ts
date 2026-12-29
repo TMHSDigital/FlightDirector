@@ -185,7 +185,8 @@ export class PrWatch {
       const next = await this.#look(flight, look);
       if (look.due === until) look.due = next;
     } catch {
-      // git or gh could not be run at all: as any other failure, with nothing in daemon.log.
+      // git did not answer, or git or gh could not be run at all: what the row shows stands, as for
+      // any other failure, with nothing in daemon.log.
       look.due = this.#now() + this.#wait(look);
     } finally {
       look.running = false;
@@ -209,7 +210,7 @@ export class PrWatch {
     look.head = kept;
     try {
       kept.value = await this.#head(folder);
-      // No repo, no branch, or git did not answer: which of them is not known, so ask again.
+      // No repo or no branch, which a commit or a checkout changes: ask again.
       if (!kept.value && look.head === kept) look.head = undefined;
     } catch (err) {
       look.head = undefined;
